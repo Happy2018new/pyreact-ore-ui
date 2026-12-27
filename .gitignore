@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.runtime/
+.tools/
+.mcdev.json
+.pyreact-debug/
+dist/
+node_modules/
+offline/dist/
+offline/.vite/
+.agents/skills/pyreact-debugging/bin/
