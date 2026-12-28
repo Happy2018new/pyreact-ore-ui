@@ -1,0 +1,142 @@
+/*
+ * Auto-generated from Bedrock 1.26.71 CSS & JS bundles
+ * Verified @keyframes: 36 (deduplicated across index, gameplay, gameplay-theme, editor-menu, editor-project)
+ * Verified Ore UI gradients: 13 CSS custom properties
+ */
+
+:root {
+  /* Menus & Editor-Menu light sidebar surface (.dc6d710fb718a8a648d1) [index.css, editor-menu.css] */
+  --ore-gradient-light-sidebar-surface: linear-gradient(90deg,#f3f3f3,#ebebeb 95.45%);
+  /* Menus Realms/Marketplace gold stepped highlight divider (.a88022c7d0e4d7072bad) [index.css] */
+  --ore-gradient-gold-accent-bar: linear-gradient(90deg,#8a7500 0%,#8a7500 25%,#e5c317 0,#e5c317 40%,#ffe866 0,#ffe866 60%,#e5c317 0,#e5c317 75%,#8a7500 0,#8a7500);
+  /* Menus horizontal mask fade wide (10% -> 40%, .bf740253a695fa2f7da0) [index.css] */
+  --ore-gradient-fade-mask-wide: linear-gradient(90deg,rgba(0,0,0,0) 10%,black 40%);
+  /* Menus horizontal mask fade narrow (60% -> 79%, .e1e5d39c5e4a33727d3b) [index.css] */
+  --ore-gradient-fade-mask-narrow: linear-gradient(90deg,rgba(0,0,0,0) 60%,black 79%);
+  /* Menus horizontal mask fade medium (36% -> 70%, .b9171e3b03ac18986cc8) [index.css] */
+  --ore-gradient-fade-mask-medium: linear-gradient(90deg,rgba(0,0,0,0) 36%,black 70%);
+  /* Menus hardcore crimson stepped border-image (.ea01f37659eeb024aec6:before) [index.css] */
+  --ore-gradient-hardcore-border-active: linear-gradient(90deg,#bb1313 6%,#ff1313 0,#ff1313 95%,#bb1313 0);
+  /* Menus hardcore disabled slate stepped border-image (.e2f18f8269b80e2352e8:before) [index.css] */
+  --ore-gradient-hardcore-border-disabled: linear-gradient(90deg,#454545 6%,#5d5d5d 0,#5d5d5d 95%,#454545 0);
+  /* Gameplay DeathScreen crimson radial vignette backdrop (.c6e21790728c594bd7ee) [gameplay.css] */
+  --ore-gradient-death-screen-vignette: radial-gradient(50% 50% at 50% 50%,rgba(0,0,0,0.4) 0%,rgba(45,4,4,0.8) 100%);
+  /* Gameplay top vignette fade scrim (.eaa8aa334c916ff9b40e) [gameplay.css] */
+  --ore-gradient-gameplay-scrim-top: linear-gradient(180deg,rgba(0,0,0,0.8) 4.49%,rgba(0,0,0,0));
+  /* Gameplay bottom vignette fade scrim (.e44574feb869bea82389) [gameplay.css] */
+  --ore-gradient-gameplay-scrim-bottom: linear-gradient(0deg,rgba(0,0,0,0.8) 4.49%,rgba(0,0,0,0));
+  /* Editor ColorPicker 2D SV plane vertical black overlay (.aa88759216e5214649fc) [editor-project.css] */
+  --ore-gradient-editor-colorpicker-value-overlay: linear-gradient(180deg,rgba(255,255,255,0),black);
+  /* Editor ColorPicker alpha slider black-to-white track (.cb089adfab168048f403) [editor-project.css] */
+  --ore-gradient-editor-colorpicker-alpha: linear-gradient(90deg,#000000,#ffffff);
+  /* Editor ColorPicker 13-stop HSV hue spectrum rainbow track (vD / ID) [editor-project.js] */
+  --ore-gradient-editor-colorpicker-hue-spectrum: linear-gradient(to right, rgb(255, 0, 0), rgb(255, 128, 0), rgb(255, 255, 0), rgb(128, 255, 0), rgb(0, 255, 0), rgb(0, 255, 128), rgb(0, 255, 255), rgb(0, 128, 255), rgb(0, 0, 255), rgb(128, 0, 255), rgb(255, 0, 255), rgb(255, 0, 128), rgb(255, 0, 0));
+}
+
+/* b1654eb809784a4e33f5 — HORIZONTAL_SHAKE feedback animation (200ms) on rejected inputs/controls [index.css, gameplay.css, gameplay-react.css, editor-menu.css, editor-project.css] */
+@keyframes b1654eb809784a4e33f5{0%{transform:translate(0rem)}25%{transform:translate(0.4rem)}75%{transform:translate(-0.4rem)}to{transform:translate(0rem)}}
+
+/* f3c305f9317b1739caed — Screen/carousel slide-in from right (100% -> 0%) [index.css, editor-menu.css] */
+@keyframes f3c305f9317b1739caed{0%{transform:translateX(100%)}to{transform:translateX(0%)}}
+
+/* a37329e011e75916a0ee — Screen/carousel slide-out to left (0% -> -100%) [index.css, editor-menu.css] */
+@keyframes a37329e011e75916a0ee{0%{transform:translateX(0%)}to{transform:translateX(-100%)}}
+
+/* ae9f567e245aff30a546 — Screen/carousel slide-in from left (-100% -> 0%) [index.css, editor-menu.css] */
+@keyframes ae9f567e245aff30a546{0%{transform:translateX(-100%)}to{transform:translateX(0%)}}
+
+/* f1263cebdc5de48da926 — Screen/carousel slide-out to right (0% -> 100%) [index.css, editor-menu.css] */
+@keyframes f1263cebdc5de48da926{0%{transform:translateX(0%)}to{transform:translateX(100%)}}
+
+/* a105b6f3afff8c19e69f — Switch toggle thumb slide-on elastic animation (left 0rem -> 2.8rem) [index.css, gameplay.css, gameplay-react.css, editor-project.css] */
+@keyframes a105b6f3afff8c19e69f{0%{left:0rem}25%{left:0.6rem;width:4rem}50%{left:2.8rem;width:3.2rem}75%{left:2.6rem}to{left:2.8rem}}
+
+/* fb3f380ff3fe1a7abdde — Switch toggle thumb slide-off elastic animation (right 0rem -> 2.8rem) [index.css, gameplay.css, gameplay-react.css, editor-project.css] */
+@keyframes fb3f380ff3fe1a7abdde{0%{right:0rem}25%{right:0.6rem;width:4rem}50%{right:2.8rem;width:3.2rem}75%{right:2.6rem}to{right:2.8rem}}
+
+/* caa327c01ef79259bfeb — Sprite/background horizontal frame strip pan (background-position 0% -> 100%) [index.css, editor-menu.css] */
+@keyframes caa327c01ef79259bfeb{0%{background-position:0% 0}to{background-position:100% 0}}
+
+/* aa5514116d943573e5e0 — Bounce attention hop (0 -> -20% -> 10% -> -5% -> 0) [index.css] */
+@keyframes aa5514116d943573e5e0{0%{transform:translateY(0)}6%{transform:translateY(-20%)}8%{transform:translateY(10%)}12%{transform:translateY(-5%)}16%,to{transform:translateY(0)}}
+
+/* a2d3b186c67e8a4ecabb — Paperdoll/character gentle vertical bob (-0.6rem at 50%) [index.css] */
+@keyframes a2d3b186c67e8a4ecabb{50%{transform:translateY(-0.6rem)}to{transform:translate(0rem)}}
+
+/* ebcf1cf4b3087d60b986 — MainMenuFade transition enter (opacity 0 -> 1) [index.css] */
+@keyframes ebcf1cf4b3087d60b986{0%{opacity:0}to{opacity:1}}
+
+/* a4dd9da8d33dfca6c5d5 — MainMenuFade transition exit (opacity 1 -> 0) [index.css] */
+@keyframes a4dd9da8d33dfca6c5d5{0%{opacity:1}to{opacity:0}}
+
+/* e32030947eed41ef6218 — Loading screen transition opacity fade-in (opacity 0 -> 1) [index.css] */
+@keyframes e32030947eed41ef6218{0%{opacity:0}to{opacity:1}}
+
+/* cc5ff268d8706e7e3d7b — Loading indicator left-stepping square shift (+0.2rem -> -0.8rem, #6e6f70) [index.css] */
+@keyframes cc5ff268d8706e7e3d7b{0%{transform:translateX(0.2rem)}to{background-color:#6e6f70;transform:translateX(-0.8rem)}}
+
+/* c99acadf06ce73a36fdd — Loading indicator right-stepping square shift (-0.2rem -> +0.8rem, #6e6f70) [index.css] */
+@keyframes c99acadf06ce73a36fdd{0%{transform:translateX(-0.2rem)}to{background-color:#6e6f70;transform:translateX(0.8rem)}}
+
+/* c0e8f968f8879b460b7e — Hardcore/warning border pulse (#eb572b -> #c3290e -> #600707 -> #1e1e1f) [index.css] */
+@keyframes c0e8f968f8879b460b7e{0%{border-color:#eb572b}49%{border-color:#eb572b}50%{border-color:#c3290e}74%{border-color:#c3290e}75%{border-color:#600707}99%{border-color:#600707}to{border-color:#1e1e1f}}
+
+/* b5c53d4b7fa7e177a520 — Modal/hero subtle slide-down entrance (-7.5vh -> 0) [index.css] */
+@keyframes b5c53d4b7fa7e177a520{0%{transform:translateY(-7.5vh)}to{transform:translateY(0)}}
+
+/* d3350f5821e009cedeb7 — Overlay/content opacity fade-in (0 -> 1) [index.css] */
+@keyframes d3350f5821e009cedeb7{0%{opacity:0}to{opacity:1}}
+
+/* ac95ea7c5b6de6563ffe — Centered pop-in scale entrance (translateX(-50%) scale(0.7 -> 1), opacity 0 -> 1) [index.css] */
+@keyframes ac95ea7c5b6de6563ffe{0%{opacity:0;transform:translateX(-50%) scale(0.7)}to{opacity:1;transform:translateX(-50%) scale(1)}}
+
+/* f978fb396b06b7bba9a2 — Centered splash/badge heartbeat scale pulse (scale 1 <-> 1.04 / 1.03) [index.css] */
+@keyframes f978fb396b06b7bba9a2{0%{transform:translateX(-50%) scale(1)}10%{transform:translateX(-50%) scale(1.04)}20%{transform:translateX(-50%) scale(1)}30%{transform:translateX(-50%) scale(1.03)}40%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.03)}60%{transform:translateX(-50%) scale(1)}70%{transform:translateX(-50%) scale(1.03)}80%{transform:translateX(-50%) scale(1)}90%{transform:translateX(-50%) scale(1.03)}to{transform:translateX(-50%) scale(1)}}
+
+/* cc21c0324e4421e6436b — Loading wrapper fade-in (opacity 0 -> 1) [index.css] */
+@keyframes cc21c0324e4421e6436b{0%{opacity:0}to{opacity:1}}
+
+/* e1a2a8b7b844e0fa2fb8 — Loading wrapper fade-out (opacity 1 -> 0) [index.css] */
+@keyframes e1a2a8b7b844e0fa2fb8{0%{opacity:1}to{opacity:0}}
+
+/* animation-249c45b — Gameplay classic container slot radial progress polygon reveal (4.4rem square) [gameplay-theme.css] */
+@keyframes animation-249c45b{0%{clip-path:polygon(2.2rem 0.4rem,2.2rem 0.4rem,2.2rem 0.4rem,2.2rem 0.4rem,2.2rem 0rem,2.2rem 0rem,2.2rem 0.4rem,2.2rem 0.4rem,2.2rem 0.4rem,2.2rem 0.4rem,2.2rem 0.4rem,2.2rem 0.4rem)}22.2%{clip-path:polygon(0.4rem 0.4rem,0.4rem 0.4rem,0.4rem 0.4rem,0rem 0.4rem,0rem 0rem,2.2rem 0rem,2.2rem 0.4rem,0.4rem 0.4rem,0.4rem 0.4rem,0.4rem 0.4rem,0.4rem 0.4rem,0.4rem 0.4rem)}44.4%{clip-path:polygon(0.4rem 4rem,0.4rem 4rem,0.4rem 4.4rem,0rem 4.4rem,0rem 0rem,2.2rem 0rem,2.2rem 0.4rem,0.4rem 0.4rem,0.4rem 4rem,0.4rem 4rem,0.4rem 4rem,0.4rem 4rem)}66.6%{clip-path:polygon(4rem 4rem,4.4rem 4rem,4.4rem 4.4rem,0rem 4.4rem,0rem 0rem,2.2rem 0rem,2.2rem 0.4rem,0.4rem 0.4rem,0.4rem 4rem,4rem 4rem,4rem 4rem,4rem 4rem)}88.8%{clip-path:polygon(4rem 0rem,4.4rem 0rem,4.4rem 4.4rem,0rem 4.4rem,0rem 0rem,2.2rem 0rem,2.2rem 0.4rem,0.4rem 0.4rem,0.4rem 4rem,4rem 4rem,4rem 0.4rem,4rem 0.4rem)}to{clip-path:polygon(2.2rem 0rem,4.4rem 0rem,4.4rem 4.4rem,0rem 4.4rem,0rem 0rem,2.2rem 0rem,2.2rem 0.4rem,0.4rem 0.4rem,0.4rem 4rem,4rem 4rem,4rem 0.4rem,2.2rem 0.4rem)}}
+
+/* animation--3b36d9c5 — Gameplay pocket container slot radial progress polygon reveal (5.0rem square) [gameplay-theme.css] */
+@keyframes animation--3b36d9c5{0%{clip-path:polygon(2.5rem 0.4rem,2.5rem 0.4rem,2.5rem 0.4rem,2.5rem 0.4rem,2.5rem 0rem,2.5rem 0rem,2.5rem 0.4rem,2.5rem 0.4rem,2.5rem 0.4rem,2.5rem 0.4rem,2.5rem 0.4rem,2.5rem 0.4rem)}22.2%{clip-path:polygon(0.4rem 0.4rem,0.4rem 0.4rem,0.4rem 0.4rem,0rem 0.4rem,0rem 0rem,2.5rem 0rem,2.5rem 0.4rem,0.4rem 0.4rem,0.4rem 0.4rem,0.4rem 0.4rem,0.4rem 0.4rem,0.4rem 0.4rem)}44.4%{clip-path:polygon(0.4rem 4.6rem,0.4rem 4.6rem,0.4rem 5rem,0rem 5rem,0rem 0rem,2.5rem 0rem,2.5rem 0.4rem,0.4rem 0.4rem,0.4rem 4.6rem,0.4rem 4.6rem,0.4rem 4.6rem,0.4rem 4.6rem)}66.6%{clip-path:polygon(4.6rem 4.6rem,5rem 4.6rem,5rem 5rem,0rem 5rem,0rem 0rem,2.5rem 0rem,2.5rem 0.4rem,0.4rem 0.4rem,0.4rem 4.6rem,4.6rem 4.6rem,4.6rem 4.6rem,4.6rem 4.6rem)}88.8%{clip-path:polygon(4.6rem 0rem,5rem 0rem,5rem 5rem,0rem 5rem,0rem 0rem,2.5rem 0rem,2.5rem 0.4rem,0.4rem 0.4rem,0.4rem 4.6rem,4.6rem 4.6rem,4.6rem 0.4rem,4.6rem 0.4rem)}to{clip-path:polygon(2.5rem 0rem,5rem 0rem,5rem 5rem,0rem 5rem,0rem 0rem,2.5rem 0rem,2.5rem 0.4rem,0.4rem 0.4rem,0.4rem 4.6rem,4.6rem 4.6rem,4.6rem 0.4rem,2.5rem 0.4rem)}}
+
+/* animation-5fafd9ef — Gameplay pocket container slot vertical progress bar clip-path (4.4rem) [gameplay-theme.css] */
+@keyframes animation-5fafd9ef{0%,to{clip-path:polygon(4.4rem 4.2rem,4.4rem 4.4rem,0rem 4.4rem,0rem 4.2rem)}1%{clip-path:polygon(4.4rem 0rem,4.4rem 4.4rem,0rem 4.4rem,0rem 0rem)}}
+
+/* animation--2c0f9be3 — Gameplay classic container slot vertical progress bar clip-path (3.8rem) [gameplay-theme.css] */
+@keyframes animation--2c0f9be3{0%,to{clip-path:polygon(3.8rem 3.5999999999999996rem,3.8rem 3.8rem,0rem 3.8rem,0rem 3.5999999999999996rem)}1%{clip-path:polygon(3.8rem 0rem,3.8rem 3.8rem,0rem 3.8rem,0rem 0rem)}}
+
+/* c8d2c4742266327f6eb3 — Editor animatedImage background-position sprite strip animation (0% -> 100%) [editor-project.css] */
+@keyframes c8d2c4742266327f6eb3{0%{background-position:0% 0}to{background-position:100% 0}}
+
+/* b0369908e4ad9c7fbf9e — Editor animatedMask mask-position sprite strip animation (0% -> 100%) [editor-project.css] */
+@keyframes b0369908e4ad9c7fbf9e{0%{mask-position:0% 0}to{mask-position:100% 0}}
+
+/* a89134166bef2e467dc1 — Editor modal/viewport focus border tighten (1.6rem -> 0.4rem) [editor-project.css] */
+@keyframes a89134166bef2e467dc1{0%{border-width:1.6rem}to{border-width:0.4rem}}
+
+/* f80d9fea174667c26060 — Editor error/alert red flash border pulse (0.4rem -> 2rem -> 0rem) [editor-project.css] */
+@keyframes f80d9fea174667c26060{0%{border-width:0.4rem}25%{background-color:rgb(255,0,0,20%);border-width:2rem}50%{border-width:0.4rem}75%{background-color:rgb(255,0,0,10%);border-width:1.2rem}to{border-width:0rem}}
+
+/* f26db0e8683704b6ec91 — Editor toast/tag slide-out exit (opacity 1 -> 0, translate 20%) [editor-project.css] */
+@keyframes f26db0e8683704b6ec91{0%{opacity:1;transform:translateY(0)}to{opacity:0;transform:translate(20%)}}
+
+/* dd7d4b0fc1aabed13041 — Editor toast/tag slide-in entrance (opacity 0 -> 1, translateY 20% -> 0) [editor-project.css] */
+@keyframes dd7d4b0fc1aabed13041{0%{opacity:0;transform:translateY(20%)}to{opacity:1;transform:translateY(0)}}
+
+/* b40eb3009c61d70b8aad — Editor drawer/banner slide-down open (translateY -100% -> 0%) [editor-project.css] */
+@keyframes b40eb3009c61d70b8aad{0%{transform:translateY(-100%)}to{transform:translateY(0%)}}
+
+/* aa20b5b2edb6c6ed5b2e — Editor drawer/banner slide-up close (translateY 0 -> -100%) [editor-project.css] */
+@keyframes aa20b5b2edb6c6ed5b2e{0%{transform:translateY(0)}to{transform:translateY(-100%)}}
+
+/* ecc5f31ab6aafc30e992 — EditorConflictMessagesPopup fade & slide-down enter (translateY -10% -> 0) [editor-project.css] */
+@keyframes ecc5f31ab6aafc30e992{0%{opacity:0;transform:translateY(-10%)}to{opacity:1;transform:translate(0)}}
+
+/* cb71165b0b55f62cea8c — EditorConflictMessagesPopup fade & slide-up exit (translateY 0 -> -10%) [editor-project.css] */
+@keyframes cb71165b0b55f62cea8c{0%{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-10%)}}

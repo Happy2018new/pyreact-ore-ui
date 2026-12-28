@@ -1,0 +1,290 @@
+{
+  "total": 11,
+  "passed": 11,
+  "failed": 0,
+  "elapsed_sec": 206.02,
+  "checks": [
+    {
+      "name": "server.cache_control_no_store",
+      "passed": true,
+      "detail": {
+        "/": "no-store, must-revalidate",
+        "/harness/index.html?route=/play/all": "no-store, must-revalidate",
+        "/harness-static/cohtml_mock_engine.js": "no-store, must-revalidate"
+      }
+    },
+    {
+      "name": "crawler.harness_all_164_routes_hittest_interactive",
+      "passed": true,
+      "detail": {
+        "failed": 0,
+        "clicks": 138,
+        "state_changes": 68,
+        "occluded_count": 0,
+        "sample_occluded": [],
+        "sample_fail": []
+      }
+    },
+    {
+      "name": "matrix.t2_216x5_presets_decode_and_hittest",
+      "passed": true,
+      "detail": {
+        "checked": 1080,
+        "failed": 0,
+        "dead_switches": [],
+        "sample": []
+      }
+    },
+    {
+      "name": "matrix.animations_disabled_no_hang",
+      "passed": true,
+      "detail": {
+        "x_open": 746,
+        "x_closed": 1310,
+        "back_to_play": true,
+        "errs": []
+      }
+    },
+    {
+      "name": "matrix.dpr15_live_resize_and_scroll",
+      "passed": true,
+      "detail": {
+        "trace": [
+          {
+            "vp": "420x840",
+            "iframe_w": 416,
+            "iframe_h": 419,
+            "h_ov": 0
+          },
+          {
+            "vp": "1280x720",
+            "iframe_w": 1276,
+            "iframe_h": 532,
+            "h_ov": 0
+          },
+          {
+            "vp": "1700x935",
+            "iframe_w": 1696,
+            "iframe_h": 783,
+            "h_ov": 0
+          }
+        ],
+        "st_after_resize": 466,
+        "errs": []
+      }
+    },
+    {
+      "name": "matrix.touch_mobile_420x840_8_screens",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "matrix.keyboard_and_gamepad_focus_nav",
+      "passed": true,
+      "detail": {
+        "focus_overlay": true,
+        "errs": []
+      }
+    },
+    {
+      "name": "matrix.en_US_25_harness_routes",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "matrix.en_US_all_216_t2_overflow_clean",
+      "passed": true,
+      "detail": {
+        "overflow_or_err_fails": [],
+        "hardcoded_cjk_templates": 113
+      }
+    },
+    {
+      "name": "chaos.init_race_mid_reload_recovery",
+      "passed": true,
+      "detail": {
+        "st_post_race": 466,
+        "wb_ok": true,
+        "errs": []
+      }
+    },
+    {
+      "name": "endurance.50_cycle_route_nav_no_dom_leak",
+      "passed": true,
+      "detail": {
+        "baseline_nodes": 578,
+        "mid_nodes": 578,
+        "final_nodes": 578,
+        "growth": 0,
+        "baseline_subs": {
+          "facets": 20,
+          "queries": 32,
+          "listeners": 305
+        },
+        "final_subs": {
+          "facets": 20,
+          "queries": 32,
+          "listeners": 305
+        },
+        "errs": []
+      }
+    }
+  ],
+  "details": {
+    "harness_crawler": {
+      "routes_crawled": 164,
+      "total_hittest_clicks": 138,
+      "total_state_changes": 68,
+      "occluded_routes": [],
+      "failures": []
+    },
+    "t2_preset_matrix": {
+      "templates": 216,
+      "states_checked": 1080,
+      "failures": [],
+      "dead_switches": []
+    },
+    "en_US_t2_cjk_inventory": {
+      "total_t2": 216,
+      "templates_with_hardcoded_cjk": 113,
+      "localized_clean_count": 103,
+      "sample": [
+        {
+          "id": "realms_pdp",
+          "cjkCount": 73,
+          "sample": [
+            "您的专属服务器",
+            "永不下线",
+            "管理自己的"
+          ]
+        },
+        {
+          "id": "realms_plan_picker_v1",
+          "cjkCount": 53,
+          "sample": [
+            "选择",
+            "订阅方案",
+            "经典购买流"
+          ]
+        },
+        {
+          "id": "realms_plan_picker_v2",
+          "cjkCount": 55,
+          "sample": [
+            "选择",
+            "订阅方案",
+            "新版购买流"
+          ]
+        },
+        {
+          "id": "realms_plan_picker_in_game_v1",
+          "cjkCount": 12,
+          "sample": [
+            "订阅",
+            "领域",
+            "局内提示"
+          ]
+        },
+        {
+          "id": "realms_plan_picker_in_game_v2",
+          "cjkCount": 12,
+          "sample": [
+            "订阅",
+            "领域",
+            "局内提示"
+          ]
+        },
+        {
+          "id": "join_realms_server",
+          "cjkCount": 26,
+          "sample": [
+            "加入",
+            "领域",
+            "加入帮助"
+          ]
+        },
+        {
+          "id": "join_realms_server_code",
+          "cjkCount": 11,
+          "sample": [
+            "正在解析领域邀请码",
+            "邀请码",
+            "已验证"
+          ]
+        },
+        {
+          "id": "realms_plus_ended_screen",
+          "cjkCount": 14,
+          "sample": [
+            "您的",
+            "订阅已到期",
+            "星辉筑梦领域"
+          ]
+        },
+        {
+          "id": "realms_choose_realm",
+          "cjkCount": 22,
+          "sample": [
+            "选择目标领域",
+            "正式领域订阅",
+            "领域"
+          ]
+        },
+        {
+          "id": "reconcile_realm",
+          "cjkCount": 16,
+          "sample": [
+            "调和未使用的",
+            "订阅权益",
+            "检测到您的账户下有尚未绑定到世界的有效"
+          ]
+        },
+        {
+          "id": "realms_help_guides",
+          "cjkCount": 32,
+          "sample": [
+            "使用帮助与指南",
+            "帮助中心",
+            "指南目录"
+          ]
+        },
+        {
+          "id": "realms_upload_world",
+          "cjkCount": 23,
+          "sample": [
+            "上传本地世界至",
+            "星辉筑梦领域",
+            "槽位"
+          ]
+        },
+        {
+          "id": "realms_hub",
+          "cjkCount": 41,
+          "sample": [
+            "星辉筑梦领域",
+            "开始游玩",
+            "社区"
+          ]
+        },
+        {
+          "id": "realms_storage",
+          "cjkCount": 42,
+          "sample": [
+            "领域存储空间与备份清理",
+            "云端备份空间配额",
+            "已使用"
+          ]
+        },
+        {
+          "id": "realms_member_roles_and_permissions",
+          "cjkCount": 23,
+          "sample": [
+            "成员角色与权限配置",
+            "领域管理员",
+            "游戏内权限"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,725 @@
+/* ============================================================================
+ * Bedrock 1.26.71 Editor T2 Screen / Panel / Overlay / Modal Templates Styles
+ * Driven exclusively by the 52 verified --camelCase Editor ColorThemeProperties
+ * across all 4 built-in themes: dark / light / redstone / high_contrast.
+ * ========================================================================== */
+
+/* ---------- Template Stage & Theme Bar ---------- */
+
+.ed-tpl-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 54rem;
+  background-color: var(--primaryBackground4);
+  color: var(--primaryDefault);
+  position: relative;
+  overflow: hidden;
+  border: 0.2rem solid var(--panelBorder);
+}
+
+.ed-tpl-shell--compact {
+  min-height: 44rem;
+}
+
+.ed-tpl-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0.8rem;
+  background-color: var(--headerBackground);
+  border-bottom: 0.2rem solid var(--panelBorder);
+  flex-shrink: 0;
+}
+
+.ed-tpl-toolbar__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.ed-tpl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.65rem;
+  border: 0.2rem solid var(--panelBorder);
+  background-color: var(--primaryBackground2);
+  color: var(--primaryDefault);
+  font-family: var(--editorFontFamily);
+  font-size: calc(var(--editorFontSize) * 0.78);
+  cursor: pointer;
+  user-select: none;
+  line-height: 1.2;
+}
+
+.ed-tpl-chip:hover:not(:disabled) {
+  background-color: var(--primaryBackground1);
+  color: var(--primaryActive);
+}
+
+.ed-tpl-chip--active {
+  background-color: var(--confirm2);
+  border-color: var(--confirm1);
+  color: var(--confirmFill);
+  font-weight: 700;
+}
+
+.ed-tpl-chip--accent {
+  background-color: var(--info2);
+  border-color: var(--info1);
+  color: var(--infoFill);
+  font-weight: 700;
+}
+
+.ed-tpl-chip--warn {
+  background-color: var(--destroy2);
+  border-color: var(--destroy1);
+  color: var(--destroyFill);
+  font-weight: 700;
+}
+
+.ed-tpl-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ed-tpl-body--padded {
+  padding: 1.2rem;
+  overflow: auto;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 1rem;
+}
+
+/* ---------- 3D Viewport Simulation Backdrop ---------- */
+
+.ed-viewport-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 24rem;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(98, 152, 219, 0.34) 0%,
+      rgba(130, 182, 232, 0.22) 44%,
+      rgba(66, 98, 54, 0.32) 45%,
+      rgba(42, 62, 38, 0.54) 100%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.04) 0,
+      rgba(255, 255, 255, 0.04) 0.1rem,
+      transparent 0.1rem,
+      transparent 3.2rem
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.04) 0,
+      rgba(255, 255, 255, 0.04) 0.1rem,
+      transparent 0.1rem,
+      transparent 3.2rem
+    ),
+    var(--primaryBackground4);
+  outline: none;
+}
+
+.ed-viewport-stage--focused {
+  box-shadow: inset 0 0 0 0.25rem var(--viewportOutline);
+}
+
+.ed-viewport-stage--drop-active {
+  box-shadow: inset 0 0 0 0.35rem var(--hotbarOutline);
+  background-color: rgba(160, 224, 129, 0.12);
+}
+
+@keyframes edViewportErrorFlash {
+  0% {
+    box-shadow: inset 0 0 0 0.5rem var(--error);
+  }
+  70% {
+    box-shadow: inset 0 0 0 0.35rem var(--error);
+  }
+  100% {
+    box-shadow: inset 0 0 0 0 transparent;
+  }
+}
+
+.ed-viewport-stage--error-flash {
+  animation: edViewportErrorFlash 1500ms ease-out forwards;
+}
+
+.ed-viewport-horizon-grid {
+  position: absolute;
+  inset: 44% 0 0 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(180deg, rgba(30, 34, 38, 0.55) 0%, transparent 28%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.08) 0.1rem, transparent 0.1rem),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 0.1rem, transparent 0.1rem);
+  background-size: 100% 100%, 3.6rem 2.4rem, 3.6rem 2.4rem;
+  opacity: 0.65;
+}
+
+.ed-viewport-selection-box {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: 14rem;
+  height: 8.5rem;
+  transform: translate(-50%, -50%) skewX(-12deg);
+  border: 0.25rem dashed var(--viewportOutline);
+  background: rgba(219, 130, 68, 0.16);
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 0.4rem 0.6rem;
+}
+
+.ed-viewport-hud-pill {
+  position: absolute;
+  top: 0.8rem;
+  left: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.7rem;
+  background-color: rgba(30, 30, 31, 0.84);
+  border: 0.2rem solid var(--panelBorder);
+  font-size: calc(var(--editorFontSize) * 0.78);
+  z-index: 4;
+}
+
+/* ---------- Full IDE Workspace Layout ---------- */
+
+.ed-workspace-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  background-color: var(--primaryBackground4);
+}
+
+.ed-workspace-middle {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.ed-workspace-center-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.ed-workspace-center-col .ed-viewport-stage {
+  min-height: 14rem;
+}
+
+/* ---------- 3-Zone Action Bar (Left Tray | Hotbar | Right Tray) ---------- */
+
+.ed-actionbar-full {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 5.8rem;
+  padding: 0.3rem 0.6rem;
+  background-color: var(--panelBackground);
+  border-bottom: 0.2rem solid var(--panelBorder);
+  position: relative;
+  flex-wrap: wrap;
+}
+
+/* Official Bedrock 1.26.71 Hotbar 1-9 Slot Numbers (below block icon) */
+.ed-tpl-shell .ed-hotbar-slot {
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  width: 4.2rem;
+  height: 5.4rem;
+  padding: 0.2rem 0.1rem 0.1rem;
+  gap: 0.15rem;
+}
+
+.ed-tpl-shell .ed-hotbar-slot__index {
+  position: static;
+  z-index: 2;
+  font-size: 1.2rem;
+  line-height: 1.3rem;
+  font-weight: 700;
+  color: #ffffff;
+  width: 100%;
+  text-align: center;
+  text-shadow: 0 0.1rem 0 rgba(0, 0, 0, 0.85);
+}
+
+/* Prevent X/Y/Z vector inputs, status bars & drawer headers from overflowing */
+.ed-tpl-shell .ed-vector-axis > :not(.ed-vector-badge) {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.ed-tpl-shell .ed-statusbar {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  gap: 0.8rem;
+}
+
+.ed-tpl-shell .ed-statusbar > div {
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.ed-tpl-shell .ed-statusbar > div > div > :last-child {
+  width: auto !important;
+}
+
+.ed-tpl-shell .ed-panel-header {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ed-tpl-shell .ed-panel-header > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ed-tpl-shell .ed-drawer-title-clamp {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ed-actionbar-tray {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  background-color: var(--primaryBackground3);
+  border: 0.2rem solid var(--panelBorder);
+  padding: 0.2rem;
+}
+
+.ed-actionbar-center {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- Crosshair Mode Overlay ---------- */
+
+.ed-crosshair-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 2.8rem;
+  height: 2.8rem;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.ed-crosshair-reticle::before,
+.ed-crosshair-reticle::after {
+  content: '';
+  position: absolute;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 0.1rem rgba(0, 0, 0, 0.75);
+}
+
+.ed-crosshair-reticle::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 0.25rem;
+  transform: translateX(-50%);
+}
+
+.ed-crosshair-reticle::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 0.25rem;
+  transform: translateY(-50%);
+}
+
+.ed-crosshair-toast-zone {
+  position: absolute;
+  top: 1.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+}
+
+/* ---------- UI Disabled Fallback Screen ---------- */
+
+.ed-disabled-fallback {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6rem;
+  padding: 2.4rem;
+  background: radial-gradient(circle at center, rgba(49, 50, 51, 0.92), rgba(20, 20, 22, 0.96));
+  text-align: center;
+}
+
+.ed-disabled-fallback__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.2rem;
+  max-width: 44rem;
+  width: 100%;
+  padding: 2rem 2.4rem;
+  background-color: var(--panelBackground);
+  border: 0.2rem solid var(--panelBorder);
+  box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- Responsive WASD Visualizer (Control Help Panel) ---------- */
+
+.ed-wasd-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 0.8rem;
+  background-color: var(--primaryBackground3);
+  border: 0.2rem solid var(--panelBorder);
+}
+
+.ed-wasd-layout--wide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem;
+  align-items: center;
+}
+
+.ed-wasd-layout--compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  align-items: center;
+}
+
+.ed-wasd-layout--narrow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  align-items: stretch;
+}
+
+.ed-wasd-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.ed-wasd-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+.ed-control-binding-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.45rem 0.6rem;
+  background-color: var(--primaryBackground4);
+  border: 0.1rem solid var(--panelBorder);
+}
+
+/* ---------- Modal Scrim & Centered Presentation ---------- */
+
+.ed-modal-scrim {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 36rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.6rem;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.72)),
+    linear-gradient(180deg, rgba(64, 96, 134, 0.28) 0%, rgba(36, 52, 34, 0.35) 100%),
+    var(--primaryBackground4);
+  overflow: auto;
+}
+
+/* ---------- Dockable Panel Frame ---------- */
+
+.ed-panel-frame {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 72rem;
+  background-color: var(--panelBackground);
+  border: 0.2rem solid var(--panelBorder);
+  overflow: hidden;
+}
+
+.ed-panel-frame--split {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  max-width: 82rem;
+  min-height: 38rem;
+  background-color: var(--panelBackground);
+  border: 0.2rem solid var(--panelBorder);
+  overflow: hidden;
+}
+
+.ed-panel-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ed-panel-trailing {
+  width: 24rem;
+  min-width: 0;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 0.2rem solid var(--panelBorder);
+  background-color: var(--primaryBackground3);
+  overflow: hidden;
+}
+
+.ed-panel-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+/* ---------- Keyboard Settings 75vw Split Modal ---------- */
+
+.ed-kb-modal-body {
+  display: flex;
+  flex-direction: row;
+  gap: 1rem;
+  min-height: 28rem;
+  max-height: 38rem;
+}
+
+.ed-kb-sidebar {
+  width: 18rem;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border-right: 0.2rem solid var(--panelBorder);
+  padding-right: 0.8rem;
+  overflow-y: auto;
+}
+
+.ed-kb-list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  overflow-y: auto;
+  padding-right: 0.3rem;
+}
+
+/* ---------- Inline Remote Pane Modal Overlay ---------- */
+
+.ed-remote-overlay {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.2rem;
+  z-index: 15;
+}
+
+/* ---------- Annotations Markers on Viewport ---------- */
+
+.ed-annotation-pin {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  background-color: var(--panelBackground);
+  border: 0.2rem solid var(--info1);
+  color: var(--primaryActive);
+  font-size: calc(var(--editorFontSize) * 0.78);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.ed-annotation-pin--hit {
+  border-color: var(--error);
+  background-color: var(--destroy2);
+  color: var(--destroyFill);
+}
+
+/* ---------- Structure Card Grid / List ---------- */
+
+.ed-structure-grid {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.ed-structure-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem;
+  background-color: var(--primaryBackground3);
+  border: 0.2rem solid var(--panelBorder);
+  cursor: pointer;
+  text-align: left;
+}
+
+.ed-structure-card--row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.ed-structure-card--selected {
+  border-color: var(--hotbarOutline);
+  background-color: var(--primaryBackground2);
+}
+
+/* ---------- Floating Window Stage ---------- */
+
+.ed-floating-stage {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 44rem;
+  overflow: hidden;
+}
+
+/* ---------- Tutorial Dimmer & Spotlight ---------- */
+
+.ed-tutorial-stage {
+  position: relative;
+  flex: 1;
+  min-height: 40rem;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ed-tutorial-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.52);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.ed-tutorial-highlight {
+  position: relative;
+  z-index: 8;
+  outline: 0.3rem solid var(--hotbarOutline);
+  box-shadow: 0 0 0 0.4rem rgba(160, 224, 129, 0.28);
+}
+
+.ed-tutorial-window {
+  position: absolute;
+  right: 2.2rem;
+  bottom: 2.2rem;
+  width: 34rem;
+  max-width: calc(100% - 3rem);
+  z-index: 12;
+}
+
+/* ---------- Debug Info Stat Rows ---------- */
+
+.ed-debug-stat-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.ed-debug-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.6rem;
+  background-color: var(--primaryBackground4);
+  border: 0.1rem solid var(--panelBorder);
+}
+
+.ed-debug-stat-sub {
+  padding-left: 1.6rem;
+  font-size: calc(var(--editorFontSize) * 0.82);
+  color: var(--primaryMute);
+}
+
+/* ---------- Utility Helpers ---------- */
+
+.ed-inline-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.5rem;
+  background-color: var(--primaryBackground4);
+  border: 0.1rem solid var(--panelBorder);
+  color: var(--info1);
+  font-size: calc(var(--editorFontSize) * 0.74);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.ed-inline-badge--new {
+  background-color: var(--primaryAttention);
+  color: var(--secondaryDefault);
+  font-weight: 700;
+}
+
+.ed-inline-badge--warn {
+  background-color: var(--warning);
+  color: #1e1e1f;
+  font-weight: 700;
+}

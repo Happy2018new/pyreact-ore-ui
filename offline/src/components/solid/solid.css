@@ -1,0 +1,484 @@
+/*
+ * Verbatim Light-DOM stylesheets from Bedrock 1.26.71 `gameplay-solid-c229a04869e8c06efcf4.css`
+ * plus Cohtml->Browser `border-style: solid; border-width: 0;` compatibility so 9-slice
+ * `border-image` tokens render identically in Chromium/Firefox/Safari without adding box width.
+ *
+ * Covers:
+ * - `mc-container-slot-progress-decoration` (Light DOM radial & linear-decay progress)
+ * - `mc-inventory-equipment` & `mc-inventory-offhand-slot` (Light DOM slot positioning)
+ * - `SolidFloatingFocusIndicator` (`gs`, 80ms ease-in-out transition)
+ * - `SolidBundleTooltip` (`hs`, 16 dye color modes + fullness slider)
+ * - `SolidSplitAmountSelector` (`ys`, 10.8rem active slider)
+ * - `SolidGameplayTooltip` (`Cs`, 400ms hover delay + § formatting)
+ * - `SolidScrollbarTrack` touch indicator overlay mode
+ */
+
+/* ==================== 1. Slot Progress Decoration (Light DOM) ==================== */
+
+.eb942cb513691bdc700e {
+  box-sizing: border-box;
+  pointer-events: none;
+  position: absolute;
+  transition: opacity 80ms ease-in-out;
+  transition-delay: 200ms;
+  z-index: -1;
+}
+
+.eb942cb513691bdc700e .c55dd3a4041b2da211a8 {
+  animation-duration: 99ms;
+  animation-iteration-count: infinite;
+  animation-play-state: paused;
+  animation-timing-function: linear;
+  transition: opacity 80ms ease-in-out;
+  transition-delay: 200ms;
+}
+
+.eb942cb513691bdc700e .c55dd3a4041b2da211a8,
+.eb942cb513691bdc700e .ec2b471911496f5c4bb0 {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  height: 100%;
+  image-rendering: pixelated;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: 100%;
+}
+
+/* Radial progress (furnace / smoker / blastFurnace smelting ring) */
+.b9515e74ac790573f3d1.eb942cb513691bdc700e {
+  height: calc(var(--containerItemWidth) + var(--progressRadialFrameSize) * 1.5);
+  left: calc(var(--progressRadialFrameSize) * -1);
+  opacity: 0;
+  top: calc(var(--progressRadialFrameSize) * -1);
+  width: calc(var(--containerItemWidth) + var(--progressRadialFrameSize) * 1.5);
+  z-index: 2;
+}
+
+.b9515e74ac790573f3d1.eb942cb513691bdc700e.f8dcf4eab9337e845559.e83bcc3940594a099d01.b3a7ad43e46770123a59 {
+  opacity: 1;
+}
+
+.b9515e74ac790573f3d1.eb942cb513691bdc700e.f8dcf4eab9337e845559 {
+  transition-delay: 0ms;
+}
+
+.b9515e74ac790573f3d1.eb942cb513691bdc700e .c55dd3a4041b2da211a8 {
+  animation-name: var(--progressRadialAnimation);
+  border-image-slice: var(--progressRadialFillBorderImageSlice);
+  border-image-source: var(--progressRadialFillBorderImageSource);
+  border-image-width: var(--progressRadialFillBorderImageWidth);
+  transform: scaleX(-1);
+}
+
+.b9515e74ac790573f3d1.eb942cb513691bdc700e .ec2b471911496f5c4bb0 {
+  border-image-slice: var(--progressRadialBackgroundBorderImageSlice);
+  border-image-source: var(--progressRadialBackgroundBorderImageSource);
+  border-image-width: var(--progressRadialBackgroundBorderImageWidth);
+}
+
+/* Linear-decay progress (furnace fuel flame bar) */
+.c37861172edd1f7a1392.eb942cb513691bdc700e {
+  height: var(--containerItemWidth);
+  left: 0rem;
+  opacity: 1;
+  top: 0rem;
+  width: var(--containerItemWidth);
+}
+
+.c37861172edd1f7a1392.eb942cb513691bdc700e .c55dd3a4041b2da211a8 {
+  border-image-slice: var(--progressLinearFillBorderImageSlice);
+  border-image-source: var(--progressLinearFillBorderImageSource);
+  border-image-width: var(--progressLinearFillBorderImageWidth);
+  opacity: 0;
+}
+
+.c37861172edd1f7a1392.eb942cb513691bdc700e .ec2b471911496f5c4bb0 {
+  border-image-slice: var(--progressLinearBackgroundBorderImageSlice);
+  border-image-source: var(--progressLinearBackgroundBorderImageSource);
+  border-image-width: var(--progressLinearBackgroundBorderImageWidth);
+}
+
+.c37861172edd1f7a1392.eb942cb513691bdc700e.f8dcf4eab9337e845559.b3a7ad43e46770123a59
+  .c55dd3a4041b2da211a8 {
+  opacity: 1;
+  transition-delay: 0ms;
+}
+
+.c37861172edd1f7a1392.eb942cb513691bdc700e .c55dd3a4041b2da211a8 {
+  animation-name: var(--progressLinearAnimation);
+}
+
+/* ==================== 2. Light-DOM Inventory Slot Wrappers ==================== */
+
+.c0d6d901ea5613c5f0cd {
+  --containerSlotColumn: 0;
+  --containerSlotRow: 0;
+  left: calc(var(--containerItemWidth) * var(--containerSlotColumn));
+  position: absolute;
+  top: calc(var(--containerItemHeight) * var(--containerSlotRow));
+}
+
+.f002dae163545d7f4bbd {
+  left: calc(var(--containerPaperdollInset) * -1);
+  position: absolute;
+  top: 0;
+}
+
+/* ==================== 3. Floating Focus Indicator (`gs`) ==================== */
+
+.b9a906f2527a16512f9f {
+  box-sizing: border-box;
+  display: none;
+  pointer-events: none;
+  position: fixed;
+  transition:
+    left 80ms ease-in-out,
+    top 80ms ease-in-out,
+    width 80ms ease-in-out,
+    height 80ms ease-in-out;
+  z-index: 999;
+}
+
+.c18fae39293b1ecc8151 {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  border-image-slice: var(--floatingFocusIndicatorBorderImageSlice);
+  border-image-source: var(--floatingFocusIndicatorBorderImageSource);
+  border-image-width: var(--floatingFocusIndicatorBorderImageWidth);
+  bottom: -0.2rem;
+  image-rendering: pixelated;
+  left: -0.4rem;
+  position: absolute;
+  right: -0.2rem;
+  top: -0.4rem;
+}
+
+/* ==================== 4. Bundle Tooltip (`hs`) ==================== */
+
+.a6ab0ca082e2331631f3 {
+  box-sizing: border-box;
+  left: 0;
+  opacity: 0;
+  padding-bottom: 0.4rem;
+  padding-top: 0.4rem;
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  z-index: 999;
+}
+
+.a6ab0ca082e2331631f3.solid-contained {
+  position: relative;
+  left: auto;
+  top: auto;
+  opacity: 1;
+  pointer-events: auto;
+  z-index: auto;
+  display: inline-block;
+}
+
+.e60b1025ddf47f293eb4 {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  position: relative;
+  border-image-slice: var(--bundlePanelBorderImageSlice);
+  border-image-source: var(--bundlePanelBorderImageSource);
+  border-image-width: var(--bundlePanelBorderImageWidth);
+  color: var(--bundleTextColor);
+  filter: drop-shadow(0.2rem 0.2rem 0rem rgba(0, 0, 0, 0.25));
+  image-rendering: pixelated;
+  padding-bottom: var(--bundlePanelPadding);
+  padding-left: var(--bundlePanelPadding);
+  padding-right: var(--bundlePanelPadding);
+  padding-top: var(--bundlePanelPadding);
+  text-shadow: var(--bundleTextShadow);
+}
+
+.d544b33f947bd74343af {
+  background-image: var(--bundleTooltipDecorationBackgroundImage);
+  background-position-x: 50%;
+  background-repeat: no-repeat;
+  background-size: var(--bundleTooltipDecorationBackgroundSize);
+  height: var(--bundleTooltipDecorationHeight);
+  image-rendering: pixelated;
+  left: 0;
+  position: absolute;
+  right: 0;
+  top: var(--bundleTooltipDecorationTop);
+}
+
+.b14f1a6823948b5448b6 {
+  font-family: var(--typographyBodyFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--typographyBodyFontSize);
+  margin-bottom: var(--bundleTooltipTitleMarginBottom);
+  margin-top: var(--bundleTooltipTitleMarginTop);
+  max-width: calc(var(--bundleTooltipSlotSize) * 4);
+}
+
+.f27a611223eb5b3f6cf7 {
+  height: var(--bundleSpacingSize);
+  width: var(--bundleSpacingSize);
+}
+
+.fc37a1cfcc4508363a9e {
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap-reverse;
+  width: calc(var(--bundleTooltipSlotSize) * 4);
+}
+
+.a20e0b6e29af128182ea {
+  display: none;
+}
+
+.a3d398aa8adf9153729b {
+  color: var(--bundleTextDescriptionColor);
+  font-family: var(--typographyBodyFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--typographyBodyFontSize);
+  width: calc(var(--bundleTooltipSlotSize) * 4);
+}
+
+.a87eee7b4c58a500f4fc {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  border-image-slice: var(--bundleItemSlotDefaultBorderImageSlice);
+  border-image-source: var(--bundleItemSlotDefaultBorderImageSource);
+  border-image-width: var(--bundleItemSlotDefaultBorderImageWidth);
+  height: var(--bundleTooltipSlotSize);
+  image-rendering: pixelated;
+  position: relative;
+  width: var(--bundleTooltipSlotSize);
+}
+
+.f0aee919fc148a14dc59 {
+  border-image-slice: var(--bundleItemSlotHighlightBorderImageSlice);
+  border-image-source: var(--bundleItemSlotHighlightBorderImageSource);
+  border-image-width: var(--bundleItemSlotHighlightBorderImageWidth);
+}
+
+.c681c3ee95fdc8d69926 {
+  background-repeat: no-repeat;
+  background-size: 3.2rem 3.2rem;
+  height: 3.2rem;
+  image-rendering: pixelated;
+  left: var(--containerItemItemImageLeft);
+  position: absolute;
+  top: var(--containerItemItemImageTop);
+  width: 3.2rem;
+}
+
+.eaa4d69ceb75622f9666 {
+  bottom: var(--containerItemAmountBottom);
+  line-height: var(--containerItemAmountLineHeight);
+  position: absolute;
+  right: var(--containerItemAmountRight);
+}
+
+.ac562b9f900e0952d788,
+.eaa4d69ceb75622f9666 {
+  color: var(--containerItemAmountDefaultColor);
+  font-family: var(--containerItemAmountFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--containerItemAmountFontSize);
+  text-shadow: var(--containerItemAmountDefaultTextShadow);
+}
+
+.ac562b9f900e0952d788 {
+  height: var(--bundleTooltipSlotSize);
+  line-height: var(--bundleTooltipSlotSize);
+  text-align: center;
+  width: var(--bundleTooltipSlotSize);
+}
+
+.dfdaf178ef09ef9e9f88 {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  border-image-slice: var(--progressBarSliderBackgroundBorderImageSlice);
+  border-image-source: var(--progressBarSliderBackgroundBorderImageSource);
+  border-image-width: var(--progressBarSliderBackgroundBorderImageWidth);
+  height: var(--progressBarSliderHeight);
+  image-rendering: pixelated;
+  position: relative;
+}
+
+.f4a1cabc72d736be0c96 {
+  border-image-slice: var(--progressBarSliderNegativeBackgroundBorderImageSlice);
+  border-image-source: var(--progressBarSliderNegativeBackgroundBorderImageSource);
+  border-image-width: var(--progressBarSliderNegativeBackgroundBorderImageWidth);
+}
+
+.ca777a1cc24118177da0 {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  border-image-slice: var(--progressBarSliderFillBorderImageSlice);
+  border-image-source: var(--progressBarSliderFillBorderImageSource);
+  border-image-width: var(--progressBarSliderFillBorderImageWidth);
+  bottom: 0;
+  image-rendering: pixelated;
+  left: 0;
+  min-width: var(--progressBarSliderFillMinWidth);
+  position: absolute;
+  top: 0;
+}
+
+.f4a1cabc72d736be0c96 .ca777a1cc24118177da0 {
+  border-image-slice: var(--progressBarSliderNegativeFillBorderImageSlice);
+  border-image-source: var(--progressBarSliderNegativeFillBorderImageSource);
+  border-image-width: var(--progressBarSliderNegativeFillBorderImageWidth);
+}
+
+.bff84a7c4a8456d1423c .ca777a1cc24118177da0 {
+  opacity: 0;
+}
+
+.cc577941f171653052c1 {
+  align-items: center;
+  color: var(--progressBarSliderLabelColor);
+  font-family: var(--progressBarSliderLabelFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--progressBarSliderLabelFontSize);
+  justify-content: center;
+  padding-bottom: var(--progressBarSliderLabelPaddingBottom);
+  padding-top: var(--progressBarSliderLabelPaddingTop);
+  position: relative;
+  text-align: center;
+  text-shadow: var(--progressBarSliderLabelTextShadow);
+  z-index: 1;
+}
+
+/* ==================== 5. Split Amount Selector (`ys`) ==================== */
+
+.e61f0f8ad2a56a43c6ca {
+  box-sizing: border-box;
+  left: 0;
+  opacity: 0;
+  padding-bottom: 0.8rem;
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  z-index: 1001;
+}
+
+.e61f0f8ad2a56a43c6ca.solid-contained {
+  position: relative;
+  left: auto;
+  top: auto;
+  opacity: 1;
+  pointer-events: auto;
+  z-index: auto;
+  display: inline-block;
+  padding-bottom: 0;
+}
+
+.bf6a954b94b234b4b034 {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  border-image-slice: var(--progressBarSliderBackgroundBorderImageSlice);
+  border-image-source: var(--progressBarSliderBackgroundBorderImageSource);
+  border-image-width: var(--progressBarSliderBackgroundBorderImageWidth);
+  display: flex;
+  flex-direction: column;
+  height: var(--progressBarSliderHeight);
+  image-rendering: pixelated;
+  position: relative;
+  width: 10.8rem;
+}
+
+.a4e33b8ac94634cd0665 {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  border-image-slice: var(--progressBarSliderActiveFillBorderImageSlice);
+  border-image-source: var(--progressBarSliderActiveFillBorderImageSource);
+  border-image-width: var(--progressBarSliderActiveFillBorderImageWidth);
+  bottom: 0;
+  image-rendering: pixelated;
+  left: 0;
+  min-width: var(--progressBarSliderFillMinWidth);
+  position: absolute;
+  top: 0;
+}
+
+.ec53dd45e72d28c85d4e {
+  align-items: center;
+  color: var(--progressBarSliderLabelColor);
+  display: flex;
+  flex-direction: row;
+  font-family: var(--progressBarSliderLabelFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--progressBarSliderLabelFontSize);
+  justify-content: center;
+  padding-bottom: var(--progressBarSliderLabelPaddingBottom);
+  padding-top: var(--progressBarSliderLabelPaddingTop);
+  position: relative;
+  text-align: center;
+  text-shadow: var(--progressBarSliderLabelTextShadow);
+  z-index: 1;
+}
+
+/* ==================== 6. Gameplay Tooltip (`Cs`) ==================== */
+
+.ac1f39c52a262a90b571 {
+  box-sizing: border-box;
+  left: 0;
+  opacity: 0;
+  padding-bottom: 0.4rem;
+  padding-top: 0.4rem;
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  z-index: 999;
+}
+
+.ac1f39c52a262a90b571.solid-contained {
+  position: relative;
+  left: auto;
+  top: auto;
+  opacity: 1;
+  pointer-events: auto;
+  z-index: auto;
+  display: inline-block;
+  padding: 0;
+}
+
+.b30b2d7990b39fa4e114:before {
+  background-image: var(--tooltipBorderImageSource);
+  content: '';
+}
+
+.b30b2d7990b39fa4e114 {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 0;
+  align-items: flex-start;
+  border-image-slice: var(--tooltipBorderImageSlice);
+  border-image-source: var(--tooltipBorderImageSource);
+  border-image-width: var(--tooltipBorderImageWidth);
+  color: var(--tooltipTextColor);
+  font-family: var(--typographyBodyFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--typographyBodyFontSize);
+  image-rendering: pixelated;
+  line-height: var(--typographyBodyLineHeight);
+  max-width: 30rem;
+  min-height: var(--typographyBodyLineHeight);
+  padding-bottom: 0.6rem;
+  padding-left: 1.2rem;
+  padding-right: 1.2rem;
+  padding-top: 0.8rem;
+  text-align: left;
+  text-shadow: var(--tooltipTextShadow);
+}
+
+.b30b2d7990b39fa4e114 p {
+  margin-bottom: 0;
+  margin-top: var(--typographyParagraphSpacing);
+}
+
+.b30b2d7990b39fa4e114 p:first-child {
+  margin-top: 0;
+}

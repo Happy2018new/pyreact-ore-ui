@@ -1,0 +1,397 @@
+/* ============================================================================
+ * Cohtml (Coherent Gameface / Renoir) -> Chromium Compatibility Layer
+ * Official Bedrock 1.26.71 Ore UI Offline Harness
+ *
+ * Usage:
+ *   Set `data-ore-entry="<entry>"` on `<html>` (e.g., "index.html",
+ *   "gameplay.html", "gameplay-react.html", "gameplay-solid.html",
+ *   "editor-menu.html", "editor-project.html") and include:
+ *     <link rel="stylesheet" href="/harness-static/cohtml_compat.css">
+ *
+ * Design guarantees:
+ *   - All Cohtml UA defaults use zero-specificity `:where(...)` so official
+ *     hbui stylesheets always take precedence regardless of <head> link order.
+ *   - Never sets outer-tree `position`/`flex-shrink` rules that could clobber
+ *     SolidJS Shadow DOM `:host` declarations (CSS Scoping Level 1 rule).
+ *   - Renoir half-border centerline compositing targets ONLY verified same-node
+ *     opaque-background + semi-transparent-bevel elements, leaving all buttons,
+ *     images, `<Fm>` overlay nodes, and 9-slice `border-image` controls intact.
+ * ============================================================================ */
+
+/* ============================================================================
+ * 1. Global Viewport & Root Container Normalization
+ *    - Matches Cohtml's full-viewport surface with no browser body margin.
+ *    - Especially required for `gameplay-solid.html`, whose bundle CSS omits
+ *      the `body { margin: 0; height: 100vh; overflow: hidden; }` rule.
+ * ============================================================================ */
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* ============================================================================
+ * 2. Entry-Scoped Offline Backdrop Canvases
+ *    - In Bedrock, Cohtml composites transparently over the C++ 3D renderer
+ *      (title cubemap panorama for Menus; 3D world / dim layer for Gameplay
+ *      and Editor). In Chromium offline, substitute the official panorama or
+ *      Ore UI dark canvas `#1e1e1f` instead of Chromium's white `#ffffff`.
+ * ============================================================================ */
+html[data-ore-entry="index.html"] body {
+  background: #1e1e1f
+    url("/hbui/assets/background-main-86595edd008e768d7b99.png")
+    center / cover no-repeat fixed !important;
+}
+
+html[data-ore-entry="index.html"] #root {
+  background: transparent !important;
+}
+
+html[data-ore-entry="gameplay.html"],
+html[data-ore-entry="gameplay.html"] body,
+html[data-ore-entry="gameplay.html"] #root,
+html[data-ore-entry="gameplay-react.html"],
+html[data-ore-entry="gameplay-react.html"] body,
+html[data-ore-entry="gameplay-react.html"] #root,
+html[data-ore-entry="gameplay-solid.html"],
+html[data-ore-entry="gameplay-solid.html"] body,
+html[data-ore-entry="gameplay-solid.html"] #root,
+html[data-ore-entry="editor-menu.html"],
+html[data-ore-entry="editor-menu.html"] body,
+html[data-ore-entry="editor-menu.html"] #root,
+html[data-ore-entry="editor-project.html"],
+html[data-ore-entry="editor-project.html"] body,
+html[data-ore-entry="editor-project.html"] #root {
+  background: #1e1e1f;
+}
+
+/* ============================================================================
+ * 3. Cohtml / Gameface UA Defaults & Custom Tag Normalization
+ *    - Cohtml defaults `box-sizing: border-box` on all elements (0 official CSS
+ *      files declare `box-sizing`) and `flex-shrink: 0` on flex items (whereas
+ *      Chromium defaults to `content-box` and `flex-shrink: 1`).
+ *    - Matches the official `div{...}` reset from `index-*.css` / `gameplay-*.css`
+ *      and extends it to literal `<fast-div>` tags and `gameplay-solid.html`
+ *      Light DOM `<div>` nodes (providing `border-style: solid; border-width: 0`
+ *      so border-width-only rules and 9-slice border-image controls paint cleanly).
+ *    - SolidJS custom elements (`mc-panel`, `mc-layout`) carefully avoid setting
+ *      outer-tree properties that would override Shadow DOM `:host` rules.
+ * ============================================================================ */
+:where(*, *::before, *::after) {
+  box-sizing: border-box;
+}
+
+:where(div, fast-div) {
+  align-items: stretch;
+  border-style: solid;
+  border-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  margin: 0;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  position: relative;
+}
+
+:where(fast-text, fast-span) {
+  display: inline;
+  box-sizing: border-box;
+}
+
+:where(img, fast-img) {
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+:where(fast-img) {
+  display: inline-block;
+}
+
+:where(mc-panel) {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Do NOT set `position: relative` on defined `mc-layout` because outer-tree
+   rules beat Shadow DOM `:host { position: fixed; ... }` in Chromium! */
+:where(mc-layout) {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+}
+
+:where(mc-layout:not(:defined)) {
+  position: fixed;
+  inset: 0;
+}
+
+/* Cohtml `[cohinline]` HTML attribute (used by Typography.FormattingCodes for
+   `§`-colored runs): forces an inline formatting context rather than column flex. */
+div[cohinline],
+fast-div[cohinline] {
+  display: block;
+}
+
+/* ============================================================================
+ * 4. Native Browser Control Leak Suppression
+ *    - Cohtml never draws Chromium UA fonts on inputs/textareas/buttons/selects,
+ *      never draws `<input type="number">` spin arrows or `<input type="search">`
+ *      cancel buttons, never draws `<textarea>` corner resize handles, never
+ *      draws native browser focus rings, and never draws OS scrollbars.
+ *    - Note: Shadow DOM scrollbars inside `gameplay-solid.html` are additionally
+ *      suppressed inside `attachShadow` by `cohtml_mock_engine.js`.
+ * ============================================================================ */
+:where(input, textarea, button, select) {
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+:where(textarea) {
+  resize: none;
+}
+
+:where(input, textarea):focus,
+:where(input, textarea):focus-visible {
+  outline: none;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none !important;
+  margin: 0 !important;
+  display: none !important;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield !important;
+  appearance: textfield !important;
+}
+
+input[type="search"]::-webkit-search-decoration,
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-results-button,
+input[type="search"]::-webkit-search-results-decoration {
+  -webkit-appearance: none !important;
+  display: none !important;
+}
+
+*,
+*::before,
+*::after {
+  scrollbar-width: none !important;
+}
+
+*::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Disable Chromium Scroll Anchoring on Ore UI scroll views (Cohtml does not
+   implement scroll-anchoring; Chromium's anchoring can snap scrollTop on
+   image decode or hover-style mutations inside flex-column scrollers). */
+.d62d29d55d18e631abca,
+[data-testid="scroll-view"] {
+  overflow-anchor: none !important;
+}
+
+/* ============================================================================
+ * 5. Cohtml Renoir Half-Border Centerline Compositing (Bevel Elements)
+ *
+ *    In Cohtml's Renoir renderer, element backgrounds clip to the border
+ *    centerline (half-border inset = 0.1rem on each side with a 0.2rem border),
+ *    whereas Chromium's default `background-clip: border-box` fills underneath
+ *    the entire 0.2rem border.
+ *
+ *    When an element combines an OPAQUE background and a SEMI-TRANSPARENT 0.2rem
+ *    bevel border on the SAME DOM node, Renoir composites the outer 0.1rem over
+ *    the parent and the inner 0.1rem over self, producing Bedrock's signature
+ *    crisp double-bevel groove.
+ *
+ *    Separate `<Fm effect="bevel|specular">` overlay children (`.f6d6aa66f29a3c0f94bb`),
+ *    buttons (`_g`), panels (`kg`), list items (`QV`), images, and 9-slice
+ *    `border-image` controls are unaffected and MUST NOT be matched here.
+ * ============================================================================ */
+
+/* 5a. SideMenu items (`index.html` & `editor-menu.html`):
+ *     `.a9a2aa9391ba4148dad6` (selected) / `.aed28ff95c5f041a25dd` (hovered)
+ *     Top + bottom 0.2rem bevel (`left/right: 0`). Covers `vanilla-neutral80`,
+ *     `vanilla-neutralAlpha60`, and `realms-neutral80`. */
+html[data-ore-entry="index.html"] .a9a2aa9391ba4148dad6.vanilla-neutral80-background-select,
+html[data-ore-entry="index.html"] .aed28ff95c5f041a25dd.vanilla-neutral80-background-select,
+html[data-ore-entry="index.html"] .aed28ff95c5f041a25dd.vanilla-neutral80-background-interactive,
+html[data-ore-entry="index.html"] .a9a2aa9391ba4148dad6.vanilla-neutralAlpha60-background-select,
+html[data-ore-entry="index.html"] .aed28ff95c5f041a25dd.vanilla-neutralAlpha60-background-select,
+html[data-ore-entry="index.html"] .aed28ff95c5f041a25dd.vanilla-neutralAlpha60-background-interactive,
+html[data-ore-entry="index.html"] .a9a2aa9391ba4148dad6.realms-neutral80-background-select,
+html[data-ore-entry="index.html"] .aed28ff95c5f041a25dd.realms-neutral80-background-select,
+html[data-ore-entry="index.html"] .aed28ff95c5f041a25dd.realms-neutral80-background-interactive,
+html[data-ore-entry="editor-menu.html"] .a9a2aa9391ba4148dad6.vanilla-neutral80-background-select,
+html[data-ore-entry="editor-menu.html"] .aed28ff95c5f041a25dd.vanilla-neutral80-background-select,
+html[data-ore-entry="editor-menu.html"] .aed28ff95c5f041a25dd.vanilla-neutral80-background-interactive,
+html[data-ore-entry="editor-menu.html"] .a9a2aa9391ba4148dad6.vanilla-neutralAlpha60-background-select,
+html[data-ore-entry="editor-menu.html"] .aed28ff95c5f041a25dd.vanilla-neutralAlpha60-background-select,
+html[data-ore-entry="editor-menu.html"] .aed28ff95c5f041a25dd.vanilla-neutralAlpha60-background-interactive,
+html[data-ore-entry="editor-menu.html"] .a9a2aa9391ba4148dad6.realms-neutral80-background-select,
+html[data-ore-entry="editor-menu.html"] .aed28ff95c5f041a25dd.realms-neutral80-background-select,
+html[data-ore-entry="editor-menu.html"] .aed28ff95c5f041a25dd.realms-neutral80-background-interactive {
+  background-color: transparent !important;
+  background-image: linear-gradient(#48494a, #48494a) !important;
+  background-origin: border-box !important;
+  background-position: center !important;
+  background-size: 100% calc(100% - 0.2rem) !important;
+  background-repeat: no-repeat !important;
+}
+
+html[data-ore-entry="index.html"] .a9a2aa9391ba4148dad6.pressed,
+html[data-ore-entry="index.html"] .aed28ff95c5f041a25dd.pressed,
+html[data-ore-entry="editor-menu.html"] .a9a2aa9391ba4148dad6.pressed,
+html[data-ore-entry="editor-menu.html"] .aed28ff95c5f041a25dd.pressed {
+  background-image: linear-gradient(#242425, #242425) !important;
+}
+
+/* 5b. ServerForm action footer (`index.html` & `editor-menu.html`):
+ *     `.b632b0969f9ddc017b4b.eaa54b2e246f7b68995f` + `neutral` background + bevel.
+ *     Top + bottom 0.2rem bevel (`left/right: 0`), surface `#48494a`. */
+html[data-ore-entry="index.html"] .b632b0969f9ddc017b4b.eaa54b2e246f7b68995f.vanilla-neutral-background.vanilla-neutral-bevel,
+html[data-ore-entry="index.html"] .b632b0969f9ddc017b4b.eaa54b2e246f7b68995f.realms-neutral-background.realms-neutral-bevel,
+html[data-ore-entry="editor-menu.html"] .b632b0969f9ddc017b4b.eaa54b2e246f7b68995f.vanilla-neutral-background.vanilla-neutral-bevel,
+html[data-ore-entry="editor-menu.html"] .b632b0969f9ddc017b4b.eaa54b2e246f7b68995f.realms-neutral-background.realms-neutral-bevel {
+  background-color: transparent !important;
+  background-image: linear-gradient(#48494a, #48494a) !important;
+  background-origin: border-box !important;
+  background-position: center !important;
+  background-size: 100% calc(100% - 0.2rem) !important;
+  background-repeat: no-repeat !important;
+}
+
+/* 5c. ScreenshotShowcase pagination bar (`index.html`):
+ *     `.a6d8659604d29bf723cd` + `neutral80` background (`#313233`) + bevel.
+ *     Top-only 0.2rem bevel (`bottom/left/right: 0`) -> inset top by 0.1rem. */
+html[data-ore-entry="index.html"] .a6d8659604d29bf723cd.vanilla-neutral80-background.vanilla-neutral80-bevel,
+html[data-ore-entry="index.html"] .a6d8659604d29bf723cd.realms-neutral80-background.realms-neutral80-bevel {
+  background-color: transparent !important;
+  background-image: linear-gradient(#313233, #313233) !important;
+  background-origin: border-box !important;
+  background-position: bottom !important;
+  background-size: 100% calc(100% - 0.1rem) !important;
+  background-repeat: no-repeat !important;
+}
+
+/* 5d. RealmsFeedModeration footer cells (`index.html`):
+ *     `.abd147bf39cba2712e40` + `neutral` background (`#48494a`) + bevel.
+ *     All-4-sides 0.2rem bevel -> inset 0.1rem on every edge. */
+html[data-ore-entry="index.html"] .abd147bf39cba2712e40.vanilla-neutral-background.vanilla-neutral-bevel,
+html[data-ore-entry="index.html"] .abd147bf39cba2712e40.realms-neutral-background.realms-neutral-bevel {
+  background-color: transparent !important;
+  background-image: linear-gradient(#48494a, #48494a) !important;
+  background-origin: border-box !important;
+  background-position: center !important;
+  background-size: calc(100% - 0.2rem) calc(100% - 0.2rem) !important;
+  background-repeat: no-repeat !important;
+}
+
+/* 5e. Editor Project inspector/pane header bar (`editor-project.html`):
+ *     `.ac10f6d2ad1c253895ec` combines `var(--titleBarBackground)` with static
+ *     0.2rem top `rgba(255,255,255,0.1)` and bottom `rgba(0,0,0,0.3)` borders. */
+html[data-ore-entry="editor-project.html"] .ac10f6d2ad1c253895ec {
+  background-color: transparent !important;
+  background-image: linear-gradient(var(--titleBarBackground), var(--titleBarBackground)) !important;
+  background-origin: border-box !important;
+  background-position: center !important;
+  background-size: 100% calc(100% - 0.2rem) !important;
+  background-repeat: no-repeat !important;
+}
+
+/* ============================================================================
+ * 6. Gameplay-Specific Compatibility Fixes (`gameplay.html` & `gameplay-react.html`)
+ * ============================================================================ */
+
+/* 6a. `Trade.Offer` inline item icons:
+ *     In `gameplay.js` / `gameplay-react.js`, `Trade.Offer` reuses the slot item
+ *     image component (`WS` -> `.e96d2bbd1477d4e72350`) inline inside the flex
+ *     row `.a3b49c773d5f4f7f1f29`. Because `.e96d2bbd1477d4e72350` declares
+ *     `position: absolute; top/left: var(--containerItemItemImage*)`, visible
+ *     offer icons overlap sibling text in Chromium unless restored to static flow
+ *     (while keeping hidden secondary slots `.e6f8da07baecace64c9b` hidden). */
+html[data-ore-entry="gameplay.html"] .a3b49c773d5f4f7f1f29,
+html[data-ore-entry="gameplay-react.html"] .a3b49c773d5f4f7f1f29 {
+  align-items: center !important;
+  gap: 0.4rem !important;
+  flex-wrap: nowrap !important;
+}
+
+html[data-ore-entry="gameplay.html"] .a3b49c773d5f4f7f1f29 .e96d2bbd1477d4e72350:not(.e6f8da07baecace64c9b),
+html[data-ore-entry="gameplay-react.html"] .a3b49c773d5f4f7f1f29 .e96d2bbd1477d4e72350:not(.e6f8da07baecace64c9b) {
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+  flex-shrink: 0 !important;
+}
+
+/* 6b. DDUI `pack://styling/data-driven-style.css` safe fallback defaults:
+ *     Zero-specificity `:where(...)` fallback of the verified 41 C++ DDUI default
+ *     tokens (sub_1479E50D0) strictly scoped to DDUI form containers ONLY — never
+ *     touching `.gameplay` container panels, and cleanly overridden whenever
+ *     `pack://styling/data-driven-style.css` or `.gameplay .modalForm` loads. */
+:where(html[data-ore-entry="gameplay.html"], html[data-ore-entry="gameplay-react.html"])
+  :where(.modalForm, .ddui-defaults, .ddui-style-id-default, .ddui-style-id-minecraft_default, .f7d5bced95b2cf5a321b .default) {
+  --panelPaddingLeft: 0.4rem;
+  --panelPaddingRight: 0.4rem;
+  --panelBorderImageSource: url("/hbui/assets/neutral-elevated-control-panel-959f59be1463847c54aa.png");
+  --panelBorderImageSlice: 4 4 6 4 fill;
+  --panelBorderTopWidth: 0.8rem;
+  --panelBorderRightWidth: 0.8rem;
+  --panelBorderBottomWidth: 1.2rem;
+  --panelBorderLeftWidth: 0.8rem;
+  --panelBorderImageWidth: 0.8rem 0.8rem 1.2rem 0.8rem;
+  --panelBorderImageOutset: 0 0 0 0;
+  --panelTextPaddingLeft: 1.2rem;
+  --panelTextPaddingRight: 1.2rem;
+  --panelTextMarginTop: 0;
+  --panelClosePaddingTop: 1.8rem;
+  --panelClosePaddingLeft: 0.8rem;
+  --panelClosePaddingRight: 1.4rem;
+  --panelCloseMarginTop: 0;
+  --panelCloseMarginBottom: 0;
+  --typographyParagraphOverflowWrap: break-word;
+  --typographyColor: #ffffff;
+  --typographyHoverableColor: #EBEBEB;
+  --typographyShadow: 0.2rem 0.2rem rgba(0, 0, 0, 0.4);
+  --typographyOverflowWrap: break-word;
+  --flexPaddingLeft: 2.4rem;
+  --flexPaddingRight: 2.4rem;
+  --formButtonPaddingLeft: 2.4rem;
+  --formButtonPaddingRight: 2.4rem;
+  --formButtonPaddingTop: 0.1rem;
+  --formButtonPaddingBottom: 0.1rem;
+  --formButtonHorizontalPaddingBetweenLeft: 0.1rem;
+  --formButtonHorizontalPaddingBetweenRight: 0.1rem;
+  --formDividerHeight: 0.4rem;
+  --formDividerBorderBottomStyle: solid;
+  --formDividerBorderBottomWidth: 0.2rem;
+  --formDividerBorderBottomColor: rgba(255, 255, 255, 0.1);
+  --formDividerBorderTopStyle: solid;
+  --formDividerBorderTopWidth: 0.2rem;
+  --formDividerBorderTopColor: rgba(0, 0, 0, 0.3);
+  --formDividerMarginTop: 1.2rem;
+  --formDividerMarginBottom: 1.2rem;
+  --formImagePaddingLeft: 2.4rem;
+  --formImagePaddingRight: 2.4rem;
+  --formImagePaddingTop: 0.1rem;
+  --formImagePaddingBottom: 0.1rem;
+}

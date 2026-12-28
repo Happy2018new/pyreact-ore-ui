@@ -1,0 +1,1617 @@
+/* ==========================================================================
+ * Bedrock 1.26.71 Ore UI — Menus Core Flow T2 Screen Templates Stylesheet
+ * Pixel-faithful proportions matching Official Bedrock 1.26.71 Harness Oracle:
+ *   - 1rem = 5 * guiScale px (0.2rem = 1 logical px)
+ *   - Neutral surface palette: #48494a / #313233 / #242425 / #1e1e1f
+ *   - Translucent panorama backdrops across MainMenu, Play, Edit/Create World
+ * ========================================================================== */
+
+.ore-t2-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 54rem;
+  overflow: hidden;
+  background-color: #313233;
+  color: #ffffff;
+  font-family: 'Minecraft Seven v2', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+.ore-t2-screen *,
+.ore-t2-screen *::before,
+.ore-t2-screen *::after {
+  box-sizing: border-box;
+}
+
+.ore-t2-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.ore-t2-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ore-t2-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+}
+
+.ore-t2-pixel-icon-20 {
+  width: 2rem;
+  height: 2rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  display: block;
+}
+
+.ore-t2-pixel-icon-24 {
+  width: 2.2rem;
+  height: 2.2rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  display: block;
+}
+
+/* Official Top NavigationBar Flush Right Social Button: `| [Friends] 社交 (2)` */
+.ore-t2-topbar-social-btn {
+  appearance: none;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  height: 100%;
+  min-height: 4rem;
+  padding: 0 1.8rem;
+  margin-right: -0.8rem;
+  background-color: transparent;
+  border: 0;
+  border-left: 0.2rem solid #b1b2b5;
+  color: #1e1e1f;
+  font-family: inherit;
+  font-size: 1.5rem;
+  line-height: 2rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ore-t2-topbar-social-btn:hover {
+  background-color: rgba(0, 0, 0, 0.08);
+}
+
+/* ==================== Redirect / Alias Banner ==================== */
+
+.ore-t2-redirect-strip {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.8rem 1.2rem;
+  padding: 0.8rem 1.4rem;
+  background-color: #242425;
+  border-bottom: 0.2rem solid #1e1e1f;
+  flex: 0 0 auto;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  z-index: 6;
+}
+
+.ore-t2-redirect-meta {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  flex: 1 1 28rem;
+  min-width: 0;
+}
+
+.ore-t2-code-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.7rem;
+  background-color: #1e1e1f;
+  border: 0.2rem solid #58585a;
+  color: #a0e081;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 1.2rem;
+  line-height: 1.6rem;
+  max-width: 100%;
+  word-break: break-all;
+}
+
+/* ==================== Main Menu Screen (Official 1.26.71 Parity) ==================== */
+
+.ore-t2-mainmenu {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: #1e1e1f;
+  overflow: hidden;
+}
+
+.ore-t2-panorama-bg {
+  position: absolute;
+  inset: 0;
+  background-image: url('/hbui/assets/background-main-86595edd008e768d7b99.png');
+  background-position: 50% 50%;
+  background-size: cover;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.ore-t2-panorama-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(20, 22, 26, 0.42) 0%,
+    rgba(20, 22, 26, 0.22) 38%,
+    rgba(20, 22, 26, 0.76) 100%
+  );
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ore-t2-panorama-scrim--mainmenu {
+  background: linear-gradient(
+    180deg,
+    rgba(16, 18, 22, 0.08) 0%,
+    rgba(16, 18, 22, 0.04) 55%,
+    rgba(16, 18, 22, 0.28) 100%
+  );
+}
+
+.ore-t2-mainmenu-layer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.ore-t2-mainmenu-topbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 2rem 2.4rem 0.6rem 2.4rem;
+  gap: 1rem;
+  flex: 0 0 auto;
+}
+
+.ore-t2-mainmenu-top-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1rem;
+}
+
+.ore-t2-mainmenu-inbox-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.ore-t2-coral-dot {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.35rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  background-color: #ff6b6b;
+  border: 0.15rem solid #1e1e1f;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.ore-t2-mainmenu-social-btn {
+  min-width: 11.6rem;
+}
+
+.ore-t2-mainmenu-scroll-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.ore-t2-mainmenu-stage {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex: 1;
+  min-height: 0;
+  padding: 0 5% 0 7%;
+  gap: 3.2rem;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-mainmenu-stage {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6rem;
+  padding: 1.2rem 1.4rem 0 1.4rem;
+}
+
+.ore-t2-mainmenu-left-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  align-self: center;
+  width: 100%;
+  max-width: 34rem;
+  gap: 1rem;
+  margin-top: 3rem;
+  margin-bottom: 4rem;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-mainmenu-left-col {
+  align-items: center;
+  margin-top: 0.4rem;
+  margin-bottom: 0;
+}
+
+.ore-t2-mainmenu-buttons {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 0.8rem;
+}
+
+.ore-t2-mainmenu-doll-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  margin-right: 2%;
+}
+
+.ore-t2-mainmenu-doll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* Hide T1 PaperDoll debug helper caption ("↔ Drag to rotate (0°)") while keeping drag rotation interactive */
+.ore-t2-mainmenu-doll .ore-paper-doll > .ore-typography {
+  display: none !important;
+}
+
+.ore-t2-mainmenu-nametag {
+  position: absolute;
+  top: 3.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 0.35rem 1.4rem;
+  background-color: rgba(18, 19, 20, 0.78);
+  color: #ffffff;
+  font-size: 1.6rem;
+  line-height: 2.1rem;
+  letter-spacing: 0.04rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ore-t2-logo-img {
+  width: 30rem;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0.4rem 0.6rem rgba(0, 0, 0, 0.65));
+}
+
+.ore-t2-discovery-panel {
+  background-color: rgba(36, 36, 37, 0.96);
+  border-top: 0.2rem solid #1e1e1f;
+  padding: 1.6rem 2.4rem 2.4rem 2.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.6rem;
+}
+
+.ore-t2-discovery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.4rem;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-discovery-grid {
+  grid-template-columns: 1fr;
+}
+
+/* ==================== Play Screen (Official Panorama + Colored Tabs + Servers Hero) ==================== */
+
+.ore-t2-play-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ore-t2-play-panorama-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(24, 25, 28, 0.56);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ore-t2-play-layer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.ore-t2-play-tabbar-strip {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+  background-color: rgba(36, 37, 39, 0.58);
+  border-bottom: 0.2rem solid #1e1e1f;
+  padding: 1.2rem 1.4rem 0 1.4rem;
+  flex: 0 0 auto;
+}
+
+.ore-t2-play-tabbar {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  width: 100%;
+  gap: 0.4rem;
+}
+
+.ore-t2-play-tab-shortcut {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin-bottom: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.ore-t2-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  background-color: #d0d1d4;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: inset 0 0.2rem 0 #ffffff, inset 0 -0.2rem 0 #8c8d90;
+  color: #1e1e1f;
+  font-family: inherit;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ore-t2-play-tabs-track {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  flex: 1;
+  min-width: 0;
+}
+
+.ore-t2-play-tab {
+  appearance: none;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 4.8rem;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1.4rem;
+  margin-right: -0.2rem;
+  background-color: #525355;
+  border: 0.2rem solid #1e1e1f;
+  border-bottom: 0;
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.16), inset 0 -0.3rem 0 rgba(0, 0, 0, 0.35);
+  color: #e6e8eb;
+  font-family: inherit;
+  font-size: 1.6rem;
+  line-height: 2rem;
+  cursor: pointer;
+}
+
+.ore-t2-play-tab:hover:not(.is-selected) {
+  background-color: #626366;
+  color: #ffffff;
+}
+
+.ore-t2-play-tab.is-selected {
+  height: 4.4rem;
+  background-color: #363739;
+  color: #ffffff;
+  box-shadow: inset 0 0.2rem 0 rgba(0, 0, 0, 0.22);
+  z-index: 2;
+  cursor: default;
+}
+
+.ore-t2-play-tab-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-t2-play-tab-indicator {
+  position: absolute;
+  left: 50%;
+  bottom: 0.2rem;
+  transform: translateX(-50%);
+  width: 6.4rem;
+  height: 0.3rem;
+  background-color: #ffffff;
+  pointer-events: none;
+}
+
+.ore-t2-play-body {
+  background-color: transparent;
+}
+
+.ore-t2-play-content {
+  width: 100%;
+  max-width: 124rem;
+  margin: 0 auto;
+  padding: 1.6rem 2.2rem 2.4rem 2.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-play-content {
+  padding: 1.2rem 1rem 2rem 1rem;
+}
+
+/* Official 4-column aligned Play Worlds Action Row (cols 1-2 layout toggle, col 3 Create, col 4 Import) */
+.ore-t2-play-worlds-actionbar {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  align-items: center;
+  gap: 1.4rem;
+  width: 100%;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-play-worlds-actionbar {
+  grid-template-columns: auto 1fr 1fr;
+  gap: 0.8rem;
+}
+
+.ore-t2-play-worlds-actionbar-left {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.ore-t2-play-layout-toggle-btn {
+  appearance: none;
+  width: 4.8rem;
+  height: 4.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #48494a;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.14), inset 0 -0.4rem 0 #313233;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.ore-t2-play-layout-toggle-btn:hover {
+  background-color: #58585a;
+}
+
+.ore-t2-play-toolbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.ore-t2-play-toolbar-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+
+.ore-t2-world-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.4rem;
+  width: 100%;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-world-grid {
+  grid-template-columns: 1fr;
+}
+
+.ore-t2-world-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  width: 100%;
+}
+
+/* Official Bedrock 1.26.71 Play World Card */
+.ore-t2-play-world-card {
+  display: flex;
+  flex-direction: column;
+  background-color: rgba(58, 59, 61, 0.94);
+  border: 0.2rem solid #1e1e1f;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.ore-t2-play-world-card.is-hardcore {
+  border-color: #b62525;
+}
+
+.ore-t2-play-world-thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: #1e1e1f;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.ore-t2-play-world-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ore-t2-play-world-kind-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0.3rem 0.8rem;
+  border-right: 0.2rem solid #1e1e1f;
+  border-bottom: 0.2rem solid #1e1e1f;
+  color: #1e1e1f;
+  font-size: 1.35rem;
+  line-height: 1.8rem;
+  font-weight: 700;
+  z-index: 3;
+}
+
+.ore-t2-play-world-kind-badge.is-lan {
+  background-color: #7ba9f7;
+}
+
+.ore-t2-play-world-kind-badge.is-friend {
+  background-color: #9bd67b;
+}
+
+.ore-t2-play-world-heart {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 3;
+}
+
+.ore-t2-play-world-mode-pill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.9rem;
+  background-color: rgba(24, 25, 27, 0.82);
+  color: #ffffff;
+  font-size: 1.35rem;
+  line-height: 1.8rem;
+  z-index: 3;
+}
+
+.ore-t2-play-world-exp-dot {
+  color: #ffe866;
+  font-size: 1.2rem;
+}
+
+.ore-t2-play-world-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  border-top: 0.2rem solid #1e1e1f;
+  min-height: 6.4rem;
+  background-color: rgba(58, 59, 61, 0.96);
+}
+
+.ore-t2-play-world-footer-main {
+  flex: 1;
+  min-width: 0;
+  padding: 0.9rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.3rem;
+  cursor: pointer;
+}
+
+.ore-t2-play-world-footer-main:hover {
+  background-color: rgba(88, 88, 90, 0.65);
+}
+
+.ore-t2-play-world-title {
+  font-size: 1.55rem;
+  line-height: 2rem;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-t2-play-world-sub {
+  font-size: 1.3rem;
+  line-height: 1.7rem;
+  color: #b1b2b5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-t2-play-world-edit-btn {
+  appearance: none;
+  width: 6.2rem;
+  flex: 0 0 6.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(72, 73, 74, 0.95);
+  border: 0;
+  border-left: 0.2rem solid #1e1e1f;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.ore-t2-play-world-edit-btn:hover {
+  background-color: #58585a;
+}
+
+/* List View Row */
+.ore-t2-play-world-row {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  background-color: rgba(58, 59, 61, 0.94);
+  border: 0.2rem solid #1e1e1f;
+  min-width: 0;
+}
+
+.ore-t2-play-world-row.is-hardcore {
+  border-color: #b62525;
+}
+
+.ore-t2-play-world-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 0.8rem 1.2rem;
+  cursor: pointer;
+}
+
+.ore-t2-play-world-row-thumb {
+  position: relative;
+  width: 10.4rem;
+  height: 5.8rem;
+  flex: 0 0 10.4rem;
+  border: 0.2rem solid #1e1e1f;
+  overflow: hidden;
+  background-color: #1e1e1f;
+}
+
+.ore-t2-play-world-row-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ore-t2-play-world-row-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+/* ==================== Play Servers: Official SNOWBALL SHOWDOWN Hero & 冬日仙境 Shelf ==================== */
+
+.ore-t2-servers-page {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+.ore-t2-server-hero {
+  position: relative;
+  width: 100%;
+  min-height: 24.5rem;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.ore-t2-server-hero-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ore-t2-server-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, rgba(24, 25, 28, 0.92) 0%, rgba(24, 25, 28, 0.72) 42%, rgba(24, 25, 28, 0.16) 78%, rgba(24, 25, 28, 0.35) 100%),
+    linear-gradient(180deg, rgba(24, 25, 28, 0.12) 0%, rgba(24, 25, 28, 0) 65%, rgba(24, 25, 28, 0.85) 100%);
+  pointer-events: none;
+}
+
+.ore-t2-server-hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: 44rem;
+  padding: 1.6rem 3.4rem 1.6rem 4.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-server-hero-content {
+  padding: 2rem 1.4rem;
+  max-width: 100%;
+}
+
+.ore-t2-server-hero-title {
+  margin: 0;
+  font-family: 'Minecraft Ten v2', 'Minecraft Seven v2', sans-serif;
+  font-size: 3.4rem;
+  line-height: 3.6rem;
+  letter-spacing: 0.1rem;
+  color: #ffffff;
+  text-shadow: 0.25rem 0.25rem 0 rgba(0, 0, 0, 0.85);
+}
+
+.ore-t2-server-hero-motd {
+  font-size: 1.55rem;
+  line-height: 2.1rem;
+  color: #ffffff;
+  text-shadow: 0.15rem 0.15rem 0 rgba(0, 0, 0, 0.75);
+}
+
+.ore-t2-server-hero-desc {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 2rem;
+  color: #e6e8eb;
+  text-shadow: 0.1rem 0.1rem 0 rgba(0, 0, 0, 0.7);
+}
+
+.ore-t2-server-hero-cta {
+  width: 26rem;
+  max-width: 100%;
+  margin-top: 0.6rem;
+}
+
+.ore-t2-server-shelf {
+  width: 100%;
+  padding: 1.2rem 4.8rem 2rem 4.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-server-shelf {
+  padding: 1.2rem 1.2rem 1.6rem 1.2rem;
+}
+
+.ore-t2-server-shelf-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2rem;
+  width: 100%;
+}
+
+.ore-t2-server-shelf-title {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 1.2rem;
+  background-color: rgba(24, 25, 28, 0.88);
+  color: #ffffff;
+  font-size: 1.7rem;
+  line-height: 2.2rem;
+  flex: 0 0 auto;
+}
+
+.ore-t2-server-shelf-rule {
+  flex: 1;
+  height: 0.4rem;
+  background-color: rgba(208, 209, 212, 0.55);
+}
+
+.ore-t2-server-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.4rem;
+  width: 100%;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-server-shelf-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.ore-t2-server-shelf-card {
+  appearance: none;
+  padding: 0;
+  border: 0.2rem solid #1e1e1f;
+  background-color: rgba(58, 59, 61, 0.94);
+  color: #ffffff;
+  font-family: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.ore-t2-server-shelf-card:hover {
+  border-color: #ffffff;
+}
+
+.ore-t2-server-shelf-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: #1e1e1f;
+  overflow: hidden;
+}
+
+.ore-t2-server-shelf-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ore-t2-server-shelf-info {
+  padding: 0.8rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.ore-t2-server-shelf-card-title {
+  font-size: 1.4rem;
+  line-height: 1.8rem;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-t2-server-shelf-card-sub {
+  font-size: 1.15rem;
+  line-height: 1.5rem;
+  color: #b1b2b5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-t2-nav-social-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 1rem;
+  height: 3.6rem;
+  background-color: #48494a;
+  border: 0.2rem solid #1e1e1f;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 1.4rem;
+  cursor: pointer;
+}
+
+.ore-t2-nav-social-btn:hover {
+  background-color: #58585a;
+}
+
+.ore-t2-server-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.4rem;
+  width: 100%;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-server-grid {
+  grid-template-columns: 1fr;
+}
+
+/* ==================== Play -> Realms Official 2-Column Split ==================== */
+
+.ore-t2-realms-split {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 1.2rem;
+  width: 100%;
+  min-height: 54rem;
+}
+
+.ore-t2-realms-split.is-narrow {
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ore-t2-realms-sidebar {
+  flex: 0 0 38.5rem;
+  width: 38.5rem;
+  background-color: rgba(49, 50, 51, 0.94);
+  border: 0.2rem solid #1e1e1f;
+  display: flex;
+  flex-direction: column;
+}
+
+.ore-t2-realms-split.is-narrow .ore-t2-realms-sidebar {
+  flex: 0 0 auto;
+  width: 100%;
+}
+
+.ore-t2-realms-sidebar-pad {
+  padding: 1.4rem 1.6rem;
+}
+
+.ore-t2-realms-group-label {
+  padding: 1.2rem 1.6rem 0.8rem 1.6rem;
+  font-size: 1.4rem;
+  line-height: 2rem;
+  color: #d0d1d4;
+}
+
+.ore-t2-realms-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 0.2rem solid #1e1e1f;
+}
+
+.ore-t2-realms-list-item {
+  appearance: none;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2rem;
+  width: 100%;
+  min-height: 7.2rem;
+  padding: 1rem 1.6rem;
+  background-color: transparent;
+  border: 0;
+  border-bottom: 0.2rem solid #1e1e1f;
+  color: #ffffff;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ore-t2-realms-list-item:hover {
+  background-color: #3e3f41;
+}
+
+.ore-t2-realms-list-item.is-selected {
+  background-color: #48494a;
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.14);
+}
+
+.ore-t2-realms-list-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.ore-t2-realms-list-name {
+  font-size: 1.6rem;
+  line-height: 2rem;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-t2-realms-list-owner {
+  font-size: 1.35rem;
+  line-height: 1.8rem;
+  color: #b1b2b5;
+}
+
+.ore-t2-realms-dot {
+  width: 0.8rem;
+  height: 0.8rem;
+  background-color: #e64d4d;
+  flex-shrink: 0;
+}
+
+.ore-t2-realms-detail {
+  flex: 1;
+  min-width: 0;
+  background-color: rgba(49, 50, 51, 0.94);
+  border: 0.2rem solid #1e1e1f;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ore-t2-realms-detail-hero {
+  position: relative;
+  width: 100%;
+  height: 24rem;
+  background-color: #1e1e1f;
+  overflow: hidden;
+}
+
+.ore-t2-realms-detail-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ore-t2-realms-detail-hero-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 1.4rem;
+  background-color: rgba(24, 25, 28, 0.84);
+  border-top: 0.2rem solid #1e1e1f;
+  font-size: 1.5rem;
+  color: #ffffff;
+}
+
+.ore-t2-realms-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+  padding: 1.4rem 1.8rem 1.8rem 1.8rem;
+}
+
+.ore-t2-realms-detail-title {
+  font-size: 1.65rem;
+  line-height: 2.2rem;
+  color: #ffffff;
+}
+
+.ore-t2-realms-detail-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  width: 100%;
+}
+
+.ore-t2-realms-about-card {
+  display: flex;
+  flex-direction: column;
+  background-color: #3c3d3f;
+  border: 0.2rem solid #1e1e1f;
+  border-top: 0.3rem solid #7c4dff;
+}
+
+.ore-t2-realms-about-header {
+  padding: 0.6rem 1.2rem;
+  background-color: #313233;
+  border-bottom: 0.2rem solid #1e1e1f;
+}
+
+.ore-t2-realms-about-row {
+  padding: 1rem 1.4rem;
+  font-size: 1.4rem;
+  line-height: 2rem;
+  color: #ffffff;
+  border-bottom: 0.15rem solid rgba(0, 0, 0, 0.28);
+}
+
+.ore-t2-realms-about-muted {
+  color: #d0d1d4;
+  border-bottom: 0;
+}
+
+/* ==================== World Forms (Official 1.26.71 2-Column Geometry) ==================== */
+
+.ore-t2-world-editor-layout {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 0 2.4rem;
+  gap: 1.6rem;
+  overflow: hidden;
+  position: relative;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-world-editor-layout {
+  padding: 0;
+  gap: 0;
+}
+
+.ore-t2-world-panorama-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(28, 29, 31, 0.55);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ore-t2-world-rail {
+  position: relative;
+  z-index: 2;
+  width: 39.5rem;
+  flex: 0 0 39.5rem;
+  height: 100%;
+  background-color: #313233;
+  border-left: 0.2rem solid #1e1e1f;
+  border-right: 0.2rem solid #1e1e1f;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ore-t2-world-editor-layout.is-compact-split .ore-t2-world-rail {
+  width: 22rem;
+  flex: 0 0 22rem;
+}
+
+.ore-t2-world-editor-layout.is-compact-split .ore-t2-world-rail-header {
+  padding: 1rem;
+  gap: 0.7rem;
+}
+
+.ore-t2-world-rail-header {
+  padding: 1.6rem 1.4rem 1.4rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  border-bottom: 0.2rem solid #1e1e1f;
+  background-color: #313233;
+}
+
+.ore-t2-world-rail-nav {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.ore-t2-world-rail-item {
+  appearance: none;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2rem;
+  width: 100%;
+  min-height: 5.2rem;
+  padding: 1rem 1.6rem;
+  background-color: transparent;
+  border: 0;
+  border-bottom: 0.15rem solid rgba(0, 0, 0, 0.34);
+  color: #e6e8eb;
+  font-family: inherit;
+  font-size: 1.55rem;
+  line-height: 2rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ore-t2-world-rail-item:hover:not(.is-selected) {
+  background-color: #3e3f41;
+  color: #ffffff;
+}
+
+.ore-t2-world-rail-item.is-selected {
+  background-color: #48494a;
+  color: #ffffff;
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.12), inset 0 -0.2rem 0 #1e1e1f;
+}
+
+.ore-t2-world-rail-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-t2-world-thumb-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0.2rem solid #1e1e1f;
+  overflow: hidden;
+  background-color: #1e1e1f;
+}
+
+.ore-t2-world-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ore-t2-world-thumb-edit {
+  position: absolute;
+  left: 0.6rem;
+  bottom: 0.6rem;
+  z-index: 4;
+}
+
+.ore-t2-achievements-pill {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  background-color: #3a2d18;
+  border: 0.2rem solid #b58827;
+  color: #ffe866;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.ore-t2-achievements-pill:hover {
+  background-color: #4a391e;
+}
+
+.ore-t2-world-main {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: rgba(49, 50, 51, 0.72);
+}
+
+.ore-t2-world-form-stack {
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1.6rem 2rem 3rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Full-bleed edge-to-edge Official Bedrock 1.26.71 OptionPanel stack */
+.ore-t2-world-form-stack.ore-t2-world-form-stack--flush {
+  max-width: none;
+  margin: 0;
+  padding: 0 0 3.6rem 0;
+  gap: 0;
+}
+
+.ore-t2-world-form-stack--flush .ore-option-panel {
+  background-color: rgba(72, 73, 74, 0.82) !important;
+  border-top: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0.2rem solid #1e1e1f !important;
+  padding: 1.6rem 2.4rem !important;
+}
+
+.ore-t2-world-form-stack--flush .ore-mc-sectionheader {
+  padding: 1.8rem 2.4rem 1rem 2.4rem;
+  background-color: rgba(58, 59, 61, 0.78);
+  border-bottom: 0.2rem solid #1e1e1f;
+}
+
+.ore-t2-flush-section-header {
+  padding: 1.8rem 2.4rem 0.8rem 2.4rem;
+  background-color: rgba(58, 59, 61, 0.78);
+  border-bottom: 0.15rem solid rgba(30, 30, 31, 0.7);
+}
+
+.ore-t2-world-banner-wrap {
+  padding: 1.2rem 2.4rem;
+  background-color: rgba(58, 59, 61, 0.82);
+  border-bottom: 0.2rem solid #1e1e1f;
+}
+
+/* Readable disabled label/description contrast on dark OptionPanel surfaces (matching Official 009_priority_edit_world_cheats.png) */
+.ore-t2-world-form-stack--flush .ore-form-label.disabled,
+.ore-t2-world-form-stack--flush .ore-switch-row-copy .disabled {
+  color: #c6c7ca !important;
+}
+
+.ore-t2-world-form-stack--flush .ore-form-description.disabled {
+  color: #a6a7ab !important;
+}
+
+.ore-t2-world-form-stack--flush .ore-toggle-btn.disabled {
+  filter: grayscale(100%);
+  opacity: 0.72;
+}
+
+.ore-t2-world-form-stack--flush .ore-toggle-btn.disabled .ore-typography {
+  color: #2f3032 !important;
+}
+
+.ore-t2-world-form-stack--flush .ore-switch-root.disabled {
+  filter: grayscale(100%);
+  opacity: 0.72;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-world-form-stack {
+  padding: 1.2rem 1rem 2.4rem 1rem;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-world-form-stack.ore-t2-world-form-stack--flush {
+  padding: 0 0 2.4rem 0;
+}
+
+.ore-t2-narrow-rail-bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.8rem 1rem;
+  background-color: #242425;
+  border-bottom: 0.2rem solid #1e1e1f;
+  flex: 0 0 auto;
+}
+
+/* ==================== Seed & Template Pickers / Thumbnails ==================== */
+
+.ore-t2-card-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.4rem;
+  width: 100%;
+}
+
+.ore-t2-card-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.2rem;
+  width: 100%;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-card-grid-3 {
+  grid-template-columns: 1fr;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-card-grid-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ore-t2-thumb-card {
+  position: relative;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #48494a;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.ore-t2-thumb-card.is-selected {
+  border-color: #6cc349;
+  box-shadow: 0 0 0 0.2rem #6cc349 inset;
+}
+
+/* ==================== Onboarding (Pre-Start & New Player Path) ==================== */
+
+.ore-t2-prestart-bg {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #1a1b1d;
+  padding: 2rem;
+  overflow: auto;
+}
+
+.ore-t2-npp-stepbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.8rem 1.6rem;
+  background-color: #242425;
+  border-bottom: 0.2rem solid #1e1e1f;
+  flex: 0 0 auto;
+}
+
+.ore-t2-npp-step-dot {
+  width: 2.8rem;
+  height: 0.6rem;
+  background-color: #58585a;
+  border: 0.1rem solid #1e1e1f;
+}
+
+.ore-t2-npp-step-dot.is-done {
+  background-color: #3c8527;
+}
+
+.ore-t2-npp-step-dot.is-current {
+  background-color: #6cc349;
+  width: 4.4rem;
+}
+
+.ore-t2-npp-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.8rem;
+  width: 100%;
+  max-width: 84rem;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-npp-mode-grid {
+  grid-template-columns: 1fr;
+}
+
+.ore-t2-mode-card {
+  border: 0.2rem solid #1e1e1f;
+  background-color: #48494a;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 80ms ease;
+}
+
+.ore-t2-mode-card.is-selected {
+  border-color: #6cc349;
+  background-color: #3a4f34;
+}
+
+.ore-t2-char-layout {
+  display: grid;
+  grid-template-columns: 1.1fr 1.2fr;
+  gap: 2rem;
+  width: 100%;
+  max-width: 92rem;
+  margin: 0 auto;
+  align-items: center;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-char-layout {
+  grid-template-columns: 1fr;
+}
+
+.ore-t2-char-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  background: radial-gradient(circle at 50% 60%, rgba(108, 195, 73, 0.22), rgba(30, 30, 31, 0.9));
+  border: 0.2rem solid #1e1e1f;
+  min-height: 28rem;
+  gap: 1rem;
+}
+
+.ore-t2-char-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.ore-t2-char-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.8rem;
+  background-color: #48494a;
+  border: 0.2rem solid #1e1e1f;
+  cursor: pointer;
+}
+
+.ore-t2-char-tile.is-selected {
+  background-color: #3c8527;
+  border-color: #a0e081;
+}
+
+.ore-t2-sticky-footer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  padding: 1rem 2rem;
+  background-color: #242425;
+  border-top: 0.2rem solid #1e1e1f;
+  flex: 0 0 auto;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-sticky-footer {
+  padding: 0.8rem 1rem;
+  justify-content: stretch;
+}
+
+.ore-t2-screen.is-narrow .ore-t2-sticky-footer > * {
+  flex: 1;
+}
+
+.ore-t2-modal-stage-host {
+  position: relative;
+  flex: 1;
+  min-height: 46rem;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

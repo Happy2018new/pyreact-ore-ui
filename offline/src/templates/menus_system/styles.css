@@ -1,0 +1,1132 @@
+/* ==========================================================================
+ * Bedrock 1.26.71 Ore UI — Menus System T2 Templates Stylesheet (31 Screens)
+ * Uses exact Ore UI rem scale (1rem = 10px at guiScale=2) & semantic palette.
+ * ========================================================================== */
+
+.ore-sys-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 52rem;
+  display: flex;
+  flex-direction: column;
+  background-color: #313233;
+  color: #ffffff;
+  font-family: "Minecraft Seven v2", "Noto Sans", "Noto Sans SC", sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+
+.ore-sys-root * {
+  box-sizing: border-box;
+}
+
+/* ==================== Shared Panorama Backdrop & TopBar Controls ==================== */
+
+.ore-sys-panorama-bg {
+  position: absolute;
+  inset: 0;
+  background-image: url('/hbui/assets/background-main-86595edd008e768d7b99.png');
+  background-position: 50% 50%;
+  background-size: cover;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.ore-sys-panorama-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(28, 29, 31, 0.62);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ore-sys-topbar-icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.4rem;
+  height: 4rem;
+  background-color: transparent;
+  border: 0;
+  color: #1e1e1f;
+  cursor: pointer;
+}
+
+.ore-sys-topbar-icon-btn:hover {
+  background-color: rgba(0, 0, 0, 0.08);
+}
+
+/* ==================== Settings Hub (OreUISettings — Official 1.26.71 Flush 2-Column Layout) ==================== */
+
+.ore-sys-settings-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background-color: #313233;
+}
+
+.ore-sys-settings-body {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 0 2.4rem;
+  gap: 1.6rem;
+  overflow: hidden;
+}
+
+.ore-sys-root.is-narrow .ore-sys-settings-body {
+  padding: 0;
+  gap: 0;
+}
+
+.ore-sys-settings-sidebar {
+  position: relative;
+  z-index: 2;
+  width: 39.5rem;
+  flex: 0 0 39.5rem;
+  height: 100%;
+  background-color: #313233;
+  border-left: 0.2rem solid #1e1e1f;
+  border-right: 0.2rem solid #1e1e1f;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ore-sys-settings-sidebar-group-label {
+  padding: 1.6rem 1.8rem 0.6rem 1.8rem;
+  font-size: 1.4rem;
+  line-height: 1.8rem;
+  color: #b1b2b5;
+}
+
+.ore-sys-settings-sidebar-divider {
+  height: 0.2rem;
+  margin: 0.4rem 0;
+  background-color: #1e1e1f;
+  box-shadow: 0 0.1rem 0 rgba(255, 255, 255, 0.06);
+}
+
+.ore-sys-settings-nav-item {
+  appearance: none;
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2rem;
+  width: 100%;
+  min-height: 5.2rem;
+  padding: 1rem 1.8rem;
+  border: 0;
+  border-top: 0.1rem solid transparent;
+  border-bottom: 0.15rem solid rgba(0, 0, 0, 0.24);
+  background-color: transparent;
+  color: #e6e8eb;
+  font-family: inherit;
+  font-size: 1.55rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 80ms ease;
+}
+
+.ore-input-mouse .ore-sys-settings-nav-item:hover,
+.ore-input-focus .ore-sys-settings-nav-item:hover {
+  background-color: #3e3f41;
+  color: #ffffff;
+}
+
+.ore-sys-settings-nav-item.is-selected {
+  background-color: #48494a;
+  color: #ffffff;
+  border-top-color: rgba(255, 255, 255, 0.12);
+  border-bottom-color: #1e1e1f;
+}
+
+.ore-sys-settings-nav-item:focus-visible {
+  outline: 0.2rem solid #ffffff;
+  outline-offset: -0.2rem;
+}
+
+.ore-sys-settings-nav-icon {
+  width: 2.2rem;
+  height: 2.2rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  display: block;
+}
+
+.ore-sys-settings-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-sys-settings-content-col {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background-color: rgba(49, 50, 51, 0.72);
+}
+
+.ore-sys-settings-pane {
+  width: 100%;
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 1.8rem 2.2rem 4.8rem 2.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+/* Official Bedrock 1.26.71 Flush Full-Bleed Right Pane (zero outer floating gap) */
+.ore-sys-settings-pane.ore-sys-settings-pane--flush {
+  max-width: none;
+  margin: 0;
+  padding: 0 0 4rem 0;
+  gap: 0;
+}
+
+.ore-sys-settings-pane--flush .ore-option-panel {
+  background-color: rgba(72, 73, 74, 0.80) !important;
+  border-top: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0.2rem solid #1e1e1f !important;
+  padding: 1.6rem 2.4rem !important;
+}
+
+.ore-sys-settings-pane--flush .ore-mc-sectionheader {
+  padding: 1.8rem 2.4rem 1rem 2.4rem;
+  background-color: rgba(58, 59, 61, 0.78);
+  border-bottom: 0.2rem solid #1e1e1f;
+}
+
+.ore-sys-settings-pane--flush .ore-mc-banner,
+.ore-sys-settings-pane--flush .ore-sys-storage-gauge,
+.ore-sys-settings-pane--flush .ore-sys-storage-cat-grid,
+.ore-sys-settings-pane--flush .ore-sys-keybind-stack,
+.ore-sys-settings-pane--flush .ore-mc-desclist,
+.ore-sys-settings-pane--flush .ore-mc-herocard,
+.ore-sys-settings-pane--flush .ore-mc-accordion {
+  margin: 0.8rem 2.4rem;
+}
+
+.ore-sys-flush-header-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1.8rem;
+  padding: 2rem 2.4rem 1.4rem 2.4rem;
+  background-color: rgba(58, 59, 61, 0.78);
+  border-bottom: 0.2rem solid #1e1e1f;
+}
+
+.ore-sys-flush-page-title,
+.ore-sys-flush-sub-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ore-sys-flush-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1.8rem 2.4rem 1.2rem 2.4rem;
+  background-color: rgba(58, 59, 61, 0.78);
+  border-bottom: 0.2rem solid #1e1e1f;
+}
+
+.ore-sys-slider-head {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.2rem;
+  width: 100%;
+}
+
+.ore-sys-slider-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.ore-sys-settings-pane.is-narrow {
+  padding: 1.2rem 1.2rem 4.2rem 1.2rem;
+}
+
+.ore-sys-settings-pane.ore-sys-settings-pane--flush.is-narrow {
+  padding: 0 0 3.6rem 0;
+}
+
+.ore-sys-settings-tab-banner {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.2rem;
+  padding: 1.2rem 1.6rem;
+  background-color: #242425;
+  border: 0.2rem solid #1e1e1f;
+}
+
+.ore-sys-settings-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.62);
+  z-index: 24;
+}
+
+.ore-sys-settings-drawer-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(28rem, 84%);
+  background-color: #242425;
+  border-right: 0.2rem solid #1e1e1f;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0.6rem 0 2.4rem rgba(0, 0, 0, 0.6);
+  animation: oreSysSlideInLeft 220ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+@keyframes oreSysSlideInLeft {
+  from {
+    transform: translateX(-100%);
+    opacity: 0.4;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.ore-sys-keybind-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.ore-sys-keybind-row {
+  padding: 1rem 1.4rem;
+  background-color: #48494a;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.08), inset 0 -0.2rem 0 rgba(0, 0, 0, 0.25);
+}
+
+.ore-sys-pre-license {
+  margin: 0;
+  padding: 1.2rem;
+  max-height: 22rem;
+  overflow-y: auto;
+  background-color: #1e1e1f;
+  border: 0.2rem solid #0b0b0c;
+  color: #d0d1d4;
+  font-family: "Minecraft Five v2", monospace;
+  font-size: 1.2rem;
+  line-height: 1.7rem;
+  white-space: pre-wrap;
+  text-align: left;
+}
+
+/* ==================== Settings Gamma Calibration ==================== */
+
+.ore-sys-gamma-backdrop {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 52rem;
+  background: radial-gradient(circle at 50% 25%, #242527 0%, #141516 70%, #09090a 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  overflow-y: auto;
+}
+
+.ore-sys-gamma-card {
+  width: 100%;
+  max-width: 62rem;
+  background-color: #313233;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: 0 1.4rem 3.6rem rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+  padding: 2rem;
+}
+
+.ore-sys-gamma-preview-stage {
+  background-color: #0b0b0c;
+  border: 0.2rem solid #1e1e1f;
+  padding: 1.8rem 1.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.4rem;
+}
+
+.ore-sys-gamma-targets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.2rem;
+  width: 100%;
+}
+
+.ore-sys-gamma-targets.is-narrow {
+  grid-template-columns: 1fr;
+}
+
+.ore-sys-gamma-target-card {
+  background-color: #050506;
+  border: 0.2rem solid #2b2c2e;
+  padding: 1.2rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.ore-sys-gamma-target-card.is-primary-target {
+  border-color: #58585a;
+  background-color: #080809;
+}
+
+.ore-sys-gamma-creeper-box {
+  width: 9.2rem;
+  height: 9.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #040405;
+  overflow: hidden;
+}
+
+.ore-sys-gamma-creeper-img {
+  width: 8.4rem;
+  height: 8.4rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+  transition: opacity 80ms linear, filter 80ms linear;
+}
+
+.ore-sys-gamma-footer {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 1.2rem;
+}
+
+/* ==================== Storage Screens ==================== */
+
+.ore-sys-storage-gauge {
+  background-color: #242425;
+  border: 0.2rem solid #1e1e1f;
+  padding: 1.2rem 1.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.ore-sys-storage-cat-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.ore-sys-storage-cat-row {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 1rem 1.4rem;
+  background-color: #48494a;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.1), inset 0 -0.2rem 0 rgba(0, 0, 0, 0.28);
+  color: #ffffff;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ore-sys-storage-cat-row:hover {
+  background-color: #58585a;
+}
+
+.ore-sys-storage-cat-row.is-active {
+  border-color: #6cc349;
+  background-color: #3f4f3c;
+}
+
+.ore-sys-storage-pills {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.ore-sys-chip-btn {
+  appearance: none;
+  padding: 0.5rem 1rem;
+  background-color: #242425;
+  border: 0.2rem solid #1e1e1f;
+  color: #d0d1d4;
+  font-family: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ore-sys-chip-btn:hover {
+  background-color: #3c3d3f;
+  color: #ffffff;
+}
+
+.ore-sys-chip-btn.is-active {
+  background-color: #3c8527;
+  border-color: #1d4d13;
+  color: #ffffff;
+}
+
+.ore-sys-storage-toolbar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.2rem;
+  background-color: #242425;
+  border: 0.2rem solid #1e1e1f;
+}
+
+.ore-sys-storage-item-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 0.9rem 1.2rem;
+  background-color: #48494a;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.08), inset 0 -0.2rem 0 rgba(0, 0, 0, 0.25);
+}
+
+.ore-sys-storage-item-row.is-selected {
+  background-color: #3d4d3a;
+  border-color: #6cc349;
+}
+
+.ore-sys-storage-thumb {
+  width: 7.4rem;
+  height: 4.4rem;
+  flex: 0 0 7.4rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #1e1e1f;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ore-sys-storage-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ==================== Disconnected & Errors ==================== */
+
+.ore-sys-centered-overlay-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 52rem;
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  overflow-y: auto;
+}
+
+.ore-sys-centered-overlay-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(14, 15, 16, 0.72);
+  pointer-events: none;
+}
+
+.ore-sys-disconnect-card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 66rem;
+  background-color: #313233;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: 0 1.4rem 3.2rem rgba(0, 0, 0, 0.65);
+  padding: 2.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.4rem;
+  text-align: center;
+}
+
+.ore-sys-server-msg-box {
+  width: 100%;
+  max-height: 16rem;
+  background-color: #242425;
+  border: 0.2rem solid #1e1e1f;
+  padding: 1.2rem 1.4rem;
+  text-align: left;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  color: #e6e8eb;
+  font-size: 1.4rem;
+  line-height: 2rem;
+}
+
+.ore-sys-codeword-box {
+  padding: 1rem 1.8rem;
+  background-color: #48494a;
+  border: 0.2rem solid #1e1e1f;
+  font-family: "Minecraft Ten v2", "Noto Sans", sans-serif;
+  font-size: 2rem;
+  letter-spacing: 0.08rem;
+  color: #ffffff;
+  text-align: center;
+}
+
+.ore-sys-variant-strip {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-bottom: 1.2rem;
+}
+
+/* ==================== Sign-In & Account ==================== */
+
+.ore-sys-ftsi-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 52rem;
+  display: flex;
+  flex-direction: column;
+  background-size: cover;
+  background-position: center;
+  overflow: hidden;
+}
+
+.ore-sys-ftsi-content {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 2.8rem;
+  padding: 2.8rem 3.2rem;
+  overflow-y: auto;
+}
+
+.ore-sys-ftsi-content.is-narrow {
+  flex-direction: column;
+  padding: 1.8rem 1.4rem;
+  gap: 1.6rem;
+}
+
+.ore-sys-ftsi-hero-frame {
+  flex: 0 0 42%;
+  max-width: 44rem;
+  background-color: #242425;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: 0 1.2rem 2.8rem rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.ore-sys-ftsi-card {
+  flex: 1;
+  max-width: 52rem;
+  background-color: rgba(49, 50, 51, 0.96);
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: 0 1.2rem 2.8rem rgba(0, 0, 0, 0.55);
+  padding: 2.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+}
+
+.ore-sys-msa-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 1.4rem 0 0.6rem 0;
+  text-align: center;
+}
+
+.ore-sys-gamerscore-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 1.2rem;
+  background-color: #242425;
+  border: 0.2rem solid #1e1e1f;
+  color: #6cc349;
+  font-size: 1.4rem;
+}
+
+/* ==================== Inbox & Announcements (Official 1.26.71 Floating Sidebar + Coral-Red Badges) ==================== */
+
+.ore-sys-inbox-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ore-sys-inbox-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.ore-sys-inbox-panorama-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(18, 20, 24, 0.32);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ore-sys-inbox-split {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.ore-sys-inbox-floating-sidebar {
+  width: 26rem;
+  flex: 0 0 26rem;
+  align-self: flex-start;
+  margin: 1.6rem 0 1.6rem 1.6rem;
+  background-color: #313233;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ore-sys-inbox-sidebar-cap {
+  height: 2.2rem;
+  background-color: #363739;
+  border-bottom: 0.2rem solid #1e1e1f;
+  flex: 0 0 auto;
+}
+
+.ore-sys-inbox-cat-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.ore-sys-inbox-nav-item {
+  appearance: none;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2rem;
+  width: 100%;
+  min-height: 5.4rem;
+  padding: 1rem 1.6rem;
+  border: 0;
+  border-bottom: 0.2rem solid #1e1e1f;
+  background-color: #313233;
+  color: #e6e8eb;
+  font-family: inherit;
+  font-size: 1.55rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ore-sys-inbox-nav-item:last-child {
+  border-bottom: 0;
+}
+
+.ore-sys-inbox-nav-item:hover:not(.is-selected) {
+  background-color: #3e3f41;
+  color: #ffffff;
+}
+
+.ore-sys-inbox-nav-item.is-selected {
+  background-color: #48494a;
+  color: #ffffff;
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.14);
+}
+
+.ore-sys-inbox-nav-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-sys-inbox-cat-icon {
+  width: 2.4rem;
+  height: 2.4rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  display: block;
+}
+
+.ore-sys-inbox-coral-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.4rem;
+  height: 2.4rem;
+  padding: 0 0.5rem;
+  background-color: #ff6b6b;
+  border: 0.15rem solid #1e1e1f;
+  box-shadow: inset 0 -0.2rem 0 rgba(163, 22, 22, 0.35);
+  color: #1e1e1f;
+  font-size: 1.4rem;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.ore-sys-inbox-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ore-sys-inbox-scroll-inner {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 1.6rem 2rem 3.2rem 1.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2.2rem;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.ore-sys-inbox-scroll-inner.is-narrow {
+  padding: 1.2rem 1rem 2.4rem 1rem;
+  gap: 1.6rem;
+}
+
+.ore-sys-inbox-section {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ore-sys-inbox-section-tab {
+  align-self: flex-start;
+  padding: 0.45rem 1.4rem;
+  background-color: rgba(49, 50, 51, 0.94);
+  border: 0.2rem solid #1e1e1f;
+  border-bottom: 0;
+  color: #e6e8eb;
+  font-size: 1.45rem;
+  line-height: 1.9rem;
+}
+
+.ore-sys-inbox-section-box {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  background-color: rgba(49, 50, 51, 0.92);
+  border: 0.2rem solid #1e1e1f;
+  overflow: hidden;
+}
+
+.ore-sys-inbox-msg-row {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border-bottom: 0.2rem solid #1e1e1f;
+  background-color: rgba(72, 73, 74, 0.9);
+  overflow: hidden;
+}
+
+.ore-sys-inbox-msg-row:last-child {
+  border-bottom: 0;
+}
+
+.ore-sys-inbox-msg-main {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 1.6rem 1.8rem;
+  background-color: transparent;
+  border: 0;
+  color: #ffffff;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.ore-sys-inbox-msg-main:hover {
+  background-color: rgba(94, 95, 98, 0.85);
+}
+
+.ore-sys-inbox-unread-dot {
+  width: 1rem;
+  height: 1rem;
+  background-color: #ff6b6b;
+  border: 0.15rem solid #1e1e1f;
+  flex: 0 0 auto;
+}
+
+.ore-sys-inbox-unread-dot.is-read {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.ore-sys-inbox-msg-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  overflow: hidden;
+}
+
+.ore-sys-inbox-msg-title {
+  font-size: 1.6rem;
+  line-height: 2.1rem;
+  color: #ffffff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-sys-inbox-msg-sender {
+  font-size: 1.35rem;
+  line-height: 1.8rem;
+  color: #b1b2b5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-sys-inbox-msg-date {
+  flex: 0 0 auto;
+  font-size: 1.4rem;
+  line-height: 1.8rem;
+  color: #d0d1d4;
+  white-space: nowrap;
+}
+
+.ore-sys-inbox-msg-delete {
+  appearance: none;
+  width: 8.4rem;
+  flex: 0 0 8.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.8rem 0.4rem;
+  background-color: rgba(72, 73, 74, 0.92);
+  border: 0;
+  border-left: 0.2rem solid #1e1e1f;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 1.2rem;
+  line-height: 1.4rem;
+  cursor: pointer;
+}
+
+.ore-sys-inbox-msg-delete:hover {
+  background-color: #58585a;
+}
+
+.ore-sys-msg-detail-layout {
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ore-sys-msg-detail-layout.is-narrow {
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.ore-sys-msg-detail-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ore-sys-msg-detail-actions {
+  width: 26rem;
+  flex: 0 0 26rem;
+  background-color: #242425;
+  border-left: 0.2rem solid #1e1e1f;
+  padding: 1.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.ore-sys-msg-detail-layout.is-narrow .ore-sys-msg-detail-actions {
+  width: 100%;
+  flex: 0 0 auto;
+  border-left: 0;
+  border-top: 0.2rem solid #1e1e1f;
+}
+
+.ore-sys-gamedrop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.ore-sys-gamedrop-grid.is-narrow {
+  grid-template-columns: 1fr;
+}
+
+.ore-sys-gamedrop-tile {
+  background-color: #242425;
+  border: 0.2rem solid #1e1e1f;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+/* ==================== Idle & Misc Global Overlays ==================== */
+
+.ore-sys-idle-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 52rem;
+  background: radial-gradient(circle at 50% 45%, rgba(28, 36, 48, 0.88), rgba(10, 12, 16, 0.96));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2.4rem;
+}
+
+.ore-sys-idle-sprites {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1.6rem;
+  margin-bottom: 1.4rem;
+}
+
+.ore-sys-preloader-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.8rem;
+  width: 100%;
+}
+
+.ore-sys-preloader-tile {
+  background-color: #242425;
+  border: 0.2rem solid #1e1e1f;
+  padding: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.ore-sys-preloader-tile img {
+  width: 100%;
+  height: 5.6rem;
+  object-fit: cover;
+  image-rendering: pixelated;
+  border: 0.1rem solid #1e1e1f;
+}
+
+.ore-sys-toast-banner {
+  position: absolute;
+  right: 1.8rem;
+  bottom: 1.8rem;
+  z-index: 40;
+  padding: 0.9rem 1.4rem;
+  background-color: #2a641c;
+  border: 0.2rem solid #1d4d13;
+  box-shadow: inset 0 0.2rem 0 #52a535, 0 0.6rem 1.6rem rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+  font-size: 1.4rem;
+}

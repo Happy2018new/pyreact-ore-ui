@@ -1,0 +1,3075 @@
+/*
+ * Bedrock 1.26.71 Gameplay React (36 T1) + Data-Driven UI (34 T1) Stylesheet
+ *
+ * Uses zero-specificity `:where(...)` fallback tokens so the official
+ * `/hbui/gameplay-theme-73c7801c2b4664cb356a.css` (all 57 theme scopes:
+ * .gameplay, .largerTouchAreas, .pocket, .dark, .modalForm, .tooltip, .textBox,
+ * .anvil*, .furnace, .smoker, .blastFurnace, .workbench, .chest, .trappedChest,
+ * .enderChest, .barrel, .copperChest*, 17 .shulkerBox*, 16 bundle dye colors)
+ * cascades naturally on top with full authority.
+ */
+
+/* ===================== Base Fallback Tokens (:where) ===================== */
+
+:where(.gameplay) {
+  --localeSpecificNotoSansFonts: "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "Noto Sans", sans-serif;
+  --containerLayoutBackgroundColor: rgba(0, 0, 0, 0.4);
+
+  /* Panel */
+  --panelBorderImageSource: url(/hbui/assets/container_default-975442d3d34584ba02bf.png);
+  --panelBorderImageSlice: 4 4 5 4 fill;
+  --panelBorderImageWidth: 0.8rem 0.8rem 1rem 0.8rem;
+  --panelBorderImageRepeat: repeat;
+  --panelPaddingTop: 1.6rem;
+  --panelPaddingRight: 1.6rem;
+  --panelPaddingBottom: 2rem;
+  --panelPaddingLeft: 1.6rem;
+  --panelStackingOffset: -0.6rem;
+  --panelSpacingSize: 1.2rem;
+  --panelTextMarginTop: -0.2rem;
+  --panelTextMarginBottom: -0.2rem;
+  --panelTextPaddingLeft: 0;
+  --panelTextPaddingRight: 0;
+  --panelCloseMarginTop: -0.2rem;
+  --panelCloseMarginBottom: -0.2rem;
+  --panelClosePaddingTop: 1.6rem;
+  --panelClosePaddingLeft: 0.8rem;
+  --panelClosePaddingRight: 1.6rem;
+  --panelDecorationBackgroundImage: none;
+  --panelDecorationBackgroundRepeat: no-repeat;
+  --panelDecorationBackgroundSize: cover;
+  --panelDecorationHeight: 2.2rem;
+  --panelDecorationTop: -0.6rem;
+  --panelVisualEffectsBackgroundImage: none;
+  --panelVisualEffectsBackgroundRepeat: repeat;
+  --panelVisualEffectsBackgroundSize: 35.8rem 6rem;
+  --panelVisualEffectsHeight: 6rem;
+  --panelVisualEffectsTop: -3rem;
+
+  /* Typography */
+  --typographyHeaderFontFamily: "Minecraft Ten v2";
+  --typographyHeaderFontSize: 2.4rem;
+  --typographyHeaderFontWeight: normal;
+  --typographyHeaderLetterSpacing: 0.04rem;
+  --typographyHeaderLineHeight: 2.4rem;
+  --typographyBodyFontFamily: "Minecraft Seven Pixel Perfect";
+  --typographyBodyFontSize: 1.8rem;
+  --typographyBodyLineHeight: 1.8rem;
+  --typographyColor: #353535;
+  --typographyHoverableColor: #5C5C5C;
+  --typographyShadow: none;
+  --typographyOverflowWrap: normal;
+  --typographyParagraphOverflowWrap: normal;
+  --typographyParagraphSpacing: 0.2rem;
+
+  /* InternalPanel */
+  --internalPanelBorderImageSource: initial;
+  --internalPanelBorderImageSlice: initial;
+  --internalPanelBorderImageWidth: initial;
+  --internalPanelBorderImageOutset: initial;
+
+  /* Detached Hotbar */
+  --containerDetachedHotbarBorderImageSource: url(/hbui/assets/outline_sharp-f4d1d15c3f01b310bb10.png);
+  --containerDetachedHotbarBorderImageSlice: 1 1 1 1 fill;
+  --containerDetachedHotbarBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+
+  /* Item Slot */
+  --containerItemWidth: 3.8rem;
+  --containerItemHeight: 3.8rem;
+  --containerItemMarginTop: 0rem;
+  --containerItemMarginRight: 0rem;
+  --containerItemMarginBottom: 0rem;
+  --containerItemMarginLeft: 0rem;
+  --containerItemItemImageTop: 0.2rem;
+  --containerItemItemImageLeft: 0.2rem;
+  --containerItemDefaultBorderImageSource: url(/hbui/assets/item_slot_default-c1ef92b1c6cb1747d3ef.png);
+  --containerItemDefaultBorderImageSlice: 1 1 1 1 fill;
+  --containerItemDefaultBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --containerItemHighlightBorderImageSource: url(/hbui/assets/item_slot_default_hover-4af3ad4746cae5e1da9a.png);
+  --containerItemHighlightBorderImageSlice: 1 1 1 1 fill;
+  --containerItemHighlightBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --containerItemOutputWidth: 5rem;
+  --containerItemOutputHeight: 5rem;
+  --containerItemOutputItemImageTop: 0.8rem;
+  --containerItemOutputItemImageLeft: 0.8rem;
+  --containerItemOutputDefaultBorderImageSource: url(/hbui/assets/output_slot_default-f000bfc480a3f815d592.png);
+  --containerItemOutputDefaultBorderImageSlice: 1 1 1 1 fill;
+  --containerItemOutputDefaultBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --containerItemOutputHighlightBorderImageSource: url(/hbui/assets/output_slot_default_hover-ede231cadb780fc994d3.png);
+  --containerItemOutputHighlightBorderImageSlice: 1 1 1 1 fill;
+  --containerItemOutputHighlightBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --containerItemHotbarWidth: 4.4rem;
+  --containerItemHotbarHeight: 4.4rem;
+  --containerItemHotbarItemImageTop: 0.6rem;
+  --containerItemHotbarItemImageLeft: 0.6rem;
+  --containerItemHotbarBorderImageSource: url(/hbui/assets/item_slot_hotbar_default-3f90d01cd31b9f06a5c5.png);
+  --containerItemHotbarBorderImageSlice: 2 2 2 2 fill;
+  --containerItemHotbarBorderImageWidth: 0.4rem 0.4rem 0.4rem 0.4rem;
+  --containerItemDisabledDefaultBorderImageSource: url(/hbui/assets/item_slot_default_disabled-87997ea64bb332390bed.png);
+  --containerItemDisabledDefaultBorderImageSlice: 1 1 1 1 fill;
+  --containerItemDisabledDefaultBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --containerItemDisabledHighlightBorderImageSource: url(/hbui/assets/item_slot_default_disabled_hover-e5be50ea8dd3345ffbce.png);
+  --containerItemDisabledHighlightBorderImageSlice: 1 1 1 1 fill;
+  --containerItemDisabledHighlightBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --containerItemSelectedDefaultBorderImageSource: url(/hbui/assets/recipe_slot_selected-e5b6520fa017a1c24075.png);
+  --containerItemSelectedDefaultBorderImageSlice: 1 1 1 1 fill;
+  --containerItemSelectedDefaultBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --containerItemSelectedHighlightBorderImageSource: url(/hbui/assets/recipe_slot_selected_hover-6b531c4d547475fc2d65.png);
+  --containerItemSelectedHighlightBorderImageSlice: 1 1 1 1 fill;
+  --containerItemSelectedHighlightBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --containerItemTouchSelectionBorderImageSource: url(/hbui/assets/touch_selection-dce3bdba6c6eed1ada2c.png);
+  --containerItemAmountBottom: 0.2rem;
+  --containerItemAmountRight: 0.199rem;
+  --containerItemAmountHotbarBottom: 0.4rem;
+  --containerItemAmountHotbarRight: 0.399rem;
+  --containerItemAmountCursorBottom: 0.4rem;
+  --containerItemAmountCursorRight: 0.399rem;
+  --containerItemCursorItemImageTop: 0.6rem;
+  --containerItemCursorItemImageLeft: 0.6rem;
+  --containerItemAmountFontFamily: "Minecraft Seven Pixel Perfect";
+  --containerItemAmountFontSize: 1.8rem;
+  --containerItemAmountLineHeight: 1.8rem;
+  --containerItemAmountDefaultColor: #ffffff;
+  --containerItemAmountDefaultTextShadow: 0.2rem 0.2rem 0rem rgba(0, 0, 0, 0.4);
+
+  /* Tooltip */
+  --tooltipBorderImageSource: url(/hbui/assets/tooltip-08949a8857b12050427b.png);
+  --tooltipBorderImageSlice: 2 2 2 2 fill;
+  --tooltipBorderImageWidth: 0.4rem 0.4rem 0.4rem 0.4rem;
+
+  /* Bundle Tooltip */
+  --bundlePanelBorderImageSource: url(/hbui/assets/bundle_panel_default-116cd44e3a3e0320efc4.png);
+  --bundlePanelBorderImageSlice: 4 4 4 4 fill;
+  --bundlePanelBorderImageWidth: 0.8rem 0.8rem 0.8rem 0.8rem;
+  --bundlePanelPadding: 1.2rem;
+  --bundleSpacingSize: 1.2rem;
+  --bundleTextColor: #ffffff;
+  --bundleTextShadow: 0.2rem 0.2rem rgba(0, 0, 0, 0.4);
+  --bundleTooltipDecorationBackgroundImage: url(/hbui/assets/bundle_knot_default-9f57e2742afa87217d8e.png);
+  --bundleTooltipDecorationBackgroundSize: 3rem 2.2rem;
+  --bundleTooltipDecorationHeight: 2.2rem;
+  --bundleTooltipDecorationTop: -1.2rem;
+  --bundleTooltipSlotSize: 3.8rem;
+  --bundleTooltipTitleMarginBottom: 0.2rem;
+  --bundleTooltipTitleMarginTop: -0.2rem;
+  --bundleTooltipTopOffset: -0.6rem;
+  --bundleItemSlotDefaultBorderImageSource: url(/hbui/assets/bundle_item_slot_default-563017fcc434a02db028.png);
+  --bundleItemSlotDefaultBorderImageSlice: 1 1 1 1 fill;
+  --bundleItemSlotDefaultBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --bundleItemSlotHighlightBorderImageSource: url(/hbui/assets/bundle_item_slot_default_hover-f568515d07c0d0040cc4.png);
+  --bundleItemSlotHighlightBorderImageSlice: 1 1 1 1 fill;
+  --bundleItemSlotHighlightBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+
+  /* ProgressBarSlider */
+  --progressBarSliderHeight: 2.6rem;
+  --progressBarSliderFillMinWidth: 1.2rem;
+  --progressBarSliderBackgroundBorderImageSource: url(/hbui/assets/progress_bar_bg-cd68b47968cd219523a9.png);
+  --progressBarSliderBackgroundBorderImageSlice: 3 3 3 3 fill;
+  --progressBarSliderBackgroundBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --progressBarSliderFillBorderImageSource: url(/hbui/assets/progress_bar_default_fill-46871baaf0cd32fd5321.png);
+  --progressBarSliderFillBorderImageSlice: 3 3 3 3 fill;
+  --progressBarSliderFillBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --progressBarSliderActiveFillBorderImageSource: url(/hbui/assets/progress_bar_active_fill-daa2d77af68350f9d8fd.png);
+  --progressBarSliderActiveFillBorderImageSlice: 3 3 3 3 fill;
+  --progressBarSliderActiveFillBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --progressBarSliderNegativeBackgroundBorderImageSource: url(/hbui/assets/progress_bar_negative_bg-0039252960de632a6ee2.png);
+  --progressBarSliderNegativeBackgroundBorderImageSlice: 3 3 3 3 fill;
+  --progressBarSliderNegativeBackgroundBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --progressBarSliderNegativeFillBorderImageSource: url(/hbui/assets/progress_bar_negative_fill-55d0a63285d40cc37732.png);
+  --progressBarSliderNegativeFillBorderImageSlice: 3 3 3 3 fill;
+  --progressBarSliderNegativeFillBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --progressBarSliderNegativeActiveFillBorderImageSource: url(/hbui/assets/progress_bar_negative_active_fill-62767725b02910fbeaf9.png);
+  --progressBarSliderNegativeActiveFillBorderImageSlice: 3 3 3 3 fill;
+  --progressBarSliderNegativeActiveFillBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --progressBarSliderLabelColor: #ffffff;
+  --progressBarSliderLabelFontFamily: "Minecraft Seven Pixel Perfect";
+  --progressBarSliderLabelFontSize: 1.8rem;
+  --progressBarSliderLabelPaddingTop: 0.4rem;
+  --progressBarSliderLabelPaddingBottom: 0.2rem;
+  --progressBarSliderLabelTextShadow: 0.2rem 0.2rem rgba(0, 0, 0, 0.4);
+
+  /* Gamepad Focus Indicator */
+  --floatingFocusIndicatorBorderImageSource: url(/hbui/assets/cursor_gamepad_brackets-dce3bdba6c6eed1ada2c.png);
+  --floatingFocusIndicatorBorderImageSlice: 6 6 6 6 fill;
+  --floatingFocusIndicatorBorderImageWidth: 1.2rem 1.2rem 1.2rem 1.2rem;
+  --floatingFocusIndicatorInvertedBorderImageSource: url(/hbui/assets/cursor_gamepad_brackets_inverted-f685f29f5b559541fdd6.png);
+  --floatingFocusIndicatorInvertedBorderImageSlice: 1 1 1 1 fill;
+  --floatingFocusIndicatorInvertedBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+
+  /* Container Scrollbar */
+  --scrollviewBorderImageSource: url(/hbui/assets/scrollview_border_default-db7d2df1067c12b2b2b5.png);
+  --scrollviewBorderImageSlice: 1 1 1 1 fill;
+  --scrollviewBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --scrollviewBorderTopWidth: 0.2rem;
+  --scrollviewBorderRightWidth: 0.2rem;
+  --scrollviewBorderBottomWidth: 0.2rem;
+  --scrollviewBorderLeftWidth: 0.2rem;
+  --scrollviewTrackBorderImageSource: url(/hbui/assets/scrollbar_track-d01ba4a67a6762b1ff7b.png);
+  --scrollviewTrackBorderImageSlice: 2 4 2 4 fill;
+  --scrollviewTrackBorderImageWidth: 0.2rem 0.4rem 0.2rem 0.4rem;
+  --scrollviewTrackBorderTopWidth: 0.2rem;
+  --scrollviewTrackBorderRightWidth: 0.4rem;
+  --scrollviewTrackBorderBottomWidth: 0.2rem;
+  --scrollviewTrackBorderLeftWidth: 0.4rem;
+  --scrollviewTrackMarginLeft: 0.4rem;
+  --scrollviewWidth: 0.8rem;
+  --scrollviewThumbBorderImageSource: url(/hbui/assets/scrollbar_thumb-3a10dd65c89766af7a29.png);
+  --scrollviewThumbBorderImageSlice: 4 4 4 4 fill;
+  --scrollviewThumbBorderImageWidth: 0.4rem 0.4rem 0.4rem 0.4rem;
+  --scrollviewThumbBorderTopWidth: 0.4rem;
+  --scrollviewThumbBorderRightWidth: 0.4rem;
+  --scrollviewThumbBorderBottomWidth: 0.4rem;
+  --scrollviewThumbBorderLeftWidth: 0.4rem;
+  --scrollviewThumbMinHeight: 1.2rem;
+
+  /* BaseTextField */
+  --baseTextFieldCaretColor: #ffffff;
+  --baseTextFieldColor: #ffffff;
+  --baseTextFieldDisabledColor: #58585a;
+  --baseTextFieldDisabledTextShadow: 0.2rem 0.2rem rgba(0, 0, 0, 0.4);
+  --baseTextFieldTextShadow: 0.2rem 0.2rem rgba(0, 0, 0, 0.4);
+  --baseTextFieldPlaceholderColor: #b1b2b5;
+  --baseTextFieldPlaceholderTextShadow: 0.2rem 0.2rem rgba(0, 0, 0, 0.4);
+  --baseTextFieldPlaceholderIconMarginTop: 0rem;
+  --baseTextFieldFontFamily: "Minecraft Seven Pixel Perfect";
+  --baseTextFieldFontSize: 1.8rem;
+  --baseTextFieldLineHeight: 1.8rem;
+  --baseTextFieldMinimumHeight: 4.4rem;
+  --baseTextFieldPaddingTop: 1.4rem;
+  --baseTextFieldPaddingRight: 0.8rem;
+  --baseTextFieldPaddingBottom: 1.2rem;
+  --baseTextFieldPaddingLeft: 0.8rem;
+  --baseTextFieldDefaultBorderImageSource: url(/hbui/assets/text_field_anvil_default-06455f6c8da69ac713e4.png);
+  --baseTextFieldDefaultBorderImageSlice: 1 1 1 1 fill;
+  --baseTextFieldDefaultBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --baseTextFieldDefaultBorderImageOutset: 0 0 0 0;
+  --baseTextFieldFilledBorderImageSource: url(/hbui/assets/text_field_anvil_default-06455f6c8da69ac713e4.png);
+  --baseTextFieldFilledBorderImageSlice: 1 1 1 1 fill;
+  --baseTextFieldFilledBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --baseTextFieldFilledBorderImageOutset: 0 0 0 0;
+  --baseTextFieldHoveredBorderImageSource: url(/hbui/assets/text_field_anvil_hover-7999b5a894b9bf785d15.png);
+  --baseTextFieldHoveredBorderImageSlice: 1 1 1 1 fill;
+  --baseTextFieldHoveredBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --baseTextFieldHoveredBorderImageOutset: 0 0 0 0;
+  --baseTextFieldFocusedBorderImageSource: url(/hbui/assets/text_field_anvil_focus-7a3e319cf9e480962828.png);
+  --baseTextFieldFocusedBorderImageSlice: 1 1 1 1 fill;
+  --baseTextFieldFocusedBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --baseTextFieldFocusedBorderImageOutset: 0 0 0 0;
+  --baseTextFieldSelectedBorderImageSource: url(/hbui/assets/text_field_anvil_default-06455f6c8da69ac713e4.png);
+  --baseTextFieldSelectedBorderImageSlice: 1 1 1 1 fill;
+  --baseTextFieldSelectedBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --baseTextFieldSelectedBorderImageOutset: 0 0 0 0;
+  --baseTextFieldDisabledBorderImageSource: url(/hbui/assets/text_field_anvil_disabled-5558e1a04e4462abd06d.png);
+  --baseTextFieldDisabledBorderImageSlice: 1 1 1 1 fill;
+  --baseTextFieldDisabledBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --baseTextFieldDisabledBorderImageOutset: 0 0 0 0;
+  --baseTextFieldClearButtonHoverBackgroundColor: rgba(255, 255, 255, 0.12);
+  --baseTextFieldClearButtonPressedBackgroundColor: rgba(0, 0, 0, 0.25);
+  --iconsSearchBackgroundImage: url(/hbui/assets/search_icon-75c09d17641ceed3c1bb.png);
+  --iconsSearchFilter: drop-shadow(0.2rem 0.2rem 0rem rgba(0, 0, 0, 0.4));
+  --iconsSearchWidth: 2.4rem;
+  --iconsSearchHeight: 2.4rem;
+
+  /* DDUI Form defaults (overridden by .modalForm / C++ 41 defaults) */
+  --flexPaddingLeft: 0;
+  --flexPaddingRight: 0;
+  --formButtonPaddingLeft: 0;
+  --formButtonPaddingRight: 0;
+  --formButtonPaddingTop: 0;
+  --formButtonPaddingBottom: 0;
+  --formButtonHorizontalPaddingBetweenLeft: 0;
+  --formButtonHorizontalPaddingBetweenRight: 0;
+  --formDividerHeight: 0.4rem;
+  --formDividerBorderTopStyle: solid;
+  --formDividerBorderBottomStyle: solid;
+  --formDividerBorderTopWidth: 0;
+  --formDividerBorderBottomWidth: 0;
+  --formDividerBorderTopColor: transparent;
+  --formDividerBorderBottomColor: transparent;
+  --formDividerMarginTop: 0;
+  --formDividerMarginBottom: 0;
+  --formImagePaddingLeft: 0;
+  --formImagePaddingRight: 0;
+  --formImagePaddingTop: 0;
+  --formImagePaddingBottom: 0;
+
+  /* Input Legend */
+  --inputLegendInputHintColor: #ffffff;
+  --inputLegendInputHintFontFamily: "Minecraft Seven v2";
+  --inputLegendInputHintFontSize: 1.6rem;
+  --inputLegendInputHintLetterSpacing: 0.04rem;
+  --inputLegendInputHintLineHeight: 1.6rem;
+  --inputLegendInputHintSpaceBetween: 2.4rem;
+  --inputLegendInputHintSpaceToLabel: 0.8rem;
+  --inputLegendWrapperBackgroundColor: transparent;
+  --inputLegendWrapperBorderTopColor: transparent;
+  --inputLegendWrapperMarginBottom: 0rem;
+  --inputLegendWrapperPaddingLeft: 2rem;
+  --inputLegendWrapperPaddingRight: 2rem;
+  --inputLegendWrapperTextShadow: 0.2rem 0.2rem 0rem #303438;
+  --buttonIconKeyboardTextColor: #313233;
+  --editorFontSize: 1.4rem;
+}
+
+/* All 41 C++ DDUI default tokens (matches `.gameplay .modalForm` in gameplay-theme.css) */
+:where(.gameplay .modalForm, .gameplay .ddui-defaults) {
+  --panelPaddingLeft: 0.4rem;
+  --panelPaddingRight: 0.4rem;
+  --panelBorderImageSource: url(/hbui/assets/neutral-elevated-control-panel-959f59be1463847c54aa.png);
+  --panelBorderImageSlice: 4 4 6 4 fill;
+  --panelBorderTopWidth: 0.8rem;
+  --panelBorderRightWidth: 0.8rem;
+  --panelBorderBottomWidth: 1.2rem;
+  --panelBorderLeftWidth: 0.8rem;
+  --panelBorderImageWidth: 0.8rem 0.8rem 1.2rem 0.8rem;
+  --panelBorderImageOutset: 0 0 0 0;
+  --panelTextPaddingLeft: 1.2rem;
+  --panelTextPaddingRight: 1.2rem;
+  --panelTextMarginTop: 0;
+  --panelClosePaddingTop: 1.8rem;
+  --panelClosePaddingLeft: 0.8rem;
+  --panelClosePaddingRight: 1.4rem;
+  --panelCloseMarginTop: 0;
+  --panelCloseMarginBottom: 0;
+  --typographyParagraphOverflowWrap: break-word;
+  --typographyColor: #ffffff;
+  --typographyHoverableColor: #EBEBEB;
+  --typographyShadow: 0.2rem 0.2rem rgba(0, 0, 0, 0.4);
+  --typographyOverflowWrap: break-word;
+  --flexPaddingLeft: 2.4rem;
+  --flexPaddingRight: 2.4rem;
+  --formButtonPaddingLeft: 2.4rem;
+  --formButtonPaddingRight: 2.4rem;
+  --formButtonPaddingTop: 0.1rem;
+  --formButtonPaddingBottom: 0.1rem;
+  --formButtonHorizontalPaddingBetweenLeft: 0.1rem;
+  --formButtonHorizontalPaddingBetweenRight: 0.1rem;
+  --formDividerBorderBottomWidth: 0.2rem;
+  --formDividerBorderBottomColor: rgba(255, 255, 255, 0.1);
+  --formDividerBorderTopWidth: 0.2rem;
+  --formDividerBorderTopColor: rgba(0, 0, 0, 0.3);
+  --formDividerMarginTop: 1.2rem;
+  --formDividerMarginBottom: 1.2rem;
+  --formImagePaddingLeft: 2.4rem;
+  --formImagePaddingRight: 2.4rem;
+  --formImagePaddingTop: 0.1rem;
+  --formImagePaddingBottom: 0.1rem;
+}
+
+/* Mobile Touch Mode (.largerTouchAreas & .pocket exact verified tokens) */
+:where(.gameplay .largerTouchAreas, .gameplay.largerTouchAreas) {
+  --containerItemWidth: 4.4rem;
+  --containerItemHeight: 4.4rem;
+  --containerItemItemImageTop: 0.6rem;
+  --containerItemItemImageLeft: 0.6rem;
+  --containerItemOutputWidth: 5.811764705882354rem;
+  --containerItemOutputHeight: 5.811764705882354rem;
+  --containerItemOutputItemImageTop: 1.2rem;
+  --containerItemOutputItemImageLeft: 1.2rem;
+  --bundleTooltipSlotSize: 4.4rem;
+}
+
+:where(.gameplay .pocket, .gameplay.pocket) {
+  --progressRadialAnimation: animation--3b36d9c5;
+  --progressLinearAnimation: animation-5fafd9ef;
+}
+
+:where(.gameplay .tooltip) {
+  --typographyColor: #ffffff;
+  --typographyHoverableColor: #EBEBEB;
+  --typographyShadow: 0.2rem 0.2rem rgba(0, 0, 0, 0.4);
+}
+
+:where(.gameplay .textBox) {
+  --typographyColor: #353535;
+  --typographyHoverableColor: #5C5C5C;
+  --typographyShadow: none;
+}
+
+/* ===================== Keyframes ===================== */
+
+@keyframes gd-horizontal-shake {
+  0% { transform: translate(0rem); }
+  25% { transform: translate(0.4rem); }
+  75% { transform: translate(-0.4rem); }
+  to { transform: translate(0rem); }
+}
+
+@keyframes gd-switch-squish-on {
+  0% { left: 0rem; }
+  25% { left: 0.6rem; width: 4rem; }
+  50% { left: 2.8rem; width: 3.2rem; }
+  75% { left: 2.6rem; }
+  to { left: 2.8rem; }
+}
+
+@keyframes gd-switch-squish-off {
+  0% { right: 0rem; }
+  25% { right: 0.6rem; width: 4rem; }
+  50% { right: 2.8rem; width: 3.2rem; }
+  75% { right: 2.6rem; }
+  to { right: 2.8rem; }
+}
+
+@keyframes gd-spinner-pulse {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+/* ===================== 1-4: Panel, CloseButton, Decoration, Typography ===================== */
+
+.gd-scope-root {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+.gd-scope-root *,
+.gd-scope-root *::before,
+.gd-scope-root *::after {
+  box-sizing: border-box;
+}
+
+.gd-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  max-height: 100%;
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--panelBorderImageSource);
+  border-image-slice: var(--panelBorderImageSlice);
+  border-image-width: var(--panelBorderImageWidth);
+  border-image-repeat: var(--panelBorderImageRepeat);
+  padding-top: var(--panelPaddingTop);
+  padding-right: var(--panelPaddingRight);
+  padding-bottom: var(--panelPaddingBottom);
+  padding-left: var(--panelPaddingLeft);
+  image-rendering: pixelated;
+}
+
+.gd-panel--stacked {
+  transform: translateY(var(--panelStackingOffset));
+}
+
+.gd-panel-close {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: var(--panelCloseMarginTop);
+  margin-bottom: var(--panelCloseMarginBottom);
+  padding-top: var(--panelClosePaddingTop);
+  padding-left: var(--panelClosePaddingLeft);
+  padding-right: var(--panelClosePaddingRight);
+  background: transparent;
+  border: none;
+  user-select: none;
+}
+
+.gd-panel-decoration {
+  position: absolute;
+  top: var(--panelDecorationTop);
+  left: 0;
+  right: 0;
+  height: var(--panelDecorationHeight);
+  background-image: var(--panelDecorationBackgroundImage);
+  background-position-x: 50%;
+  background-repeat: var(--panelDecorationBackgroundRepeat);
+  background-size: var(--panelDecorationBackgroundSize);
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.gd-panel-visual-effects {
+  position: absolute;
+  top: var(--panelVisualEffectsTop);
+  left: 0;
+  right: 0;
+  height: var(--panelVisualEffectsHeight);
+  background-image: var(--panelVisualEffectsBackgroundImage);
+  background-repeat: var(--panelVisualEffectsBackgroundRepeat);
+  background-size: var(--panelVisualEffectsBackgroundSize);
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.gd-panel-text {
+  margin-top: var(--panelTextMarginTop);
+  margin-bottom: var(--panelTextMarginBottom);
+  padding-left: var(--panelTextPaddingLeft);
+  padding-right: var(--panelTextPaddingRight);
+}
+
+.gd-panel-spacing {
+  flex: 0 0 auto;
+  height: var(--panelSpacingSize);
+  width: var(--panelSpacingSize);
+}
+
+.gd-gameplay-typo {
+  color: var(--typographyColor);
+  margin: 0;
+  overflow-wrap: var(--typographyOverflowWrap);
+  text-shadow: var(--typographyShadow);
+}
+
+.gd-gameplay-typo p {
+  margin-top: var(--typographyParagraphSpacing);
+  margin-bottom: 0;
+  overflow-wrap: var(--typographyParagraphOverflowWrap);
+}
+
+.gd-gameplay-typo p:first-child {
+  margin-top: 0;
+}
+
+.gd-gameplay-typo--header {
+  font-family: var(--typographyHeaderFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--typographyHeaderFontSize);
+  font-weight: var(--typographyHeaderFontWeight);
+  letter-spacing: var(--typographyHeaderLetterSpacing);
+  line-height: var(--typographyHeaderLineHeight);
+  min-height: var(--typographyHeaderLineHeight);
+}
+
+.gd-gameplay-typo--body {
+  font-family: var(--typographyBodyFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--typographyBodyFontSize);
+  line-height: var(--typographyBodyLineHeight);
+  min-height: var(--typographyBodyLineHeight);
+}
+
+.gd-gameplay-typo--hoverable:hover {
+  color: var(--typographyHoverableColor);
+}
+
+/* ===================== 5: InternalPanel ===================== */
+
+.gd-internal-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0.8rem 2.4rem;
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--internalPanelBorderImageSource);
+  border-image-slice: var(--internalPanelBorderImageSlice);
+  border-image-width: var(--internalPanelBorderImageWidth);
+  border-image-outset: var(--internalPanelBorderImageOutset);
+  background-color: #48494a;
+  color: #ffffff;
+}
+
+.gd-internal-panel--compact {
+  padding-top: 0rem;
+  padding-bottom: 0rem;
+}
+
+.gd-internal-panel--transparent {
+  background-color: transparent;
+}
+
+.gd-internal-panel--border {
+  border-width: 0.2rem;
+  border-color: #1e1e1f;
+}
+
+.gd-internal-panel--indented {
+  padding-left: 3.6rem;
+}
+
+.gd-internal-panel--focusable {
+  cursor: pointer;
+}
+
+.gd-internal-panel--focusable:hover:not(.gd-internal-panel--disabled) {
+  background-color: #58585a;
+}
+
+.gd-internal-panel--focused {
+  outline: 0.2rem solid #ffffff;
+  outline-offset: -0.2rem;
+}
+
+.gd-internal-panel--disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* ===================== 6-8: ContainerLayout, Inventory, FixedGrid ===================== */
+
+.gd-container-layout {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100%;
+  padding: 0.8rem;
+  background-color: var(--containerLayoutBackgroundColor);
+}
+
+.gd-container-layout--fullscreen {
+  position: absolute;
+  inset: 0;
+}
+
+.gd-container-layout-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.gd-container-layout--horizontal .gd-container-layout-inner {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.gd-container-inventory-row {
+  display: flex;
+  flex-direction: row;
+}
+
+.gd-detached-hotbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2rem;
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--containerDetachedHotbarBorderImageSource);
+  border-image-slice: var(--containerDetachedHotbarBorderImageSlice);
+  border-image-width: var(--containerDetachedHotbarBorderImageWidth);
+  image-rendering: pixelated;
+  z-index: 2;
+}
+
+.gd-detached-hotbar--absolute {
+  position: absolute;
+  bottom: 0;
+}
+
+.gd-fixed-grid-outer {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+.gd-fixed-grid-inner {
+  position: relative;
+  align-self: center;
+  --containerItemFullWidth: calc(
+    var(--containerItemWidth) + var(--containerItemMarginLeft) + var(--containerItemMarginRight)
+  );
+  --containerItemFullHeight: calc(
+    var(--containerItemHeight) + var(--containerItemMarginTop) + var(--containerItemMarginBottom)
+  );
+}
+
+/* ===================== 9-12: ItemSlot, GeoItemIcon, ItemStackDisplay, FloatingCursor ===================== */
+
+.gd-item-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--containerItemWidth);
+  height: var(--containerItemHeight);
+  margin-top: var(--containerItemMarginTop);
+  margin-right: var(--containerItemMarginRight);
+  margin-bottom: var(--containerItemMarginBottom);
+  margin-left: var(--containerItemMarginLeft);
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--containerItemDefaultBorderImageSource);
+  border-image-slice: var(--containerItemDefaultBorderImageSlice);
+  border-image-width: var(--containerItemDefaultBorderImageWidth);
+  image-rendering: pixelated;
+  isolation: isolate;
+  user-select: none;
+  cursor: pointer;
+}
+
+.gd-item-slot--grid-positioned {
+  position: absolute;
+  top: 0;
+  left: 0;
+  --outputOffsetX: 0rem;
+  --outputOffsetY: 0rem;
+  --containerItemFullWidth: calc(
+    var(--containerItemWidth) + var(--containerItemMarginLeft) + var(--containerItemMarginRight)
+  );
+  --containerItemFullHeight: calc(
+    var(--containerItemHeight) + var(--containerItemMarginTop) + var(--containerItemMarginBottom)
+  );
+}
+
+.gd-item-slot--hotbar {
+  --containerItemItemImageTop: var(--containerItemHotbarItemImageTop);
+  --containerItemItemImageLeft: var(--containerItemHotbarItemImageLeft);
+  --containerItemAmountBottom: var(--containerItemAmountHotbarBottom);
+  --containerItemAmountRight: var(--containerItemAmountHotbarRight);
+  width: var(--containerItemHotbarWidth);
+  height: var(--containerItemHotbarHeight);
+  border-image-source: var(--containerItemHotbarBorderImageSource);
+  border-image-slice: var(--containerItemHotbarBorderImageSlice);
+  border-image-width: var(--containerItemHotbarBorderImageWidth);
+}
+
+.gd-item-slot--output {
+  --containerItemItemImageTop: var(--containerItemOutputItemImageTop);
+  --containerItemItemImageLeft: var(--containerItemOutputItemImageLeft);
+  --outputOffsetX: 0rem;
+  --outputOffsetY: calc((var(--containerItemHeight) - var(--containerItemOutputHeight)) / 2);
+  width: var(--containerItemOutputWidth);
+  height: var(--containerItemOutputHeight);
+  border-image-source: var(--containerItemOutputDefaultBorderImageSource);
+  border-image-slice: var(--containerItemOutputDefaultBorderImageSlice);
+  border-image-width: var(--containerItemOutputDefaultBorderImageWidth);
+}
+
+.gd-item-slot--hovered,
+.gd-item-slot--focused,
+.gd-item-slot--touch-selected,
+.gd-item-slot:hover:not(.gd-item-slot--disabled) {
+  border-image-source: var(--containerItemHighlightBorderImageSource);
+  border-image-slice: var(--containerItemHighlightBorderImageSlice);
+  border-image-width: var(--containerItemHighlightBorderImageWidth);
+  z-index: 1;
+}
+
+.gd-item-slot--output.gd-item-slot--hovered,
+.gd-item-slot--output.gd-item-slot--focused,
+.gd-item-slot--output.gd-item-slot--touch-selected,
+.gd-item-slot--output:hover:not(.gd-item-slot--disabled) {
+  border-image-source: var(--containerItemOutputHighlightBorderImageSource);
+  border-image-slice: var(--containerItemOutputHighlightBorderImageSlice);
+  border-image-width: var(--containerItemOutputHighlightBorderImageWidth);
+}
+
+.gd-item-slot--disabled {
+  border-image-source: var(--containerItemDisabledDefaultBorderImageSource);
+  border-image-slice: var(--containerItemDisabledDefaultBorderImageSlice);
+  border-image-width: var(--containerItemDisabledDefaultBorderImageWidth);
+  cursor: default;
+}
+
+.gd-item-slot--disabled.gd-item-slot--hovered,
+.gd-item-slot--disabled.gd-item-slot--focused,
+.gd-item-slot--disabled.gd-item-slot--touch-selected {
+  border-image-source: var(--containerItemDisabledHighlightBorderImageSource);
+  border-image-slice: var(--containerItemDisabledHighlightBorderImageSlice);
+  border-image-width: var(--containerItemDisabledHighlightBorderImageWidth);
+}
+
+.gd-item-slot--selected {
+  border-image-source: var(--containerItemSelectedDefaultBorderImageSource);
+  border-image-slice: var(--containerItemSelectedDefaultBorderImageSlice);
+  border-image-width: var(--containerItemSelectedDefaultBorderImageWidth);
+}
+
+.gd-item-slot--selected.gd-item-slot--hovered,
+.gd-item-slot--selected.gd-item-slot--focused,
+.gd-item-slot--selected.gd-item-slot--touch-selected {
+  border-image-source: var(--containerItemSelectedHighlightBorderImageSource);
+  border-image-slice: var(--containerItemSelectedHighlightBorderImageSlice);
+  border-image-width: var(--containerItemSelectedHighlightBorderImageWidth);
+}
+
+.gd-item-slot--ghost {
+  background-color: #5a5a5a;
+  border-image-source: none;
+}
+
+.gd-item-slot-touch-selection {
+  position: absolute;
+  inset: 0;
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--containerItemTouchSelectionBorderImageSource);
+  border-image-slice: 6 6 6 6 fill;
+  border-image-width: 1.2rem 1.2rem 1.2rem 1.2rem;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.gd-geo-item-icon {
+  position: absolute;
+  top: var(--containerItemItemImageTop);
+  left: var(--containerItemItemImageLeft);
+  width: 3.2rem;
+  height: 3.2rem;
+  image-rendering: pixelated;
+  pointer-events: none;
+  object-fit: contain;
+}
+
+.gd-geo-item-icon--inline {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+
+.gd-geo-item-icon--shadow {
+  filter: drop-shadow(0.2rem 0.2rem 0rem rgba(0, 0, 0, 0.25));
+}
+
+.gd-geo-item-icon--floating-shadow {
+  filter: drop-shadow(0.4rem 0.4rem 0rem rgba(0, 0, 0, 0.25));
+}
+
+.gd-geo-item-icon--hidden {
+  display: none;
+}
+
+.gd-geo-item-fallback {
+  position: absolute;
+  top: var(--containerItemItemImageTop);
+  left: var(--containerItemItemImageLeft);
+  width: 3.2rem;
+  height: 3.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Minecraft Seven Pixel Perfect", monospace;
+  font-size: 1rem;
+  color: #ffffff;
+  text-shadow: 0.1rem 0.1rem 0 rgba(0, 0, 0, 0.65);
+  border: 0.2rem solid rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+
+.gd-item-amount {
+  position: absolute;
+  bottom: var(--containerItemAmountBottom);
+  right: var(--containerItemAmountRight);
+  color: var(--containerItemAmountDefaultColor);
+  font-family: var(--containerItemAmountFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--containerItemAmountFontSize);
+  line-height: var(--containerItemAmountLineHeight);
+  text-shadow: var(--containerItemAmountDefaultTextShadow);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.gd-item-amount--hidden {
+  display: none;
+}
+
+.gd-item-status-track {
+  position: absolute;
+  bottom: 0.4rem;
+  left: 0.4rem;
+  right: 0.4rem;
+  height: 0.4rem;
+  background-color: #000000;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.gd-item-status-fill {
+  height: 0.2rem;
+}
+
+.gd-open-bundle-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.gd-open-bundle-content {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.gd-floating-cursor-item {
+  --containerItemItemImageTop: var(--containerItemCursorItemImageTop);
+  --containerItemItemImageLeft: var(--containerItemCursorItemImageLeft);
+  --containerItemAmountBottom: var(--containerItemAmountCursorBottom);
+  --containerItemAmountRight: var(--containerItemAmountCursorRight);
+  position: fixed;
+  width: 4.4rem;
+  height: 4.4rem;
+  pointer-events: none;
+  visibility: hidden;
+  z-index: 1000;
+}
+
+.gd-floating-cursor-item--contained {
+  position: absolute;
+}
+
+.gd-floating-cursor-item--mouse {
+  transform: translate3d(-50%, -50%, 0%);
+}
+
+.gd-floating-cursor-item--visible {
+  visibility: visible;
+}
+
+.gd-item-transfer-ghost {
+  position: absolute;
+  width: var(--containerItemWidth);
+  height: var(--containerItemHeight);
+  padding: var(--containerItemMarginTop) var(--containerItemMarginRight) var(--containerItemMarginBottom) var(--containerItemMarginLeft);
+  pointer-events: none;
+  z-index: 1002;
+  transition: transform 150ms cubic-bezier(0.29, 0.71, 0.48, 1), opacity 150ms ease-out;
+}
+
+/* ===================== 13-16: Tooltips, BundleTooltip, SplitAmount, ProgressBarSlider ===================== */
+
+.gd-gameplay-tooltip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 30rem;
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--tooltipBorderImageSource);
+  border-image-slice: var(--tooltipBorderImageSlice);
+  border-image-width: var(--tooltipBorderImageWidth);
+  image-rendering: pixelated;
+  padding: 0.8rem 1.2rem 0.6rem 1.2rem;
+  pointer-events: none;
+  text-align: left;
+}
+
+.gd-bundle-tooltip-anchor {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  z-index: 600;
+}
+
+.gd-bundle-tooltip-anchor--inline {
+  position: relative;
+  transform: none;
+  display: inline-flex;
+}
+
+.gd-bundle-tooltip-offset {
+  position: relative;
+  transform: translateY(var(--bundleTooltipTopOffset));
+}
+
+.gd-bundle-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--bundlePanelBorderImageSource);
+  border-image-slice: var(--bundlePanelBorderImageSlice);
+  border-image-width: var(--bundlePanelBorderImageWidth);
+  color: var(--bundleTextColor);
+  text-shadow: var(--bundleTextShadow);
+  filter: drop-shadow(0.2rem 0.2rem 0rem rgba(0, 0, 0, 0.25));
+  image-rendering: pixelated;
+  padding: var(--bundlePanelPadding);
+}
+
+.gd-bundle-knot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--bundleTooltipDecorationTop);
+  height: var(--bundleTooltipDecorationHeight);
+  background-image: var(--bundleTooltipDecorationBackgroundImage);
+  background-position-x: 50%;
+  background-repeat: no-repeat;
+  background-size: var(--bundleTooltipDecorationBackgroundSize);
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.gd-bundle-title {
+  font-family: var(--typographyBodyFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--typographyBodyFontSize);
+  margin-top: var(--bundleTooltipTitleMarginTop);
+  margin-bottom: var(--bundleTooltipTitleMarginBottom);
+  max-width: calc(var(--bundleTooltipSlotSize) * 4);
+}
+
+.gd-bundle-spacing {
+  height: var(--bundleSpacingSize);
+  width: var(--bundleSpacingSize);
+}
+
+.gd-bundle-grid {
+  display: flex;
+  flex-direction: column;
+}
+
+.gd-bundle-row {
+  display: flex;
+  flex-direction: row-reverse;
+}
+
+.gd-bundle-item-slot {
+  position: relative;
+  width: var(--bundleTooltipSlotSize);
+  height: var(--bundleTooltipSlotSize);
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--bundleItemSlotDefaultBorderImageSource);
+  border-image-slice: var(--bundleItemSlotDefaultBorderImageSlice);
+  border-image-width: var(--bundleItemSlotDefaultBorderImageWidth);
+  image-rendering: pixelated;
+  cursor: pointer;
+}
+
+.gd-bundle-item-slot:hover {
+  border-image-source: var(--bundleItemSlotHighlightBorderImageSource);
+  border-image-slice: var(--bundleItemSlotHighlightBorderImageSlice);
+  border-image-width: var(--bundleItemSlotHighlightBorderImageWidth);
+}
+
+.gd-bundle-item-amount {
+  position: absolute;
+  bottom: 0.2rem;
+  right: var(--containerItemAmountRight);
+  color: var(--containerItemAmountDefaultColor);
+  font-family: var(--containerItemAmountFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--containerItemAmountFontSize);
+  line-height: var(--containerItemAmountLineHeight);
+  text-shadow: var(--containerItemAmountDefaultTextShadow);
+  pointer-events: none;
+}
+
+.gd-split-amount-selector {
+  width: 10.8rem;
+  height: 2.6rem;
+  z-index: 1003;
+  touch-action: none;
+}
+
+.gd-split-amount-selector--anchored {
+  position: absolute;
+  left: -5.4rem;
+  top: -3rem;
+}
+
+.gd-progress-bar-slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--progressBarSliderHeight);
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--progressBarSliderBackgroundBorderImageSource);
+  border-image-slice: var(--progressBarSliderBackgroundBorderImageSlice);
+  border-image-width: var(--progressBarSliderBackgroundBorderImageWidth);
+  image-rendering: pixelated;
+  user-select: none;
+}
+
+.gd-progress-bar-slider--negative {
+  border-image-source: var(--progressBarSliderNegativeBackgroundBorderImageSource);
+  border-image-slice: var(--progressBarSliderNegativeBackgroundBorderImageSlice);
+  border-image-width: var(--progressBarSliderNegativeBackgroundBorderImageWidth);
+}
+
+.gd-progress-bar-slider-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  min-width: var(--progressBarSliderFillMinWidth);
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--progressBarSliderFillBorderImageSource);
+  border-image-slice: var(--progressBarSliderFillBorderImageSlice);
+  border-image-width: var(--progressBarSliderFillBorderImageWidth);
+  image-rendering: pixelated;
+}
+
+.gd-progress-bar-slider--active .gd-progress-bar-slider-fill {
+  border-image-source: var(--progressBarSliderActiveFillBorderImageSource);
+  border-image-slice: var(--progressBarSliderActiveFillBorderImageSlice);
+  border-image-width: var(--progressBarSliderActiveFillBorderImageWidth);
+}
+
+.gd-progress-bar-slider--negative .gd-progress-bar-slider-fill {
+  border-image-source: var(--progressBarSliderNegativeFillBorderImageSource);
+  border-image-slice: var(--progressBarSliderNegativeFillBorderImageSlice);
+  border-image-width: var(--progressBarSliderNegativeFillBorderImageWidth);
+}
+
+.gd-progress-bar-slider--negative.gd-progress-bar-slider--active .gd-progress-bar-slider-fill {
+  border-image-source: var(--progressBarSliderNegativeActiveFillBorderImageSource);
+  border-image-slice: var(--progressBarSliderNegativeActiveFillBorderImageSlice);
+  border-image-width: var(--progressBarSliderNegativeActiveFillBorderImageWidth);
+}
+
+.gd-progress-bar-slider-label {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--progressBarSliderLabelColor);
+  font-family: var(--progressBarSliderLabelFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--progressBarSliderLabelFontSize);
+  padding-top: var(--progressBarSliderLabelPaddingTop);
+  padding-bottom: var(--progressBarSliderLabelPaddingBottom);
+  text-shadow: var(--progressBarSliderLabelTextShadow);
+}
+
+/* ===================== 17-19: ContainerProgressBar, OreProgressBar, GamepadFocusIndicator ===================== */
+
+.gd-container-progress-bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: var(--containerItemWidth);
+  height: auto;
+  min-height: 0.8rem;
+  margin: var(--containerItemMarginTop) var(--containerItemMarginRight) var(--containerItemMarginBottom) var(--containerItemMarginLeft);
+  padding: 0.2rem 0;
+  box-sizing: border-box;
+}
+
+.gd-fixed-grid-inner .gd-container-progress-bar {
+  height: var(--containerItemHeight);
+  padding: 0.4rem;
+}
+
+.gd-container-progress-bar-fill {
+  background-color: #ffffff;
+  height: 0.4rem;
+}
+
+.gd-container-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--containerItemWidth);
+  height: var(--containerItemHeight);
+  margin: var(--containerItemMarginTop) var(--containerItemMarginRight) var(--containerItemMarginBottom) var(--containerItemMarginLeft);
+  padding-top: 0.4rem;
+  color: #48494a;
+  font-family: var(--typographyBodyFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--typographyBodyFontSize);
+  line-height: var(--typographyBodyLineHeight);
+}
+
+.gd-container-text--hidden {
+  display: none;
+}
+
+.gd-ore-progress-track {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 0.4rem;
+  background-color: #313233;
+  overflow: hidden;
+}
+
+.gd-ore-progress-track--tall {
+  height: 0.8rem;
+}
+
+.gd-ore-progress-fill {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  background-color: #8cb3ff;
+  transition: width 150ms ease-out;
+}
+
+.gd-ore-progress-complement {
+  position: relative;
+  z-index: 0;
+  height: 100%;
+  background-color: #ffb366;
+}
+
+.gd-gamepad-focus-indicator {
+  position: absolute;
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--floatingFocusIndicatorBorderImageSource);
+  border-image-slice: var(--floatingFocusIndicatorBorderImageSlice);
+  border-image-width: var(--floatingFocusIndicatorBorderImageWidth);
+  image-rendering: pixelated;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 2147483646;
+  transition: none;
+}
+
+.gd-gamepad-focus-indicator--visible {
+  opacity: 1;
+}
+
+.gd-gamepad-focus-indicator--animated {
+  transition: left 80ms ease-in-out, top 80ms ease-in-out, width 80ms ease-in-out, height 80ms ease-in-out;
+}
+
+.gd-gamepad-focus-indicator--inverted {
+  border-image-source: var(--floatingFocusIndicatorInvertedBorderImageSource);
+  border-image-slice: var(--floatingFocusIndicatorInvertedBorderImageSlice);
+  border-image-width: var(--floatingFocusIndicatorInvertedBorderImageWidth);
+}
+
+/* ===================== 20-21: ContainerScrollBar & ScrollView ===================== */
+
+.gd-container-scroll-grid {
+  display: flex;
+  flex-direction: row;
+  flex: 0 0 auto;
+}
+
+.gd-container-scroll-viewport-wrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.gd-container-scroll-viewport {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.gd-container-scroll-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.gd-container-scroll-items {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.gd-container-scroll-border {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-style: solid;
+  border-top-width: var(--scrollviewBorderTopWidth);
+  border-right-width: var(--scrollviewBorderRightWidth);
+  border-bottom-width: var(--scrollviewBorderBottomWidth);
+  border-left-width: var(--scrollviewBorderLeftWidth);
+  border-image-source: var(--scrollviewBorderImageSource);
+  border-image-slice: var(--scrollviewBorderImageSlice);
+  border-image-width: var(--scrollviewBorderImageWidth);
+  image-rendering: pixelated;
+}
+
+.gd-container-scrollbar-track {
+  position: relative;
+  width: var(--scrollviewWidth);
+  margin-left: var(--scrollviewTrackMarginLeft);
+  border-style: solid;
+  border-top-width: var(--scrollviewTrackBorderTopWidth);
+  border-right-width: var(--scrollviewTrackBorderRightWidth);
+  border-bottom-width: var(--scrollviewTrackBorderBottomWidth);
+  border-left-width: var(--scrollviewTrackBorderLeftWidth);
+  border-image-source: var(--scrollviewTrackBorderImageSource);
+  border-image-slice: var(--scrollviewTrackBorderImageSlice);
+  border-image-width: var(--scrollviewTrackBorderImageWidth);
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.gd-container-scrollbar-rail {
+  position: absolute;
+  top: calc(var(--scrollviewTrackBorderTopWidth) * -1);
+  right: calc(var(--scrollviewTrackBorderRightWidth) * -1);
+  bottom: calc(var(--scrollviewTrackBorderBottomWidth) * -1);
+  left: calc(var(--scrollviewTrackBorderLeftWidth) * -1);
+}
+
+.gd-container-scrollbar-thumb {
+  position: absolute;
+  left: 0;
+  right: 0;
+  min-height: var(--scrollviewThumbMinHeight);
+  border-style: solid;
+  border-top-width: var(--scrollviewThumbBorderTopWidth);
+  border-right-width: var(--scrollviewThumbBorderRightWidth);
+  border-bottom-width: var(--scrollviewThumbBorderBottomWidth);
+  border-left-width: var(--scrollviewThumbBorderLeftWidth);
+  border-image-source: var(--scrollviewThumbBorderImageSource);
+  border-image-slice: var(--scrollviewThumbBorderImageSlice);
+  border-image-width: var(--scrollviewThumbBorderImageWidth);
+  image-rendering: pixelated;
+  cursor: pointer;
+}
+
+/* Generic ScrollView + MouseScrollbar + Touch fading scrollbar */
+.gd-scroll-view {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.gd-scroll-view--horizontal {
+  flex-direction: column;
+}
+
+.gd-scroll-view-content {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+.gd-scroll-view-content--floating-v {
+  padding-right: 1.8rem;
+}
+
+.gd-scroll-view--horizontal .gd-scroll-view-content {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.gd-scroll-view-content::-webkit-scrollbar {
+  display: none;
+}
+
+.gd-mouse-scrollbar-v {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: flex-start;
+  margin: 0.8rem 0rem 0.8rem 0.4rem;
+  width: 1.2rem;
+  flex-shrink: 0;
+}
+
+.gd-mouse-scrollbar-v--floating {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0.4rem;
+  z-index: 2;
+}
+
+.gd-mouse-scrollbar-v-track {
+  width: 0.4rem;
+  height: 100%;
+  margin: 0 0.4rem;
+  background-color: rgba(88, 88, 90, 0.65);
+}
+
+.gd-mouse-scrollbar-v-thumb {
+  position: absolute;
+  left: 0;
+  width: 1.2rem;
+  min-height: 2.4rem;
+  background-color: #e6e8eb;
+  border: 0.2rem solid #000000;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-top: 0.4rem;
+  cursor: grab;
+}
+
+.gd-mouse-scrollbar-v-thumb:active {
+  cursor: grabbing;
+  background-color: #ffffff;
+}
+
+.gd-mouse-scrollbar-thumb-shadow {
+  background-color: #58585a;
+  height: 0.4rem;
+  width: 100%;
+}
+
+.gd-mouse-scrollbar-v-thumb::after {
+  content: "";
+  position: absolute;
+  bottom: -0.4rem;
+  left: -0.2rem;
+  right: -0.2rem;
+  height: 0.2rem;
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+.gd-mouse-scrollbar-h {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  margin: 0.4rem 0.4rem 0.8rem 0.4rem;
+  height: 1.6rem;
+  flex-shrink: 0;
+}
+
+.gd-mouse-scrollbar-h--floating {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.2rem;
+  z-index: 2;
+}
+
+.gd-mouse-scrollbar-h-track {
+  width: 100%;
+  height: 0.4rem;
+  margin-top: 0.6rem;
+  background-color: #58585a;
+}
+
+.gd-mouse-scrollbar-h-thumb {
+  position: absolute;
+  top: 0;
+  height: 1.6rem;
+  min-width: 2.4rem;
+  background-color: #e6e8eb;
+  border: 0.2rem solid #000000;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  cursor: grab;
+}
+
+.gd-touch-scrollbar-v {
+  position: absolute;
+  top: 0.4rem;
+  bottom: 0.4rem;
+  right: 0.2rem;
+  width: 0.8rem;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.gd-touch-scrollbar-v-thumb {
+  position: absolute;
+  width: 0.8rem;
+  background: #aaaaaa;
+  transition-property: opacity;
+}
+
+.gd-touch-scrollbar-v-thumb--active {
+  opacity: 0.9;
+  transition-duration: 0s;
+}
+
+.gd-touch-scrollbar-v-thumb--idle {
+  opacity: 0;
+  transition-duration: 2s;
+}
+
+.gd-touch-scrollbar-h {
+  position: absolute;
+  left: 0.4rem;
+  right: 0.4rem;
+  bottom: 0.2rem;
+  height: 0.8rem;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.gd-touch-scrollbar-h-thumb {
+  position: absolute;
+  bottom: 0;
+  height: 0.8rem;
+  background: #aaaaaa;
+  transition-property: opacity;
+}
+
+/* ===================== 22: BaseTextField & TextField ===================== */
+
+.gd-textfield-wrapper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.gd-textfield-box {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: row;
+  align-items: stretch;
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--baseTextFieldDefaultBorderImageSource);
+  border-image-slice: var(--baseTextFieldDefaultBorderImageSlice);
+  border-image-width: var(--baseTextFieldDefaultBorderImageWidth);
+  border-image-outset: var(--baseTextFieldDefaultBorderImageOutset);
+  image-rendering: pixelated;
+}
+
+.gd-textfield-box:hover:not(.gd-textfield-box--disabled):not(.gd-textfield-box--focused) {
+  border-image-source: var(--baseTextFieldHoveredBorderImageSource);
+  border-image-slice: var(--baseTextFieldHoveredBorderImageSlice);
+  border-image-width: var(--baseTextFieldHoveredBorderImageWidth);
+  border-image-outset: var(--baseTextFieldHoveredBorderImageOutset);
+}
+
+.gd-textfield-box--selected {
+  border-image-source: var(--baseTextFieldSelectedBorderImageSource);
+  border-image-slice: var(--baseTextFieldSelectedBorderImageSlice);
+  border-image-width: var(--baseTextFieldSelectedBorderImageWidth);
+  border-image-outset: var(--baseTextFieldSelectedBorderImageOutset);
+}
+
+.gd-textfield-box--focused {
+  border-image-source: var(--baseTextFieldFocusedBorderImageSource);
+  border-image-slice: var(--baseTextFieldFocusedBorderImageSlice);
+  border-image-width: var(--baseTextFieldFocusedBorderImageWidth);
+  border-image-outset: var(--baseTextFieldFocusedBorderImageOutset);
+}
+
+.gd-textfield-box--disabled {
+  border-image-source: var(--baseTextFieldDisabledBorderImageSource);
+  border-image-slice: var(--baseTextFieldDisabledBorderImageSlice);
+  border-image-width: var(--baseTextFieldDisabledBorderImageWidth);
+  border-image-outset: var(--baseTextFieldDisabledBorderImageOutset);
+}
+
+.gd-textfield-box--shake {
+  animation: gd-horizontal-shake 200ms linear 1;
+}
+
+.gd-textfield-input {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--baseTextFieldMinimumHeight);
+  padding: var(--baseTextFieldPaddingTop) var(--baseTextFieldPaddingRight) var(--baseTextFieldPaddingBottom) var(--baseTextFieldPaddingLeft);
+  background-color: transparent;
+  border: none;
+  outline: none;
+  caret-color: var(--baseTextFieldCaretColor);
+  color: var(--baseTextFieldColor);
+  text-shadow: var(--baseTextFieldTextShadow);
+  font-family: var(--baseTextFieldFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--baseTextFieldFontSize);
+  line-height: var(--baseTextFieldLineHeight);
+  text-align: left;
+  resize: none;
+}
+
+.gd-textfield-input::placeholder {
+  color: var(--baseTextFieldPlaceholderColor);
+  text-shadow: var(--baseTextFieldPlaceholderTextShadow);
+}
+
+.gd-textfield-box--disabled .gd-textfield-input,
+.gd-textfield-box--disabled .gd-textfield-placeholder {
+  color: var(--baseTextFieldDisabledColor);
+  text-shadow: var(--baseTextFieldDisabledTextShadow);
+  pointer-events: none;
+}
+
+.gd-textfield-placeholder {
+  position: absolute;
+  top: 0;
+  left: var(--baseTextFieldPaddingLeft);
+  right: var(--baseTextFieldPaddingRight);
+  min-height: var(--baseTextFieldMinimumHeight);
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  color: var(--baseTextFieldPlaceholderColor);
+  text-shadow: var(--baseTextFieldPlaceholderTextShadow);
+  font-family: var(--baseTextFieldFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--baseTextFieldFontSize);
+  line-height: var(--baseTextFieldLineHeight);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.gd-textfield-placeholder-icon {
+  align-self: center;
+  margin-right: 0.8rem;
+  margin-top: var(--baseTextFieldPlaceholderIconMarginTop);
+}
+
+.gd-textfield-clear {
+  position: absolute;
+  top: 50%;
+  right: var(--baseTextFieldPaddingRight);
+  transform: translateY(-50%);
+  width: 3.6rem;
+  height: 3.6rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.gd-textfield-clear--touch {
+  width: 4rem;
+  height: 4rem;
+}
+
+.gd-textfield-clear:hover {
+  background-color: var(--baseTextFieldClearButtonHoverBackgroundColor);
+}
+
+.gd-textfield-clear:active {
+  background-color: var(--baseTextFieldClearButtonPressedBackgroundColor);
+}
+
+/* ===================== 23: BaseSwitch & FormSwitch ===================== */
+
+.gd-form-switch-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 4rem;
+  width: 100%;
+  gap: 1.2rem;
+}
+
+.gd-form-switch-labels {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+}
+
+.gd-switch-root {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.gd-switch-root--disabled {
+  cursor: not-allowed;
+}
+
+.gd-switch-track {
+  position: relative;
+  width: 6rem;
+  height: 2.8rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #8c8d90;
+  margin-left: 0.2rem;
+  margin-right: 0.2rem;
+  display: flex;
+  flex-direction: row;
+  box-shadow: inset 0 0.2rem 0 rgba(0, 0, 0, 0.35);
+}
+
+.gd-switch-track--on {
+  background-color: #3c8527;
+}
+
+.gd-switch-track--disabled {
+  background-color: #58585a;
+  border-color: #8c8d90;
+}
+
+.gd-switch-icons-row {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: row;
+  z-index: 1;
+}
+
+.gd-switch-icon-half {
+  width: 50%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gd-switch-on-glyph {
+  width: 0.2rem;
+  height: 1.2rem;
+  image-rendering: pixelated;
+}
+
+.gd-switch-off-glyph {
+  width: 1.2rem;
+  height: 1.2rem;
+  image-rendering: pixelated;
+}
+
+.gd-switch-thumb-wrap {
+  position: absolute;
+  bottom: -0.2rem;
+  z-index: 2;
+}
+
+.gd-switch-thumb-wrap--off {
+  left: 0;
+  margin-left: -0.2rem;
+}
+
+.gd-switch-thumb-wrap--on {
+  left: 2.8rem;
+  margin-left: -0.2rem;
+}
+
+.gd-switch-thumb-wrap--anim-on {
+  animation: gd-switch-squish-on 250ms step-start 1 forwards;
+}
+
+.gd-switch-thumb-wrap--anim-off {
+  animation: gd-switch-squish-off 250ms step-start 1 forwards;
+}
+
+.gd-switch-thumb {
+  width: 3.2rem;
+  height: 3.2rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #d0d1d4;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.gd-switch-root:hover:not(.gd-switch-root--disabled) .gd-switch-thumb {
+  background-color: #e6e8eb;
+}
+
+.gd-switch-thumb-face {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 0.2rem solid rgba(255, 255, 255, 0.65);
+  border-left: 0.2rem solid rgba(255, 255, 255, 0.65);
+  border-right: 0.2rem solid rgba(255, 255, 255, 0.35);
+}
+
+.gd-switch-thumb-shadow {
+  width: 100%;
+  height: 0.4rem;
+  background-color: #58585a;
+}
+
+.gd-switch-root--disabled .gd-switch-thumb {
+  filter: invert(20%);
+  background-color: #b1b2b5;
+}
+
+.gd-switch-onoff-text {
+  font-family: "Minecraft Ten v2", var(--localeSpecificNotoSansFonts);
+  font-size: 2rem;
+  font-weight: 400;
+  letter-spacing: 0.04rem;
+  line-height: 2.4rem;
+  color: #ffffff;
+}
+
+.gd-switch-onoff-text--off {
+  margin-right: 0.8rem;
+}
+
+.gd-switch-onoff-text--on {
+  margin-left: 0.8rem;
+}
+
+/* ===================== 24: BaseSlider & FormSlider ===================== */
+
+.gd-slider-header {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 0.4rem;
+}
+
+.gd-slider-value {
+  flex: 1;
+  text-align: right;
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.6rem;
+  color: #ffffff;
+}
+
+.gd-slider-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 3.2rem;
+  margin-left: 1.6rem;
+  margin-right: 1.6rem;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+
+.gd-slider-root--disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.gd-slider-track {
+  position: relative;
+  height: 1.2rem;
+  margin-left: -1.6rem;
+  margin-right: -1.6rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #8c8d90;
+  z-index: 0;
+}
+
+.gd-slider-fill {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1.2rem;
+  transform: translateY(-50%);
+  margin-left: -1.6rem;
+  margin-right: -1.6rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #3c8527;
+  z-index: 1;
+  transition: clip-path 0.3s cubic-bezier(0.39, 1.34, 0.66, 1.02);
+}
+
+.gd-slider-steps {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -0.2rem;
+  right: -0.2rem;
+  display: flex;
+  flex-direction: row;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.gd-slider-step-segment {
+  flex: 1;
+  border-right: 0.2rem solid #1e1e1f;
+}
+
+.gd-slider-step-segment:last-child {
+  border-right: none;
+}
+
+.gd-slider-thumb {
+  position: absolute;
+  top: 0;
+  width: 3.2rem;
+  height: 3.2rem;
+  transform: translateX(-50%);
+  border: 0.2rem solid #1e1e1f;
+  background-color: #d0d1d4;
+  display: flex;
+  flex-direction: column;
+  z-index: 3;
+  transition: left 0.3s cubic-bezier(0.39, 1.34, 0.66, 1.02);
+}
+
+.gd-slider-thumb-face {
+  flex: 1;
+  width: 100%;
+  border-top: 0.2rem solid rgba(255, 255, 255, 0.65);
+  border-left: 0.2rem solid rgba(255, 255, 255, 0.65);
+}
+
+.gd-slider-thumb-shadow {
+  height: 0.4rem;
+  width: 100%;
+  background-color: #58585a;
+}
+
+.gd-slider-root--dragging .gd-slider-fill,
+.gd-slider-root--dragging .gd-slider-thumb {
+  transition-duration: 0s;
+  transition-timing-function: linear;
+}
+
+/* ===================== 25: Dropdown ===================== */
+
+.gd-dropdown-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.gd-dropdown-trigger {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 4.4rem;
+  padding: 0 1.6rem;
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.6rem;
+  font-weight: 400;
+  letter-spacing: 0.04rem;
+  line-height: 2rem;
+  background-color: #d0d1d4;
+  color: #1e1e1f;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: inset 0 -0.4rem 0 #58585a, inset 0 0.2rem 0 rgba(255, 255, 255, 0.65);
+  cursor: pointer;
+}
+
+.gd-dropdown-trigger:hover:not(:disabled) {
+  background-color: #e6e8eb;
+}
+
+.gd-dropdown-trigger:disabled {
+  background-color: #b1b2b5;
+  color: #58585a;
+  cursor: not-allowed;
+}
+
+.gd-dropdown-trigger--placeholder {
+  font-style: italic;
+}
+
+.gd-dropdown-menu-anchor {
+  position: relative;
+  width: 100%;
+  z-index: 9999;
+}
+
+.gd-dropdown-menu {
+  position: absolute;
+  top: 0.2rem;
+  left: -0.2rem;
+  right: -0.2rem;
+  display: flex;
+  flex-direction: column;
+  max-height: 30rem;
+  overflow-y: auto;
+  background-color: #313233;
+  border: 0.2rem solid #1e1e1f;
+  padding: 0.2rem;
+  z-index: 10000;
+  box-shadow: 0 0.4rem 1.2rem rgba(0, 0, 0, 0.45);
+}
+
+.gd-dropdown-item {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 4.8rem;
+  padding: 0.6rem 1.6rem;
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.6rem;
+  font-weight: 400;
+  letter-spacing: 0.04rem;
+  line-height: 2rem;
+  text-align: left;
+  background-color: #58585a;
+  color: #ffffff;
+  border: 0.2rem solid #1e1e1f;
+  border-bottom-width: 0;
+  cursor: pointer;
+}
+
+.gd-dropdown-item:last-child {
+  border-bottom-width: 0.2rem;
+}
+
+.gd-dropdown-item:hover {
+  background-color: #48494a;
+}
+
+.gd-dropdown-item--selected {
+  background-color: #313233;
+}
+
+.gd-dropdown-item-icon {
+  width: 2.4rem;
+  height: 2.4rem;
+  margin-right: 0.8rem;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+
+.gd-dropdown-check {
+  width: 1.6rem;
+  height: 1.2rem;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.gd-dropdown-check--hidden {
+  opacity: 0;
+}
+
+/* ===================== 26: Checkbox ===================== */
+
+.gd-checkbox-row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 4.8rem;
+  padding-left: 2.4rem;
+  padding-right: 2.4rem;
+  user-select: none;
+  cursor: pointer;
+}
+
+.gd-checkbox-row--disabled {
+  cursor: default;
+}
+
+.gd-checkbox-inner {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+}
+
+.gd-checkbox-box {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #8c8d90;
+  image-rendering: pixelated;
+  z-index: 1;
+}
+
+.gd-checkbox-box--checked {
+  background-color: #3c8527;
+}
+
+.gd-checkbox-box--disabled {
+  border-color: #8c8d90;
+  background-color: #b1b2b5;
+}
+
+.gd-checkbox-check {
+  width: 1.6rem;
+  height: 1.2rem;
+  image-rendering: pixelated;
+}
+
+.gd-checkbox-labels {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin-left: 1.2rem;
+  padding-right: 2.4rem;
+  width: 100%;
+}
+
+/* ===================== 27: OreButton (3D Beveled Button) ===================== */
+
+.gd-ore-button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.gd-ore-button--auto-width {
+  width: auto;
+}
+
+.gd-ore-button--disabled {
+  cursor: not-allowed;
+}
+
+.gd-ore-button-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border: 0.2rem solid #1e1e1f;
+  padding-bottom: 0.4rem;
+  background-color: #58585a;
+}
+
+.gd-ore-button-face {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 4rem;
+  padding-left: 2rem;
+  padding-right: 2rem;
+  border-top: 0.2rem solid rgba(255, 255, 255, 0.25);
+  border-left: 0.2rem solid rgba(255, 255, 255, 0.25);
+  border-bottom: 0.2rem solid rgba(255, 255, 255, 0.1);
+  border-right: 0.2rem solid rgba(255, 255, 255, 0.1);
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.6rem;
+  font-weight: 400;
+  letter-spacing: 0.04rem;
+  line-height: 2rem;
+}
+
+/* Variants */
+.gd-ore-button--primary .gd-ore-button-frame,
+.gd-ore-button--hero .gd-ore-button-frame {
+  background-color: #1d4d13;
+}
+
+.gd-ore-button--primary .gd-ore-button-face,
+.gd-ore-button--hero .gd-ore-button-face {
+  background-color: #3c8527;
+  color: #ffffff;
+  text-shadow: 0.2rem 0.2rem 0 rgba(0, 0, 0, 0.35);
+}
+
+.gd-ore-button--primary:hover:not(.gd-ore-button--disabled) .gd-ore-button-face,
+.gd-ore-button--hero:hover:not(.gd-ore-button--disabled) .gd-ore-button-face {
+  background-color: #2a641c;
+  border-top-color: rgba(255, 255, 255, 0.45);
+  border-left-color: rgba(255, 255, 255, 0.45);
+}
+
+.gd-ore-button--hero .gd-ore-button-face {
+  height: 4.8rem;
+  font-family: "Minecraft Ten v2", var(--localeSpecificNotoSansFonts);
+  font-size: 2rem;
+  line-height: 2.4rem;
+}
+
+.gd-ore-button--secondary .gd-ore-button-frame {
+  background-color: #58585a;
+}
+
+.gd-ore-button--secondary .gd-ore-button-face {
+  background-color: #d0d1d4;
+  color: #1e1e1f;
+  border-top-color: rgba(255, 255, 255, 0.65);
+  border-left-color: rgba(255, 255, 255, 0.65);
+  border-bottom-color: rgba(255, 255, 255, 0.4);
+  border-right-color: rgba(255, 255, 255, 0.4);
+}
+
+.gd-ore-button--secondary:hover:not(.gd-ore-button--disabled) .gd-ore-button-face {
+  background-color: #e6e8eb;
+}
+
+.gd-ore-button--destructive .gd-ore-button-frame {
+  background-color: #821717;
+}
+
+.gd-ore-button--destructive .gd-ore-button-face {
+  background-color: #ca3636;
+  color: #ffffff;
+  text-shadow: 0.2rem 0.2rem 0 rgba(0, 0, 0, 0.35);
+}
+
+.gd-ore-button--destructive:hover:not(.gd-ore-button--disabled) .gd-ore-button-face {
+  background-color: #c02d2d;
+}
+
+.gd-ore-button--pressed .gd-ore-button-frame,
+.gd-ore-button:active:not(.gd-ore-button--disabled) .gd-ore-button-frame {
+  margin-top: 0.4rem;
+  padding-bottom: 0;
+}
+
+.gd-ore-button--disabled .gd-ore-button-frame {
+  background-color: #8c8d90;
+  border-color: #58585a;
+}
+
+.gd-ore-button--disabled .gd-ore-button-face {
+  background-color: #b1b2b5;
+  color: #58585a;
+  text-shadow: none;
+}
+
+.gd-ore-button-img {
+  width: 2.4rem;
+  height: 2.4rem;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+
+.gd-ore-button-img--with-label {
+  margin-right: 0.8rem;
+}
+
+/* ===================== 28: FlexPaddingContainer ===================== */
+
+.gd-flex-padding {
+  display: flex;
+  padding-left: var(--flexPaddingLeft);
+  padding-right: var(--flexPaddingRight);
+}
+
+/* ===================== 29: InputLegend & ButtonGlyphs ===================== */
+
+.gd-input-legend {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--inputLegendInputHintSpaceBetween);
+  padding: 0.6rem var(--inputLegendWrapperPaddingRight) 0.6rem var(--inputLegendWrapperPaddingLeft);
+  background-color: var(--inputLegendWrapperBackgroundColor);
+  border-top: 0.2rem solid var(--inputLegendWrapperBorderTopColor);
+  margin-bottom: var(--inputLegendWrapperMarginBottom);
+}
+
+.gd-input-legend--pinned {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 99999;
+}
+
+.gd-input-legend--hidden {
+  display: none;
+}
+
+.gd-input-legend-item {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--inputLegendInputHintSpaceToLabel);
+  color: var(--inputLegendInputHintColor);
+  font-family: var(--inputLegendInputHintFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--inputLegendInputHintFontSize);
+  letter-spacing: var(--inputLegendInputHintLetterSpacing);
+  line-height: var(--inputLegendInputHintLineHeight);
+  text-shadow: var(--inputLegendWrapperTextShadow);
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.gd-input-legend-item--clickable {
+  cursor: pointer;
+}
+
+.gd-input-legend-item--clickable:hover {
+  filter: brightness(1.15);
+}
+
+.gd-button-glyph {
+  display: inline-block;
+  width: 2.4rem;
+  height: 2.4rem;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.gd-keyboard-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.4rem;
+  height: 2.4rem;
+  padding: 0 0.6rem;
+  border-style: solid;
+  border-width: 0;
+  border-image-source: url(/hbui/assets/keyboard_button_fill_default-0ae720e12e917707309f.png);
+  border-image-slice: 3 4 5 4 fill;
+  border-image-width: 0.6rem 0.8rem 1rem 0.8rem;
+  image-rendering: pixelated;
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.2rem;
+  color: var(--buttonIconKeyboardTextColor);
+  text-shadow: none;
+}
+
+/* ===================== 30: ModalDialog & Spinner ===================== */
+
+.gd-modal-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.2rem;
+  background-color: rgba(0, 0, 0, 0.7);
+  z-index: 101;
+}
+
+.gd-modal-overlay--inline {
+  position: relative;
+  min-height: 22rem;
+}
+
+.gd-modal-dialog {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  width: 100%;
+  max-width: 47.6rem;
+  max-height: 100%;
+  background-color: #48494a;
+  color: #ffffff;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: 0 0.6rem 2rem rgba(0, 0, 0, 0.5);
+}
+
+.gd-modal-header {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  padding: 1.6rem;
+  background-color: #313233;
+  border-bottom: 0.2rem solid #1e1e1f;
+}
+
+.gd-modal-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  padding: 1.6rem;
+  overflow-wrap: break-word;
+}
+
+.gd-modal-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 0 1.6rem 1.6rem 1.6rem;
+}
+
+.gd-spinner-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.gd-spinner-gif {
+  width: 4.8rem;
+  height: 4.8rem;
+  image-rendering: pixelated;
+}
+
+.gd-spinner-fallback {
+  display: inline-flex;
+  gap: 0.6rem;
+}
+
+.gd-spinner-fallback-dot {
+  width: 1rem;
+  height: 1rem;
+  background-color: #ffffff;
+  animation: gd-spinner-pulse 900ms infinite ease-in-out;
+}
+
+/* ===================== 31: OreTypography & Spacing ===================== */
+
+.gd-ore-typo {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  margin: 0;
+  color: #ffffff;
+}
+
+.gd-ore-typo--left { justify-content: flex-start; text-align: left; }
+.gd-ore-typo--center { justify-content: center; text-align: center; }
+.gd-ore-typo--right { justify-content: flex-end; text-align: right; }
+.gd-ore-typo--dimmer { color: #d0d1d4; }
+.gd-ore-typo--dimmest { color: #b1b2b5; }
+.gd-ore-typo--shadow { text-shadow: 0.2rem 0.2rem 0 rgba(0, 0, 0, 0.45); }
+.gd-ore-typo--ellipsis {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gd-ore-typo--header1 { font-family: "Minecraft Ten v2", var(--localeSpecificNotoSansFonts); font-size: 6.4rem; line-height: 8rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--header2 { font-family: "Minecraft Ten v2", var(--localeSpecificNotoSansFonts); font-size: 4.8rem; line-height: 6rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--header3 { font-family: "Minecraft Ten v2", var(--localeSpecificNotoSansFonts); font-size: 3.2rem; line-height: 4rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--header4 { font-family: "Minecraft Ten v2", var(--localeSpecificNotoSansFonts); font-size: 2.4rem; line-height: 2.8rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--header4B { font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts); font-size: 2.4rem; line-height: 2.8rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--header5 { font-family: "Minecraft Ten v2", var(--localeSpecificNotoSansFonts); font-size: 2rem; line-height: 2.4rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--header5B { font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts); font-size: 2rem; line-height: 2.4rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--sectionHeader { font-family: "Minecraft Ten v2", var(--localeSpecificNotoSansFonts); font-size: 1.6rem; line-height: 2rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--subtitle1 { font-family: "Minecraft Five v2", var(--localeSpecificNotoSansFonts); font-size: 2.4rem; line-height: 3.6rem; letter-spacing: 0.08rem; font-weight: 700; }
+.gd-ore-typo--subtitle2 { font-family: "Minecraft Five v2", var(--localeSpecificNotoSansFonts); font-size: 2rem; line-height: 3.2rem; letter-spacing: 0.08rem; font-weight: 700; }
+.gd-ore-typo--body { font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts); font-size: 1.6rem; line-height: 2rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--paragraphs { font-family: var(--localeSpecificNotoSansFonts); font-size: 1.6rem; line-height: 1.55em; letter-spacing: 0.08rem; font-weight: 400; }
+.gd-ore-typo--captionTiny { font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts); font-size: 1rem; line-height: 1.2rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--captionShort { font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts); font-size: 1.4rem; line-height: 2rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--captionLong { font-family: var(--localeSpecificNotoSansFonts); font-size: 1.4rem; line-height: 2rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--editorCaption { font-family: var(--localeSpecificNotoSansFonts); font-size: var(--editorFontSize); line-height: normal; }
+.gd-ore-typo--editorHeader { font-family: var(--localeSpecificNotoSansFonts); font-size: calc(var(--editorFontSize) * 1.5); font-weight: 700; line-height: normal; }
+.gd-ore-typo--primaryButton { font-family: "Minecraft Ten v2", var(--localeSpecificNotoSansFonts); font-size: 2rem; line-height: 2.4rem; letter-spacing: 0.04rem; font-weight: 400; }
+.gd-ore-typo--secondaryButton { font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts); font-size: 1.6rem; line-height: 2rem; letter-spacing: 0.04rem; font-weight: 400; text-shadow: none; }
+.gd-ore-typo--destructiveButton { font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts); font-size: 1.6rem; line-height: 2rem; letter-spacing: 0.04rem; font-weight: 400; }
+
+.gd-spacing-1 { width: 0.4rem; height: 0.4rem; flex-shrink: 0; }
+.gd-spacing-2 { width: 0.8rem; height: 0.8rem; flex-shrink: 0; }
+.gd-spacing-3 { width: 1.2rem; height: 1.2rem; flex-shrink: 0; }
+.gd-spacing-4 { width: 1.6rem; height: 1.6rem; flex-shrink: 0; }
+.gd-spacing-5 { width: 2rem; height: 2rem; flex-shrink: 0; }
+.gd-spacing-6 { width: 2.4rem; height: 2.4rem; flex-shrink: 0; }
+.gd-spacing-7 { width: 3.2rem; height: 3.2rem; flex-shrink: 0; }
+.gd-spacing-8 { width: 6.4rem; height: 6.4rem; flex-shrink: 0; }
+
+/* ===================== 32: TradeTier & TradeOffer ===================== */
+
+.gd-trade-tier {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 0.2rem solid #000000;
+  padding: 0.3rem 0.4rem;
+  background-color: #c6c6c6;
+  color: #1e1e1f;
+  font-family: var(--typographyBodyFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: 1.3rem;
+  line-height: 1.7rem;
+}
+
+.gd-trade-tier--hidden {
+  display: none;
+}
+
+.gd-trade-tier--locked {
+  background-color: #757575;
+  color: #d0d1d4;
+}
+
+.gd-trade-offer {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.25rem 0.4rem;
+  background-color: rgba(255, 255, 255, 0.25);
+  border: 0.2rem solid rgba(0, 0, 0, 0.3);
+  font-size: 1.25rem;
+  line-height: 1.6rem;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.gd-trade-offer-part {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.gd-trade-offer-arrow {
+  font-weight: 700;
+  padding: 0 0.2rem;
+}
+
+.gd-trade-offer-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gd-trade-offer:hover:not(.gd-trade-offer--disabled) {
+  background-color: rgba(255, 255, 255, 0.45);
+}
+
+.gd-trade-offer--unaffordable {
+  background-color: #d64747;
+  color: #ffffff;
+}
+
+.gd-trade-offer--selected {
+  border-color: #ffffff;
+  box-shadow: inset 0 0 0 0.2rem #3c8527;
+}
+
+.gd-trade-offer--disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ===================== 33: DeathScreen ===================== */
+
+.gd-death-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-height: 36rem;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(0, 0, 0, 0.4) 0%, rgba(45, 4, 4, 0.8) 100%);
+  background-position: 50%;
+  background-size: 100% 100%;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.gd-death-screen--animated {
+  transition: opacity 800ms ease, background-size 5000ms ease;
+}
+
+.gd-death-screen--hidden {
+  display: none;
+}
+
+.gd-death-screen--start {
+  background-size: 300% 300%;
+  opacity: 0;
+  transition: none;
+}
+
+.gd-death-screen--visible {
+  background-size: 100% 100%;
+  opacity: 1;
+}
+
+.gd-death-screen--end {
+  background-size: 100% 100%;
+  opacity: 0;
+  transition: none;
+}
+
+.gd-death-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  width: 32rem;
+  height: 100%;
+  max-width: 92%;
+  padding: 16.4rem 0 12.2rem 0;
+  box-sizing: border-box;
+  text-align: center;
+  z-index: 1;
+  gap: 2.4rem;
+}
+
+.gd-death-message,
+.gd-death-actions > * {
+  opacity: 0;
+}
+
+.gd-death-screen--animated .gd-death-message,
+.gd-death-screen--animated .gd-death-actions > *,
+.gd-death-screen--animated .gd-death-spinner {
+  transition: opacity 400ms ease-in-out;
+}
+
+.gd-death-screen--show-prompt .gd-death-message {
+  opacity: 1;
+}
+
+.gd-death-screen--show-buttons .gd-death-actions > * {
+  opacity: 1;
+}
+
+.gd-death-screen--show-buttons .gd-death-actions > :nth-child(2) {
+  transition-delay: 400ms;
+}
+
+.gd-death-actions {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 0.4rem;
+}
+
+.gd-death-spinner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding-bottom: 4.8rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gd-death-screen--show-spinner .gd-death-spinner {
+  opacity: 1;
+}
+
+/* ===================== 34: BedtimeScreen ===================== */
+
+.gd-bedtime-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 36rem;
+  overflow: hidden;
+  background-color: rgba(12, 16, 28, 0.35);
+}
+
+.gd-bedtime-curtain-top,
+.gd-bedtime-curtain-bottom {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 0%;
+  pointer-events: none;
+}
+
+.gd-bedtime-curtain-top {
+  top: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.8) 4.49%, rgba(0, 0, 0, 0));
+}
+
+.gd-bedtime-curtain-bottom {
+  bottom: 0;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.8) 4.49%, rgba(0, 0, 0, 0));
+}
+
+.gd-bedtime-screen--animated .gd-bedtime-curtain-top,
+.gd-bedtime-screen--animated .gd-bedtime-curtain-bottom {
+  transition: height 2400ms ease-in;
+}
+
+.gd-bedtime-screen--shown .gd-bedtime-curtain-top,
+.gd-bedtime-screen--shown .gd-bedtime-curtain-bottom {
+  height: 100%;
+}
+
+.gd-bedtime-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 36rem;
+  max-width: 92%;
+  height: 100%;
+  min-height: 36rem;
+  z-index: 1;
+}
+
+.gd-bedtime-message {
+  position: relative;
+  top: 22%;
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+}
+
+.gd-bedtime-screen--shown .gd-bedtime-message {
+  opacity: 1;
+  transition: opacity 1000ms ease-in 200ms;
+}
+
+.gd-bedtime-controls {
+  position: absolute;
+  bottom: 14%;
+  left: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.8rem;
+  opacity: 0;
+}
+
+.gd-bedtime-screen--shown .gd-bedtime-controls {
+  opacity: 1;
+  transition: opacity 1000ms ease-in 1200ms;
+}
+
+/* ===================== 35: Drawer & DebugDrawer ===================== */
+
+.gd-drawer-container {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.gd-drawer-container--Top { flex-direction: column; }
+.gd-drawer-container--Bottom { flex-direction: column-reverse; }
+.gd-drawer-container--Left { flex-direction: row; }
+.gd-drawer-container--Right { flex-direction: row-reverse; }
+
+.gd-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 275ms ease-out;
+}
+
+.gd-drawer-backdrop--open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.gd-drawer-companion {
+  flex: 1;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 275ms ease-out;
+  z-index: 1;
+}
+
+.gd-drawer-companion--open {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.gd-drawer-panel {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  background-color: #313233;
+  color: #ffffff;
+  border: 0.2rem solid #1e1e1f;
+  pointer-events: auto;
+  z-index: 2;
+  transition: transform 275ms ease-in-out, opacity 0ms 275ms;
+  opacity: 0;
+}
+
+.gd-drawer-panel--Top { transform: translateY(-100%); }
+.gd-drawer-panel--Bottom { transform: translateY(100%); }
+.gd-drawer-panel--Left { transform: translateX(-100%); }
+.gd-drawer-panel--Right { transform: translateX(100%); }
+
+.gd-drawer-panel--open {
+  transform: translate(0%, 0%);
+  opacity: 1;
+  transition: transform 275ms ease-in-out;
+}
+
+.gd-drawer-no-anim {
+  transition: none !important;
+}
+
+/* ===================== DDUI Form & Next-Gen Dot-Notation Styles ===================== */
+
+.gd-ddui-form-backdrop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100%;
+  padding: 1.6rem;
+  background-color: var(--containerLayoutBackgroundColor);
+}
+
+.gd-ddui-form-panel {
+  width: 36rem;
+  max-width: 100%;
+  max-height: 80%;
+}
+
+.gd-ddui-form-text-wrap {
+  flex: 1 1 auto;
+}
+
+.gd-ddui-form-button-wrap {
+  padding-top: var(--formButtonPaddingTop);
+  padding-right: var(--formButtonPaddingRight);
+  padding-bottom: var(--formButtonPaddingBottom);
+  padding-left: var(--formButtonPaddingLeft);
+}
+
+.gd-ddui-form-button-wrap--horizontal {
+  flex: 1 1 0;
+  padding-top: var(--formButtonPaddingTop);
+  padding-right: var(--formButtonHorizontalPaddingBetweenRight);
+  padding-bottom: var(--formButtonPaddingBottom);
+  padding-left: var(--formButtonHorizontalPaddingBetweenLeft);
+}
+
+.gd-ddui-form-button-wrap--horizontal:first-child {
+  padding-left: 0;
+}
+
+.gd-ddui-form-button-wrap--horizontal:last-child {
+  padding-right: 0;
+}
+
+.gd-ddui-form-divider {
+  height: var(--formDividerHeight);
+  border-top-style: var(--formDividerBorderTopStyle);
+  border-top-width: var(--formDividerBorderTopWidth);
+  border-top-color: var(--formDividerBorderTopColor);
+  border-bottom-style: var(--formDividerBorderBottomStyle);
+  border-bottom-width: var(--formDividerBorderBottomWidth);
+  border-bottom-color: var(--formDividerBorderBottomColor);
+  margin-top: var(--formDividerMarginTop);
+  margin-bottom: var(--formDividerMarginBottom);
+}
+
+.gd-ddui-form-scrollview {
+  width: 100%;
+  padding-bottom: 0.4rem;
+  max-height: 32rem;
+}
+
+.gd-ddui-form-scrollview--small {
+  max-height: 24rem;
+}
+
+.gd-ddui-form-image-wrap {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  padding-top: var(--formImagePaddingTop);
+  padding-right: var(--formImagePaddingRight);
+  padding-bottom: var(--formImagePaddingBottom);
+  padding-left: var(--formImagePaddingLeft);
+}
+
+.gd-ddui-form-image {
+  display: block;
+  height: auto;
+  image-rendering: pixelated;
+  object-fit: contain;
+}
+
+.gd-ddui-form-image--clickable {
+  cursor: pointer;
+}
+
+.gd-ddui-form-image--clickable:hover {
+  filter: brightness(1.1);
+}
+
+.gd-ddui-horizontal-stack {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  width: 100%;
+  padding-left: var(--flexPaddingLeft);
+  padding-right: var(--flexPaddingRight);
+}
+
+/* Next-gen Solid Dot-Notation DDUI (mc-panel / mc-primitive-input-*) */
+.gd-solid-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  max-height: 100%;
+}
+
+.gd-solid-panel-slot {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--panelBorderImageSource);
+  border-image-slice: var(--panelBorderImageSlice);
+  border-image-width: var(--panelBorderImageWidth);
+  border-image-repeat: repeat;
+  image-rendering: pixelated;
+  padding: var(--panelPaddingTop) var(--panelPaddingRight) var(--panelPaddingBottom) var(--panelPaddingLeft);
+}
+
+.gd-solid-panel-text {
+  margin-bottom: -0.2rem;
+  padding-left: var(--panelTextPaddingLeft);
+  padding-right: var(--panelTextPaddingRight);
+  color: var(--typographyColor);
+  text-shadow: var(--typographyShadow);
+  font-family: var(--typographyBodyFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--typographyBodyFontSize);
+  line-height: var(--typographyBodyLineHeight);
+  min-height: var(--typographyBodyLineHeight);
+}
+
+.gd-solid-panel-spacing {
+  display: flex;
+  height: var(--panelSpacingSize);
+  width: var(--panelSpacingSize);
+}
+
+.gd-solid-panel-close {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  padding-top: var(--panelClosePaddingTop);
+  padding-left: var(--panelClosePaddingLeft);
+  padding-right: var(--panelClosePaddingRight);
+  cursor: pointer;
+  color: var(--typographyColor);
+  text-shadow: var(--typographyShadow);
+  font-family: var(--typographyBodyFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--typographyBodyFontSize);
+  line-height: var(--typographyBodyLineHeight);
+  background: transparent;
+  border: none;
+}
+
+.gd-solid-panel-close:hover {
+  color: var(--typographyHoverableColor);
+}
+
+.gd-solid-checkbox {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 2.4rem;
+  height: 2.4rem;
+  cursor: pointer;
+  image-rendering: pixelated;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.gd-solid-checkbox-box {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #8c8d90;
+}
+
+.gd-solid-checkbox-box--checked {
+  background-color: #3c8527;
+}
+
+.gd-solid-checkbox-box--disabled {
+  border-color: #8c8d90;
+  background-color: #b1b2b5;
+  cursor: default;
+}
+
+.gd-solid-checkbox-check {
+  width: 1.6rem;
+  height: 1.2rem;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 1.6rem 1.2rem;
+  image-rendering: pixelated;
+}
+
+.gd-solid-textfield {
+  display: flex;
+  flex-direction: row;
+  flex-shrink: 0;
+  width: 100%;
+}
+
+.gd-solid-textfield-field {
+  display: flex;
+  flex-direction: row;
+  flex-grow: 1;
+  position: relative;
+  min-height: var(--baseTextFieldMinimumHeight);
+  border-style: solid;
+  border-width: 0;
+  border-image-source: var(--baseTextFieldDefaultBorderImageSource);
+  border-image-slice: var(--baseTextFieldDefaultBorderImageSlice);
+  border-image-width: var(--baseTextFieldDefaultBorderImageWidth);
+  border-image-outset: var(--baseTextFieldDefaultBorderImageOutset);
+  image-rendering: pixelated;
+}
+
+.gd-solid-textfield-field--filled {
+  border-image-source: var(--baseTextFieldFilledBorderImageSource);
+  border-image-slice: var(--baseTextFieldFilledBorderImageSlice);
+  border-image-width: var(--baseTextFieldFilledBorderImageWidth);
+  border-image-outset: var(--baseTextFieldFilledBorderImageOutset);
+}
+
+.gd-solid-textfield-field--hovered {
+  border-image-source: var(--baseTextFieldHoveredBorderImageSource);
+  border-image-slice: var(--baseTextFieldHoveredBorderImageSlice);
+  border-image-width: var(--baseTextFieldHoveredBorderImageWidth);
+  border-image-outset: var(--baseTextFieldHoveredBorderImageOutset);
+}
+
+.gd-solid-textfield-field--editing {
+  border-image-source: var(--baseTextFieldFocusedBorderImageSource);
+  border-image-slice: var(--baseTextFieldFocusedBorderImageSlice);
+  border-image-width: var(--baseTextFieldFocusedBorderImageWidth);
+  border-image-outset: var(--baseTextFieldFocusedBorderImageOutset);
+}
+
+.gd-solid-textfield-field--disabled {
+  border-image-source: var(--baseTextFieldDisabledBorderImageSource);
+  border-image-slice: var(--baseTextFieldDisabledBorderImageSlice);
+  border-image-width: var(--baseTextFieldDisabledBorderImageWidth);
+  border-image-outset: var(--baseTextFieldDisabledBorderImageOutset);
+}
+
+.gd-solid-textfield-search-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-self: center;
+  width: var(--iconsSearchWidth);
+  height: var(--iconsSearchHeight);
+  margin-left: calc(var(--baseTextFieldPaddingLeft) + 0.2rem);
+  margin-right: 0.2rem;
+  background-image: var(--iconsSearchBackgroundImage);
+  background-size: var(--iconsSearchWidth) var(--iconsSearchHeight);
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  filter: var(--iconsSearchFilter);
+}
+
+.gd-solid-textfield-entry {
+  display: flex;
+  flex-direction: row;
+  flex: 1 1 0;
+  min-width: 0;
+  position: relative;
+}

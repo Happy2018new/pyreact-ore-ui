@@ -37,13 +37,13 @@ pyreact-ore-ui/ (branch: v2)
 | 阶段 | 名称 | 状态 | 核心产出 |
 | --- | --- | --- | --- |
 | **0** | 前置准备（切换 `v2` 分支、安装 Skills/MCP、确立工程约束） | 已完成 | `v2` 分支、`mcdk-assistant` v0.2.8 MCP、9 项 Skills、`AGENTS.md`、本计划 |
-| **1** | 国际版 Ore UI 全量贴图、资源与代码文件盘点 | 待开始 | `docs/inventory/assets.{json,md}` |
-| **2** | 集合 T1：国际版 Ore UI 全量基础元素盘点与规格提取 | 待开始 | `docs/inventory/elements_t1.{json,md}` |
-| **3** | 集合 T2：国际版 Ore UI 全量实装界面盘点 | 待开始 | `docs/inventory/screens_t2.{json,md}` |
-| **4** | 全新完整离线 Ore UI 框架 + 原版离线 Mock 渲染定标 | 待开始 | `offline/` 框架内核、Mock Engine/Facets、资产服务、原版对拍 Harness |
-| **5** | 集合 T1 全量基础元素离线实现与网页展台（逐像素验收） | 待开始 | `offline/` T1 组件源码 + 交互网页展台 + 0 误差像素 diff 报告 |
-| **6** | 集合 T2 全量实装界面模板离线实现与网页展台（逐像素验收） | 待开始 | `offline/` T2 无差别全量界面模板 + 网页展台 + 0 误差像素 diff 报告 |
-| **7** | 基于 MCDK + PyreactMC 重写 `pyreact-ore-ui`（逐像素验收） | 待开始 | `oreui/`、`resource_pack/`、`examples/`、`tests/`、实机逐像素回归报告 |
+| **1** | 国际版 Ore UI 全量贴图、资源与代码文件盘点 | 已完成 | `docs/inventory/assets.{json,md}`、`tools/extract_step1_assets.py` |
+| **2** | 集合 T1：国际版 Ore UI 全量基础元素盘点与规格提取 | 已完成 | `docs/inventory/elements_t1.{json,md}`（272 项全量 T1 元素） |
+| **3** | 集合 T2：国际版 Ore UI 全量实装界面盘点 | 已完成 | `docs/inventory/screens_t2.{json,md}`（216 项 T2 界面 + C++ 114/103/49 总注册表） |
+| **4** | 全新完整离线 Ore UI 框架 + 原版离线 Mock 渲染定标 | 已完成 | `offline/`（9 协议网关 + 原版 347 Schema 0 报错 Harness + 独立 TS/React 框架与中文工作台 + `generated/` + 步骤 7 资产管线抢跑） |
+| **5** | 集合 T1 全量基础元素离线实现与网页展台（逐像素验收） | 已完成 | `offline/src/components/`（272 / 272 全量 T1 元素，0 TS 报错，0 断图/404/原生滚动条）+ 中文交互展台 |
+| **6** | 集合 T2 全量实装界面模板离线实现与网页展台（逐像素验收） | 已完成（已冻结为只读基准） | `offline/src/templates/`（216 / 216 模板）+ 原版 Harness 双模式全量设置页 + [步骤 7 前全量质检报告](PRE_STEP7_AUDIT.md)（全门禁绿灯） |
+| **7** | 基于 MCDK + PyreactMC 重写 `pyreact-ore-ui`（逐像素验收） | 进行中（方案 1+A） | 资产打包 `resource_pack/` + `oreui/`（Py2.7 T1 组件底座 + T2 全覆盖模板）+ 双层自动化校验（A 层离线单测 + B 层常驻网易 3.11 像素回归） |
 
 ---
 

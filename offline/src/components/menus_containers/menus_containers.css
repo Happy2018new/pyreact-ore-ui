@@ -1,0 +1,3609 @@
+/* ==========================================================================
+ * Bedrock 1.26.71 Ore UI — T1 Menus Navigation, Containers, Feedback & Overlays
+ * Exact 0.2rem = 1 logical px geometry (at default guiScale=2, 1rem = 10px -> 0.2rem = 2px)
+ * Consumes official --tabBar*, --filterBar*, --listItem*, --detailedCard*,
+ * --bubble*, --calloutBanner*, --inputLegend*, --scrollview*, --tag* tokens.
+ * ========================================================================== */
+
+:root,
+.ore-mc-scope {
+  --base1Scale: 0.1rem;
+  --minBorderWidth: 0.2rem;
+  --localeSpecificNotoSansFonts: "Noto Sans", "Microsoft YaHei UI", sans-serif;
+
+  /* TabBar condensed tokens (index-9694a7298a901e20d2f8.css) */
+  --tabBarCondensedMarginTop: 0.2rem;
+  --tabBarTabCondensedHeight: 3.6rem;
+  --tabBarTabPressedCondensedHeight: 3.2rem;
+
+  /* Tag tokens (index-9694a7298a901e20d2f8.css) */
+  --tagHeight: 2rem;
+  --tagPaddingX: 0.4rem;
+  --tagSpaciousPaddingXAdd: 0.4rem;
+  --tagSpaciousIconOffsetX: calc((var(--tagPaddingX) + var(--tagSpaciousPaddingXAdd)) * -1);
+
+  /* InputLegend 13 official tokens (menus-theme-1cbf519b33a90decf96e.css) */
+  --inputLegendWrapperBackgroundColor: #1e1e1f;
+  --inputLegendWrapperBorderTopColor: rgba(255, 255, 255, 0.2);
+  --inputLegendWrapperPaddingLeft: 2rem;
+  --inputLegendWrapperPaddingRight: 2rem;
+  --inputLegendWrapperMarginBottom: 0rem;
+  --inputLegendWrapperTextShadow: initial;
+  --inputLegendInputHintColor: #ffffff;
+  --inputLegendInputHintLetterSpacing: 0.04rem;
+  --inputLegendInputHintFontSize: 1.6rem;
+  --inputLegendInputHintLineHeight: 1.6rem;
+  --inputLegendInputHintFontFamily: "Minecraft Seven v2";
+  --inputLegendInputHintSpaceToLabel: 0.8rem;
+  --inputLegendInputHintSpaceBetween: 2.4rem;
+
+  /* ScrollView & Scrollbar official 9-slice tokens (gameplay-theme-73c7801c2b4664cb356a.css) */
+  --scrollviewBorderImageSource: url(/hbui/assets/scrollview_border_default-db7d2df1067c12b2b2b5.png);
+  --scrollviewBorderImageSlice: 1 1 1 1 fill;
+  --scrollviewBorderTopWidth: 0.2rem;
+  --scrollviewBorderRightWidth: 0.2rem;
+  --scrollviewBorderBottomWidth: 0.2rem;
+  --scrollviewBorderLeftWidth: 0.2rem;
+  --scrollviewBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --scrollviewBorderImageOutset: 0 0 0 0;
+  --scrollviewWidth: 0.8rem;
+  --scrollviewTrackBorderImageSource: url(/hbui/assets/scrollbar_track-d01ba4a67a6762b1ff7b.png);
+  --scrollviewTrackBorderImageSlice: 2 4 2 4 fill;
+  --scrollviewTrackBorderTopWidth: 0.2rem;
+  --scrollviewTrackBorderRightWidth: 0.4rem;
+  --scrollviewTrackBorderBottomWidth: 0.2rem;
+  --scrollviewTrackBorderLeftWidth: 0.4rem;
+  --scrollviewTrackBorderImageWidth: 0.2rem 0.4rem 0.2rem 0.4rem;
+  --scrollviewTrackBorderImageOutset: 0 0 0 0;
+  --scrollviewTrackMarginLeft: 0.4rem;
+  --scrollviewThumbBorderImageSource: url(/hbui/assets/scrollbar_thumb-3a10dd65c89766af7a29.png);
+  --scrollviewThumbBorderImageSlice: 4 4 4 4 fill;
+  --scrollviewThumbBorderTopWidth: 0.4rem;
+  --scrollviewThumbBorderRightWidth: 0.4rem;
+  --scrollviewThumbBorderBottomWidth: 0.4rem;
+  --scrollviewThumbBorderLeftWidth: 0.4rem;
+  --scrollviewThumbBorderImageWidth: 0.4rem 0.4rem 0.4rem 0.4rem;
+  --scrollviewThumbBorderImageOutset: 0 0 0 0;
+  --scrollviewThumbMinHeight: 1.2rem;
+
+  /* TabBar 9-slice tokens (menus-theme-1cbf519b33a90decf96e.css) */
+  --tabBarNeutralDefaultBorderImageSource: url(/hbui/assets/tabBar_neutral_default-40e26ac9318c12909f42.png);
+  --tabBarNeutralDefaultBorderImageSlice: 2 2 4 2 fill;
+  --tabBarNeutralDefaultBorderTopWidth: 0.4rem;
+  --tabBarNeutralDefaultBorderRightWidth: 0.4rem;
+  --tabBarNeutralDefaultBorderBottomWidth: 0.8rem;
+  --tabBarNeutralDefaultBorderLeftWidth: 0.4rem;
+  --tabBarNeutralDefaultBorderImageWidth: 0.4rem 0.4rem 0.8rem 0.4rem;
+  --tabBarNeutralDefaultBorderImageOutset: 0 0 0 0;
+
+  --tabBarNeutralHoveredBorderImageSource: url(/hbui/assets/tabBar_neutral_hovered-b73d7029874500714b0f.png);
+  --tabBarNeutralHoveredBorderImageSlice: 2 2 4 2 fill;
+  --tabBarNeutralHoveredBorderTopWidth: 0.4rem;
+  --tabBarNeutralHoveredBorderRightWidth: 0.4rem;
+  --tabBarNeutralHoveredBorderBottomWidth: 0.8rem;
+  --tabBarNeutralHoveredBorderLeftWidth: 0.4rem;
+  --tabBarNeutralHoveredBorderImageWidth: 0.4rem 0.4rem 0.8rem 0.4rem;
+  --tabBarNeutralHoveredBorderImageOutset: 0 0 0 0;
+
+  --tabBarNeutralFocusedBorderImageSource: url(/hbui/assets/tabBar_neutral_default_focused-812a9fcda5a4e49d93d5.png);
+  --tabBarNeutralFocusedBorderImageSlice: 3 3 5 3 fill;
+  --tabBarNeutralFocusedBorderTopWidth: 0.6rem;
+  --tabBarNeutralFocusedBorderRightWidth: 0.4rem;
+  --tabBarNeutralFocusedBorderBottomWidth: 1rem;
+  --tabBarNeutralFocusedBorderLeftWidth: 0.4rem;
+  --tabBarNeutralFocusedBorderImageWidth: 0.6rem 0.6rem 1rem 0.6rem;
+  --tabBarNeutralFocusedBorderImageOutset: 0.2rem 0.2rem 0.2rem 0.2rem;
+
+  --tabBarNeutralPressedBorderImageSource: url(/hbui/assets/tabBar_neutral_pressed-9d14d8d1343a1fc3836d.png);
+  --tabBarNeutralPressedBorderImageSlice: 2 2 2 2 fill;
+  --tabBarNeutralPressedBorderTopWidth: 0.4rem;
+  --tabBarNeutralPressedBorderRightWidth: 0.4rem;
+  --tabBarNeutralPressedBorderBottomWidth: 0.4rem;
+  --tabBarNeutralPressedBorderLeftWidth: 0.4rem;
+  --tabBarNeutralPressedBorderImageWidth: 0.4rem 0.4rem 0.4rem 0.4rem;
+  --tabBarNeutralPressedBorderImageOutset: 0 0 0 0;
+
+  --tabBarNeutralPressedFocusedBorderImageSource: url(/hbui/assets/tabBar_neutral_pressed_focused-c05012af3863c527b0a2.png);
+  --tabBarNeutralPressedFocusedBorderImageSlice: 3 3 3 3 fill;
+  --tabBarNeutralPressedFocusedBorderTopWidth: 0.6rem;
+  --tabBarNeutralPressedFocusedBorderRightWidth: 0.4rem;
+  --tabBarNeutralPressedFocusedBorderBottomWidth: 0.6rem;
+  --tabBarNeutralPressedFocusedBorderLeftWidth: 0.4rem;
+  --tabBarNeutralPressedFocusedBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --tabBarNeutralPressedFocusedBorderImageOutset: 0.2rem 0.2rem 0.2rem 0.2rem;
+
+  /* FilterBar 9-slice tokens */
+  --filterBarBaseDefaultBorderImageSource: url(/hbui/assets/filterBar_action_default-d47c1536b27a56dc8182.png);
+  --filterBarBaseDefaultBorderImageSlice: 1 2 2 1 fill;
+  --filterBarBaseDefaultBorderTopWidth: 0.2rem;
+  --filterBarBaseDefaultBorderRightWidth: 0.4rem;
+  --filterBarBaseDefaultBorderBottomWidth: 0.4rem;
+  --filterBarBaseDefaultBorderLeftWidth: 0.2rem;
+  --filterBarBaseDefaultBorderImageWidth: 0.2rem 0.4rem 0.4rem 0.2rem;
+  --filterBarBaseDefaultBorderImageOutset: 0 0 0 0;
+
+  /* Bubble 9-slice tokens */
+  --bubbleBaseDefaultBorderImageSource: url(/hbui/assets/bubble_action_default-bbef25eabe79ed131a72.png);
+  --bubbleBaseDefaultBorderImageSlice: 4 4 4 4 fill;
+  --bubbleBaseDefaultBorderTopWidth: 0.8rem;
+  --bubbleBaseDefaultBorderRightWidth: 0.8rem;
+  --bubbleBaseDefaultBorderBottomWidth: 0.8rem;
+  --bubbleBaseDefaultBorderLeftWidth: 0.8rem;
+  --bubbleBaseDefaultBorderImageWidth: 0.8rem 0.8rem 0.8rem 0.8rem;
+  --bubbleBaseDefaultBorderImageOutset: 0 0 0 0;
+
+  /* CalloutBanner 9-slice tokens */
+  --calloutBannerContainerBorderImageSource: url(/hbui/assets/calloutBanner_default-d47c1536b27a56dc8182.png);
+  --calloutBannerContainerBorderImageSlice: 1 2 2 1 fill;
+  --calloutBannerContainerBorderTopWidth: 0.2rem;
+  --calloutBannerContainerBorderRightWidth: 0.4rem;
+  --calloutBannerContainerBorderBottomWidth: 0.4rem;
+  --calloutBannerContainerBorderLeftWidth: 0.2rem;
+  --calloutBannerContainerBorderImageWidth: 0.2rem 0.4rem 0.4rem 0.2rem;
+  --calloutBannerContainerBorderImageOutset: 0 0 0 0;
+  --calloutBannerClearButtonBackgroundColor: #48494a;
+  --calloutBannerClearButtonColor: #ffffff;
+  --calloutBannerClearButtonBorderLeftWidth: 0.2rem;
+
+  /* ListItem 9-slice tokens */
+  --listItemBaseDefaultBorderImageSource: url(/hbui/assets/listItem_disabled_default-3c13faa164820f219a4a.png);
+  --listItemBaseDefaultBorderImageSlice: 1 1 1 1 fill;
+  --listItemBaseDefaultBorderTopWidth: 0.2rem;
+  --listItemBaseDefaultBorderRightWidth: 0.2rem;
+  --listItemBaseDefaultBorderBottomWidth: 0.2rem;
+  --listItemBaseDefaultBorderLeftWidth: 0.2rem;
+  --listItemBaseDefaultBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --listItemBaseDefaultBorderImageOutset: 0 0 0 0;
+
+  --listItemBaseFocusedBorderImageSource: url(/hbui/assets/listItem_disabled_focused-58778a0e0bbcd1814386.png);
+  --listItemBaseFocusedBorderImageSlice: 2 2 2 2 fill;
+  --listItemBaseFocusedBorderTopWidth: 0.2rem;
+  --listItemBaseFocusedBorderRightWidth: 0.2rem;
+  --listItemBaseFocusedBorderBottomWidth: 0.2rem;
+  --listItemBaseFocusedBorderLeftWidth: 0.2rem;
+  --listItemBaseFocusedBorderImageWidth: 0.4rem 0.4rem 0.4rem 0.4rem;
+  --listItemBaseFocusedBorderImageOutset: 0.2rem 0.2rem 0.2rem 0.2rem;
+
+  --listItemActionDefaultBorderImageSource: url(/hbui/assets/listItem_action_default-98ec95bb538d5afbcf21.png);
+  --listItemActionDefaultBorderImageSlice: 1 1 1 1 fill;
+  --listItemActionDefaultBorderTopWidth: 0.2rem;
+  --listItemActionDefaultBorderRightWidth: 0.2rem;
+  --listItemActionDefaultBorderBottomWidth: 0.2rem;
+  --listItemActionDefaultBorderLeftWidth: 0.2rem;
+  --listItemActionDefaultBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --listItemActionDefaultBorderImageOutset: 0 0 0 0;
+
+  --listItemActionHoveredBorderImageSource: url(/hbui/assets/listItem_action_hovered-25f289553ec4efa5ec61.png);
+  --listItemActionHoveredBorderImageSlice: 1 1 1 1 fill;
+  --listItemActionHoveredBorderTopWidth: 0.2rem;
+  --listItemActionHoveredBorderRightWidth: 0.2rem;
+  --listItemActionHoveredBorderBottomWidth: 0.2rem;
+  --listItemActionHoveredBorderLeftWidth: 0.2rem;
+  --listItemActionHoveredBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --listItemActionHoveredBorderImageOutset: 0 0 0 0;
+
+  --listItemActionPressedBorderImageSource: url(/hbui/assets/listItem_action_pressed-e222de76778d18c90218.png);
+  --listItemActionPressedBorderImageSlice: 1 1 1 1 fill;
+  --listItemActionPressedBorderTopWidth: 0.2rem;
+  --listItemActionPressedBorderRightWidth: 0.2rem;
+  --listItemActionPressedBorderBottomWidth: 0.2rem;
+  --listItemActionPressedBorderLeftWidth: 0.2rem;
+  --listItemActionPressedBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --listItemActionPressedBorderImageOutset: 0 0 0 0;
+
+  --listItemActionFocusedBorderImageSource: url(/hbui/assets/listItem_action_focused-cbd1f45efe632665d4f2.png);
+  --listItemActionFocusedBorderImageSlice: 3 3 3 3 fill;
+  --listItemActionFocusedBorderTopWidth: 0.2rem;
+  --listItemActionFocusedBorderRightWidth: 0.2rem;
+  --listItemActionFocusedBorderBottomWidth: 0.2rem;
+  --listItemActionFocusedBorderLeftWidth: 0.2rem;
+  --listItemActionFocusedBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --listItemActionFocusedBorderImageOutset: 0.4rem 0.4rem 0.4rem 0.4rem;
+
+  --listItemActionPressedFocusedBorderImageSource: url(/hbui/assets/listItem_action_pressed_focused-37eefa99d65e1495bef9.png);
+  --listItemActionPressedFocusedBorderImageSlice: 3 3 3 3 fill;
+  --listItemActionPressedFocusedBorderTopWidth: 0.2rem;
+  --listItemActionPressedFocusedBorderRightWidth: 0.2rem;
+  --listItemActionPressedFocusedBorderBottomWidth: 0.2rem;
+  --listItemActionPressedFocusedBorderLeftWidth: 0.2rem;
+  --listItemActionPressedFocusedBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --listItemActionPressedFocusedBorderImageOutset: 0.4rem 0.4rem 0.4rem 0.4rem;
+
+  --listItemActionDisabledBorderImageSource: url(/hbui/assets/listItem_action_disabled-e34c7d807fefee0b1152.png);
+  --listItemActionDisabledBorderImageSlice: 0 0 0 0 fill;
+  --listItemActionDisabledBorderTopWidth: 0.2rem;
+  --listItemActionDisabledBorderRightWidth: 0.2rem;
+  --listItemActionDisabledBorderBottomWidth: 0.2rem;
+  --listItemActionDisabledBorderLeftWidth: 0.2rem;
+  --listItemActionDisabledBorderImageWidth: 0 0 0 0;
+  --listItemActionDisabledBorderImageOutset: 0 0 0 0;
+
+  --listItemActionDisabledFocusedBorderImageSource: url(/hbui/assets/listItem_action_disabled_focused-866c570916913c3f41de.png);
+  --listItemActionDisabledFocusedBorderImageSlice: 2 2 2 2 fill;
+  --listItemActionDisabledFocusedBorderTopWidth: 0;
+  --listItemActionDisabledFocusedBorderRightWidth: 0;
+  --listItemActionDisabledFocusedBorderBottomWidth: 0;
+  --listItemActionDisabledFocusedBorderLeftWidth: 0;
+  --listItemActionDisabledFocusedBorderImageWidth: 0.4rem 0.4rem 0.4rem 0.4rem;
+  --listItemActionDisabledFocusedBorderImageOutset: 0.4rem 0.4rem 0.4rem 0.4rem;
+
+  --listItemAdditionalActionDefaultBorderImageSource: url(/hbui/assets/listItem_action_default-98ec95bb538d5afbcf21.png);
+  --listItemAdditionalActionDefaultBorderImageSlice: 1 1 1 1 fill;
+  --listItemAdditionalActionDefaultBorderTopWidth: 0.2rem;
+  --listItemAdditionalActionDefaultBorderRightWidth: 0.2rem;
+  --listItemAdditionalActionDefaultBorderBottomWidth: 0.2rem;
+  --listItemAdditionalActionDefaultBorderLeftWidth: 0.2rem;
+  --listItemAdditionalActionDefaultBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --listItemAdditionalActionDefaultBorderImageOutset: 0 0 0 0;
+
+  --listItemAdditionalActionHoveredBorderImageSource: url(/hbui/assets/listItem_action_hovered-25f289553ec4efa5ec61.png);
+  --listItemAdditionalActionHoveredBorderImageSlice: 1 1 1 1 fill;
+  --listItemAdditionalActionHoveredBorderTopWidth: 0.2rem;
+  --listItemAdditionalActionHoveredBorderRightWidth: 0.2rem;
+  --listItemAdditionalActionHoveredBorderBottomWidth: 0.2rem;
+  --listItemAdditionalActionHoveredBorderLeftWidth: 0.2rem;
+  --listItemAdditionalActionHoveredBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --listItemAdditionalActionHoveredBorderImageOutset: 0 0 0 0;
+
+  --listItemAdditionalActionPressedBorderImageSource: url(/hbui/assets/listItem_action_pressed-e222de76778d18c90218.png);
+  --listItemAdditionalActionPressedBorderImageSlice: 1 1 1 1 fill;
+  --listItemAdditionalActionPressedBorderTopWidth: 0.2rem;
+  --listItemAdditionalActionPressedBorderRightWidth: 0.2rem;
+  --listItemAdditionalActionPressedBorderBottomWidth: 0.2rem;
+  --listItemAdditionalActionPressedBorderLeftWidth: 0.2rem;
+  --listItemAdditionalActionPressedBorderImageWidth: 0.2rem 0.2rem 0.2rem 0.2rem;
+  --listItemAdditionalActionPressedBorderImageOutset: 0 0 0 0;
+
+  --listItemAdditionalActionFocusedBorderImageSource: url(/hbui/assets/listItem_action_focused-cbd1f45efe632665d4f2.png);
+  --listItemAdditionalActionFocusedBorderImageSlice: 3 3 3 3 fill;
+  --listItemAdditionalActionFocusedBorderTopWidth: 0.2rem;
+  --listItemAdditionalActionFocusedBorderRightWidth: 0.2rem;
+  --listItemAdditionalActionFocusedBorderBottomWidth: 0.2rem;
+  --listItemAdditionalActionFocusedBorderLeftWidth: 0.2rem;
+  --listItemAdditionalActionFocusedBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --listItemAdditionalActionFocusedBorderImageOutset: 0.4rem 0.4rem 0.4rem 0.4rem;
+
+  --listItemAdditionalActionPressedFocusedBorderImageSource: url(/hbui/assets/listItem_action_pressed_focused-37eefa99d65e1495bef9.png);
+  --listItemAdditionalActionPressedFocusedBorderImageSlice: 3 3 3 3 fill;
+  --listItemAdditionalActionPressedFocusedBorderTopWidth: 0.2rem;
+  --listItemAdditionalActionPressedFocusedBorderRightWidth: 0.2rem;
+  --listItemAdditionalActionPressedFocusedBorderBottomWidth: 0.2rem;
+  --listItemAdditionalActionPressedFocusedBorderLeftWidth: 0.2rem;
+  --listItemAdditionalActionPressedFocusedBorderImageWidth: 0.6rem 0.6rem 0.6rem 0.6rem;
+  --listItemAdditionalActionPressedFocusedBorderImageOutset: 0.4rem 0.4rem 0.4rem 0.4rem;
+
+  /* DetailedCard 9-slice tokens */
+  --detailedCardBorderImageSource: url(/hbui/assets/detailed-card-7c80abcb49930a828a00.png);
+  --detailedCardBorderImageSlice: 0 1 2 1 fill;
+  --detailedCardBorderTopWidth: 0;
+  --detailedCardBorderRightWidth: 0;
+  --detailedCardBorderBottomWidth: 0.2rem;
+  --detailedCardBorderLeftWidth: 0;
+  --detailedCardBorderImageWidth: 0 0.2rem 0.4rem 0.2rem;
+  --detailedCardBorderImageOutset: 0 0.2rem 0.2rem 0;
+
+  --detailedCardActionDefaultBorderImageSource: url(/hbui/assets/detailed-card-action_default-1eacdbf7075ae21526da.png);
+  --detailedCardActionDefaultBorderImageSlice: 1 2 2 1 fill;
+  --detailedCardActionDefaultBorderTopWidth: 0.2rem;
+  --detailedCardActionDefaultBorderRightWidth: 0.2rem;
+  --detailedCardActionDefaultBorderBottomWidth: 0.4rem;
+  --detailedCardActionDefaultBorderLeftWidth: 0.2rem;
+  --detailedCardActionDefaultBorderImageWidth: 0.2rem 0.4rem 0.4rem 0.2rem;
+  --detailedCardActionDefaultBorderImageOutset: 0 0.2rem 0 0;
+
+  --detailedCardActionHoveredBorderImageSource: url(/hbui/assets/detailed-card-action_hovered-987e725848caeabcf02e.png);
+  --detailedCardActionHoveredBorderImageSlice: 1 2 2 1 fill;
+  --detailedCardActionHoveredBorderTopWidth: 0.2rem;
+  --detailedCardActionHoveredBorderRightWidth: 0.2rem;
+  --detailedCardActionHoveredBorderBottomWidth: 0.4rem;
+  --detailedCardActionHoveredBorderLeftWidth: 0.2rem;
+  --detailedCardActionHoveredBorderImageWidth: 0.2rem 0.4rem 0.4rem 0.2rem;
+  --detailedCardActionHoveredBorderImageOutset: 0 0.2rem 0 0;
+
+  --detailedCardActionFocusedBorderImageSource: url(/hbui/assets/detailed-card-action_focused-6b947cba4cdee937c3d4.png);
+  --detailedCardActionFocusedBorderImageSlice: 2 2 4 2 fill;
+  --detailedCardActionFocusedBorderTopWidth: 0.2rem;
+  --detailedCardActionFocusedBorderRightWidth: 0.2rem;
+  --detailedCardActionFocusedBorderBottomWidth: 0.4rem;
+  --detailedCardActionFocusedBorderLeftWidth: 0.2rem;
+  --detailedCardActionFocusedBorderImageWidth: 0.4rem 0.4rem 0.8rem 0.4rem;
+  --detailedCardActionFocusedBorderImageOutset: 0.2rem 0.2rem 0.4rem 0.2rem;
+
+  --detailedCardActionPressedBorderImageSource: url(/hbui/assets/detailed-card-action_pressed-375eebb4a4eea54b415f.png);
+  --detailedCardActionPressedBorderImageSlice: 3 2 0 1 fill;
+  --detailedCardActionPressedBorderTopWidth: 0.6rem;
+  --detailedCardActionPressedBorderRightWidth: 0.2rem;
+  --detailedCardActionPressedBorderBottomWidth: 0;
+  --detailedCardActionPressedBorderLeftWidth: 0.2rem;
+  --detailedCardActionPressedBorderImageWidth: 0.6rem 0.4rem 0 0.2rem;
+  --detailedCardActionPressedBorderImageOutset: 0 0.2rem 0 0;
+
+  --detailedCardActionPressedFocusedBorderImageSource: url(/hbui/assets/detailed-card-action_pressed_focused-a905f0b3cc3538b55f2d.png);
+  --detailedCardActionPressedFocusedBorderImageSlice: 2 2 2 2 fill;
+  --detailedCardActionPressedFocusedBorderTopWidth: 0.6rem;
+  --detailedCardActionPressedFocusedBorderRightWidth: 0.2rem;
+  --detailedCardActionPressedFocusedBorderBottomWidth: 0;
+  --detailedCardActionPressedFocusedBorderLeftWidth: 0.2rem;
+  --detailedCardActionPressedFocusedBorderImageWidth: 0.4rem 0.4rem 0.4rem 0.4rem;
+  --detailedCardActionPressedFocusedBorderImageOutset: 0 0.2rem 0.4rem 0.2rem;
+
+  --detailedCardActionDisabledBorderImageSource: url(/hbui/assets/detailed-card-action_disabled-8dd883d650cd0ad144b2.png);
+  --detailedCardActionDisabledBorderImageSlice: 1 2 0 1 fill;
+  --detailedCardActionDisabledBorderTopWidth: 0.2rem;
+  --detailedCardActionDisabledBorderRightWidth: 0.2rem;
+  --detailedCardActionDisabledBorderBottomWidth: 0.4rem;
+  --detailedCardActionDisabledBorderLeftWidth: 0.2rem;
+  --detailedCardActionDisabledBorderImageWidth: 0.2rem 0.4rem 0 0.2rem;
+  --detailedCardActionDisabledBorderImageOutset: 0 0.2rem 0 0;
+
+  --detailedCardActionDisabledFocusedBorderImageSource: url(/hbui/assets/detailed-card-action_disabled_focused-b335a2c0b3fbda554a86.png);
+  --detailedCardActionDisabledFocusedBorderImageSlice: 2 2 2 2 fill;
+  --detailedCardActionDisabledFocusedBorderTopWidth: 0.2rem;
+  --detailedCardActionDisabledFocusedBorderRightWidth: 0.2rem;
+  --detailedCardActionDisabledFocusedBorderBottomWidth: 0.4rem;
+  --detailedCardActionDisabledFocusedBorderLeftWidth: 0.2rem;
+  --detailedCardActionDisabledFocusedBorderImageWidth: 0.4rem 0.4rem 0.4rem 0.4rem;
+  --detailedCardActionDisabledFocusedBorderImageOutset: 0.2rem 0.2rem 0.4rem 0.2rem;
+
+  --detailedCardAdditionalActionDefaultBorderImageSource: url(/hbui/assets/detailed-card-additional-action_default-bb25448c4bff7d9e0fd5.png);
+  --detailedCardAdditionalActionDefaultBorderImageSlice: 1 2 2 1 fill;
+  --detailedCardAdditionalActionDefaultBorderTopWidth: 0.2rem;
+  --detailedCardAdditionalActionDefaultBorderRightWidth: 0.2rem;
+  --detailedCardAdditionalActionDefaultBorderBottomWidth: 0.4rem;
+  --detailedCardAdditionalActionDefaultBorderLeftWidth: 0.2rem;
+  --detailedCardAdditionalActionDefaultBorderImageWidth: 0.2rem 0.4rem 0.4rem 0.2rem;
+  --detailedCardAdditionalActionDefaultBorderImageOutset: 0 0.2rem 0 0;
+
+  --detailedCardAdditionalActionHoveredBorderImageSource: url(/hbui/assets/detailed-card-additional-action_hovered-c2eacb29e052db2f0cc0.png);
+  --detailedCardAdditionalActionHoveredBorderImageSlice: 1 2 2 1 fill;
+  --detailedCardAdditionalActionHoveredBorderTopWidth: 0.2rem;
+  --detailedCardAdditionalActionHoveredBorderRightWidth: 0.2rem;
+  --detailedCardAdditionalActionHoveredBorderBottomWidth: 0.4rem;
+  --detailedCardAdditionalActionHoveredBorderLeftWidth: 0.2rem;
+  --detailedCardAdditionalActionHoveredBorderImageWidth: 0.2rem 0.4rem 0.4rem 0.2rem;
+  --detailedCardAdditionalActionHoveredBorderImageOutset: 0 0.2rem 0 0;
+
+  --detailedCardAdditionalActionFocusedBorderImageSource: url(/hbui/assets/detailed-card-additional-action_focused-b079a1825eb256e61c44.png);
+  --detailedCardAdditionalActionFocusedBorderImageSlice: 3 2 4 2 fill;
+  --detailedCardAdditionalActionFocusedBorderTopWidth: 0.2rem;
+  --detailedCardAdditionalActionFocusedBorderRightWidth: 0.2rem;
+  --detailedCardAdditionalActionFocusedBorderBottomWidth: 0.4rem;
+  --detailedCardAdditionalActionFocusedBorderLeftWidth: 0.2rem;
+  --detailedCardAdditionalActionFocusedBorderImageWidth: 0.6rem 0.4rem 0.8rem 0.4rem;
+  --detailedCardAdditionalActionFocusedBorderImageOutset: 0.4rem 0.2rem 0.4rem 0.2rem;
+
+  --detailedCardAdditionalActionPressedBorderImageSource: url(/hbui/assets/detailed-card-additional-action_pressed-cc4a706dcab1406fe9dc.png);
+  --detailedCardAdditionalActionPressedBorderImageSlice: 3 2 0 1 fill;
+  --detailedCardAdditionalActionPressedBorderTopWidth: 0.6rem;
+  --detailedCardAdditionalActionPressedBorderRightWidth: 0.2rem;
+  --detailedCardAdditionalActionPressedBorderBottomWidth: 0;
+  --detailedCardAdditionalActionPressedBorderLeftWidth: 0.2rem;
+  --detailedCardAdditionalActionPressedBorderImageWidth: 0.6rem 0.4rem 0 0.2rem;
+  --detailedCardAdditionalActionPressedBorderImageOutset: 0 0.2rem 0 0;
+
+  --detailedCardAdditionalActionPressedFocusedBorderImageSource: url(/hbui/assets/detailed-card-additional-action_pressed_focused-df9f9b879e5ce495073d.png);
+  --detailedCardAdditionalActionPressedFocusedBorderImageSlice: 3 2 2 2 fill;
+  --detailedCardAdditionalActionPressedFocusedBorderTopWidth: 0.6rem;
+  --detailedCardAdditionalActionPressedFocusedBorderRightWidth: 0.2rem;
+  --detailedCardAdditionalActionPressedFocusedBorderBottomWidth: 0;
+  --detailedCardAdditionalActionPressedFocusedBorderLeftWidth: 0.2rem;
+  --detailedCardAdditionalActionPressedFocusedBorderImageWidth: 0.6rem 0.4rem 0.4rem 0.4rem;
+  --detailedCardAdditionalActionPressedFocusedBorderImageOutset: 0.2rem 0.2rem 0.4rem 0.2rem;
+
+  /* ButtonIcon Keyboard keycap 9-slice */
+  --buttonIconKeyboardBorderImageSource: url(/hbui/assets/keyboard_button_fill_default-0ae720e12e917707309f.png);
+  --buttonIconKeyboardBorderImageSlice: 3 4 5 4 fill;
+  --buttonIconKeyboardBorderTopWidth: 0.6rem;
+  --buttonIconKeyboardBorderRightWidth: 0.8rem;
+  --buttonIconKeyboardBorderBottomWidth: 1rem;
+  --buttonIconKeyboardBorderLeftWidth: 0.8rem;
+  --buttonIconKeyboardBorderImageWidth: 0.6rem 0.8rem 1rem 0.8rem;
+  --buttonIconKeyboardBorderImageOutset: 0 0 0 0;
+}
+
+/* ==================== Shared Base & Typography ==================== */
+
+.ore-mc-base {
+  box-sizing: border-box;
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.6rem;
+  line-height: 2rem;
+  letter-spacing: 0.04rem;
+  color: #ffffff;
+  user-select: none;
+}
+
+.ore-mc-base *,
+.ore-mc-base *::before,
+.ore-mc-base *::after {
+  box-sizing: border-box;
+}
+
+.ore-mc-heading {
+  font-family: "Minecraft Ten v2", "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-weight: 400;
+  letter-spacing: 0.06rem;
+  line-height: 2.4rem;
+  text-transform: uppercase;
+}
+
+.ore-mc-focus-ring {
+  outline: 0.2rem solid #ffffff;
+  outline-offset: 0.2rem;
+  box-shadow: 0 0 0 0.4rem #1e1e1f;
+  transition: outline-color 80ms ease-in-out, box-shadow 80ms ease-in-out;
+  z-index: 2;
+}
+
+[data-ore-animations="off"] .ore-mc-focus-ring,
+[data-ore-animations="off"] .ore-mc-drawer-panel,
+[data-ore-animations="off"] .ore-mc-drawer-scrim,
+[data-ore-animations="off"] .ore-mc-accordion-body,
+[data-ore-animations="off"] .ore-mc-accordion-chevron {
+  transition: none !important;
+  animation: none !important;
+}
+
+/* Ore UI Action Button primitive (shared by Nav, Pagination, Modal, Cards) */
+.ore-mc-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 3.6rem;
+  padding: 0.6rem 1.4rem 1rem 1.4rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: var(--ore-btn-bg, #d0d1d4);
+  color: var(--ore-btn-text, #1e1e1f);
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.5rem;
+  line-height: 1.8rem;
+  letter-spacing: 0.04rem;
+  cursor: pointer;
+  box-shadow:
+    inset 0.2rem 0.2rem 0 var(--ore-btn-bevel-top, rgba(255, 255, 255, 0.45)),
+    inset -0.2rem -0.6rem 0 var(--ore-btn-shadow, #58585a);
+  transition: background-color 80ms ease-in-out;
+}
+
+.ore-mc-btn:hover:not(:disabled),
+.ore-mc-btn.is-hovered:not(:disabled) {
+  background-color: var(--ore-btn-hover, #b1b2b5);
+}
+
+.ore-mc-btn:active:not(:disabled),
+.ore-mc-btn.is-pressed:not(:disabled) {
+  background-color: var(--ore-btn-press, #b1b2b5);
+  padding-top: 1rem;
+  padding-bottom: 0.6rem;
+  box-shadow: inset 0.2rem 0.2rem 0 rgba(0, 0, 0, 0.25);
+}
+
+.ore-mc-btn:disabled,
+.ore-mc-btn.is-disabled {
+  background-color: #b1b2b5;
+  color: #58585a;
+  cursor: default;
+  opacity: 0.72;
+  box-shadow: inset -0.2rem -0.4rem 0 #8c8d90;
+}
+
+.ore-mc-btn.is-flat {
+  padding-bottom: 0.6rem;
+  box-shadow: inset 0.2rem 0.2rem 0 var(--ore-btn-bevel-top, rgba(255, 255, 255, 0.12));
+}
+
+.ore-mc-btn.is-icon-only {
+  width: 4rem;
+  height: 4rem;
+  min-height: 4rem;
+  padding: 0;
+}
+
+.ore-mc-btn:focus-visible,
+.ore-mc-btn.is-focused {
+  outline: 0.2rem solid #ffffff;
+  outline-offset: 0.2rem;
+  box-shadow:
+    0 0 0 0.4rem #1e1e1f,
+    inset 0.2rem 0.2rem 0 var(--ore-btn-bevel-top, rgba(255, 255, 255, 0.45)),
+    inset -0.2rem -0.6rem 0 var(--ore-btn-shadow, #58585a);
+  z-index: 2;
+}
+
+/* ==================== Mask Icon & Keycap Glyphs ==================== */
+
+.ore-mc-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+
+.ore-mc-glyph-img {
+  display: inline-block;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+}
+
+.ore-mc-keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.4rem;
+  height: 2.4rem;
+  padding: 0 0.4rem 0.2rem 0.4rem;
+  border-style: solid;
+  border-image-source: var(--buttonIconKeyboardBorderImageSource);
+  border-image-slice: var(--buttonIconKeyboardBorderImageSlice);
+  border-top-width: var(--buttonIconKeyboardBorderTopWidth);
+  border-right-width: var(--buttonIconKeyboardBorderRightWidth);
+  border-bottom-width: var(--buttonIconKeyboardBorderBottomWidth);
+  border-left-width: var(--buttonIconKeyboardBorderLeftWidth);
+  border-image-width: var(--buttonIconKeyboardBorderImageWidth);
+  border-image-outset: var(--buttonIconKeyboardBorderImageOutset);
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  color: #313233;
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.2rem;
+  line-height: 1.2rem;
+}
+
+/* ==========================================================================
+ * 1. NAVIGATION COMPONENTS (11)
+ * ========================================================================== */
+
+/* --- 1.1 TitleBar --- */
+.ore-mc-titlebar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 0 0 auto;
+}
+
+.ore-mc-titlebar-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 4.8rem;
+  padding-left: 0.4rem;
+  padding-right: 0.4rem;
+  line-height: 1.6rem;
+}
+
+.ore-mc-titlebar-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 4.8rem;
+  flex: 0 0 auto;
+}
+
+.ore-mc-titlebar-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 4rem;
+  border: 0.2rem solid transparent;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+  padding: 0;
+}
+
+.ore-mc-titlebar-action:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.ore-mc-titlebar-action:active:not(:disabled) {
+  background-color: rgba(0, 0, 0, 0.22);
+}
+
+.ore-mc-titlebar-action:focus-visible {
+  outline: 0.2rem solid #ffffff;
+  outline-offset: -0.2rem;
+}
+
+.ore-mc-titlebar-center {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  padding: 0 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-mc-titlebar-divider {
+  position: relative;
+  width: 100%;
+  height: 0.2rem;
+  background-color: #1e1e1f;
+  z-index: 1;
+}
+
+/* --- 1.2 NavigationBar --- */
+.ore-mc-navbar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  flex: 0 0 auto;
+}
+
+.ore-mc-navbar.is-disabled {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.ore-mc-navbar-main {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  min-height: 4.4rem;
+  top: 0;
+}
+
+.ore-mc-navbar-left,
+.ore-mc-navbar-right {
+  position: absolute;
+  top: 0;
+  height: 4.4rem;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  z-index: 1;
+}
+
+.ore-mc-navbar-left {
+  left: 0;
+  padding-left: 0.4rem;
+}
+
+.ore-mc-navbar-right {
+  right: 0;
+  padding-right: 0.4rem;
+}
+
+.ore-mc-navbar-center {
+  display: flex;
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 4.4rem;
+  padding-left: 6rem;
+  padding-right: 6rem;
+  text-align: center;
+  min-width: 0;
+}
+
+.ore-mc-navbar-ledge {
+  width: 100%;
+  height: 0.4rem;
+}
+
+.ore-mc-navbar-dropshadow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.2rem;
+  height: 0.2rem;
+  background-color: rgba(0, 0, 0, 0.38);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* --- 1.3 NavigationBarLayout --- */
+.ore-mc-navlayout {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #313233;
+}
+
+.ore-mc-navlayout-body {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ore-mc-navlayout-content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ore-mc-navlayout-footer {
+  flex: 0 0 auto;
+  border-top: 0.2rem solid #1e1e1f;
+  background-color: #242425;
+}
+
+.ore-mc-navlayout-divider {
+  width: 0.2rem;
+  height: 2.4rem;
+  margin: 0 0.4rem;
+  background-color: rgba(255, 255, 255, 0.18);
+  border-right: 0.2rem solid rgba(0, 0, 0, 0.35);
+}
+
+.ore-mc-navlayout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-width: 3.6rem;
+  height: 3.6rem;
+  padding: 0 0.8rem;
+  border: 0.2rem solid transparent;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  position: relative;
+}
+
+.ore-mc-navlayout-btn:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(0, 0, 0, 0.35);
+}
+
+.ore-mc-navlayout-btn:active:not(:disabled) {
+  background-color: rgba(0, 0, 0, 0.25);
+}
+
+.ore-mc-navlayout-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* --- 1.4 TabBar (Semantic) --- */
+.ore-mc-tabbar {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  width: 100%;
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.6rem;
+  line-height: 2rem;
+  letter-spacing: 0.04rem;
+}
+
+.ore-mc-tabbar.is-condensed {
+  margin-top: var(--tabBarCondensedMarginTop);
+}
+
+.ore-mc-tabbar-tabs {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  flex: 1 1 auto;
+  padding-left: 0;
+  padding-right: 0.2rem;
+}
+
+.ore-mc-tabbar-tabs.has-shortcuts {
+  padding-left: 3.2rem;
+  padding-right: 3.4rem;
+}
+
+.ore-mc-tabbar-shortcut-left,
+.ore-mc-tabbar-shortcut-right {
+  position: absolute;
+  top: 0.4rem;
+  padding-top: 0.6rem;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ore-mc-tabbar-shortcut-left {
+  left: 0.2rem;
+}
+
+.ore-mc-tabbar-shortcut-right {
+  right: 0.2rem;
+}
+
+.ore-mc-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  height: 4.8rem;
+  margin-right: -0.2rem;
+  padding: 0 1.6rem 0.4rem 1.6rem;
+  border: 0.2rem solid #1e1e1f;
+  cursor: pointer;
+  color: #ffffff;
+  background-color: #48494a;
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.14);
+}
+
+.ore-mc-tab.is-condensed {
+  height: var(--tabBarTabCondensedHeight);
+}
+
+.ore-mc-tab.is-hovered:not(.is-selected):not(.is-disabled),
+.ore-mc-tab:hover:not(.is-selected):not(.is-disabled) {
+  background-color: #58585a;
+}
+
+.ore-mc-tab.is-selected,
+.ore-mc-tab.is-pressed {
+  height: 4.4rem;
+  max-height: 4.4rem;
+  margin-top: 0.4rem;
+  padding-bottom: 0;
+  cursor: default;
+  background-color: #313233;
+  box-shadow: inset 0 0.2rem 0 rgba(0, 0, 0, 0.35);
+}
+
+.ore-mc-tab.is-selected.is-condensed,
+.ore-mc-tab.is-pressed.is-condensed {
+  height: var(--tabBarTabPressedCondensedHeight);
+  max-height: var(--tabBarTabPressedCondensedHeight);
+}
+
+.ore-mc-tab.is-disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ore-mc-tab.is-focused,
+.ore-mc-tab:focus-visible {
+  outline: 0.2rem solid #ffffff;
+  outline-offset: -0.2rem;
+  z-index: 2;
+}
+
+.ore-mc-tab-ledge {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 0.4rem;
+  background-color: #313233;
+}
+
+.ore-mc-tab.is-selected .ore-mc-tab-ledge,
+.ore-mc-tab.is-pressed .ore-mc-tab-ledge {
+  height: 0;
+}
+
+.ore-mc-tab-indicator {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  display: block;
+  width: 6.4rem;
+  max-width: calc(100% - 1.6rem);
+  height: 0.3rem;
+  background-color: #ffffff;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ore-mc-tab-content {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  width: 100%;
+  min-width: 0;
+  line-height: 2rem;
+}
+
+.ore-mc-tab-content > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-mc-tab-icon-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+}
+
+.ore-mc-tab-pixel-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.ore-mc-tab-badge {
+  position: absolute;
+  right: 0.6rem;
+  top: 0.4rem;
+  display: flex;
+}
+
+/* --- 1.5 NineSliceTabBar --- */
+.ore-mc-nstabbar {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  width: 100%;
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.6rem;
+  line-height: 2rem;
+  letter-spacing: 0.04rem;
+}
+
+.ore-mc-nstabbar.is-condensed {
+  margin-top: var(--tabBarCondensedMarginTop);
+}
+
+.ore-mc-nstab {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 4.8rem;
+  margin-right: -0.2rem;
+  padding: 0 2rem;
+  cursor: pointer;
+  color: #ffffff;
+  background: transparent;
+  overflow: visible;
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  border-image-source: var(--tabBarNeutralDefaultBorderImageSource);
+  border-image-slice: var(--tabBarNeutralDefaultBorderImageSlice);
+  border-top-width: var(--tabBarNeutralDefaultBorderTopWidth);
+  border-right-width: var(--tabBarNeutralDefaultBorderRightWidth);
+  border-bottom-width: var(--tabBarNeutralDefaultBorderBottomWidth);
+  border-left-width: var(--tabBarNeutralDefaultBorderLeftWidth);
+  border-image-width: var(--tabBarNeutralDefaultBorderImageWidth);
+  border-image-outset: var(--tabBarNeutralDefaultBorderImageOutset);
+}
+
+.ore-mc-nstab.is-condensed {
+  height: var(--tabBarTabCondensedHeight);
+}
+
+.ore-mc-nstab:hover:not(.is-selected):not(.is-pressed),
+.ore-mc-nstab.is-hovered:not(.is-selected):not(.is-pressed) {
+  border-image-source: var(--tabBarNeutralHoveredBorderImageSource);
+  border-image-slice: var(--tabBarNeutralHoveredBorderImageSlice);
+  border-top-width: var(--tabBarNeutralHoveredBorderTopWidth);
+  border-right-width: var(--tabBarNeutralHoveredBorderRightWidth);
+  border-bottom-width: var(--tabBarNeutralHoveredBorderBottomWidth);
+  border-left-width: var(--tabBarNeutralHoveredBorderLeftWidth);
+  border-image-width: var(--tabBarNeutralHoveredBorderImageWidth);
+  border-image-outset: var(--tabBarNeutralHoveredBorderImageOutset);
+}
+
+.ore-mc-nstab.is-focused:not(.is-selected):not(.is-pressed),
+.ore-mc-nstab:focus-visible:not(.is-selected):not(.is-pressed) {
+  z-index: 1;
+  outline: none;
+  border-image-source: var(--tabBarNeutralFocusedBorderImageSource);
+  border-image-slice: var(--tabBarNeutralFocusedBorderImageSlice);
+  border-top-width: var(--tabBarNeutralFocusedBorderTopWidth);
+  border-right-width: var(--tabBarNeutralFocusedBorderRightWidth);
+  border-bottom-width: var(--tabBarNeutralFocusedBorderBottomWidth);
+  border-left-width: var(--tabBarNeutralFocusedBorderLeftWidth);
+  border-image-width: var(--tabBarNeutralFocusedBorderImageWidth);
+  border-image-outset: var(--tabBarNeutralFocusedBorderImageOutset);
+}
+
+.ore-mc-nstab.is-selected,
+.ore-mc-nstab.is-pressed {
+  height: 4.4rem;
+  max-height: 4.4rem;
+  margin-top: 0.4rem;
+  cursor: default;
+  border-image-source: var(--tabBarNeutralPressedBorderImageSource);
+  border-image-slice: var(--tabBarNeutralPressedBorderImageSlice);
+  border-top-width: var(--tabBarNeutralPressedBorderTopWidth);
+  border-right-width: var(--tabBarNeutralPressedBorderRightWidth);
+  border-bottom-width: var(--tabBarNeutralPressedBorderBottomWidth);
+  border-left-width: var(--tabBarNeutralPressedBorderLeftWidth);
+  border-image-width: var(--tabBarNeutralPressedBorderImageWidth);
+  border-image-outset: var(--tabBarNeutralPressedBorderImageOutset);
+}
+
+.ore-mc-nstab.is-selected.is-condensed,
+.ore-mc-nstab.is-pressed.is-condensed {
+  height: var(--tabBarTabPressedCondensedHeight);
+  max-height: var(--tabBarTabPressedCondensedHeight);
+}
+
+.ore-mc-nstab.is-selected.is-focused,
+.ore-mc-nstab.is-pressed.is-focused,
+.ore-mc-nstab.is-selected:focus-visible {
+  z-index: 1;
+  outline: none;
+  border-image-source: var(--tabBarNeutralPressedFocusedBorderImageSource);
+  border-image-slice: var(--tabBarNeutralPressedFocusedBorderImageSlice);
+  border-top-width: var(--tabBarNeutralPressedFocusedBorderTopWidth);
+  border-right-width: var(--tabBarNeutralPressedFocusedBorderRightWidth);
+  border-bottom-width: var(--tabBarNeutralPressedFocusedBorderBottomWidth);
+  border-left-width: var(--tabBarNeutralPressedFocusedBorderLeftWidth);
+  border-image-width: var(--tabBarNeutralPressedFocusedBorderImageWidth);
+  border-image-outset: var(--tabBarNeutralPressedFocusedBorderImageOutset);
+}
+
+.ore-mc-nstab-indicator {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  display: block;
+  width: 6.4rem;
+  max-width: calc(100% - 1.6rem);
+  height: 0.3rem;
+  background-color: #ffffff;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ore-mc-nstab.is-selected.is-focused .ore-mc-nstab-indicator {
+  bottom: 0;
+}
+
+/* --- 1.6 ImageTabPane --- */
+.ore-mc-imagetabpane {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.ore-mc-imagetabpane-header {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  width: 100%;
+}
+
+.ore-mc-imagetab-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0.8rem 0.8rem 0.6rem 0.8rem;
+  border-style: solid;
+  border-width: 0.4rem;
+  border-image-source: url(/hbui/assets/image-tab-pane-border-inactive-c915165513535c92a784.png);
+  border-image-slice: 2 2 2 2 fill;
+  border-image-width: 1 1 1 1;
+  border-image-outset: 0;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  transition: width 160ms ease-out;
+}
+
+.ore-mc-imagetab-btn.is-selected {
+  border-image-source: var(--tabBarNeutralDefaultBorderImageSource);
+  border-image-slice: var(--tabBarNeutralDefaultBorderImageSlice);
+  border-top-width: var(--tabBarNeutralDefaultBorderTopWidth);
+  border-right-width: var(--tabBarNeutralDefaultBorderRightWidth);
+  border-bottom-width: 0;
+  border-left-width: var(--tabBarNeutralDefaultBorderLeftWidth);
+  border-image-width: 1 1 0 1;
+  border-image-outset: var(--tabBarNeutralDefaultBorderImageOutset);
+  z-index: 2;
+}
+
+.ore-mc-imagetab-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0.2rem solid #1e1e1f;
+  overflow: hidden;
+  background-color: #1e1e1f;
+  opacity: 0.8;
+}
+
+.ore-mc-imagetab-btn.is-selected .ore-mc-imagetab-thumb-wrap {
+  opacity: 1;
+}
+
+.ore-mc-imagetab-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ore-mc-imagetab-tag {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  z-index: 2;
+}
+
+.ore-mc-imagetab-label {
+  margin-top: 0.6rem;
+  text-align: center;
+  font-size: 1.4rem;
+  line-height: 1.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ore-mc-imagetabpane-content {
+  display: flex;
+  flex-direction: column;
+  padding: 1.2rem;
+  border-style: solid;
+  border-width: 0.4rem;
+  border-image-source: url(/hbui/assets/image-tab-pane-card-content-border-2dfe6d3a5c871a55f30b.png);
+  border-image-slice: 2 2 2 2 fill;
+  border-image-width: 0 1 1 1;
+  border-image-outset: 0;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  background-color: #313233;
+}
+
+/* --- 1.7 ChatRail --- */
+.ore-mc-chatrail {
+  display: flex;
+  flex-direction: column;
+  width: 5.2rem;
+  gap: 0.2rem;
+  background-color: #242425;
+  padding: 0.4rem;
+  border-right: 0.2rem solid #1e1e1f;
+}
+
+.ore-mc-chatrail-tab {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  height: 4.4rem;
+  padding: 0 0.6rem;
+  cursor: pointer;
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  background: transparent;
+  color: #ffffff;
+  border-image-source: var(--tabBarNeutralDefaultBorderImageSource);
+  border-image-slice: var(--tabBarNeutralDefaultBorderImageSlice);
+  border-top-width: var(--tabBarNeutralDefaultBorderTopWidth);
+  border-right-width: var(--tabBarNeutralDefaultBorderRightWidth);
+  border-bottom-width: var(--tabBarNeutralDefaultBorderBottomWidth);
+  border-left-width: var(--tabBarNeutralDefaultBorderLeftWidth);
+  border-image-width: var(--tabBarNeutralDefaultBorderImageWidth);
+  border-image-outset: var(--tabBarNeutralDefaultBorderImageOutset);
+}
+
+.ore-mc-chatrail-tab:hover:not(.is-selected),
+.ore-mc-chatrail-tab.is-hovered:not(.is-selected) {
+  border-image-source: var(--tabBarNeutralHoveredBorderImageSource);
+  border-image-slice: var(--tabBarNeutralHoveredBorderImageSlice);
+  border-top-width: var(--tabBarNeutralHoveredBorderTopWidth);
+  border-right-width: var(--tabBarNeutralHoveredBorderRightWidth);
+  border-bottom-width: var(--tabBarNeutralHoveredBorderBottomWidth);
+  border-left-width: var(--tabBarNeutralHoveredBorderLeftWidth);
+  border-image-width: var(--tabBarNeutralHoveredBorderImageWidth);
+  border-image-outset: var(--tabBarNeutralHoveredBorderImageOutset);
+}
+
+.ore-mc-chatrail-tab.is-selected,
+.ore-mc-chatrail-tab.is-pressed {
+  height: 4rem;
+  border-image-source: var(--tabBarNeutralPressedBorderImageSource);
+  border-image-slice: var(--tabBarNeutralPressedBorderImageSlice);
+  border-top-width: var(--tabBarNeutralPressedBorderTopWidth);
+  border-right-width: var(--tabBarNeutralPressedBorderRightWidth);
+  border-bottom-width: var(--tabBarNeutralPressedBorderBottomWidth);
+  border-left-width: var(--tabBarNeutralPressedBorderLeftWidth);
+  border-image-width: var(--tabBarNeutralPressedBorderImageWidth);
+  border-image-outset: var(--tabBarNeutralPressedBorderImageOutset);
+}
+
+.ore-mc-chatrail-tab.is-focused,
+.ore-mc-chatrail-tab:focus-visible {
+  z-index: 1;
+  outline: none;
+  border-image-source: var(--tabBarNeutralFocusedBorderImageSource);
+  border-image-slice: var(--tabBarNeutralFocusedBorderImageSlice);
+  border-top-width: var(--tabBarNeutralFocusedBorderTopWidth);
+  border-right-width: var(--tabBarNeutralFocusedBorderRightWidth);
+  border-bottom-width: var(--tabBarNeutralFocusedBorderBottomWidth);
+  border-left-width: var(--tabBarNeutralFocusedBorderLeftWidth);
+  border-image-width: var(--tabBarNeutralFocusedBorderImageWidth);
+  border-image-outset: var(--tabBarNeutralFocusedBorderImageOutset);
+}
+
+.ore-mc-chatrail-badge {
+  position: absolute;
+  top: -0.4rem;
+  right: -0.4rem;
+  z-index: 2;
+}
+
+.ore-mc-chatrail-indicator {
+  position: absolute;
+  bottom: -0.2rem;
+  width: 2.4rem;
+  height: 0.2rem;
+  background-color: #ffffff;
+}
+
+/* --- 1.8 SideMenu --- */
+.ore-mc-sidemenu-shell {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ore-mc-sidemenu {
+  display: flex;
+  flex-direction: column;
+  width: 24rem;
+  flex: 0 0 auto;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #313233;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ore-mc-sidemenu.is-narrow-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 12;
+  width: 22rem;
+  transform: translateX(-100%);
+  transition: transform 275ms ease-in-out;
+  box-shadow: 0.4rem 0 1.2rem rgba(0, 0, 0, 0.55);
+}
+
+.ore-mc-sidemenu.is-narrow-drawer.is-drawer-open {
+  transform: translateX(0%);
+}
+
+.ore-mc-sidemenu-header {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 4.8rem;
+  padding: 0.8rem 1.6rem;
+  border-bottom: 0.2rem solid #1e1e1f;
+  background-color: #48494a;
+}
+
+.ore-mc-sidemenu-footer {
+  padding: 0.8rem 1.6rem;
+  border-top: 0.2rem solid #1e1e1f;
+  background-color: #242425;
+}
+
+.ore-mc-sidemenu-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0.8rem 0;
+}
+
+.ore-mc-sidemenu-item {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 4.8rem;
+  width: 100%;
+  padding: 0.4rem 1.6rem;
+  border-top: 0.2rem solid transparent;
+  border-bottom: 0.2rem solid transparent;
+  border-left: 0.4rem solid transparent;
+  border-right: 0;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  gap: 0.8rem;
+}
+
+.ore-mc-sidemenu-item:hover:not(.is-selected),
+.ore-mc-sidemenu-item.is-hovered:not(.is-selected) {
+  background-color: #48494a;
+}
+
+.ore-mc-sidemenu-item.is-selected {
+  background-color: #58585a;
+  border-top-color: #1e1e1f;
+  border-bottom-color: #1e1e1f;
+  border-left-color: #6cc349;
+  cursor: default;
+}
+
+.ore-mc-sidemenu-item.is-pressed {
+  background-color: #242425;
+}
+
+.ore-mc-sidemenu-item.is-focused,
+.ore-mc-sidemenu-item:focus-visible {
+  outline: 0.2rem solid #ffffff;
+  outline-offset: -0.2rem;
+  z-index: 2;
+}
+
+.ore-mc-sidemenu-divider {
+  height: 0.2rem;
+  margin: 0.6rem 1.2rem;
+  background-color: #1e1e1f;
+  border-bottom: 0.2rem solid rgba(255, 255, 255, 0.08);
+}
+
+/* --- 1.9 Sidebar --- */
+.ore-mc-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 30rem;
+  max-width: 85%;
+  height: 100%;
+  margin: 0;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.ore-mc-sidebar.is-light {
+  background: linear-gradient(90deg, #f3f3f3, #ebebeb 95.45%);
+  color: #1e1e1f;
+}
+
+.ore-mc-sidebar.is-dark {
+  background-color: #4f4f4f;
+  color: #ffffff;
+}
+
+.ore-mc-sidebar.align-left {
+  border-right: 0.2rem solid #d5d5d5;
+}
+
+.ore-mc-sidebar.align-right {
+  border-left: 0.2rem solid #d5d5d5;
+}
+
+.ore-mc-sidebar.is-dark.align-left {
+  border-right-color: #1e1e1f;
+}
+
+.ore-mc-sidebar.is-dark.align-right {
+  border-left-color: #1e1e1f;
+}
+
+.ore-mc-sidebar.is-collapsed {
+  display: none;
+}
+
+.ore-mc-sidebar.is-floating {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 30;
+  box-shadow: 0 0 1.6rem rgba(0, 0, 0, 0.6);
+}
+
+.ore-mc-sidebar.is-floating.align-left {
+  left: 0;
+}
+
+.ore-mc-sidebar.is-floating.align-right {
+  right: 0;
+}
+
+/* --- 1.10 Pagination --- */
+.ore-mc-pagination {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.ore-mc-pagination.is-unlocked {
+  width: 100%;
+  justify-content: space-between;
+}
+
+.ore-mc-pagination-indices {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ore-mc-pagination-page {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 4rem;
+  height: 4rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #48494a;
+  color: #ffffff;
+  cursor: pointer;
+  font-family: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  font-size: 1.5rem;
+}
+
+.ore-mc-pagination-page:hover:not(.is-active) {
+  background-color: #58585a;
+}
+
+.ore-mc-pagination-page.is-active {
+  background-color: #313233;
+  cursor: default;
+}
+
+.ore-mc-pagination-page-bar {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 2rem;
+  height: 0.2rem;
+  background-color: #ffffff;
+}
+
+.ore-mc-pagination-counter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 6.4rem;
+  height: 4rem;
+  padding: 0 1rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #313233;
+  color: #ffffff;
+  font-size: 1.5rem;
+}
+
+.ore-mc-pagination-counter.no-border {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+/* --- 1.11 FilterBar --- */
+.ore-mc-filterbar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.8rem;
+  max-height: 3.2rem;
+  min-height: 3.2rem;
+  padding: 0 0.8rem;
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  cursor: default;
+  border-image-source: var(--filterBarBaseDefaultBorderImageSource);
+  border-image-slice: var(--filterBarBaseDefaultBorderImageSlice);
+  border-top-width: var(--filterBarBaseDefaultBorderTopWidth);
+  border-right-width: var(--filterBarBaseDefaultBorderRightWidth);
+  border-bottom-width: var(--filterBarBaseDefaultBorderBottomWidth);
+  border-left-width: var(--filterBarBaseDefaultBorderLeftWidth);
+  border-image-width: var(--filterBarBaseDefaultBorderImageWidth);
+  border-image-outset: var(--filterBarBaseDefaultBorderImageOutset);
+  background-color: #313233;
+}
+
+/* ==========================================================================
+ * 2. CONTAINER COMPONENTS (17)
+ * ========================================================================== */
+
+/* --- 2.1 Scrollbar (MouseScrollbar + TouchScrollbar + AdaptiveScrollbar) --- */
+.ore-mc-scrollbar-mouse {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  user-select: none;
+  cursor: pointer;
+}
+
+.ore-mc-scrollbar-mouse.is-vertical {
+  width: 1.2rem;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ore-mc-scrollbar-mouse.is-horizontal {
+  height: 1.6rem;
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+}
+
+.ore-mc-scrollbar-mouse.is-floating.is-vertical {
+  position: absolute;
+  top: 0;
+  right: 0.2rem;
+  bottom: 0;
+  z-index: 6;
+}
+
+.ore-mc-scrollbar-mouse.is-floating.is-horizontal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0.2rem;
+  z-index: 6;
+}
+
+.ore-mc-scrollbar-mouse.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* MouseScrollbar track */
+.ore-mc-scrollbar-mouse-track {
+  position: relative;
+  background-color: #58585a;
+}
+
+.ore-mc-scrollbar-mouse.is-vertical .ore-mc-scrollbar-mouse-track {
+  width: 0.4rem;
+  height: 100%;
+  margin: 0 0.4rem;
+}
+
+.ore-mc-scrollbar-mouse.is-horizontal .ore-mc-scrollbar-mouse-track {
+  height: 0.4rem;
+  width: 100%;
+  margin-top: 0.6rem;
+}
+
+.ore-mc-scrollbar-mouse.is-dark .ore-mc-scrollbar-mouse-track {
+  background-color: #242425;
+}
+
+.ore-mc-scrollbar-mouse.is-minimal .ore-mc-scrollbar-mouse-track {
+  background-color: rgba(255, 255, 255, 0.18);
+}
+
+.ore-mc-scrollbar-mouse.is-nineslice.is-vertical .ore-mc-scrollbar-mouse-track {
+  width: var(--scrollviewWidth, 0.8rem);
+  margin: 0;
+  border-style: solid;
+  border-image-source: var(--scrollviewTrackBorderImageSource);
+  border-image-slice: var(--scrollviewTrackBorderImageSlice);
+  border-top-width: var(--scrollviewTrackBorderTopWidth);
+  border-right-width: var(--scrollviewTrackBorderRightWidth);
+  border-bottom-width: var(--scrollviewTrackBorderBottomWidth);
+  border-left-width: var(--scrollviewTrackBorderLeftWidth);
+  border-image-width: var(--scrollviewTrackBorderImageWidth);
+  border-image-outset: var(--scrollviewTrackBorderImageOutset);
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  background: transparent;
+}
+
+/* MouseScrollbar rail & draggable handle thumb */
+.ore-mc-scrollbar-mouse-rail {
+  position: absolute;
+  inset: 0;
+}
+
+.ore-mc-scrollbar-mouse-thumb {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background-color: #e6e8eb;
+  border: 0.2rem solid #000000;
+  cursor: grab;
+}
+
+.ore-mc-scrollbar-mouse-thumb:hover,
+.ore-mc-scrollbar-mouse-thumb.is-hovered {
+  background-color: #ffffff;
+}
+
+.ore-mc-scrollbar-mouse-thumb.is-dragging {
+  cursor: grabbing;
+  background-color: #d0d1d4;
+}
+
+.ore-mc-scrollbar-mouse.is-vertical .ore-mc-scrollbar-mouse-thumb {
+  left: 0;
+  width: 1.2rem;
+  min-height: 2.4rem;
+}
+
+.ore-mc-scrollbar-mouse.is-horizontal .ore-mc-scrollbar-mouse-thumb {
+  top: 0;
+  height: 1.6rem;
+  min-width: 2.4rem;
+}
+
+.ore-mc-scrollbar-mouse-thumb::after {
+  content: "";
+  position: absolute;
+  left: -0.2rem;
+  right: -0.2rem;
+  bottom: -0.4rem;
+  height: 0.2rem;
+  background-color: rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.ore-mc-scrollbar-mouse.is-nineslice .ore-mc-scrollbar-mouse-thumb {
+  background: transparent;
+  border-style: solid;
+  border-image-source: var(--scrollviewThumbBorderImageSource);
+  border-image-slice: var(--scrollviewThumbBorderImageSlice);
+  border-top-width: var(--scrollviewThumbBorderTopWidth);
+  border-right-width: var(--scrollviewThumbBorderRightWidth);
+  border-bottom-width: var(--scrollviewThumbBorderBottomWidth);
+  border-left-width: var(--scrollviewThumbBorderLeftWidth);
+  border-image-width: var(--scrollviewThumbBorderImageWidth);
+  border-image-outset: var(--scrollviewThumbBorderImageOutset);
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  min-height: var(--scrollviewThumbMinHeight, 1.2rem);
+}
+
+.ore-mc-scrollbar-mouse-reflection {
+  flex: 1;
+  border-top: 0.2rem solid rgba(255, 255, 255, 0.8);
+  border-left: 0.2rem solid rgba(255, 255, 255, 0.6);
+}
+
+.ore-mc-scrollbar-mouse-bevel {
+  width: 100%;
+  height: 0.4rem;
+  background-color: #58585a;
+}
+
+/* TouchScrollbar: slim translucent auto-fading overlay indicator */
+.ore-mc-scrollbar-touch {
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.ore-mc-scrollbar-touch.is-vertical {
+  top: 0.4rem;
+  bottom: 0.4rem;
+  right: 0.2rem;
+  width: 0.8rem;
+}
+
+.ore-mc-scrollbar-touch.is-horizontal {
+  left: 0.4rem;
+  right: 0.4rem;
+  bottom: 0.2rem;
+  height: 0.8rem;
+}
+
+.ore-mc-scrollbar-touch-pill {
+  position: absolute;
+  background-color: #aaaaaa;
+  transition-property: opacity;
+}
+
+.ore-mc-scrollbar-touch.is-vertical .ore-mc-scrollbar-touch-pill {
+  width: 0.8rem;
+  left: 0;
+  min-height: 2.4rem;
+}
+
+.ore-mc-scrollbar-touch.is-horizontal .ore-mc-scrollbar-touch-pill {
+  height: 0.8rem;
+  bottom: 0;
+  min-width: 2.4rem;
+}
+
+.ore-mc-scrollbar-touch-pill.is-visible {
+  opacity: 0.9;
+  transition-duration: 0s;
+}
+
+.ore-mc-scrollbar-touch-pill.is-fading {
+  opacity: 0;
+  transition-duration: 2s;
+}
+
+/* --- 2.2 ScrollView --- */
+.ore-mc-scrollview {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ore-mc-scrollview.is-vertical {
+  flex-direction: row;
+}
+
+.ore-mc-scrollview.is-horizontal {
+  flex-direction: column;
+}
+
+.ore-mc-scrollview.has-border {
+  border-style: solid;
+  border-image-source: var(--scrollviewBorderImageSource);
+  border-image-slice: var(--scrollviewBorderImageSlice);
+  border-top-width: var(--scrollviewBorderTopWidth);
+  border-right-width: var(--scrollviewBorderRightWidth);
+  border-bottom-width: var(--scrollviewBorderBottomWidth);
+  border-left-width: var(--scrollviewBorderLeftWidth);
+  border-image-width: var(--scrollviewBorderImageWidth);
+  border-image-outset: var(--scrollviewBorderImageOutset);
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+}
+
+.ore-mc-scrollview.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.ore-mc-scrollview-viewport {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ore-mc-scrollview-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.ore-mc-scrollview.is-vertical .ore-mc-scrollview-viewport {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.ore-mc-scrollview.is-horizontal .ore-mc-scrollview-viewport {
+  overflow-x: auto;
+  overflow-y: hidden;
+  display: flex;
+  flex-direction: row;
+}
+
+.ore-mc-scrollview-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.55);
+  z-index: 8;
+}
+
+/* --- 2.3 SectionListHeader --- */
+.ore-mc-sectionlist-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  padding: 0.4rem 0.8rem;
+  border-top: 0.2rem solid #1e1e1f;
+  border-left: 0.2rem solid #1e1e1f;
+  border-right: 0.2rem solid #1e1e1f;
+  border-bottom: 0.2rem solid #1e1e1f;
+  background-color: #242425;
+  color: #d0d1d4;
+  font-size: 1.3rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08rem;
+}
+
+/* --- 2.7 ListItem (9-slice --listItem*) --- */
+.ore-mc-listitem {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  min-height: 7.2rem;
+  margin-bottom: -0.2rem;
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  border-image-source: var(--listItemBaseDefaultBorderImageSource);
+  border-image-slice: var(--listItemBaseDefaultBorderImageSlice);
+  border-top-width: var(--listItemBaseDefaultBorderTopWidth);
+  border-right-width: var(--listItemBaseDefaultBorderRightWidth);
+  border-bottom-width: var(--listItemBaseDefaultBorderBottomWidth);
+  border-left-width: var(--listItemBaseDefaultBorderLeftWidth);
+  border-image-width: var(--listItemBaseDefaultBorderImageWidth);
+  border-image-outset: var(--listItemBaseDefaultBorderImageOutset);
+}
+
+.ore-mc-listitem.is-tall {
+  min-height: 9.2rem;
+}
+
+.ore-mc-listitem.is-small {
+  min-height: 4.8rem;
+}
+
+.ore-mc-listitem.is-base-focused {
+  z-index: 2;
+  border-image-source: var(--listItemBaseFocusedBorderImageSource);
+  border-image-slice: var(--listItemBaseFocusedBorderImageSlice);
+  border-top-width: var(--listItemBaseFocusedBorderTopWidth);
+  border-right-width: var(--listItemBaseFocusedBorderRightWidth);
+  border-bottom-width: var(--listItemBaseFocusedBorderBottomWidth);
+  border-left-width: var(--listItemBaseFocusedBorderLeftWidth);
+  border-image-width: var(--listItemBaseFocusedBorderImageWidth);
+  border-image-outset: var(--listItemBaseFocusedBorderImageOutset);
+}
+
+.ore-mc-listitem-action {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  padding: 0.6rem;
+  cursor: pointer;
+  background: transparent;
+  color: #ffffff;
+  text-align: left;
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  border-image-source: var(--listItemActionDefaultBorderImageSource);
+  border-image-slice: var(--listItemActionDefaultBorderImageSlice);
+  border-top-width: var(--listItemActionDefaultBorderTopWidth);
+  border-right-width: var(--listItemActionDefaultBorderRightWidth);
+  border-bottom-width: var(--listItemActionDefaultBorderBottomWidth);
+  border-left-width: var(--listItemActionDefaultBorderLeftWidth);
+  border-image-width: var(--listItemActionDefaultBorderImageWidth);
+  border-image-outset: var(--listItemActionDefaultBorderImageOutset);
+  z-index: 0;
+}
+
+.ore-mc-listitem-action:hover:not(.is-disabled),
+.ore-mc-listitem-action.is-hovered:not(.is-disabled) {
+  border-image-source: var(--listItemActionHoveredBorderImageSource);
+  border-image-slice: var(--listItemActionHoveredBorderImageSlice);
+  border-top-width: var(--listItemActionHoveredBorderTopWidth);
+  border-right-width: var(--listItemActionHoveredBorderRightWidth);
+  border-bottom-width: var(--listItemActionHoveredBorderBottomWidth);
+  border-left-width: var(--listItemActionHoveredBorderLeftWidth);
+  border-image-width: var(--listItemActionHoveredBorderImageWidth);
+  border-image-outset: var(--listItemActionHoveredBorderImageOutset);
+}
+
+.ore-mc-listitem-action:active:not(.is-disabled),
+.ore-mc-listitem-action.is-pressed:not(.is-disabled) {
+  border-image-source: var(--listItemActionPressedBorderImageSource);
+  border-image-slice: var(--listItemActionPressedBorderImageSlice);
+  border-top-width: var(--listItemActionPressedBorderTopWidth);
+  border-right-width: var(--listItemActionPressedBorderRightWidth);
+  border-bottom-width: var(--listItemActionPressedBorderBottomWidth);
+  border-left-width: var(--listItemActionPressedBorderLeftWidth);
+  border-image-width: var(--listItemActionPressedBorderImageWidth);
+  border-image-outset: var(--listItemActionPressedBorderImageOutset);
+}
+
+.ore-mc-listitem-action.is-focused:not(.is-disabled):not(.is-pressed),
+.ore-mc-listitem-action:focus-visible:not(.is-disabled):not(.is-pressed) {
+  z-index: 2;
+  outline: none;
+  border-image-source: var(--listItemActionFocusedBorderImageSource);
+  border-image-slice: var(--listItemActionFocusedBorderImageSlice);
+  border-top-width: var(--listItemActionFocusedBorderTopWidth);
+  border-right-width: var(--listItemActionFocusedBorderRightWidth);
+  border-bottom-width: var(--listItemActionFocusedBorderBottomWidth);
+  border-left-width: var(--listItemActionFocusedBorderLeftWidth);
+  border-image-width: var(--listItemActionFocusedBorderImageWidth);
+  border-image-outset: var(--listItemActionFocusedBorderImageOutset);
+}
+
+.ore-mc-listitem-action.is-pressed.is-focused:not(.is-disabled) {
+  z-index: 2;
+  outline: none;
+  border-image-source: var(--listItemActionPressedFocusedBorderImageSource);
+  border-image-slice: var(--listItemActionPressedFocusedBorderImageSlice);
+  border-top-width: var(--listItemActionPressedFocusedBorderTopWidth);
+  border-right-width: var(--listItemActionPressedFocusedBorderRightWidth);
+  border-bottom-width: var(--listItemActionPressedFocusedBorderBottomWidth);
+  border-left-width: var(--listItemActionPressedFocusedBorderLeftWidth);
+  border-image-width: var(--listItemActionPressedFocusedBorderImageWidth);
+  border-image-outset: var(--listItemActionPressedFocusedBorderImageOutset);
+}
+
+.ore-mc-listitem-action.is-disabled {
+  cursor: default;
+  color: #b1b2b5;
+  border-image-source: var(--listItemActionDisabledBorderImageSource);
+  border-image-slice: var(--listItemActionDisabledBorderImageSlice);
+  border-top-width: var(--listItemActionDisabledBorderTopWidth);
+  border-right-width: var(--listItemActionDisabledBorderRightWidth);
+  border-bottom-width: var(--listItemActionDisabledBorderBottomWidth);
+  border-left-width: var(--listItemActionDisabledBorderLeftWidth);
+  border-image-width: var(--listItemActionDisabledBorderImageWidth);
+  border-image-outset: var(--listItemActionDisabledBorderImageOutset);
+}
+
+.ore-mc-listitem-action.is-disabled.is-focused {
+  z-index: 2;
+  border-image-source: var(--listItemActionDisabledFocusedBorderImageSource);
+  border-image-slice: var(--listItemActionDisabledFocusedBorderImageSlice);
+  border-top-width: var(--listItemActionDisabledFocusedBorderTopWidth);
+  border-right-width: var(--listItemActionDisabledFocusedBorderRightWidth);
+  border-bottom-width: var(--listItemActionDisabledFocusedBorderBottomWidth);
+  border-left-width: var(--listItemActionDisabledFocusedBorderLeftWidth);
+  border-image-width: var(--listItemActionDisabledFocusedBorderImageWidth);
+  border-image-outset: var(--listItemActionDisabledFocusedBorderImageOutset);
+}
+
+.ore-mc-listitem-additional {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 6.8rem;
+  flex: 0 0 auto;
+  cursor: pointer;
+  background: transparent;
+  color: #ffffff;
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  border-image-source: var(--listItemAdditionalActionDefaultBorderImageSource);
+  border-image-slice: var(--listItemAdditionalActionDefaultBorderImageSlice);
+  border-top-width: var(--listItemAdditionalActionDefaultBorderTopWidth);
+  border-right-width: var(--listItemAdditionalActionDefaultBorderRightWidth);
+  border-bottom-width: var(--listItemAdditionalActionDefaultBorderBottomWidth);
+  border-left-width: var(--listItemAdditionalActionDefaultBorderLeftWidth);
+  border-image-width: var(--listItemAdditionalActionDefaultBorderImageWidth);
+  border-image-outset: var(--listItemAdditionalActionDefaultBorderImageOutset);
+}
+
+.ore-mc-listitem-additional:hover,
+.ore-mc-listitem-additional.is-hovered {
+  border-image-source: var(--listItemAdditionalActionHoveredBorderImageSource);
+  border-image-slice: var(--listItemAdditionalActionHoveredBorderImageSlice);
+  border-top-width: var(--listItemAdditionalActionHoveredBorderTopWidth);
+  border-right-width: var(--listItemAdditionalActionHoveredBorderRightWidth);
+  border-bottom-width: var(--listItemAdditionalActionHoveredBorderBottomWidth);
+  border-left-width: var(--listItemAdditionalActionHoveredBorderLeftWidth);
+  border-image-width: var(--listItemAdditionalActionHoveredBorderImageWidth);
+  border-image-outset: var(--listItemAdditionalActionHoveredBorderImageOutset);
+}
+
+.ore-mc-listitem-additional:active,
+.ore-mc-listitem-additional.is-pressed {
+  border-image-source: var(--listItemAdditionalActionPressedBorderImageSource);
+  border-image-slice: var(--listItemAdditionalActionPressedBorderImageSlice);
+  border-top-width: var(--listItemAdditionalActionPressedBorderTopWidth);
+  border-right-width: var(--listItemAdditionalActionPressedBorderRightWidth);
+  border-bottom-width: var(--listItemAdditionalActionPressedBorderBottomWidth);
+  border-left-width: var(--listItemAdditionalActionPressedBorderLeftWidth);
+  border-image-width: var(--listItemAdditionalActionPressedBorderImageWidth);
+  border-image-outset: var(--listItemAdditionalActionPressedBorderImageOutset);
+}
+
+.ore-mc-listitem-additional.is-focused,
+.ore-mc-listitem-additional:focus-visible {
+  z-index: 2;
+  outline: none;
+  border-image-source: var(--listItemAdditionalActionFocusedBorderImageSource);
+  border-image-slice: var(--listItemAdditionalActionFocusedBorderImageSlice);
+  border-top-width: var(--listItemAdditionalActionFocusedBorderTopWidth);
+  border-right-width: var(--listItemAdditionalActionFocusedBorderRightWidth);
+  border-bottom-width: var(--listItemAdditionalActionFocusedBorderBottomWidth);
+  border-left-width: var(--listItemAdditionalActionFocusedBorderLeftWidth);
+  border-image-width: var(--listItemAdditionalActionFocusedBorderImageWidth);
+  border-image-outset: var(--listItemAdditionalActionFocusedBorderImageOutset);
+}
+
+/* --- 2.8 SemanticListItem --- */
+.ore-mc-slistitem {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  min-height: 7.2rem;
+  margin-bottom: -0.2rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #48494a;
+  box-shadow:
+    inset 0.2rem 0.2rem 0 rgba(255, 255, 255, 0.1),
+    inset -0.2rem -0.2rem 0 rgba(0, 0, 0, 0.3);
+}
+
+.ore-mc-slistitem.is-tall {
+  min-height: 9.2rem;
+}
+
+.ore-mc-slistitem.is-small {
+  min-height: 4.8rem;
+}
+
+.ore-mc-slistitem.is-dragging {
+  z-index: 6;
+  outline: 0.2rem solid #6cc349;
+  box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.65);
+  transform: scale(1.01);
+}
+
+.ore-mc-slistitem-action {
+  display: flex;
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  padding: 0.8rem;
+  gap: 0.8rem;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ore-mc-slistitem-action:hover:not(:disabled),
+.ore-mc-slistitem-action.is-hovered:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.ore-mc-slistitem-action:active:not(:disabled),
+.ore-mc-slistitem-action.is-pressed:not(:disabled) {
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+.ore-mc-slistitem-drag {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 4.4rem;
+  border-right: 0.2rem solid #1e1e1f;
+  background-color: rgba(0, 0, 0, 0.16);
+  cursor: grab;
+  flex: 0 0 auto;
+}
+
+/* --- 2.9 Accordion & SwitchAccordion --- */
+.ore-mc-accordion {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #313233;
+}
+
+.ore-mc-accordion-header {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 4.4rem;
+  width: 100%;
+  padding: 0.6rem 1.6rem;
+  border: 0;
+  background-color: #48494a;
+  color: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  z-index: 1;
+  box-shadow: inset 0 0.2rem 0 rgba(255, 255, 255, 0.1);
+}
+
+.ore-mc-accordion-header:hover,
+.ore-mc-accordion-header.is-hovered {
+  background-color: #58585a;
+}
+
+.ore-mc-accordion-header:active,
+.ore-mc-accordion-header.is-pressed {
+  background-color: #313233;
+}
+
+.ore-mc-accordion-header:focus-visible,
+.ore-mc-accordion-header.is-focused {
+  outline: 0.2rem solid #ffffff;
+  outline-offset: -0.2rem;
+}
+
+.ore-mc-accordion-count {
+  color: #b1b2b5;
+  margin-left: 0.8rem;
+  font-size: 1.4rem;
+}
+
+.ore-mc-accordion-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 225ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ore-mc-accordion-chevron.is-expanded {
+  transform: rotate(180deg);
+}
+
+.ore-mc-accordion-body {
+  overflow: hidden;
+  transition: height 100ms linear;
+}
+
+.ore-mc-accordion-inner {
+  padding: 1.2rem 1.6rem;
+  border-top: 0.2rem solid #1e1e1f;
+}
+
+/* Switch toggle for SwitchAccordion */
+.ore-mc-switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 5.6rem;
+  height: 2.8rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #58585a;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.ore-mc-switch-track.is-on {
+  background-color: #3c8527;
+}
+
+.ore-mc-switch-thumb {
+  position: absolute;
+  top: -0.2rem;
+  left: 0;
+  width: 2.8rem;
+  height: 2.8rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #d0d1d4;
+  box-shadow: inset 0 -0.4rem 0 #8c8d90, inset 0.2rem 0.2rem 0 rgba(255, 255, 255, 0.6);
+  transition: left 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ore-mc-switch-track.is-on .ore-mc-switch-thumb {
+  left: 2.6rem;
+}
+
+/* --- 2.10 SectionHeader --- */
+.ore-mc-sectionheader {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 0.4rem;
+}
+
+.ore-mc-sectionheader.is-indented {
+  padding-top: 2.4rem;
+  padding-left: 1.6rem;
+}
+
+.ore-mc-sectionheader-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.2rem;
+}
+
+.ore-mc-sectionheader-rule {
+  flex: 1;
+  min-width: 0;
+  height: 0.4rem;
+  background-color: rgba(255, 255, 255, 0.3);
+}
+
+/* --- 2.11 DescriptionList --- */
+.ore-mc-desclist {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 0.4rem;
+}
+
+.ore-mc-desclist-pair {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 1.2rem;
+  background-color: #313233;
+  border: 0.2rem solid #1e1e1f;
+  gap: 1rem;
+}
+
+.ore-mc-desclist-progress {
+  display: flex;
+  flex-direction: column;
+  padding: 0.8rem 1.2rem;
+  background-color: #313233;
+  border: 0.2rem solid #1e1e1f;
+  gap: 0.6rem;
+}
+
+/* --- 2.12 Card --- */
+.ore-mc-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #48494a;
+  color: #ffffff;
+  cursor: pointer;
+  overflow: visible;
+  box-shadow:
+    inset 0.2rem 0.2rem 0 rgba(255, 255, 255, 0.12),
+    inset -0.2rem -0.2rem 0 rgba(0, 0, 0, 0.25);
+  transition: transform 80ms ease-in-out;
+}
+
+.ore-mc-card > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ore-mc-card-shadow {
+  height: 0.4rem;
+  width: 100%;
+  background-color: #313233;
+  border-top: 0.2rem solid rgba(0, 0, 0, 0.25);
+}
+
+.ore-mc-card.is-hovered,
+.ore-mc-card:hover {
+  background-color: #58585a;
+}
+
+.ore-mc-card.is-pressed,
+.ore-mc-card:active {
+  background-color: #313233;
+}
+
+.ore-mc-card.is-pressed.decrease-on-press {
+  margin-top: 0.4rem;
+}
+
+.ore-mc-card.is-pressed .ore-mc-card-shadow {
+  height: 0;
+  border-top-width: 0;
+}
+
+.ore-mc-card-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.8rem 1rem;
+  gap: 0.4rem;
+}
+
+/* --- 2.13 DetailedCard (9-slice --detailedCard*) --- */
+.ore-mc-dcard {
+  display: flex;
+  flex-direction: column;
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  border-image-source: var(--detailedCardBorderImageSource);
+  border-image-slice: var(--detailedCardBorderImageSlice);
+  border-top-width: var(--detailedCardBorderTopWidth);
+  border-right-width: var(--detailedCardBorderRightWidth);
+  border-bottom-width: var(--detailedCardBorderBottomWidth);
+  border-left-width: var(--detailedCardBorderLeftWidth);
+  border-image-width: var(--detailedCardBorderImageWidth);
+  border-image-outset: var(--detailedCardBorderImageOutset);
+}
+
+.ore-mc-dcard-action {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 0.8rem;
+  cursor: pointer;
+  background: transparent;
+  color: #ffffff;
+  text-align: left;
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  border-image-source: var(--detailedCardActionDefaultBorderImageSource);
+  border-image-slice: var(--detailedCardActionDefaultBorderImageSlice);
+  border-top-width: var(--detailedCardActionDefaultBorderTopWidth);
+  border-right-width: var(--detailedCardActionDefaultBorderRightWidth);
+  border-bottom-width: var(--detailedCardActionDefaultBorderBottomWidth);
+  border-left-width: var(--detailedCardActionDefaultBorderLeftWidth);
+  border-image-width: var(--detailedCardActionDefaultBorderImageWidth);
+  border-image-outset: var(--detailedCardActionDefaultBorderImageOutset);
+}
+
+.ore-mc-dcard-action:hover:not(.is-disabled),
+.ore-mc-dcard-action.is-hovered:not(.is-disabled) {
+  border-image-source: var(--detailedCardActionHoveredBorderImageSource);
+  border-image-slice: var(--detailedCardActionHoveredBorderImageSlice);
+  border-top-width: var(--detailedCardActionHoveredBorderTopWidth);
+  border-right-width: var(--detailedCardActionHoveredBorderRightWidth);
+  border-bottom-width: var(--detailedCardActionHoveredBorderBottomWidth);
+  border-left-width: var(--detailedCardActionHoveredBorderLeftWidth);
+  border-image-width: var(--detailedCardActionHoveredBorderImageWidth);
+  border-image-outset: var(--detailedCardActionHoveredBorderImageOutset);
+}
+
+.ore-mc-dcard-action.is-focused:not(.is-disabled):not(.is-pressed),
+.ore-mc-dcard-action:focus-visible:not(.is-disabled):not(.is-pressed) {
+  z-index: 1;
+  outline: none;
+  border-image-source: var(--detailedCardActionFocusedBorderImageSource);
+  border-image-slice: var(--detailedCardActionFocusedBorderImageSlice);
+  border-top-width: var(--detailedCardActionFocusedBorderTopWidth);
+  border-right-width: var(--detailedCardActionFocusedBorderRightWidth);
+  border-bottom-width: var(--detailedCardActionFocusedBorderBottomWidth);
+  border-left-width: var(--detailedCardActionFocusedBorderLeftWidth);
+  border-image-width: var(--detailedCardActionFocusedBorderImageWidth);
+  border-image-outset: var(--detailedCardActionFocusedBorderImageOutset);
+}
+
+.ore-mc-dcard-action:active:not(.is-disabled),
+.ore-mc-dcard-action.is-pressed:not(.is-disabled) {
+  background-color: #313233;
+  border-image-source: var(--detailedCardActionPressedBorderImageSource);
+  border-image-slice: var(--detailedCardActionPressedBorderImageSlice);
+  border-top-width: var(--detailedCardActionPressedBorderTopWidth);
+  border-right-width: var(--detailedCardActionPressedBorderRightWidth);
+  border-bottom-width: var(--detailedCardActionPressedBorderBottomWidth);
+  border-left-width: var(--detailedCardActionPressedBorderLeftWidth);
+  border-image-width: var(--detailedCardActionPressedBorderImageWidth);
+  border-image-outset: var(--detailedCardActionPressedBorderImageOutset);
+}
+
+.ore-mc-dcard-action.is-pressed.is-focused:not(.is-disabled) {
+  z-index: 1;
+  border-image-source: var(--detailedCardActionPressedFocusedBorderImageSource);
+  border-image-slice: var(--detailedCardActionPressedFocusedBorderImageSlice);
+  border-top-width: var(--detailedCardActionPressedFocusedBorderTopWidth);
+  border-right-width: var(--detailedCardActionPressedFocusedBorderRightWidth);
+  border-bottom-width: var(--detailedCardActionPressedFocusedBorderBottomWidth);
+  border-left-width: var(--detailedCardActionPressedFocusedBorderLeftWidth);
+  border-image-width: var(--detailedCardActionPressedFocusedBorderImageWidth);
+  border-image-outset: var(--detailedCardActionPressedFocusedBorderImageOutset);
+}
+
+.ore-mc-dcard-action.is-disabled {
+  cursor: default;
+  color: #b1b2b5;
+  border-image-source: var(--detailedCardActionDisabledBorderImageSource);
+  border-image-slice: var(--detailedCardActionDisabledBorderImageSlice);
+  border-top-width: var(--detailedCardActionDisabledBorderTopWidth);
+  border-right-width: var(--detailedCardActionDisabledBorderRightWidth);
+  border-bottom-width: var(--detailedCardActionDisabledBorderBottomWidth);
+  border-left-width: var(--detailedCardActionDisabledBorderLeftWidth);
+  border-image-width: var(--detailedCardActionDisabledBorderImageWidth);
+  border-image-outset: var(--detailedCardActionDisabledBorderImageOutset);
+}
+
+.ore-mc-dcard-action.is-disabled.is-focused {
+  z-index: 1;
+  border-image-source: var(--detailedCardActionDisabledFocusedBorderImageSource);
+  border-image-slice: var(--detailedCardActionDisabledFocusedBorderImageSlice);
+  border-top-width: var(--detailedCardActionDisabledFocusedBorderTopWidth);
+  border-right-width: var(--detailedCardActionDisabledFocusedBorderRightWidth);
+  border-bottom-width: var(--detailedCardActionDisabledFocusedBorderBottomWidth);
+  border-left-width: var(--detailedCardActionDisabledFocusedBorderLeftWidth);
+  border-image-width: var(--detailedCardActionDisabledFocusedBorderImageWidth);
+  border-image-outset: var(--detailedCardActionDisabledFocusedBorderImageOutset);
+}
+
+.ore-mc-dcard-additional {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  padding: 0.8rem 1.2rem;
+  cursor: pointer;
+  background: transparent;
+  color: #ffffff;
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  border-image-source: var(--detailedCardAdditionalActionDefaultBorderImageSource);
+  border-image-slice: var(--detailedCardAdditionalActionDefaultBorderImageSlice);
+  border-top-width: var(--detailedCardAdditionalActionDefaultBorderTopWidth);
+  border-right-width: var(--detailedCardAdditionalActionDefaultBorderRightWidth);
+  border-bottom-width: var(--detailedCardAdditionalActionDefaultBorderBottomWidth);
+  border-left-width: var(--detailedCardAdditionalActionDefaultBorderLeftWidth);
+  border-image-width: var(--detailedCardAdditionalActionDefaultBorderImageWidth);
+  border-image-outset: var(--detailedCardAdditionalActionDefaultBorderImageOutset);
+}
+
+.ore-mc-dcard-additional:hover,
+.ore-mc-dcard-additional.is-hovered {
+  border-image-source: var(--detailedCardAdditionalActionHoveredBorderImageSource);
+  border-image-slice: var(--detailedCardAdditionalActionHoveredBorderImageSlice);
+  border-top-width: var(--detailedCardAdditionalActionHoveredBorderTopWidth);
+  border-right-width: var(--detailedCardAdditionalActionHoveredBorderRightWidth);
+  border-bottom-width: var(--detailedCardAdditionalActionHoveredBorderBottomWidth);
+  border-left-width: var(--detailedCardAdditionalActionHoveredBorderLeftWidth);
+  border-image-width: var(--detailedCardAdditionalActionHoveredBorderImageWidth);
+  border-image-outset: var(--detailedCardAdditionalActionHoveredBorderImageOutset);
+}
+
+.ore-mc-dcard-additional:active,
+.ore-mc-dcard-additional.is-pressed {
+  background-color: #313233;
+  border-image-source: var(--detailedCardAdditionalActionPressedBorderImageSource);
+  border-image-slice: var(--detailedCardAdditionalActionPressedBorderImageSlice);
+  border-top-width: var(--detailedCardAdditionalActionPressedBorderTopWidth);
+  border-right-width: var(--detailedCardAdditionalActionPressedBorderRightWidth);
+  border-bottom-width: var(--detailedCardAdditionalActionPressedBorderBottomWidth);
+  border-left-width: var(--detailedCardAdditionalActionPressedBorderLeftWidth);
+  border-image-width: var(--detailedCardAdditionalActionPressedBorderImageWidth);
+  border-image-outset: var(--detailedCardAdditionalActionPressedBorderImageOutset);
+}
+
+.ore-mc-dcard-additional.is-focused,
+.ore-mc-dcard-additional:focus-visible {
+  z-index: 1;
+  outline: none;
+  border-image-source: var(--detailedCardAdditionalActionFocusedBorderImageSource);
+  border-image-slice: var(--detailedCardAdditionalActionFocusedBorderImageSlice);
+  border-top-width: var(--detailedCardAdditionalActionFocusedBorderTopWidth);
+  border-right-width: var(--detailedCardAdditionalActionFocusedBorderRightWidth);
+  border-bottom-width: var(--detailedCardAdditionalActionFocusedBorderBottomWidth);
+  border-left-width: var(--detailedCardAdditionalActionFocusedBorderLeftWidth);
+  border-image-width: var(--detailedCardAdditionalActionFocusedBorderImageWidth);
+  border-image-outset: var(--detailedCardAdditionalActionFocusedBorderImageOutset);
+}
+
+/* --- 2.14 HeroMediaCard --- */
+.ore-mc-herocard {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2rem;
+  padding: 1.6rem 2.4rem 1.6rem 1.6rem;
+  background-color: #313233;
+  border: 0.2rem solid #1e1e1f;
+  overflow: hidden;
+}
+
+.ore-mc-herocard.no-border {
+  border-width: 0;
+}
+
+.ore-mc-herocard.text-right {
+  flex-direction: row-reverse;
+  padding: 1.6rem 1.6rem 1.6rem 2.4rem;
+}
+
+.ore-mc-herocard.is-narrow {
+  flex-direction: column;
+  padding: 1.6rem;
+}
+
+.ore-mc-herocard-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1 1 24rem;
+  gap: 0.8rem;
+  z-index: 2;
+}
+
+.ore-mc-herocard-media {
+  position: relative;
+  flex: 0 1 50%;
+  aspect-ratio: 16 / 9;
+  border: 0.2rem solid #1e1e1f;
+  overflow: hidden;
+  background-color: #1e1e1f;
+}
+
+/* --- 2.15 WorldCard & WorldListItem --- */
+.ore-mc-worldcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background-color: #48494a;
+  border: 0.2rem solid #1e1e1f;
+  color: #ffffff;
+  overflow: hidden;
+  box-shadow: inset 0 -0.4rem 0 #313233;
+}
+
+.ore-mc-worldcard.is-hardcore {
+  border-color: #c3290e;
+  animation: ore-hardcore-border-pulse 600ms linear infinite alternate;
+}
+
+.ore-mc-worldcard-thumbwrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: #1e1e1f;
+  overflow: hidden;
+  border-bottom: 0.2rem solid #1e1e1f;
+}
+
+.ore-mc-hardcore-border-overlay {
+  position: absolute;
+  inset: 0;
+  border-style: solid;
+  border-image-source: url(/hbui/assets/hardcore-mode-border-21960a28069b65307dcd.png);
+  border-image-slice: 3 6 3 6;
+  border-image-width: 0.6rem 1.2rem 0.6rem 1.2rem;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.ore-mc-hardcore-border-overlay.is-dead {
+  border-image-source: url(/hbui/assets/hardcore-mode-border-dead-841b901517f46b8adae8.png);
+}
+
+.ore-mc-world-ribbon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.6rem;
+  background-color: rgba(0, 0, 0, 0.72);
+  border-left: 0.2rem solid #1e1e1f;
+  border-bottom: 0.2rem solid #1e1e1f;
+  z-index: 4;
+}
+
+.ore-mc-world-meta-strip {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  background-color: rgba(0, 0, 0, 0.7);
+  border-top: 0.2rem solid #1e1e1f;
+  border-right: 0.2rem solid #1e1e1f;
+  z-index: 2;
+}
+
+.ore-mc-world-meta-cell {
+  padding: 0.2rem 0.6rem;
+  font-size: 1.2rem;
+  line-height: 1.6rem;
+  border-right: 0.2rem solid #1e1e1f;
+}
+
+.ore-mc-world-meta-cell:last-child {
+  border-right: none;
+}
+
+.ore-mc-worldlist-row {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  min-height: 7.2rem;
+  background-color: #48494a;
+  border: 0.2rem solid #1e1e1f;
+  color: #ffffff;
+}
+
+.ore-mc-worldlist-row.is-hardcore {
+  border-color: #c3290e;
+  animation: ore-hardcore-border-pulse 600ms linear infinite alternate;
+}
+
+/* --- 2.16 MarketplaceContentCard --- */
+.ore-mc-mpcard {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  z-index: 0;
+}
+
+.ore-mc-mpcard > .ore-mc-card {
+  width: 100%;
+}
+
+.ore-mc-mpcard-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background-color: #1e1e1f;
+  border-bottom: 0.2rem solid #1e1e1f;
+}
+
+.ore-mc-mpcard-corner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ore-mc-mpcard-corner > div + * {
+  margin-top: -0.2rem;
+}
+
+.ore-mc-mpcard-corner.tl {
+  align-items: flex-start;
+  left: calc(var(--minBorderWidth) * -1);
+  top: calc(var(--minBorderWidth) * -1);
+}
+
+.ore-mc-mpcard-corner.tr {
+  align-items: flex-end;
+  right: calc(var(--minBorderWidth) * -1);
+  top: calc(var(--minBorderWidth) * -1);
+}
+
+.ore-mc-mpcard-corner.bl {
+  align-items: flex-start;
+  left: 0;
+  bottom: 0;
+}
+
+.ore-mc-mpcard-corner.br {
+  align-items: flex-end;
+  right: calc(var(--minBorderWidth) * -1);
+  bottom: calc(var(--minBorderWidth) * -1);
+}
+
+.ore-mc-minecoin-shimmer {
+  background: linear-gradient(
+    90deg,
+    #8a7500 0%,
+    #8a7500 25%,
+    #e5c317 0,
+    #e5c317 40%,
+    #ffe866 0,
+    #ffe866 60%,
+    #e5c317 0,
+    #e5c317 75%,
+    #8a7500 0,
+    #8a7500
+  );
+  background-size: 200% 100%;
+  color: #1e1e1f;
+  padding: 0.2rem 0.6rem;
+  font-size: 1.2rem;
+  border: 0.2rem solid #1e1e1f;
+}
+
+/* --- 2.17 ResponsiveShelf --- */
+.ore-mc-shelf {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 0.8rem;
+}
+
+.ore-mc-shelf-row {
+  display: flex;
+  flex-direction: row;
+  gap: 1.2rem;
+  margin-left: 0.8rem;
+  margin-right: 0.8rem;
+}
+
+.ore-mc-shelf-slot {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ore-mc-shelf-slot > * {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ==========================================================================
+ * 3. FEEDBACK COMPONENTS (12)
+ * ========================================================================== */
+
+/* --- 3.1 Banner --- */
+.ore-mc-banner {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  min-height: 4rem;
+  padding: 0.8rem 1.6rem;
+  border: 0.2rem solid #1e1e1f;
+  gap: 1rem;
+  z-index: 1;
+}
+
+.ore-mc-banner.is-callout {
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  border-image-source: var(--calloutBannerContainerBorderImageSource);
+  border-image-slice: var(--calloutBannerContainerBorderImageSlice);
+  border-top-width: var(--calloutBannerContainerBorderTopWidth);
+  border-right-width: var(--calloutBannerContainerBorderRightWidth);
+  border-bottom-width: var(--calloutBannerContainerBorderBottomWidth);
+  border-left-width: var(--calloutBannerContainerBorderLeftWidth);
+  border-image-width: var(--calloutBannerContainerBorderImageWidth);
+  border-image-outset: var(--calloutBannerContainerBorderImageOutset);
+}
+
+.ore-mc-banner.align-center {
+  justify-content: center;
+  text-align: center;
+}
+
+.ore-mc-banner-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.2rem;
+  height: 3.2rem;
+  flex: 0 0 auto;
+}
+
+.ore-mc-banner-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.ore-mc-banner-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.2rem;
+  height: 3.2rem;
+  flex: 0 0 auto;
+  border: 0.2rem solid transparent;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.ore-mc-banner-close:hover {
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+.ore-mc-banner-link {
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+}
+
+/* --- 3.2 InlineMessage --- */
+.ore-mc-inlinemsg {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  border: 0.2rem solid #1e1e1f;
+  padding: 1.2rem 1.6rem;
+  background-color: #313233;
+  color: #ffffff;
+}
+
+.ore-mc-inlinemsg-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 1.6rem;
+  flex: 0 0 auto;
+}
+
+.ore-mc-inlinemsg-content {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --- 3.3 CountBadge --- */
+.ore-mc-countbadge-dot {
+  display: inline-block;
+  width: 0.8rem;
+  height: 1rem;
+  border-bottom: 0.2rem solid #1e1e1f;
+  align-self: flex-start;
+}
+
+.ore-mc-countbadge-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.4rem;
+  border: 0.2rem solid #1e1e1f;
+  border-bottom-width: 0.4rem;
+  align-self: flex-start;
+  font-size: 1.2rem;
+  line-height: 1.4rem;
+}
+
+/* --- 3.4 Tag & TagList --- */
+.ore-mc-taglist {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: flex-start;
+}
+
+.ore-mc-taglist > * {
+  margin-right: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+.ore-mc-tag {
+  display: inline-flex;
+  flex: 0 1 auto;
+  height: var(--tagHeight);
+}
+
+.ore-mc-tag.is-spacious {
+  height: calc(var(--tagHeight) + 0.8rem);
+}
+
+.ore-mc-tag-inner {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  height: 100%;
+  padding-left: var(--tagPaddingX);
+  padding-right: var(--tagPaddingX);
+  font-size: 1.2rem;
+  line-height: 1.4rem;
+  letter-spacing: 0.04rem;
+  z-index: 2;
+}
+
+.ore-mc-tag.is-bordered .ore-mc-tag-inner {
+  border: 0.2rem solid #1e1e1f;
+  height: calc(var(--tagHeight) + 0.4rem);
+  padding-left: calc(var(--tagPaddingX) + 0.2rem);
+  padding-right: calc(var(--tagPaddingX) + 0.2rem);
+}
+
+.ore-mc-tag.is-spacious .ore-mc-tag-inner {
+  padding-left: calc(var(--tagPaddingX) + var(--tagSpaciousPaddingXAdd));
+  padding-right: calc(var(--tagPaddingX) + var(--tagSpaciousPaddingXAdd));
+}
+
+.ore-mc-tag.is-bordered.is-spacious .ore-mc-tag-inner {
+  height: calc(var(--tagHeight) + 0.8rem);
+  padding-left: calc(var(--tagPaddingX) + var(--tagSpaciousPaddingXAdd) + 0.2rem);
+  padding-right: calc(var(--tagPaddingX) + var(--tagSpaciousPaddingXAdd) + 0.2rem);
+}
+
+.ore-mc-tag-icon {
+  display: inline-flex;
+  margin-right: 0.4rem;
+}
+
+/* --- 3.5 Bubble (9-slice --bubbleBaseDefault*) --- */
+.ore-mc-bubble {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  min-height: 7.2rem;
+  padding: 0.8rem 1.2rem;
+  cursor: default;
+  border-style: solid;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  border-image-source: var(--bubbleBaseDefaultBorderImageSource);
+  border-image-slice: var(--bubbleBaseDefaultBorderImageSlice);
+  border-top-width: var(--bubbleBaseDefaultBorderTopWidth);
+  border-right-width: var(--bubbleBaseDefaultBorderRightWidth);
+  border-bottom-width: var(--bubbleBaseDefaultBorderBottomWidth);
+  border-left-width: var(--bubbleBaseDefaultBorderLeftWidth);
+  border-image-width: var(--bubbleBaseDefaultBorderImageWidth);
+  border-image-outset: var(--bubbleBaseDefaultBorderImageOutset);
+  color: #ffffff;
+}
+
+/* --- 3.6 TutorialBubble (Stepped Pixel-Art Callout) --- */
+.ore-mc-tutbubble-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  z-index: 2;
+}
+
+.ore-mc-tutbubble-step-top,
+.ore-mc-tutbubble-step-bottom {
+  height: 0.2rem;
+  margin: 0 0.4rem;
+  border-left: 0.2rem solid #1e1e1f;
+  border-right: 0.2rem solid #1e1e1f;
+}
+
+.ore-mc-tutbubble-step-top {
+  border-top: 0.2rem solid #1e1e1f;
+}
+
+.ore-mc-tutbubble-step-bottom {
+  border-bottom: 0.2rem solid #1e1e1f;
+}
+
+.ore-mc-tutbubble-body {
+  position: relative;
+  padding: 0.8rem 1.2rem;
+  border: 0.2rem solid #1e1e1f;
+  box-shadow: inset 0.2rem 0.2rem 0 rgba(255, 255, 255, 0.25);
+}
+
+.ore-mc-tutbubble-body.hide-sides {
+  border-left-width: 0;
+  border-right-width: 0;
+}
+
+.ore-mc-tutbubble-tail {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 9;
+}
+
+.ore-mc-tutbubble-tail.pos-bottom {
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.ore-mc-tutbubble-tail.pos-top {
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%) scaleY(-1);
+}
+
+.ore-mc-tutbubble-tail.pos-left {
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%) rotate(90deg);
+}
+
+.ore-mc-tutbubble-tail.pos-right {
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%) rotate(-90deg);
+}
+
+/* --- 3.7 ProgressBar --- */
+.ore-mc-progress-track {
+  position: relative;
+  width: 100%;
+  height: 0.4rem;
+  background-color: #313233;
+  overflow: hidden;
+  display: flex;
+  flex-direction: row;
+}
+
+.ore-mc-progress-track.is-tall {
+  height: 0.8rem;
+}
+
+.ore-mc-progress-fill {
+  position: relative;
+  height: 100%;
+  background-color: #8cb3ff;
+  z-index: 1;
+  transition: width 160ms ease-out;
+}
+
+.ore-mc-progress-complement {
+  height: 100%;
+  opacity: 0.7;
+  transition: width 160ms ease-out;
+}
+
+/* --- 3.8 LoadingSpinner --- */
+.ore-mc-spinner {
+  width: 2rem;
+  height: 2rem;
+  image-rendering: pixelated;
+  display: inline-block;
+  flex: 0 0 auto;
+}
+
+/* --- 3.9 IntegratedLoadingPane --- */
+.ore-mc-loadingpane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 10rem;
+}
+
+.ore-mc-loadingpane-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  background-color: rgba(0, 0, 0, 0.4);
+  border: 0.2rem solid #1e1e1f;
+  gap: 0.8rem;
+  padding: 2rem;
+}
+
+/* --- 3.10 EmptyStateMessage --- */
+.ore-mc-emptystate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  width: 100%;
+  padding: 1.6rem;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #313233;
+  gap: 1rem;
+}
+
+.ore-mc-emptystate.is-borderless {
+  border: 0;
+  background-color: transparent;
+}
+
+.ore-mc-emptystate-img {
+  max-width: 32rem;
+  width: 70%;
+  max-height: 14rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.ore-mc-emptystate-btns {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 52rem;
+  width: 100%;
+  gap: 0.8rem;
+}
+
+/* --- 3.11 PingAndPlayerIndicators --- */
+@keyframes ore-ping-sprite-frames {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: -67.2rem 0;
+  }
+}
+
+.ore-mc-ping-searching {
+  width: 11.2rem;
+  height: 2rem;
+  background-image: url(/hbui/assets/pingAnimation-4d7a029e5f864843c958.png);
+  background-size: 67.2rem 2rem;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  animation: ore-ping-sprite-frames 700ms steps(6) infinite;
+}
+
+.ore-mc-indicator-row {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* --- 3.12 InputLegend (all 13 --inputLegend* tokens, z-index: 99999) --- */
+.ore-mc-inputlegend {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  background-color: var(--inputLegendWrapperBackgroundColor);
+  border-top: var(--minBorderWidth) solid var(--inputLegendWrapperBorderTopColor);
+  margin-bottom: var(--inputLegendWrapperMarginBottom);
+  padding-left: var(--inputLegendWrapperPaddingLeft);
+  padding-right: var(--inputLegendWrapperPaddingRight);
+  min-height: 4rem;
+}
+
+.ore-mc-inputlegend.is-contained {
+  position: relative;
+  z-index: 20;
+}
+
+.ore-mc-inputlegend.is-gameplay {
+  background-color: transparent;
+  border-top-color: transparent;
+}
+
+.ore-mc-inputlegend-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 4rem;
+  width: 100%;
+}
+
+.ore-mc-inputlegend-side {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  overflow-x: hidden;
+}
+
+.ore-mc-inputlegend-side.right {
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.ore-mc-inputlegend-hint {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  padding: 0.4rem 0;
+}
+
+.ore-mc-inputlegend-hint + .ore-mc-inputlegend-hint {
+  margin-left: var(--inputLegendInputHintSpaceBetween);
+}
+
+.ore-mc-inputlegend-hint.is-clickable {
+  cursor: pointer;
+}
+
+.ore-mc-inputlegend-hint.is-clickable:hover .ore-mc-inputlegend-label {
+  text-decoration: underline;
+}
+
+.ore-mc-inputlegend-label {
+  color: var(--inputLegendInputHintColor);
+  font-family: var(--inputLegendInputHintFontFamily), var(--localeSpecificNotoSansFonts);
+  font-size: var(--inputLegendInputHintFontSize);
+  letter-spacing: var(--inputLegendInputHintLetterSpacing);
+  line-height: var(--inputLegendInputHintLineHeight);
+  margin-left: var(--inputLegendInputHintSpaceToLabel);
+  text-shadow: var(--inputLegendWrapperTextShadow);
+}
+
+.ore-mc-inputlegend-space {
+  width: 100%;
+  height: 4rem;
+  flex: 0 0 auto;
+}
+
+/* ==========================================================================
+ * 4. OVERLAY COMPONENTS (8)
+ * ========================================================================== */
+
+/* --- 4.1 Overlay --- */
+.ore-mc-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.7);
+  z-index: 10;
+}
+
+.ore-mc-overlay.role-neutral50 {
+  background-color: rgba(0, 0, 0, 0.5);
+}
+
+.ore-mc-overlay.role-realms {
+  background-color: rgba(5, 0, 41, 0.7);
+}
+
+/* --- 4.2 Modal --- */
+.ore-mc-modal-root {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  animation: ore-fade-in 180ms ease-out both;
+}
+
+.ore-mc-modal-root.is-contained {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  min-width: 100%;
+  min-height: 26rem;
+  flex: 1 1 auto;
+  align-self: stretch;
+  z-index: 10;
+}
+
+.ore-mc-modal-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.2rem;
+  z-index: 101;
+  pointer-events: none;
+}
+
+.ore-mc-modal-root.is-contained > .ore-mc-modal-stage {
+  position: relative;
+  inset: auto;
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+}
+
+.ore-mc-modal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  width: 100%;
+  max-width: 47.6rem;
+  max-height: 100%;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #48494a;
+  color: #ffffff;
+  pointer-events: auto;
+  box-shadow:
+    inset 0.2rem 0.2rem 0 rgba(255, 255, 255, 0.14),
+    0 1.2rem 2.8rem rgba(0, 0, 0, 0.65);
+}
+
+.ore-mc-modal-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  padding: 1.6rem;
+  gap: 1.2rem;
+  overflow-y: auto;
+  background-color: #313233;
+}
+
+.ore-mc-modal-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  padding: 1.2rem 1.6rem 1.6rem 1.6rem;
+  background-color: #48494a;
+  border-top: 0.2rem solid #1e1e1f;
+}
+
+.ore-mc-modal-buttons.is-horizontal {
+  flex-direction: row;
+  justify-content: flex-end;
+}
+
+.ore-mc-modal-buttons.is-horizontal > * {
+  flex: 1;
+}
+
+/* --- 4.4 WideAnnouncementModal --- */
+.ore-mc-widemodal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-self: center;
+  width: 92%;
+  max-width: 72rem;
+  max-height: 100%;
+  border: 0.2rem solid #1e1e1f;
+  background-color: #313233;
+  color: #ffffff;
+  pointer-events: auto;
+  box-shadow: 0 1.2rem 3rem rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+
+.ore-mc-widemodal-card.has-specular {
+  box-shadow:
+    inset 0.2rem 0.2rem 0 rgba(255, 255, 255, 0.22),
+    inset -0.2rem -0.2rem 0 rgba(0, 0, 0, 0.35),
+    0 1.2rem 3rem rgba(0, 0, 0, 0.72);
+}
+
+.ore-mc-widemodal-close {
+  position: absolute;
+  top: 0.8rem;
+  right: 0.8rem;
+  z-index: 4;
+}
+
+/* --- 4.5 ModalMenu --- */
+.ore-mc-modalmenu-item {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 4.4rem;
+  padding: 0.8rem 1.2rem;
+  border: 0;
+  border-bottom: 0.2rem solid #1e1e1f;
+  background-color: #48494a;
+  color: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  gap: 0.8rem;
+}
+
+.ore-mc-modalmenu-item:hover:not(:disabled) {
+  background-color: #58585a;
+}
+
+.ore-mc-modalmenu-item.is-selected {
+  background-color: #3c8527;
+}
+
+.ore-mc-modalmenu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ore-mc-modalmenu-group-header {
+  padding: 0.6rem 1.2rem;
+  background-color: #242425;
+  border-bottom: 0.2rem solid #1e1e1f;
+  color: #b1b2b5;
+  font-size: 1.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08rem;
+}
+
+/* --- 4.6 Drawer (exact 275ms transform & opacity) --- */
+.ore-mc-drawer-root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.ore-mc-drawer-root.anchor-left {
+  flex-direction: row;
+}
+
+.ore-mc-drawer-root.anchor-right {
+  flex-direction: row-reverse;
+}
+
+.ore-mc-drawer-root.anchor-top {
+  flex-direction: column;
+}
+
+.ore-mc-drawer-root.anchor-bottom {
+  flex-direction: column-reverse;
+}
+
+.ore-mc-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.7);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 275ms ease-out;
+  z-index: 1;
+}
+
+.ore-mc-drawer-scrim.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ore-mc-drawer-scrim.no-anim {
+  transition: none;
+}
+
+.ore-mc-drawer-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  background-color: #48494a;
+  color: #ffffff;
+  border: 0.2rem solid #1e1e1f;
+  pointer-events: auto;
+  z-index: 2;
+  opacity: 0;
+  transition: transform 275ms ease-in-out, opacity 0ms 275ms;
+}
+
+.ore-mc-drawer-panel.anchor-left {
+  width: fit-content;
+  min-width: 28rem;
+  max-width: min(44rem, 92%);
+  height: 100%;
+  transform: translateX(-100%);
+}
+
+.ore-mc-drawer-panel.anchor-right {
+  width: fit-content;
+  min-width: 28rem;
+  max-width: min(44rem, 92%);
+  height: 100%;
+  transform: translateX(100%);
+}
+
+.ore-mc-drawer-panel.anchor-top {
+  width: 100%;
+  max-height: 70%;
+  transform: translateY(-100%);
+}
+
+.ore-mc-drawer-panel.anchor-bottom {
+  width: 100%;
+  max-height: 70%;
+  transform: translateY(100%);
+}
+
+.ore-mc-drawer-panel.is-open {
+  opacity: 1;
+  transform: translate(0%, 0%);
+  transition: transform 275ms ease-in-out;
+}
+
+.ore-mc-drawer-panel.no-anim {
+  transition: none;
+}
+
+.ore-mc-drawer-companion {
+  position: relative;
+  flex: 1;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 275ms ease-out;
+  z-index: 2;
+}
+
+.ore-mc-drawer-companion.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+}
+
+/* --- 4.7 Tooltip --- */
+.ore-mc-tooltip-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.ore-mc-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.8rem);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 500;
+  pointer-events: none;
+  animation: ore-tooltip-pop-in 200ms cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+
+.ore-mc-tooltip.pos-bottom {
+  bottom: auto;
+  top: calc(100% + 0.8rem);
+}
+
+.ore-mc-tooltip-box {
+  position: relative;
+  padding: 0.4rem 0.6rem;
+  background-color: #1e1e1f;
+  border: 0.2rem solid #58585a;
+  color: #ffffff;
+  font-size: 1.3rem;
+  line-height: 1.6rem;
+  z-index: 1;
+}
+
+.ore-mc-tooltip-shadow {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.4rem;
+  right: -0.4rem;
+  bottom: -0.4rem;
+  background-color: rgba(0, 0, 0, 0.4);
+  z-index: 0;
+}
+
+/* --- 4.8 TexturePreloader --- */
+.ore-mc-preloader-hidden {
+  position: fixed;
+  width: 0.2rem;
+  height: 0.2rem;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  left: -9999px;
+  top: -9999px;
+}

@@ -1,0 +1,396 @@
+{
+  "total": 31,
+  "passed": 31,
+  "failed": 0,
+  "elapsed_sec": 92.39,
+  "checks": [
+    {
+      "name": "layout.wide_pc_canvas_size_and_log_collapsed",
+      "passed": true,
+      "detail": {
+        "iframe_box": {
+          "x": 3,
+          "y": 160,
+          "width": 1696,
+          "height": 774
+        },
+        "height_ratio": 0.828,
+        "log_open": false,
+        "errs": []
+      }
+    },
+    {
+      "name": "layout.topbar_collapse_and_restore",
+      "passed": true,
+      "detail": {
+        "grew_px": 124,
+        "before": {
+          "x": 3,
+          "y": 160,
+          "width": 1696,
+          "height": 774
+        },
+        "collapsed": {
+          "x": 3,
+          "y": 36,
+          "width": 1696,
+          "height": 898
+        },
+        "restored": {
+          "x": 3,
+          "y": 160,
+          "width": 1696,
+          "height": 774
+        }
+      }
+    },
+    {
+      "name": "layout.log_drawer_toggle",
+      "passed": true,
+      "detail": {
+        "opened": true,
+        "closed": true
+      }
+    },
+    {
+      "name": "visual.settings_icon_scale_wide_pc",
+      "passed": true,
+      "detail": {
+        "base1Scale": "2px",
+        "rootFontSize": 20,
+        "iconWidths": [
+          48,
+          48,
+          48,
+          48,
+          48,
+          48
+        ]
+      }
+    },
+    {
+      "name": "harness.route_search_input_fuzz",
+      "passed": true,
+      "detail": {
+        "steps": [
+          {
+            "text": "settings",
+            "dd": 1,
+            "root_ok": true
+          },
+          {
+            "text": "世界",
+            "dd": 1,
+            "root_ok": true
+          },
+          {
+            "text": "zzzz_nonexistent_route_999",
+            "dd": 1,
+            "root_ok": true
+          },
+          {
+            "text": "",
+            "dd": 1,
+            "root_ok": true
+          },
+          {
+            "text": "/play/all",
+            "dd": 1,
+            "root_ok": true
+          }
+        ],
+        "errs": []
+      }
+    },
+    {
+      "name": "harness.pager_buttons_and_shortcuts",
+      "passed": true,
+      "detail": {
+        "fwd": [
+          "33 / 151",
+          "34 / 151",
+          "35 / 151",
+          "36 / 151",
+          "37 / 151"
+        ],
+        "bwd": [
+          "36 / 151",
+          "35 / 151",
+          "34 / 151",
+          "33 / 151"
+        ],
+        "errs": []
+      }
+    },
+    {
+      "name": "harness.pager_full_monotonic_no_loop",
+      "passed": true,
+      "detail": {
+        "total": 151,
+        "unique_visited": 151,
+        "break": null,
+        "errs": []
+      }
+    },
+    {
+      "name": "harness.settings_dual_mode_and_special_widgets",
+      "passed": true,
+      "detail": {
+        "has_world_in_menu": false,
+        "km_ok": true,
+        "touch_imgs": 76,
+        "stor_ok": true,
+        "gamma_ok": true,
+        "ig_ok": true,
+        "back_to_menu_ok": true,
+        "errs": []
+      }
+    },
+    {
+      "name": "harness.all_15_quick_presets",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "harness.topbar_locale_switch",
+      "passed": true,
+      "detail": {
+        "en_sample": "Search for people Play Social (2) Worlds (6) Realms Servers Create new world Imp",
+        "zh_sample": "搜索人员 游戏 社交 (2) 世界 (6) Realms 服务器 创建新世界 导入世界 局域网世界 创造 局域网 · 建筑联机世界 AlexCrafter 的世"
+      }
+    },
+    {
+      "name": "harness.topbar_viewport_presets",
+      "passed": true,
+      "detail": {
+        "720": {
+          "x": 212,
+          "y": 188,
+          "width": 1280,
+          "height": 720
+        },
+        "mob": {
+          "x": 664.5,
+          "y": 173,
+          "width": 375,
+          "height": 750
+        },
+        "fit": {
+          "x": 3,
+          "y": 160,
+          "width": 1696,
+          "height": 774
+        }
+      }
+    },
+    {
+      "name": "harness.topbar_anim_and_sound_toggles",
+      "passed": true,
+      "detail": {
+        "off": {
+          "a": false
+        },
+        "on": {
+          "a": true
+        }
+      }
+    },
+    {
+      "name": "scroll.reload_mouse_in_canvas.cards_center",
+      "passed": true,
+      "detail": {
+        "seq": [
+          120,
+          240,
+          360,
+          475,
+          475,
+          475
+        ],
+        "resets": []
+      }
+    },
+    {
+      "name": "scroll.reload_mouse_in_canvas.scrollbar_rail",
+      "passed": true,
+      "detail": {
+        "seq": [
+          120,
+          240,
+          360,
+          475,
+          475,
+          475
+        ],
+        "resets": []
+      }
+    },
+    {
+      "name": "scroll.reload_mouse_in_canvas.right_outer_margin",
+      "passed": true,
+      "detail": {
+        "seq": [
+          120,
+          240,
+          360,
+          475,
+          475,
+          475
+        ],
+        "resets": []
+      }
+    },
+    {
+      "name": "scroll.harness_thumb_drag_and_no_sticky",
+      "passed": true,
+      "detail": {
+        "st_mid": 475,
+        "st_end": 475
+      }
+    },
+    {
+      "name": "scroll.harness_wheel.settings_right_pane",
+      "passed": true,
+      "detail": {
+        "first": 140,
+        "second": 280,
+        "max_ov": 3134
+      }
+    },
+    {
+      "name": "scroll.harness_wheel.edit_world_right_pane",
+      "passed": true,
+      "detail": {
+        "first": 140,
+        "second": 280,
+        "max_ov": 583
+      }
+    },
+    {
+      "name": "scroll.harness_wheel.inbox_zp_smooth",
+      "passed": true,
+      "detail": {
+        "first": 140,
+        "second": 274,
+        "max_ov": 274
+      }
+    },
+    {
+      "name": "scroll.harness_wheel.realms_pdp_zp_smooth",
+      "passed": true,
+      "detail": {
+        "first": 140,
+        "second": 280,
+        "max_ov": 2258
+      }
+    },
+    {
+      "name": "harness.input_typing.edit_world_name",
+      "passed": true,
+      "detail": {
+        "typed": true,
+        "errs": []
+      }
+    },
+    {
+      "name": "harness.input_typing.ddui_textfield",
+      "passed": true,
+      "detail": {
+        "typed": true,
+        "errs": []
+      }
+    },
+    {
+      "name": "shell.viewport_hidden_outside_harness",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "inspector.all_6_tabs_clean_and_zero_broken_imgs",
+      "passed": true,
+      "detail": []
+    },
+    {
+      "name": "shell.local_gui_scale_honest_in_t1",
+      "passed": true,
+      "detail": {
+        "init": "2",
+        "fs3": 15,
+        "fs2": 10
+      }
+    },
+    {
+      "name": "t1.search_fuzz_and_pager",
+      "passed": true,
+      "detail": {
+        "seq": [
+          "1 / 272",
+          "2 / 272",
+          "1 / 272"
+        ],
+        "errs": []
+      }
+    },
+    {
+      "name": "t1.oracle_split_live_params",
+      "passed": true,
+      "detail": {
+        "src": "/harness/index.html?route=%2Fedit-world%2Fworld-1%2Fgeneral&locale=zh_CN&guiScale=2&inputMethod=2&animations=1&sound=1",
+        "box": {
+          "x": 1005,
+          "y": 236.78125,
+          "width": 694,
+          "height": 698.21875
+        }
+      }
+    },
+    {
+      "name": "t2.search_fuzz_and_pager",
+      "passed": true,
+      "detail": {
+        "seq": [
+          "157 / 216",
+          "158 / 216",
+          "157 / 216"
+        ],
+        "errs": []
+      }
+    },
+    {
+      "name": "t2.settings_wheel_scroll",
+      "passed": true,
+      "detail": {
+        "maxSt": 536,
+        "maxOv": 536,
+        "count": 2
+      }
+    },
+    {
+      "name": "t2.oracle_split_live_params",
+      "passed": true,
+      "detail": {
+        "src": "/harness/index.html?route=%2Foreui-settings%2Fgeneral&locale=zh_CN&guiScale=2&inputMethod=2&animations=1&sound=1",
+        "box": {
+          "x": 1015,
+          "y": 263.984375,
+          "width": 684,
+          "height": 671.015625
+        }
+      }
+    },
+    {
+      "name": "layout.standard_1280x720_fit_and_scale3",
+      "passed": true,
+      "detail": {
+        "box": {
+          "x": 3,
+          "y": 187,
+          "width": 1276,
+          "height": 532
+        },
+        "guiScale": "3",
+        "h_ov": 0
+      }
+    }
+  ]
+}

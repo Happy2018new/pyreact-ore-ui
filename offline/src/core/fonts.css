@@ -1,0 +1,191 @@
+/* Extracted verbatim from Bedrock 1.26.71 /hbui/index-9694a7298a901e20d2f8.css (22 @font-face rules) */
+
+@font-face {
+  font-family: "Minecraft Legacy Emoji";
+  src: url("/hbui/fonts/MinecraftLegacyEmoji-fe50b0a2c6b54b0419ec.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Minecraft Ten v2";
+  src: url("/hbui/fonts/Minecraft-Ten-ed29a1bbe6a620b83378.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Minecraft Seven v2";
+  src: url("/hbui/fonts/Minecraft-Seven-66398119c2c20ee73019.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Minecraft Seven Pixel Perfect";
+  src: url("/hbui/fonts/Minecraft-Seven-Pixel-Perfect-c4a40eeafe74262cf141.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Minecraft Seven Pixel Perfect";
+  font-weight: 700;
+  src: url("/hbui/fonts/Minecraft-Seven-Pixel-Perfect-Bold-441887ea484ca8dd21be.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Minecraft Seven Pixel Perfect";
+  font-style: italic;
+  src: url("/hbui/fonts/Minecraft-Seven-Pixel-Perfect-Italic-6cf36e02e955c42a6e47.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Minecraft Five v2";
+  src: url("/hbui/fonts/Minecraft-Five-48bb31479b149c60fce1.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Minecraft Five v2";
+  font-weight: 700;
+  src: url("/hbui/fonts/Minecraft-Five-Bold-4ded82e93c412b44214c.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Minecraft Five v3";
+  src: url("/hbui/fonts/MinecraftFiveV3-419aa83c75290901939c.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans";
+  font-weight: 700;
+  src: url("/hbui/fonts/NotoSans-Bold-14d47103ac29b8628156.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans";
+  font-style: italic;
+  font-weight: 700;
+  src: url("/hbui/fonts/NotoSans-BoldItalic-30174723424bca176f74.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans";
+  font-style: italic;
+  src: url("/hbui/fonts/NotoSans-Italic-11442dc5b07ca48a17a5.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans JP";
+  src: url("/hbui/fonts/NotoSansJP-Regular-aaed512b00984a945133.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans JP Regular";
+  src: url("/hbui/fonts/NotoSansJP-Regular-aaed512b00984a945133.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans KR";
+  src: url("/hbui/fonts/NotoSansKR-Regular-8625bb7c3e1813759ad0.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans SC";
+  src: url("/hbui/fonts/NotoSansSC-Regular-a4317c614d07055b56ed.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans TC";
+  src: url("/hbui/fonts/NotoSansTC-Regular-2eeafb04c562f274e44b.otf") format("opentype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans AR";
+  src: url("/hbui/fonts/NotoSansArabic-Regular-9137a5e6b12b190e2757.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans Mongolian";
+  src: url("/hbui/fonts/NotoSansMongolian-Regular-f42004bf16291de5cc95.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans Syriac";
+  src: url("/hbui/fonts/NotoSansSyriac-Regular-1bff620a11af90ce5ddf.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans TamilSupplement";
+  src: url("/hbui/fonts/NotoSansTamilSupplement-Regular-a407d551d98e42633a73.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Noto Sans";
+  src: url("/hbui/fonts/NotoSansMerged-Regular-5df70ade1ecaa8cdc5e2.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* Verified global typography variable from Bedrock 1.26.71 index CSS */
+:root {
+  --localeSpecificNotoSansFonts: "Noto Sans", "Noto Sans SC", "Noto Sans TC", "Noto Sans JP", "Noto Sans KR", "Noto Sans AR", "Noto Sans Mongolian", "Noto Sans Syriac", "Noto Sans TamilSupplement", sans-serif;
+  --oreFontHeading: "Minecraft Ten v2", var(--localeSpecificNotoSansFonts);
+  --oreFontBody: "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  --oreFontPixel: "Minecraft Seven Pixel Perfect", "Minecraft Seven v2", var(--localeSpecificNotoSansFonts);
+  --oreFontFive: "Minecraft Five v2", "Minecraft Five v3", var(--localeSpecificNotoSansFonts);
+  --oreFontEmoji: "Minecraft Legacy Emoji", var(--localeSpecificNotoSansFonts);
+}
+
+/* Global animation gate matching core.animation.screenAnimationEnabled */
+[data-ore-animations="off"] *,
+[data-ore-animations="off"] *::before,
+[data-ore-animations="off"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+/* Cohtml / Gameface UA default: flex items default to flex-shrink: 0 (unlike Chromium's 1) */
+:where(.ore-ui-root fast-div, .ore-ui-root div) {
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+/* Cohtml / Gameface never draws native OS browser scrollbars; all scrolling uses Ore UI MouseScrollbar / TouchScrollbar */
+.ore-ui-root,
+.ore-ui-root * {
+  scrollbar-width: none;
+}
+
+.ore-ui-root::-webkit-scrollbar,
+.ore-ui-root *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Cohtml / Gameface never draws browser native <input type="number"> spin arrows */
+.ore-ui-root input[type="number"]::-webkit-inner-spin-button,
+.ore-ui-root input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+  display: none;
+}
+
+.ore-ui-root input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
