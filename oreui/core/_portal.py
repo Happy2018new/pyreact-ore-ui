@@ -1,0 +1,280 @@
+# -*- coding: utf-8 -*-
+# pylint: disable=unexpected-keyword-arg,E1123
+"""Top-level Portal coordinator, Layering Budget, PaperDoll suppression & 5-tier Escape/Back stack.
+
+Implements Section 3.5 of `docs/STEP7_EXECUTION_PLAN.md`:
+  - Enforces global JsonUI Layering Budget (`LAYERS`: `flow=1`, `scrollbar=100`, `sticky=200`,
+    `dropdown=500`, `tooltip=520`, `drawer=800`, `modal=1000+`, `toast=2000`).
+  - Suppresses 3D `PaperDoll` bleed whenever any `OreModal` or `OreDrawer` is open.
+  - Consumes `OnKeyPressInGame` (`KEY_ESCAPE = "27"`, release edge `"0"`) and Android
+    `OnBackButtonReleaseClientEvent` in strict 5-tier priority:
+      1) Active `NativeOreInput` blur
+      2) Open Dropdown / Popover menu dismiss
+      3) Topmost Modal / Drawer close
+      4) Sub-route back handler
+      5) `navigator.pop()` top screen exit
+"""
+
+from ..tokens.spacing import LAYERS
+from .pyreact_bridge import get_pyreact, safe_use_event, use_list_subscription
+
+_FOCUSED_INPUT = [None]       # (path, blur_callable)
+_DROPDOWN_STACK = []          # [(token_id, dismiss_callable)]
+_MODAL_STACK = []             # [(token_id, close_callable)]
+_SUBROUTE_STACK = []          # [(token_id, back_callable)]
+_PORTAL_ENTRIES = []          # [(portal_id, layer_z, element)]
+_PORTAL_LISTENERS = []
+_PAPERDOLL_LISTENERS = []
+_SEQ = [0]
+
+
+def _next_token(prefix):
+    _SEQ[0] += 1
+    return "%s_%d" % (prefix, _SEQ[0])
+
+
+def register_focused_input(native_path, blur_fn):
+    _FOCUSED_INPUT[0] = (str(native_path), blur_fn)
+
+
+def clear_focused_input(native_path=None):
+    cur = _FOCUSED_INPUT[0]
+    if cur is None:
+        return
+    if native_path is None or cur[0] == str(native_path):
+        _FOCUSED_INPUT[0] = None
+
+
+def push_dropdown_dismiss(dismiss_fn):
+    tok = _next_token("dd")
+    _DROPDOWN_STACK.append((tok, dismiss_fn))
+    return tok
+
+
+def pop_dropdown_dismiss(tok):
+    _DROPDOWN_STACK[:] = [item for item in _DROPDOWN_STACK if item[0] != tok]
+
+
+def _notify_paperdoll():
+    suppressed = is_paperdoll_suppressed()
+    for cb in list(_PAPERDOLL_LISTENERS):
+        cb(suppressed)
+
+
+def push_modal_dismiss(close_fn):
+    tok = _next_token("mdl")
+    was_suppressed = is_paperdoll_suppressed()
+    _MODAL_STACK.append((tok, close_fn))
+    if not was_suppressed:
+        _notify_paperdoll()
+    return tok
+
+
+def pop_modal_dismiss(tok):
+    was_suppressed = is_paperdoll_suppressed()
+    _MODAL_STACK[:] = [item for item in _MODAL_STACK if item[0] != tok]
+    if was_suppressed != is_paperdoll_suppressed():
+        _notify_paperdoll()
+
+
+def get_modal_depth():
+    return len(_MODAL_STACK)
+
+
+def is_paperdoll_suppressed():
+    return len(_MODAL_STACK) > 0
+
+
+def has_portal_host():
+    """Return `True` when at least one top-level `OrePortalHost` is mounted."""
+    return len(_PORTAL_LISTENERS) > 0
+
+
+def use_paperdoll_suppressed():
+    """Reactive Hook returning `True` while any Modal or Drawer is active."""
+    return use_list_subscription(_PAPERDOLL_LISTENERS, is_paperdoll_suppressed)
+
+
+def push_subroute_back(back_fn):
+    tok = _next_token("sub")
+    _SUBROUTE_STACK.append((tok, back_fn))
+    return tok
+
+
+def pop_subroute_back(tok):
+    _SUBROUTE_STACK[:] = [item for item in _SUBROUTE_STACK if item[0] != tok]
+
+
+def dispatch_escape_or_back(allow_navigator_pop=True):
+    """Execute 5-tier Escape / Back consumption; returns tier name consumed or None."""
+    foc = _FOCUSED_INPUT[0]
+    if foc is not None:
+        _FOCUSED_INPUT[0] = None
+        if callable(foc[1]):
+            foc[1]()
+        return "input_blur"
+
+    if _DROPDOWN_STACK:
+        _tok, fn = _DROPDOWN_STACK.pop()
+        if callable(fn):
+            fn()
+        return "dropdown"
+
+    if _MODAL_STACK:
+        _tok, fn = _MODAL_STACK[-1]
+        if callable(fn):
+            fn()
+        return "modal"
+
+    if _SUBROUTE_STACK:
+        _tok, fn = _SUBROUTE_STACK[-1]
+        if callable(fn):
+            if fn() is not False:
+                return "subroute"
+
+    if allow_navigator_pop:
+        pr = get_pyreact()
+        nav = getattr(pr, "navigator", None)
+        if nav is not None and hasattr(nav, "can_go_back") and nav.can_go_back():
+            nav.pop()
+            return "navigator"
+    return None
+
+
+def reset_portal_registries():
+    """Clear transient stacks on screen teardown (used by 50-cycle leak gate & Destroy)."""
+    _FOCUSED_INPUT[0] = None
+    _DROPDOWN_STACK[:] = []
+    _MODAL_STACK[:] = []
+    _SUBROUTE_STACK[:] = []
+    _PORTAL_ENTRIES[:] = []
+
+
+def use_navigation_stack(on_subroute_back=None, allow_navigator_pop=True):
+    """Bind 5-tier PC `Esc` (`KEY_ESCAPE = '27'`) & Android Back key handling inside a root screen."""
+    pr = get_pyreact()
+
+    def _sub_route():
+        if not callable(on_subroute_back):
+            return None
+        tok = push_subroute_back(on_subroute_back)
+        return lambda: pop_subroute_back(tok)
+
+    pr.use_effect(_sub_route, (on_subroute_back,))
+
+    def _on_key(args):
+        if not isinstance(args, dict):
+            return
+        if str(args.get("key")) == "27" and str(args.get("isDown")) == "0":
+            dispatch_escape_or_back(allow_navigator_pop=allow_navigator_pop)
+
+    def _on_back(_args=None):
+        dispatch_escape_or_back(allow_navigator_pop=allow_navigator_pop)
+
+    safe_use_event("OnKeyPressInGame", _on_key)
+    safe_use_event("OnBackButtonReleaseClientEvent", _on_back)
+
+
+def measure_control_global_rect(control):
+    """Return `(gx, gy, w, h)` in screen logical coordinates for an anchor `BaseUIControl`."""
+    if control is None:
+        return (0.0, 0.0, 0.0, 0.0)
+    gx, gy = control.GetGlobalPosition()
+    w, h = control.GetSize()
+    return (float(gx), float(gy), float(w), float(h))
+
+
+def _notify_portals():
+    snap = list(_PORTAL_ENTRIES)
+    for cb in list(_PORTAL_LISTENERS):
+        cb(snap)
+
+
+def upsert_portal(portal_id, layer_z, element):
+    pid = str(portal_id)
+    replaced = False
+    for idx, item in enumerate(_PORTAL_ENTRIES):
+        if item[0] == pid:
+            _PORTAL_ENTRIES[idx] = (pid, int(layer_z), element)
+            replaced = True
+            break
+    if not replaced:
+        _PORTAL_ENTRIES.append((pid, int(layer_z), element))
+    _notify_portals()
+
+
+def remove_portal(portal_id):
+    pid = str(portal_id)
+    before = len(_PORTAL_ENTRIES)
+    _PORTAL_ENTRIES[:] = [item for item in _PORTAL_ENTRIES if item[0] != pid]
+    if len(_PORTAL_ENTRIES) != before:
+        _notify_portals()
+
+
+_PR = get_pyreact()
+
+
+@_PR.Component
+def OrePortal(portalId, children=None, layer=None):
+    """Teleport `children` into top-level `OrePortalHost` (or inline fallback if unhosted)."""
+    z_layer = int(layer if layer is not None else LAYERS["dropdown"])
+    hosted = has_portal_host()
+
+    def _sync():
+        if hosted and children is not None:
+            upsert_portal(portalId, z_layer, children)
+        else:
+            remove_portal(portalId)
+        return lambda: remove_portal(portalId)
+
+    _PR.use_effect(_sync, (portalId, z_layer, children, hosted))
+    if (not hosted) and (children is not None):
+        return _PR.Panel(
+            style=_PR.Style(
+                position=_PR.Position.absolute,
+                left=0.0,
+                top=0.0,
+                width="100%",
+                height="100%",
+                zIndex=z_layer,
+            ),
+            children=children,
+        )
+    return _PR.Panel(style=_PR.Style(width=0, height=0, display=_PR.Display.none))
+
+
+@_PR.Component
+def OrePortalHost():
+    """Mount at the end of a screen root so teleported Dropdowns/Modals/Drawers/Toasts float cleanly."""
+    entries = use_list_subscription(_PORTAL_LISTENERS, lambda: list(_PORTAL_ENTRIES))
+    if not entries:
+        return _PR.Panel(style=_PR.Style(width=0, height=0, display=_PR.Display.none))
+
+    ordered = sorted(entries, key=lambda item: item[1])
+    nodes = []
+    for pid, z_val, elem in ordered:
+        nodes.append(
+            _PR.Panel(
+                key="portal_" + str(pid),
+                style=_PR.Style(
+                    position=_PR.Position.absolute,
+                    left=0,
+                    top=0,
+                    width="100%",
+                    height="100%",
+                    zIndex=z_val,
+                ),
+                children=elem,
+            )
+        )
+    return _PR.Panel(
+        style=_PR.Style(
+            position=_PR.Position.absolute,
+            left=0,
+            top=0,
+            width="100%",
+            height="100%",
+            zIndex=LAYERS["dropdown"],
+        ),
+        children=nodes,
+    )

@@ -1,0 +1,547 @@
+# -*- coding: utf-8 -*-
+# pylint: disable=unexpected-keyword-arg,E1123
+"""Ore UI v2 Lists, Social, Shared-Border WorldCard, ResourcePackRow & MarketplaceTile (Python 2.7).
+
+Implements Sections 3.2, 3.6.2, 3.7.2 of `docs/STEP7_EXECUTION_PLAN.md`:
+  - `WorldCard`: clipped 16:9 thumbnail (`OreAssetImage` supporting `id://world-1..4`),
+    crisp mode/LAN tags (`创造`, `生存`, `局域网世界`, `好友的世界`), and shared-border bottom
+    row (`NativeOreJoinedRow` pairing the `btn_neutral` title/subtitle box with a flush
+    square `btn_neutral` edit-pencil button sharing a single `1px` `#1e1e1f` border!).
+  - `SemanticListItem`, `ResourcePackRow`, `FriendRow`: zero group-opacity bleed, shared
+    `1px` borders, `OreEllipsisText` truncation, and `NativeOrePressable` 3-state skins.
+"""
+
+from functools import partial
+
+from ..core._button import NativeOrePressable
+from ..core._clip import NativeOreClipPanel
+from ..core._joined import NativeOreJoinedRow
+from ..core._protocol_visuals import OreAssetImage, is_protocol_uri
+from ..core.pyreact_bridge import get_pyreact
+from ..core.theme import has_texture, palette_color, rgba_to_color
+from ..tokens.spacing import LAYOUT
+from ._utils import coerce_color, merge_style, normalize_children_list, to_text_str
+from .button import OreButton, SquareIconButton
+from .feedback import OreBadge, OreTag
+from .media import BevelBox, NineSlicePanel, OreGradient, OreIcon, OreImage
+from .typography import OreCaption, OreEllipsisText, OreHeading, OreText
+
+pr = get_pyreact()
+
+__all__ = [
+    "SemanticListItem",
+    "PlayerAvatar",
+    "WorldCard",
+    "HeroMediaCard",
+    "EmptyStateMessage",
+    "ResourcePackRow",
+    "FriendRow",
+    "MarketplaceTile",
+]
+
+_AVATAR_FALLBACKS = {
+    "steve": "hbui/steve-thumb",
+    "alex": "hbui/alex-thumb",
+    "ari": "hbui/ari-thumb",
+    "efe": "hbui/efe-thumb",
+    "kai": "hbui/kai-thumb",
+    "makena": "hbui/makena-thumb",
+    "noor": "hbui/noor-thumb",
+    "sunny": "hbui/sunny-thumb",
+    "zuri": "hbui/zuri-thumb",
+}
+
+_AVATAR_SIZES = {"small": 14.0, "medium": 20.0, "large": 28.0, "jumbo": 48.0}
+
+_STATUS_DOT_COLORS = {
+    "online": (0.4235, 0.7647, 0.2863, 1.0),
+    "in_game": (0.3294, 0.6902, 1.0, 1.0),
+    "away": (1.0, 0.9098, 0.4000, 1.0),
+    "offline": (0.5490, 0.5529, 0.5647, 1.0),
+}
+
+_DEFAULT_WORLD_THUMB = "hbui/world-preview-default-fancy"
+_DEFAULT_HERO_IMAGE = "hbui/realms-plus-banner-image"
+_DEFAULT_EMPTY_ART = "hbui/no-content-art"
+_DEFAULT_PACK_ICON = "hbui/minecraft-texture-pack"
+_DEFAULT_MARKET_COVER = "hbui/realms_default_image"
+_MINECOIN_GOLD = (1.0, 0.9098, 0.4000, 1.0)
+
+
+def _resolve_verified_tex(texture_id, fallback_id):
+    if texture_id and has_texture(texture_id):
+        return texture_id
+    return fallback_id
+
+
+def _join_meta(parts):
+    clean = [to_text_str(p).strip() for p in parts if to_text_str(p).strip()]
+    return " · ".join(clean)
+
+
+def _render_media_box(media_spec, box_size, grayscale=False):
+    src, texture_id, fallback_tid = media_spec
+    width, height = box_size
+    if src and is_protocol_uri(src):
+        return OreAssetImage(src=src, width=width, height=height, fit="cover")
+    tid = None if src else _resolve_verified_tex(texture_id, fallback_tid)
+    return OreImage(
+        src=src,
+        textureId=tid,
+        grayscale=grayscale,
+        style=pr.Style(width=width, height=height),
+    )
+
+
+# =============================================================================
+# 1. SemanticListItem
+# =============================================================================
+
+def _build_list_leading(options, disabled):
+    leading = options.get("leading", None)
+    if leading is not None:
+        return leading
+    thumb_id = options.get("thumbnail", None) or options.get("textureId", None)
+    thumb_src = options.get("src", None)
+    if thumb_src or thumb_id:
+        sz = float(options.get("thumbnailSize", 20.0))
+        return NativeOreClipPanel(
+            style=pr.Style(width=sz, height=sz, flexShrink=0),
+            children=_render_media_box((thumb_src, thumb_id, _DEFAULT_PACK_ICON), (sz, sz), grayscale=disabled),
+        )
+    icon_name = options.get("icon", None)
+    if icon_name:
+        icon_col = coerce_color(options.get("iconColor", None)) or palette_color("secondary_grey" if disabled else "white")
+        return OreIcon(name=icon_name, size=float(options.get("iconSize", LAYOUT["icon_md"])), color=icon_col)
+    return None
+
+
+def _build_list_trailing(options, disabled):
+    items = []
+    if options.get("metaRight", None):
+        items.append(OreCaption(content=options["metaRight"], singleLine=True))
+    if options.get("tag", None):
+        items.append(OreTag(text=options["tag"], role=options.get("tagRole", "neutral")))
+    badge_val = options.get("badge", None)
+    if badge_val is not None:
+        if isinstance(badge_val, (int, long)) and not isinstance(badge_val, bool):
+            items.append(OreBadge(count=badge_val, role=options.get("badgeRole", "primary")))
+        elif isinstance(badge_val, basestring):
+            items.append(OreBadge(text=badge_val, role=options.get("badgeRole", "primary")))
+        else:
+            items.append(badge_val)
+    if options.get("trailing", None) is not None:
+        items.extend(normalize_children_list(options["trailing"]))
+    if options.get("showChevron", False) or options.get("chevron", False):
+        items.append(
+            OreIcon(
+                name="chevronRightIconSmall",
+                size=8.0,
+                small=True,
+                color=palette_color("secondary_grey" if disabled else "white"),
+            )
+        )
+    return items
+
+
+def _build_list_row_children(title, subtitle, options, disabled):
+    text_col = palette_color("secondary_grey" if disabled else "white")
+    body_items = []
+    if title is not None and title != "":
+        body_items.append(OreEllipsisText(content=title, variant="row_title", color=text_col))
+    if subtitle:
+        body_items.append(OreCaption(content=subtitle, ellipsis=bool(options.get("singleLineSubtitle", True))))
+    if options.get("meta", None):
+        body_items.append(OreCaption(content=options["meta"], ellipsis=True))
+    body_items.extend(normalize_children_list(options.get("children", None)))
+
+    row_items = []
+    lead = _build_list_leading(options, disabled)
+    if lead is not None:
+        row_items.append(lead)
+    row_items.append(
+        pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column, justifyContent=pr.JustifyContent.center, gap=1.0), children=body_items)
+    )
+    trail = _build_list_trailing(options, disabled)
+    if trail:
+        row_items.append(pr.Panel(style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, flexShrink=0, gap=4.0), children=trail))
+    return row_items
+
+
+@pr.Component
+def SemanticListItem(title="", subtitle=None, onClick=None, style=None, **options):
+    """Bedrock 1.26.71 list row with `OreEllipsisText`, trailing badges & `NativeOrePressable`."""
+    disabled = bool(options.get("disabled", False))
+    selected = bool(options.get("selected", False))
+    compact = bool(options.get("compact", False)) or bool(options.get("small", False))
+    min_h = 34.0 if options.get("tall") else (22.0 if compact else 28.0)
+
+    inner_panel = pr.Panel(
+        style=pr.Style(
+            width="100%", minHeight=min_h, paddingHorizontal=8.0, paddingVertical=4.0,
+            paddingBottom=4.0 if selected or onClick is None else 6.0,
+            flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+            justifyContent=pr.JustifyContent.space_between, gap=6.0,
+        ),
+        children=_build_list_row_children(title, subtitle, options, disabled),
+    )
+    outer_style = merge_style(pr.Style(width="100%", minHeight=min_h, flexShrink=0), style)
+    if onClick is None:
+        return NineSlicePanel(textureId="btn_primary_default" if selected else "panel_elevated_dark", style=outer_style, children=inner_panel)
+    return NativeOrePressable(
+        skinPrefix="btn_primary" if selected else "btn_neutral",
+        disabled=disabled, visualState=options.get("visualState", None),
+        pressOffset=0.0 if selected else 2.0, sound="random.click",
+        onClick=onClick, style=outer_style, children=inner_panel,
+    )
+
+
+# =============================================================================
+# 2. PlayerAvatar
+# =============================================================================
+
+@pr.Component
+def PlayerAvatar(textureId=None, size=None, status=None, style=None, **options):
+    """Square Minecraft player portrait tile supporting `profile-img://` & status dot."""
+    variant = options.get("variant", "medium")
+    box_size = float(int(round(float(size) if size is not None else _AVATAR_SIZES.get(variant, 20.0))))
+    explicit_src = options.get("src", None)
+    fallback_key = to_text_str(options.get("fallback", "steve")).lower()
+    fallback_tid = _AVATAR_FALLBACKS.get(fallback_key, _AVATAR_FALLBACKS["steve"])
+    grayscale = bool(options.get("grayscale", False)) or (options.get("grayscaleOffline", False) and status == "offline")
+
+    inner_sz = max(2.0, box_size - 2.0)
+    layers = [
+        pr.Image(
+            color=coerce_color(options.get("borderColor", None), palette_color("border_dark")),
+            style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1),
+        ),
+        pr.Panel(
+            style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, width=inner_sz, height=inner_sz, zIndex=2),
+            children=_render_media_box((explicit_src, textureId, fallback_tid), (inner_sz, inner_sz), grayscale=grayscale),
+        ),
+    ]
+
+    show_dot = bool(options.get("showStatusDot", status is not None))
+    if status == "offline" and options.get("hideOfflineStatus", False):
+        show_dot = False
+    if show_dot and status in _STATUS_DOT_COLORS:
+        dot_sz = float(max(4, min(6, int(round(box_size * 0.25)))))
+        layers.append(
+            pr.Panel(
+                style=pr.Style(
+                    position=pr.Position.absolute,
+                    right=0.0, bottom=0.0, width=dot_sz + 2.0, height=dot_sz + 2.0,
+                    padding=1.0, zIndex=3,
+                ),
+                children=[
+                    pr.Image(
+                        color=palette_color("border_dark"),
+                        style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1),
+                    ),
+                    pr.Image(
+                        color=rgba_to_color(_STATUS_DOT_COLORS[status]),
+                        style=pr.Style(width=dot_sz, height=dot_sz, zIndex=2),
+                    ),
+                ],
+            )
+        )
+    return pr.Panel(
+        style=merge_style(pr.Style(width=box_size, height=box_size, flexShrink=0), style),
+        children=layers,
+    )
+
+
+# =============================================================================
+# 3. WorldCard (verified against Official `/play/all` screenshot #5!)
+# =============================================================================
+
+def _build_world_thumb_frame(card_w, thumb_h, disabled, is_hardcore, options):
+    thumb_layers = [
+        _render_media_box((options.get("src", None), options.get("textureId", None), _DEFAULT_WORLD_THUMB), (card_w - 2.0, thumb_h), grayscale=disabled),
+    ]
+    if is_hardcore:
+        dead = bool(options.get("playerHasDied", False))
+        thumb_layers.append(
+            OreImage(
+                textureId="hbui/hardcore-heart-dead" if dead else "hbui/hardcore-heart",
+                style=pr.Style(position=pr.Position.absolute, top=3.0, right=3.0, width=10.0, height=10.0, zIndex=3),
+            )
+        )
+    if options.get("statusBadge", None):
+        thumb_layers.append(
+            pr.Panel(
+                style=pr.Style(position=pr.Position.absolute, top=0.0, left=0.0, zIndex=3),
+                children=OreTag(text=options["statusBadge"], role=options.get("statusRole", "informative"), bordered=True),
+            )
+        )
+    if options.get("gameMode", None):
+        thumb_layers.append(
+            pr.Panel(
+                style=pr.Style(position=pr.Position.absolute, bottom=0.0, left=0.0, zIndex=3),
+                children=OreTag(text=options["gameMode"], role="destructive" if is_hardcore else "neutral"),
+            )
+        )
+    border_col = palette_color("destructive_red" if is_hardcore else "border_dark")
+    return pr.Panel(
+        style=pr.Style(width="100%", height=thumb_h + 2.0, padding=1.0, flexShrink=0),
+        children=[
+            pr.Image(color=border_col, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+            NativeOreClipPanel(style=pr.Style(width="100%", height=thumb_h, zIndex=2), children=thumb_layers),
+        ],
+    )
+
+
+@pr.Component
+def WorldCard(title="", subtitle="", onClick=None, onEdit=None, style=None, **options):
+    """Official Bedrock `/play/all` WorldCard with clipped 16:9 art & shared-border Edit button."""
+    disabled = bool(options.get("disabled", False))
+    card_w = float(options.get("width", 101.0))
+    thumb_h = float(options.get("thumbnailHeight", round(card_w * 9.0 / 16.0, 1)))
+    footer_h = float(options.get("footerHeight", 32.0))
+    meta_text = subtitle or _join_meta((options.get("lastPlayed", ""), options.get("sizeText", "")))
+    thumb_frame = _build_world_thumb_frame(card_w, thumb_h, disabled, bool(options.get("isHardcore", False)), options)
+
+    info_btn = NativeOrePressable(
+        key="wc_play", skinPrefix="btn_neutral", disabled=disabled, pressOffset=2.0, sound="random.click", onClick=onClick,
+        style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height=footer_h),
+        children=pr.Panel(
+            style=pr.Style(width="100%", height="100%", paddingHorizontal=6.0, paddingBottom=2.0, flexDirection=pr.FlexDirection.column, justifyContent=pr.JustifyContent.center, gap=1.0),
+            children=[
+                OreEllipsisText(content=title, variant="row_title", color=palette_color("white")),
+                OreCaption(content=meta_text, ellipsis=True) if meta_text else None,
+            ],
+        ),
+    )
+    bottom_items = [info_btn]
+    if onEdit is not None:
+        bottom_items.append(
+            NativeOrePressable(
+                key="wc_edit", skinPrefix="btn_neutral", disabled=disabled, pressOffset=2.0, sound="random.click", onClick=onEdit,
+                style=pr.Style(width=footer_h, height=footer_h, marginLeft=-1.0, flexShrink=0),
+                children=pr.Panel(
+                    style=pr.Style(width="100%", height="100%", paddingBottom=2.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
+                    children=OreIcon(name="editIcon", size=12.0, color=palette_color("white")),
+                ),
+            )
+        )
+    footer_row = NativeOreJoinedRow(
+        style=pr.Style(width="100%", height=footer_h, marginTop=-1.0, flexDirection=pr.FlexDirection.row, flexShrink=0),
+        children=bottom_items,
+    )
+    return pr.Panel(style=merge_style(pr.Style(width=card_w, flexDirection=pr.FlexDirection.column, flexShrink=0), style), children=[thumb_frame, footer_row])
+
+
+# =============================================================================
+# 4. HeroMediaCard & EmptyStateMessage
+# =============================================================================
+
+@pr.Component
+def HeroMediaCard(title="", description="", ctaLabel="", onCta=None, style=None, **options):
+    """Featured promotional media card with baked `OreGradient` scrim, badge & CTA."""
+    explicit_src = options.get("src", None)
+    bg_tid = None if explicit_src else _resolve_verified_tex(options.get("textureId", None), _DEFAULT_HERO_IMAGE)
+    h = float(options.get("height", 96.0))
+    fill_abs = pr.Style(position=pr.Position.absolute, top=0.0, left=0.0, right=0.0, bottom=0.0)
+
+    copy_items = []
+    badge_text = options.get("badge", None) or options.get("subtitle", None)
+    if badge_text:
+        copy_items.append(OreTag(text=badge_text, role=options.get("badgeRole", "primary")))
+    if title:
+        copy_items.append(OreHeading(content=title, level=3, shadow=True))
+    if description:
+        copy_items.append(OreCaption(content=description))
+    if ctaLabel:
+        copy_items.append(OreButton(label=ctaLabel, role=options.get("ctaRole", "primary"), onClick=onCta))
+
+    return NineSlicePanel(
+        textureId="panel_elevated_dark",
+        style=merge_style(pr.Style(width="100%", minHeight=h, flexShrink=0), style),
+        children=NativeOreClipPanel(
+            style=pr.Style(width="100%", minHeight=h - 2.0, justifyContent=pr.JustifyContent.flex_end),
+            children=[
+                OreImage(src=explicit_src, textureId=bg_tid, style=fill_abs.merge(pr.Style(zIndex=1))),
+                OreGradient(gradientId=options.get("gradientId", "menus_fade_mask_60_79"), style=fill_abs.merge(pr.Style(zIndex=2))),
+                pr.Panel(
+                    style=pr.Style(width="100%", padding=8.0, flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.flex_start, gap=3.0, zIndex=3),
+                    children=copy_items,
+                ),
+            ],
+        ),
+    )
+
+
+@pr.Component
+def EmptyStateMessage(title="", description="", ctaLabel=None, onCta=None, style=None, **options):
+    """Centered Ore UI empty-list state with artwork/icon, heading, copy & CTA."""
+    items = []
+    if not options.get("hideImage", False):
+        if options.get("icon", None):
+            items.append(OreIcon(name=options["icon"], size=24.0, color=palette_color("secondary_grey")))
+        else:
+            tid = _resolve_verified_tex(options.get("textureId", None), _DEFAULT_EMPTY_ART)
+            items.append(OreImage(textureId=tid, style=pr.Style(width=96.0, height=36.0)))
+    if title:
+        items.append(OreHeading(content=title, level=4, align=pr.TextAlignment.center))
+    if description:
+        items.append(OreCaption(content=description, align=pr.TextAlignment.center))
+    if ctaLabel:
+        items.append(OreButton(label=ctaLabel, role=options.get("ctaRole", "primary"), onClick=onCta))
+
+    return pr.Panel(
+        style=merge_style(
+            pr.Style(
+                width="100%", padding=16.0, flexDirection=pr.FlexDirection.column,
+                alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, gap=4.0,
+            ),
+            style,
+        ),
+        children=items,
+    )
+
+
+# =============================================================================
+# 5. ResourcePackRow, FriendRow & MarketplaceTile
+# =============================================================================
+
+@pr.Component
+def ResourcePackRow(name="", description="", active=False, onToggle=None, style=None, **options):
+    """Bedrock Resource/Behavior Pack row with pack icon, move arrows & Activate/Deactivate CTA."""
+    disabled = bool(options.get("disabled", False))
+    size_text = options.get("sizeText", options.get("version", ""))
+    meta = _join_meta((options.get("author", ""), size_text))
+
+    actions = []
+    if options.get("onMoveUp") is not None:
+        actions.append(SquareIconButton(icon="chevronUpIconSmall", size=20.0, onClick=options["onMoveUp"], disabled=disabled))
+    if options.get("onMoveDown") is not None:
+        actions.append(SquareIconButton(icon="chevronDownIconSmall", size=20.0, onClick=options["onMoveDown"], disabled=disabled))
+    details_cb = options.get("onDetails", options.get("onSettings", None))
+    if details_cb is not None:
+        actions.append(SquareIconButton(icon="informationIconMedium", size=20.0, onClick=details_cb, disabled=disabled))
+    if onToggle is not None:
+        actions.append(
+            OreButton(
+                label=options.get("actionLabel", "停用" if active else "激活"),
+                role="secondary" if active else "primary",
+                size="compact",
+                disabled=disabled,
+                onClick=onToggle,
+            )
+        )
+
+    return SemanticListItem(
+        title=name,
+        subtitle=description,
+        meta=meta if meta else None,
+        src=options.get("src", None),
+        textureId=options.get("textureId", _DEFAULT_PACK_ICON),
+        thumbnailSize=24.0,
+        trailing=actions,
+        disabled=disabled,
+        onClick=options.get("onClick", None),
+        style=style,
+    )
+
+
+@pr.Component
+def FriendRow(gamertag="", statusText="", status="online", onClick=None, style=None, **options):
+    """Bedrock Social Drawer / Friends list row with `PlayerAvatar` & Join/Invite action."""
+    disabled = bool(options.get("disabled", False))
+    eff_status = status
+    if options.get("online") is True and status == "online":
+        eff_status = "online"
+    elif options.get("online") is False and status == "online":
+        eff_status = "offline"
+    eff_sub = statusText or options.get("presenceText", options.get("status", "") if "presenceText" in options else "")
+    if not eff_sub and isinstance(options.get("status"), basestring) and options.get("status") not in _STATUS_DOT_COLORS:
+        eff_sub = options.get("status", "")
+
+    avatar = PlayerAvatar(
+        src=options.get("avatarSrc", None),
+        textureId=options.get("avatarTextureId", None),
+        fallback=options.get("fallbackAvatar", "alex"),
+        size=20.0,
+        status=eff_status,
+    )
+    trailing = []
+    act_cb = options.get("onAction", None)
+    act_lbl = options.get("actionLabel", "加入" if act_cb is not None else None)
+    if act_lbl and act_cb is not None:
+        trailing.append(
+            OreButton(
+                label=act_lbl,
+                role=options.get("actionRole", "primary"),
+                size="compact",
+                disabled=disabled,
+                onClick=act_cb,
+            )
+        )
+    return SemanticListItem(
+        title=gamertag,
+        subtitle=eff_sub,
+        leading=avatar,
+        trailing=trailing,
+        disabled=disabled,
+        onClick=onClick,
+        style=style,
+    )
+
+
+@pr.Component
+def MarketplaceTile(title="", creator="", price=None, onClick=None, style=None, **options):
+    """Marketplace / Realms Plus 16:9 content card with rating & Minecoin price."""
+    disabled = bool(options.get("disabled", False))
+    tile_w = float(options.get("width", 104.0))
+    thumb_h = round(tile_w * 9.0 / 16.0, 1)
+    price_text = "免费" if (price in (0, "0", "FREE", None)) else ("%s \ue102" % to_text_str(price))
+    rating = options.get("rating", None)
+
+    meta_row = [
+        OreText(
+            content=price_text,
+            variant="button",
+            color=palette_color("primary_green") if price_text == "免费" else rgba_to_color(_MINECOIN_GOLD),
+            singleLine=True,
+        ),
+    ]
+    if rating is not None:
+        meta_row.insert(0, OreCaption(content="★ %s" % to_text_str(rating), singleLine=True))
+
+    body = pr.Panel(
+        style=pr.Style(width="100%", paddingBottom=2.0, flexDirection=pr.FlexDirection.column),
+        children=[
+            NativeOreClipPanel(
+                style=pr.Style(width="100%", height=thumb_h),
+                children=_render_media_box(
+                    (options.get("src", None), options.get("textureId", None), _DEFAULT_MARKET_COVER),
+                    (tile_w - 2.0, thumb_h),
+                    grayscale=disabled,
+                ),
+            ),
+            pr.Panel(
+                style=pr.Style(width="100%", padding=6.0, flexDirection=pr.FlexDirection.column, gap=1.0),
+                children=[
+                    OreEllipsisText(content=title, variant="row_title", color=palette_color("white")),
+                    OreCaption(content=creator, ellipsis=True) if creator else None,
+                    pr.Panel(
+                        style=pr.Style(
+                            width="100%", marginTop=2.0, flexDirection=pr.FlexDirection.row,
+                            alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.space_between,
+                        ),
+                        children=meta_row,
+                    ),
+                ],
+            ),
+        ],
+    )
+    return NativeOrePressable(
+        skinPrefix="btn_neutral",
+        disabled=disabled,
+        pressOffset=2.0,
+        sound="random.click",
+        onClick=onClick,
+        style=merge_style(pr.Style(width=tile_w, flexShrink=0), style),
+        children=body,
+    )

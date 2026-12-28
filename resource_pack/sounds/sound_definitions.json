@@ -1,0 +1,1205 @@
+{
+  "format_version": "1.14.0",
+  "sound_definitions": {
+    "pyreact_ore.note_bass": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/note_bass",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.note_bass_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/note_bass",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.note_bass_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/note_bass",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.note_bass_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/note_bass",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.note_bass_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/note_bass",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_break": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_break",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_break_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_break",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_break_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_break",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_break_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_break",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_break_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_break",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_land": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_land",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_land_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_land",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_land_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_land",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_land_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_land",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_land_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_land",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_use": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_use",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_use_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_use",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_use_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_use",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_use_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_use",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_anvil_use_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_anvil_use",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_click": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_click",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_click_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_click",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_click_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_click",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_click_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_click",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_click_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_click",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_pop": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_pop",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_pop_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_pop",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_pop_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_pop",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_pop_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_pop",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_pop_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_pop",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_toast": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_toast",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_toast_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_toast",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_toast_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_toast",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_toast_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_toast",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_toast_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_toast",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_wood_click": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_wood_click",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_wood_click_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_wood_click",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_wood_click_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_wood_click",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_wood_click_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_wood_click",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.random_wood_click_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/random_wood_click",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_cartography_table_take_result": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_cartography_table_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_cartography_table_take_result_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_cartography_table_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_cartography_table_take_result_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_cartography_table_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_cartography_table_take_result_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_cartography_table_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_cartography_table_take_result_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_cartography_table_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_drawer_close": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_drawer_close",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_drawer_close_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_drawer_close",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_drawer_close_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_drawer_close",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_drawer_close_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_drawer_close",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_drawer_close_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_drawer_close",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_drawer_open": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_drawer_open",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_drawer_open_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_drawer_open",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_drawer_open_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_drawer_open",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_drawer_open_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_drawer_open",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_drawer_open_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_drawer_open",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_disable": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_disable",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_disable_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_disable",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_disable_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_disable",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_disable_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_disable",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_disable_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_disable",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_enable": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_enable",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_enable_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_enable",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_enable_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_enable",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_enable_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_enable",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_enable_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_enable",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_toggle_press": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_toggle_press",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_toggle_press_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_toggle_press",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_toggle_press_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_toggle_press",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_toggle_press_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_toggle_press",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_hardcore_toggle_press_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_hardcore_toggle_press",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_loom_select_pattern": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_loom_select_pattern",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_loom_select_pattern_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_loom_select_pattern",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_loom_select_pattern_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_loom_select_pattern",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_loom_select_pattern_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_loom_select_pattern",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_loom_select_pattern_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_loom_select_pattern",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_loom_take_result": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_loom_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_loom_take_result_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_loom_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_loom_take_result_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_loom_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_loom_take_result_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_loom_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_loom_take_result_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_loom_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_reject": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_reject",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_reject_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_reject",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_reject_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_reject",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_reject_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_reject",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_reject_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_reject",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_stonecutter_take_result": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_stonecutter_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_stonecutter_take_result_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_stonecutter_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_stonecutter_take_result_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_stonecutter_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_stonecutter_take_result_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_stonecutter_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_stonecutter_take_result_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_stonecutter_take_result",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_toast_in": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_toast_in",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_toast_in_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_toast_in",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_toast_in_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_toast_in",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_toast_in_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_toast_in",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_toast_in_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_toast_in",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_toast_out": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_toast_out",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_toast_out_0": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_toast_out",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_toast_out_1": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_toast_out",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_toast_out_2": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_toast_out",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    },
+    "pyreact_ore.ui_toast_out_3": {
+      "category": "ui",
+      "sounds": [
+        {
+          "name": "sounds/pyreact_ore/ui_toast_out",
+          "stream": false,
+          "load_on_low_memory": true,
+          "volume": 1.0,
+          "pitch": 1.0
+        }
+      ]
+    }
+  }
+}

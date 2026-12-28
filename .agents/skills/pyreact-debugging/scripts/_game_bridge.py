@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+# Modern Projection local diagnostic extension; see references/projection.md.
 """Python 2-compatible adapter executed inside MCDK's client-side IPC."""
 
 
@@ -36,6 +37,9 @@ def pyreact_request(req, module_name=None):
                 if root is None:
                     raise RuntimeError("fiber not found: %s" % node_id)
             response["tree"] = debug.serialize_fiber(root, debug._build_layout_map(host))
+            return response
+        if cmd in getattr(debug, "EDITOR_COMMANDS", ()):
+            response["result"] = debug.dispatch_editor_command(host, cmd, node_id, req.get("value"))
             return response
         if not node_id:
             raise ValueError("%s requires a node id" % cmd)

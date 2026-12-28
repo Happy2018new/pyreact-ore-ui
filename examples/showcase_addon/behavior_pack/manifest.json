@@ -1,0 +1,23 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Pyreact Ore UI v2 Showcase",
+    "description": "Live NetEase 3.11 verification & showcase addon for pyreact-ore-ui v2 (uses PyreactMC)",
+    "uuid": "5b1f0a82-3d94-4f6a-a12c-9e4d7b2c1a01",
+    "version": [2, 0, 0],
+    "min_engine_version": [1, 18, 0]
+  },
+  "modules": [
+    {
+      "type": "data",
+      "uuid": "6c201b93-4e05-407b-b23d-0f5e8c3d2b02",
+      "version": [2, 0, 0]
+    }
+  ],
+  "dependencies": [
+    {
+      "uuid": "7f3a1c90-4b2e-4d8a-9c5e-2e1f8a0b3c4d",
+      "version": [2, 0, 0]
+    }
+  ]
+}

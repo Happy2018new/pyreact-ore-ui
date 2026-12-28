@@ -1,0 +1,1659 @@
+{
+  "namespace": "OreUI",
+  "empty_image": {
+    "type": "image",
+    "size": [
+      0,
+      0
+    ],
+    "alpha": 0.0,
+    "texture": "textures/pyreact_ore/skin/transparent"
+  },
+  "pixel_glyph": {
+    "type": "image",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      0,
+      0
+    ],
+    "layer": 1,
+    "visible": false,
+    "bilinear": false,
+    "keep_ratio": false,
+    "texture": "textures/pyreact_ore/type/seven_v2_000",
+    "uv": [
+      0,
+      0
+    ],
+    "uv_size": [
+      1,
+      1
+    ]
+  },
+  "smooth_glyph": {
+    "type": "image",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      0,
+      0
+    ],
+    "layer": 1,
+    "visible": false,
+    "bilinear": true,
+    "keep_ratio": false,
+    "texture": "textures/pyreact_ore/type/cjk32_reg_000",
+    "uv": [
+      0,
+      0
+    ],
+    "uv_size": [
+      1,
+      1
+    ]
+  },
+  "glyph@OreUI.smooth_glyph": {},
+  "field_text": {
+    "type": "panel",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      0,
+      0
+    ],
+    "layer": 2,
+    "visible": false,
+    "bindings": [
+      {
+        "binding_type": "view",
+        "source_control_name": "display_text",
+        "source_property_name": "(not #text_edit_selected)",
+        "target_property_name": "#visible",
+        "resolve_sibling_scope": true
+      }
+    ]
+  },
+  "clip_panel@PyreactBase.panel": {
+    "clips_children": true
+  },
+  "pressable@PyreactBase.button": {
+    "$focus_enabled": false,
+    "focus_enabled": false,
+    "sound_name": "random.click",
+    "sound_volume": 0.0,
+    "controls": [
+      {
+        "default@PyreactBase.image": {
+          "layer": 0,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "texture": "textures/pyreact_ore/skin/btn_secondary_default"
+        }
+      },
+      {
+        "hover@PyreactBase.image": {
+          "layer": 0,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "texture": "textures/pyreact_ore/skin/btn_secondary_hover"
+        }
+      },
+      {
+        "pressed@PyreactBase.image": {
+          "layer": 0,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "texture": "textures/pyreact_ore/skin/btn_secondary_pressed"
+        }
+      },
+      {
+        "content": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            0,
+            0
+          ],
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "layer": 3
+        }
+      }
+    ]
+  },
+  "navigation_unselected@PyreactBase.button": {
+    "$focus_enabled": false,
+    "focus_enabled": false,
+    "sound_name": "random.click",
+    "sound_volume": 0.0,
+    "controls": [
+      {
+        "default": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 0,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "mid_fill": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_fill_default",
+                "size": [
+                  "100%",
+                  "100%"
+                ],
+                "keep_ratio": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "hover": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 0,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "top_bevel": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_hover_top",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100%",
+                  1
+                ],
+                "offset": [
+                  0,
+                  0
+                ],
+                "keep_ratio": false
+              }
+            },
+            {
+              "mid_fill": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_fill_hover",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100%",
+                  "100% - 2px"
+                ],
+                "offset": [
+                  0,
+                  1
+                ],
+                "keep_ratio": false
+              }
+            },
+            {
+              "bot_bevel": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_hover_bottom",
+                "anchor_from": "bottom_left",
+                "anchor_to": "bottom_left",
+                "size": [
+                  "100%",
+                  1
+                ],
+                "offset": [
+                  0,
+                  0
+                ],
+                "keep_ratio": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "pressed": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 0,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "top_bevel": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_pressed_top",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100%",
+                  1
+                ],
+                "offset": [
+                  0,
+                  0
+                ],
+                "keep_ratio": false
+              }
+            },
+            {
+              "mid_fill": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_fill_pressed",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100%",
+                  "100% - 2px"
+                ],
+                "offset": [
+                  0,
+                  1
+                ],
+                "keep_ratio": false
+              }
+            },
+            {
+              "bot_bevel": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_pressed_bottom",
+                "anchor_from": "bottom_left",
+                "anchor_to": "bottom_left",
+                "size": [
+                  "100%",
+                  1
+                ],
+                "offset": [
+                  0,
+                  0
+                ],
+                "keep_ratio": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            0,
+            0
+          ],
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "layer": 3
+        }
+      }
+    ]
+  },
+  "navigation_selected@PyreactBase.button": {
+    "$focus_enabled": false,
+    "focus_enabled": false,
+    "sound_name": "random.click",
+    "sound_volume": 0.0,
+    "controls": [
+      {
+        "default": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 0,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "top_bevel": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_selected_top",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100%",
+                  1
+                ],
+                "offset": [
+                  0,
+                  0
+                ],
+                "keep_ratio": false
+              }
+            },
+            {
+              "mid_fill": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_fill_selected",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100%",
+                  "100% - 2px"
+                ],
+                "offset": [
+                  0,
+                  1
+                ],
+                "keep_ratio": false
+              }
+            },
+            {
+              "bot_bevel": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_selected_bottom",
+                "anchor_from": "bottom_left",
+                "anchor_to": "bottom_left",
+                "size": [
+                  "100%",
+                  1
+                ],
+                "offset": [
+                  0,
+                  0
+                ],
+                "keep_ratio": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "hover": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 0,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "top_bevel": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_selected_top",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100%",
+                  1
+                ],
+                "offset": [
+                  0,
+                  0
+                ],
+                "keep_ratio": false
+              }
+            },
+            {
+              "mid_fill": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_fill_selected",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100%",
+                  "100% - 2px"
+                ],
+                "offset": [
+                  0,
+                  1
+                ],
+                "keep_ratio": false
+              }
+            },
+            {
+              "bot_bevel": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_selected_bottom",
+                "anchor_from": "bottom_left",
+                "anchor_to": "bottom_left",
+                "size": [
+                  "100%",
+                  1
+                ],
+                "offset": [
+                  0,
+                  0
+                ],
+                "keep_ratio": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "pressed": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 0,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "top_bevel": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_pressed_top",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100%",
+                  1
+                ],
+                "offset": [
+                  0,
+                  0
+                ],
+                "keep_ratio": false
+              }
+            },
+            {
+              "mid_fill": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_fill_pressed",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100%",
+                  "100% - 2px"
+                ],
+                "offset": [
+                  0,
+                  1
+                ],
+                "keep_ratio": false
+              }
+            },
+            {
+              "bot_bevel": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/skin/nav_pressed_bottom",
+                "anchor_from": "bottom_left",
+                "anchor_to": "bottom_left",
+                "size": [
+                  "100%",
+                  1
+                ],
+                "offset": [
+                  0,
+                  0
+                ],
+                "keep_ratio": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "content": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            0,
+            0
+          ],
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "layer": 3
+        }
+      }
+    ]
+  },
+  "scroll_track": {
+    "type": "image",
+    "texture": "textures/pyreact_ore/skin/scroll_track",
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "keep_ratio": false,
+    "nineslice_size": [
+      2,
+      2,
+      2,
+      2
+    ]
+  },
+  "scroll_thumb_default": {
+    "type": "image",
+    "texture": "textures/pyreact_ore/skin/scroll_thumb_default",
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "keep_ratio": false,
+    "nineslice_size": [
+      2,
+      2,
+      2,
+      4
+    ]
+  },
+  "scroll@PyreactBase.scrollBase": {
+    "controls": [
+      {
+        "scroll_touch@common.scrolling_panel_base": {
+          "size": "$pane_size_touch",
+          "offset": "$scrolling_pane_offset",
+          "$use_touch_mode": true,
+          "$scroll_track_image_control": "common.empty_panel",
+          "$scroll_box_mouse_image_control": "OreUI.scroll_thumb_default",
+          "$allow_scroll_even_when_content_fits": "$allow_scrolling_even_when_content_fits",
+          "variables": [
+            {
+              "requires": "$wider_scroll_area",
+              "$pane_size_touch": "$scrolling_pane_size_touch"
+            },
+            {
+              "requires": "(not $wider_scroll_area)",
+              "$pane_size_touch": "$scrolling_pane_size"
+            }
+          ],
+          "$scroll_bar_contained": "$scroll_bar_contained_touch",
+          "$scroll_box_visible": "$scroll_box_visible_touch",
+          "$background_size": "$background_size_touch",
+          "$background_offset": "$background_offset_touch",
+          "$scroll_view_port_size": "$scroll_view_port_size_touch",
+          "$scroll_view_port_max_size": "$scroll_view_port_max_size_touch",
+          "$scroll_view_port_offset": "$scroll_view_port_offset_touch",
+          "$scroll_bar_left_padding_size": "$scroll_bar_left_padding_size_touch",
+          "$scroll_bar_right_padding_size": "$scroll_bar_right_padding_size_touch",
+          "$view_port_size": "$view_port_size_touch",
+          "$scroll_size": "$scroll_size_touch",
+          "ignored": "(not $touch)"
+        }
+      },
+      {
+        "scroll_mouse@common.scrolling_panel_base": {
+          "size": "$scrolling_pane_size",
+          "offset": "$scrolling_pane_offset",
+          "$scroll_track_image_control": "OreUI.scroll_track",
+          "$scroll_box_mouse_image_control": "OreUI.scroll_thumb_default",
+          "controls": [
+            {
+              "scroll_view@common.scroll_view_control": {
+                "allow_scroll_even_when_content_fits": "$allow_scroll_even_when_content_fits",
+                "scroll_speed": 40
+              }
+            }
+          ],
+          "ignored": "$touch"
+        }
+      }
+    ]
+  },
+  "scroll_mouse_only@PyreactBase.scrollBase": {
+    "controls": [
+      {
+        "scroll_mouse@common.scrolling_panel_base": {
+          "size": "$scrolling_pane_size",
+          "offset": "$scrolling_pane_offset",
+          "$scroll_track_image_control": "OreUI.scroll_track",
+          "$scroll_box_mouse_image_control": "OreUI.scroll_thumb_default",
+          "controls": [
+            {
+              "scroll_view@common.scroll_view_control": {
+                "allow_scroll_even_when_content_fits": "$allow_scroll_even_when_content_fits",
+                "scroll_speed": 40
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "scroll_touch_only@PyreactBase.scrollBase": {
+    "controls": [
+      {
+        "scroll_touch@common.scrolling_panel_base": {
+          "size": "$pane_size_touch",
+          "offset": "$scrolling_pane_offset",
+          "$use_touch_mode": true,
+          "$scroll_track_image_control": "common.empty_panel",
+          "$scroll_box_mouse_image_control": "OreUI.scroll_thumb_default",
+          "$allow_scroll_even_when_content_fits": "$allow_scrolling_even_when_content_fits",
+          "variables": [
+            {
+              "requires": "$wider_scroll_area",
+              "$pane_size_touch": "$scrolling_pane_size_touch"
+            },
+            {
+              "requires": "(not $wider_scroll_area)",
+              "$pane_size_touch": "$scrolling_pane_size"
+            }
+          ],
+          "$scroll_bar_contained": "$scroll_bar_contained_touch",
+          "$scroll_box_visible": "$scroll_box_visible_touch",
+          "$background_size": "$background_size_touch",
+          "$background_offset": "$background_offset_touch",
+          "$scroll_view_port_size": "$scroll_view_port_size_touch",
+          "$scroll_view_port_max_size": "$scroll_view_port_max_size_touch",
+          "$scroll_view_port_offset": "$scroll_view_port_offset_touch",
+          "$scroll_bar_left_padding_size": "$scroll_bar_left_padding_size_touch",
+          "$scroll_bar_right_padding_size": "$scroll_bar_right_padding_size_touch",
+          "$view_port_size": "$view_port_size_touch",
+          "$scroll_size": "$scroll_size_touch"
+        }
+      }
+    ]
+  },
+  "slider_track": {
+    "type": "image",
+    "texture": "textures/pyreact_ore/skin/track",
+    "size": [
+      "100%",
+      6
+    ],
+    "keep_ratio": false,
+    "nineslice_size": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchor_from": "left_middle",
+    "anchor_to": "left_middle"
+  },
+  "slider_track_hover": {
+    "type": "image",
+    "texture": "textures/pyreact_ore/skin/track_hover",
+    "size": [
+      "100%",
+      6
+    ],
+    "keep_ratio": false,
+    "nineslice_size": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchor_from": "left_middle",
+    "anchor_to": "left_middle"
+  },
+  "slider_progress": {
+    "type": "image",
+    "texture": "textures/pyreact_ore/skin/progress",
+    "size": [
+      "100%",
+      6
+    ],
+    "keep_ratio": false,
+    "nineslice_size": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchor_from": "left_middle",
+    "anchor_to": "left_middle"
+  },
+  "slider_progress_hover": {
+    "type": "image",
+    "texture": "textures/pyreact_ore/skin/progress_hover",
+    "size": [
+      "100%",
+      6
+    ],
+    "keep_ratio": false,
+    "nineslice_size": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "anchor_from": "left_middle",
+    "anchor_to": "left_middle"
+  },
+  "slider_bar_default": {
+    "type": "panel",
+    "anchor_from": "center",
+    "anchor_to": "center",
+    "size": [
+      "100% + 16px",
+      6
+    ],
+    "controls": [
+      {
+        "slider_background@OreUI.slider_track": {
+          "layer": 1
+        }
+      },
+      {
+        "slider_progress@OreUI.slider_progress": {
+          "layer": 3,
+          "clip_direction": "left",
+          "clip_pixelperfect": false
+        }
+      }
+    ]
+  },
+  "slider_bar_hover": {
+    "type": "panel",
+    "anchor_from": "center",
+    "anchor_to": "center",
+    "size": [
+      "100% + 16px",
+      6
+    ],
+    "controls": [
+      {
+        "slider_background_hover@OreUI.slider_track_hover": {
+          "layer": 1
+        }
+      },
+      {
+        "slider_progress_hover@OreUI.slider_progress_hover": {
+          "layer": 3,
+          "clip_direction": "left",
+          "clip_pixelperfect": false
+        }
+      }
+    ]
+  },
+  "slider_thumb_default": {
+    "type": "image",
+    "texture": "textures/pyreact_ore/skin/thumb_default",
+    "size": [
+      16,
+      16
+    ],
+    "keep_ratio": false,
+    "nineslice_size": [
+      2,
+      2,
+      2,
+      4
+    ]
+  },
+  "slider_thumb_hover": {
+    "type": "image",
+    "texture": "textures/pyreact_ore/skin/thumb_hover",
+    "size": [
+      16,
+      16
+    ],
+    "keep_ratio": false,
+    "nineslice_size": [
+      2,
+      2,
+      2,
+      4
+    ]
+  },
+  "slider_thumb_pressed": {
+    "type": "image",
+    "texture": "textures/pyreact_ore/skin/thumb_pressed",
+    "size": [
+      16,
+      16
+    ],
+    "keep_ratio": false,
+    "nineslice_size": [
+      2,
+      4,
+      2,
+      2
+    ]
+  },
+  "slider_thumb_disabled": {
+    "type": "image",
+    "texture": "textures/pyreact_ore/skin/thumb_disabled",
+    "size": [
+      16,
+      16
+    ],
+    "keep_ratio": false,
+    "nineslice_size": [
+      2,
+      2,
+      2,
+      4
+    ]
+  },
+  "slider_step": {
+    "type": "image",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      2,
+      4
+    ],
+    "layer": 3,
+    "visible": false,
+    "keep_ratio": false,
+    "texture": "textures/pyreact_ore/skin/step_inactive"
+  },
+  "slider@PyreactBase.slider": {
+    "$focus_enabled": false,
+    "focus_enabled": false,
+    "$slider_box_size": [
+      16,
+      16
+    ],
+    "$slider_box_layout": "OreUI.slider_thumb_default",
+    "$slider_box_hover_layout": "OreUI.slider_thumb_hover",
+    "$slider_box_indent_layout": "OreUI.slider_thumb_pressed",
+    "$slider_box_locked_layout": "OreUI.slider_thumb_disabled",
+    "$slider_step_factory_control_ids": {},
+    "controls": [
+      {
+        "slider_box@common.slider_box": {
+          "$slider_box_layout": "$slider_box_layout",
+          "$slider_box_size": "$slider_box_size",
+          "$slider_track_button": "$slider_name"
+        }
+      },
+      {
+        "slider_bar_default@OreUI.slider_bar_default": {}
+      },
+      {
+        "slider_bar_hover@OreUI.slider_bar_hover": {}
+      }
+    ]
+  },
+  "input@PyreactBase.input": {
+    "$focus_enabled": false,
+    "$place_holder_text": "",
+    "max_length": 512,
+    "enabled_newline": false,
+    "controls": [
+      {
+        "centering_panel": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 3,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "clipper_panel": {
+                "type": "panel",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100% - 14px",
+                  "100%"
+                ],
+                "offset": [
+                  7,
+                  0
+                ],
+                "clips_children": true,
+                "controls": [
+                  {
+                    "display_text@common.text_edit_box_label": {
+                      "size": [
+                        "default",
+                        "default"
+                      ],
+                      "min_size": [
+                        "100% - 8px",
+                        0
+                      ],
+                      "offset": [
+                        -4,
+                        0
+                      ],
+                      "anchor_from": "right_middle",
+                      "anchor_to": "right_middle",
+                      "alpha": 0.0,
+                      "locked_alpha": 1.0,
+                      "locked_color": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                      ],
+                      "bindings": [
+                        {
+                          "binding_type": "$text_edit_box_content_binding_type",
+                          "binding_condition": "$text_edit_box_binding_condition",
+                          "binding_collection_name": "$text_edit_box_grid_collection_name",
+                          "binding_name": "$text_edit_box_content_binding_name",
+                          "binding_name_override": "#item_name"
+                        },
+                        {
+                          "binding_name": "#newline_refresh"
+                        },
+                        {
+                          "binding_type": "view",
+                          "source_property_name": "(not #text_edit_selected)",
+                          "target_property_name": "#enabled"
+                        }
+                      ],
+                      "$text_alpha": 0.0,
+                      "$locked_text_alpha": 1.0,
+                      "$disabled_alpha": 1.0
+                    }
+                  },
+                  {
+                    "visibility_panel": {
+                      "type": "panel",
+                      "controls": [
+                        {
+                          "place_holder_control@common.text_edit_box_place_holder_label": {
+                            "size": [
+                              "default",
+                              "default"
+                            ],
+                            "min_size": [
+                              "100% - 8px",
+                              0
+                            ],
+                            "offset": [
+                              -4,
+                              0
+                            ],
+                            "anchor_from": "right_middle",
+                            "anchor_to": "right_middle"
+                          }
+                        }
+                      ],
+                      "bindings": [
+                        {
+                          "binding_type": "view",
+                          "source_control_name": "display_text",
+                          "source_property_name": "(#item_name = '')",
+                          "target_property_name": "#visible",
+                          "resolve_sibling_scope": true
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "default": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_default",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": true
+        }
+      },
+      {
+        "hover": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_hover",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": false
+        }
+      },
+      {
+        "pressed": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_focused",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": false
+        }
+      },
+      {
+        "locked": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_disabled",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": false
+        }
+      }
+    ]
+  },
+  "search_input@PyreactBase.input": {
+    "$focus_enabled": false,
+    "$place_holder_text": "",
+    "max_length": 512,
+    "enabled_newline": false,
+    "controls": [
+      {
+        "centering_panel": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 3,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "search_icon": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/hbui/magnifying-glass_0_5x_icon-941c198c21242dfff5f5885019680016",
+                "layer": 4,
+                "size": [
+                  10,
+                  10
+                ],
+                "offset": [
+                  7,
+                  0
+                ],
+                "anchor_from": "left_middle",
+                "anchor_to": "left_middle"
+              }
+            },
+            {
+              "clipper_panel": {
+                "type": "panel",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100% - 26px",
+                  "100%"
+                ],
+                "offset": [
+                  18,
+                  0
+                ],
+                "clips_children": true,
+                "controls": [
+                  {
+                    "display_text@common.text_edit_box_label": {
+                      "size": [
+                        "default",
+                        "default"
+                      ],
+                      "min_size": [
+                        "100% - 8px",
+                        0
+                      ],
+                      "offset": [
+                        -4,
+                        0
+                      ],
+                      "anchor_from": "right_middle",
+                      "anchor_to": "right_middle",
+                      "alpha": 0.0,
+                      "locked_alpha": 1.0,
+                      "locked_color": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                      ],
+                      "bindings": [
+                        {
+                          "binding_type": "$text_edit_box_content_binding_type",
+                          "binding_condition": "$text_edit_box_binding_condition",
+                          "binding_collection_name": "$text_edit_box_grid_collection_name",
+                          "binding_name": "$text_edit_box_content_binding_name",
+                          "binding_name_override": "#item_name"
+                        },
+                        {
+                          "binding_name": "#newline_refresh"
+                        },
+                        {
+                          "binding_type": "view",
+                          "source_property_name": "(not #text_edit_selected)",
+                          "target_property_name": "#enabled"
+                        }
+                      ],
+                      "$text_alpha": 0.0,
+                      "$locked_text_alpha": 1.0,
+                      "$disabled_alpha": 1.0
+                    }
+                  },
+                  {
+                    "visibility_panel": {
+                      "type": "panel",
+                      "controls": [
+                        {
+                          "place_holder_control@common.text_edit_box_place_holder_label": {
+                            "size": [
+                              "default",
+                              "default"
+                            ],
+                            "min_size": [
+                              "100% - 8px",
+                              0
+                            ],
+                            "offset": [
+                              -4,
+                              0
+                            ],
+                            "anchor_from": "right_middle",
+                            "anchor_to": "right_middle"
+                          }
+                        }
+                      ],
+                      "bindings": [
+                        {
+                          "binding_type": "view",
+                          "source_control_name": "display_text",
+                          "source_property_name": "(#item_name = '')",
+                          "target_property_name": "#visible",
+                          "resolve_sibling_scope": true
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "default": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_default",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": true
+        }
+      },
+      {
+        "hover": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_hover",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": false
+        }
+      },
+      {
+        "pressed": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_focused",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": false
+        }
+      },
+      {
+        "locked": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_disabled",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": false
+        }
+      }
+    ]
+  },
+  "multiline_input@PyreactBase.input": {
+    "$focus_enabled": false,
+    "$place_holder_text": "",
+    "max_length": 4096,
+    "enabled_newline": true,
+    "controls": [
+      {
+        "centering_panel": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 3,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "clipper_panel": {
+                "type": "panel",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100% - 14px",
+                  "100%"
+                ],
+                "offset": [
+                  7,
+                  0
+                ],
+                "clips_children": true,
+                "controls": [
+                  {
+                    "display_text@common.text_edit_box_label": {
+                      "size": [
+                        "100% - 6px",
+                        "100% - 6px"
+                      ],
+                      "offset": [
+                        3,
+                        3
+                      ],
+                      "anchor_from": "top_left",
+                      "anchor_to": "top_left",
+                      "alpha": 0.0,
+                      "locked_alpha": 1.0,
+                      "locked_color": [
+                        1.0,
+                        1.0,
+                        1.0,
+                        1.0
+                      ],
+                      "bindings": [
+                        {
+                          "binding_type": "$text_edit_box_content_binding_type",
+                          "binding_condition": "$text_edit_box_binding_condition",
+                          "binding_collection_name": "$text_edit_box_grid_collection_name",
+                          "binding_name": "$text_edit_box_content_binding_name",
+                          "binding_name_override": "#item_name"
+                        },
+                        {
+                          "binding_name": "#newline_refresh"
+                        },
+                        {
+                          "binding_type": "view",
+                          "source_property_name": "(not #text_edit_selected)",
+                          "target_property_name": "#enabled"
+                        }
+                      ],
+                      "$text_alpha": 0.0,
+                      "$locked_text_alpha": 1.0,
+                      "$disabled_alpha": 1.0
+                    }
+                  },
+                  {
+                    "visibility_panel": {
+                      "type": "panel",
+                      "controls": [
+                        {
+                          "place_holder_control@common.text_edit_box_place_holder_label": {
+                            "size": [
+                              "100% - 6px",
+                              "100% - 6px"
+                            ],
+                            "offset": [
+                              3,
+                              3
+                            ],
+                            "anchor_from": "top_left",
+                            "anchor_to": "top_left"
+                          }
+                        }
+                      ],
+                      "bindings": [
+                        {
+                          "binding_type": "view",
+                          "source_control_name": "display_text",
+                          "source_property_name": "(#item_name = '')",
+                          "target_property_name": "#visible",
+                          "resolve_sibling_scope": true
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "default": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_default",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": true
+        }
+      },
+      {
+        "hover": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_hover",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": false
+        }
+      },
+      {
+        "pressed": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_focused",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": false
+        }
+      },
+      {
+        "locked": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_disabled",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ],
+          "visible": false
+        }
+      }
+    ]
+  },
+  "readonly_input@PyreactBase.panel": {
+    "controls": [
+      {
+        "background": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_disabled",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ]
+        }
+      },
+      {
+        "centering_panel": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 2,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "clipper_panel": {
+                "type": "panel",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100% - 14px",
+                  "100%"
+                ],
+                "offset": [
+                  7,
+                  0
+                ],
+                "clips_children": true,
+                "controls": []
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "readonly_search_input@PyreactBase.panel": {
+    "controls": [
+      {
+        "background": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_disabled",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ]
+        }
+      },
+      {
+        "centering_panel": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 2,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "search_icon": {
+                "type": "image",
+                "texture": "textures/pyreact_ore/hbui/magnifying-glass_0_5x_icon-941c198c21242dfff5f5885019680016",
+                "layer": 4,
+                "size": [
+                  10,
+                  10
+                ],
+                "offset": [
+                  7,
+                  0
+                ],
+                "anchor_from": "left_middle",
+                "anchor_to": "left_middle"
+              }
+            },
+            {
+              "clipper_panel": {
+                "type": "panel",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100% - 26px",
+                  "100%"
+                ],
+                "offset": [
+                  18,
+                  0
+                ],
+                "clips_children": true,
+                "controls": []
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "readonly_multiline_input@PyreactBase.panel": {
+    "controls": [
+      {
+        "background": {
+          "type": "image",
+          "texture": "textures/pyreact_ore/skin/field_disabled",
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "keep_ratio": false,
+          "nineslice_size": [
+            2,
+            3,
+            2,
+            2
+          ]
+        }
+      },
+      {
+        "centering_panel": {
+          "type": "panel",
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "layer": 2,
+          "size": [
+            "100%",
+            "100%"
+          ],
+          "controls": [
+            {
+              "clipper_panel": {
+                "type": "panel",
+                "anchor_from": "top_left",
+                "anchor_to": "top_left",
+                "size": [
+                  "100% - 14px",
+                  "100%"
+                ],
+                "offset": [
+                  7,
+                  0
+                ],
+                "clips_children": true,
+                "controls": []
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

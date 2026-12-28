@@ -43,7 +43,7 @@ pyreact-ore-ui/ (branch: v2)
 | **4** | 全新完整离线 Ore UI 框架 + 原版离线 Mock 渲染定标 | 已完成 | `offline/`（9 协议网关 + 原版 347 Schema 0 报错 Harness + 独立 TS/React 框架与中文工作台 + `generated/` + 步骤 7 资产管线抢跑） |
 | **5** | 集合 T1 全量基础元素离线实现与网页展台（逐像素验收） | 已完成 | `offline/src/components/`（272 / 272 全量 T1 元素，0 TS 报错，0 断图/404/原生滚动条）+ 中文交互展台 |
 | **6** | 集合 T2 全量实装界面模板离线实现与网页展台（逐像素验收） | 已完成（已冻结为只读基准） | `offline/src/templates/`（216 / 216 模板）+ 原版 Harness 双模式全量设置页 + [步骤 7 前全量质检报告](PRE_STEP7_AUDIT.md)（全门禁绿灯） |
-| **7** | 基于 MCDK + PyreactMC 重写 `pyreact-ore-ui`（逐像素验收） | 进行中（方案 1+A） | 资产打包 `resource_pack/` + `oreui/`（Py2.7 T1 组件底座 + T2 全覆盖模板）+ 双层自动化校验（A 层离线单测 + B 层常驻网易 3.11 像素回归） |
+| **7** | 基于 MCDK + PyreactMC 重写 `pyreact-ore-ui`（逐像素验收） | 进行中（按权威执行规范推进） | 详见 **[步骤 7 逐像素一致完整实施方案](STEP7_EXECUTION_PLAN.md)**：资产打包 `resource_pack/` + `oreui/`（Py2.7 272 项 T1 + 216 项 T2 全覆盖）+ 纯后台 3-Up `tol=0` 逐像素验收 |
 
 ---
 

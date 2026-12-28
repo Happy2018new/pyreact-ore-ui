@@ -1,0 +1,362 @@
+# -*- coding: utf-8 -*-
+# pylint: disable=unexpected-keyword-arg,E1123
+"""Ore UI v2 Pre-Composited Selection components (30x16 Switch, Checkbox, Diamond Radio, Segmented).
+
+Implements Section 3.2 of `docs/STEP7_EXECUTION_PLAN.md`:
+  - `OreSwitch` & `HardcoreSwitch`: exact `30x16` logical px pre-composited skins with
+    `16x16` protruding 3D thumb (`2px` above `30x14` track), `I` / `O` glyphs, and zero
+    parent group-opacity bleed!
+  - `OreCheckbox` (`12x12`) & `OreRadio` (`12x12` pixel-accurate **diamond** silhouette).
+  - `OreSegmentedControl`: `NativeOreJoinedRow` with `-1px` shared border & `segment_*` skins.
+"""
+
+from functools import partial
+
+from ..core._button import NativeOrePressable
+from ..core._joined import NativeOreJoinedRow
+from ..core._skins import skin_image
+from ..core.pyreact_bridge import get_pyreact
+from ..core.theme import palette_color
+from ..tokens.spacing import LAYOUT
+from ._utils import merge_style, to_text_str
+from .media import OreImage
+from .typography import OreCaption, OreLabel, OreText
+
+pr = get_pyreact()
+
+_ROW_HIT_SKINS = {
+    "default": "transparent",
+    "hover": "transparent",
+    "pressed": "transparent",
+    "disabled": "transparent",
+}
+
+
+def _toggle_cb(checked, on_change):
+    if callable(on_change):
+        on_change(not bool(checked))
+
+
+@pr.Component
+def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **options):
+    """Exact `30x16` Bedrock 1.26.71 Ore UI switch with protruding `16x16` 3D thumb."""
+    is_on = bool(checked)
+    is_dis = bool(disabled)
+    hardcore = bool(options.get("hardcore", False))
+    base = "hardcore_switch" if hardcore else "switch"
+    prefix = "%s_%s" % (base, "on" if is_on else "off")
+    if hardcore:
+        snd = "ui.hardcore_disable" if is_on else "ui.hardcore_enable"
+    else:
+        snd = options.get("sound", "random.click")
+
+    return NativeOrePressable(
+        skinPrefix=prefix,
+        disabled=is_dis,
+        visualState=options.get("visualState", None),
+        pressOffset=0.0,
+        sound=snd,
+        onClick=partial(_toggle_cb, is_on, onChange),
+        style=merge_style(
+            pr.Style(
+                width=LAYOUT["switch_width"],
+                height=LAYOUT["switch_height"],
+                flexShrink=0,
+            ),
+            style,
+        ),
+    )
+
+
+@pr.Component
+def HardcoreSwitch(checked=False, onChange=None, disabled=False, style=None, **options):
+    """Bedrock HardcoreModeSwitch (`30x16` red track + hardcore audio, or full option row)."""
+    is_on = bool(checked)
+    title = options.get("title", "")
+    description = options.get("description", "")
+
+    sw = OreSwitch(
+        checked=is_on,
+        onChange=onChange,
+        disabled=disabled,
+        hardcore=True,
+        visualState=options.get("visualState", None),
+        style=None if (title or description) else style,
+    )
+    if not title and not description:
+        return sw
+
+    heart_tex = "hbui/hardcore-heart" if is_on else "hbui/hardcore-heart-engraved"
+    copy_col = []
+    if title:
+        copy_col.append(OreLabel(content=title, disabled=disabled))
+    if description:
+        copy_col.append(OreCaption(content=description))
+
+    return pr.Panel(
+        style=merge_style(
+            pr.Style(
+                width="100%",
+                minHeight=LAYOUT["option_row_min_height"],
+                paddingHorizontal=12.0,
+                paddingVertical=6.0,
+                flexDirection=pr.FlexDirection.row,
+                alignItems=pr.AlignItems.center,
+                justifyContent=pr.JustifyContent.space_between,
+                gap=8.0,
+            ),
+            style,
+        ),
+        children=[
+            pr.Panel(
+                style=pr.Style(
+                    flexGrow=1,
+                    flexShrink=1,
+                    flexDirection=pr.FlexDirection.row,
+                    alignItems=pr.AlignItems.center,
+                    gap=6.0,
+                ),
+                children=[
+                    OreImage(textureId=heart_tex, style=pr.Style(width=12.0, height=12.0, flexShrink=0)),
+                    pr.Panel(
+                        style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column),
+                        children=copy_col,
+                    ),
+                ],
+            ),
+            sw,
+        ],
+    )
+
+
+@pr.Component
+def OreCheckbox(checked=False, onChange=None, label=None, style=None, **options):
+    """Bedrock `12x12` checkbox backed by pre-composited `checkbox_{on,off}_*` skins."""
+    is_on = bool(checked)
+    is_dis = bool(options.get("disabled", False))
+    vstate = options.get("visualState", None)
+    prefix = "checkbox_on" if is_on else "checkbox_off"
+
+    box_btn = NativeOrePressable(
+        skinPrefix=prefix,
+        disabled=is_dis,
+        visualState=vstate,
+        pressOffset=0.0,
+        sound="random.click",
+        onClick=partial(_toggle_cb, is_on, onChange),
+        style=pr.Style(width=LAYOUT["checkbox_size"], height=LAYOUT["checkbox_size"], flexShrink=0),
+    )
+    if label is None or label == "":
+        return pr.Panel(style=style, children=box_btn) if style is not None else box_btn
+
+    st_suffix = "disabled" if is_dis else (vstate if vstate in ("hover", "pressed") else "default")
+    return NativeOrePressable(
+        skins=_ROW_HIT_SKINS,
+        disabled=is_dis,
+        visualState=vstate,
+        pressOffset=0.0,
+        sound="random.click",
+        onClick=partial(_toggle_cb, is_on, onChange),
+        style=merge_style(pr.Style(flexShrink=0), style),
+        children=pr.Panel(
+            style=pr.Style(
+                flexDirection=pr.FlexDirection.row,
+                alignItems=pr.AlignItems.center,
+                gap=6.0,
+            ),
+            children=[
+                skin_image(
+                    "%s_%s" % (prefix, st_suffix),
+                    style=pr.Style(width=LAYOUT["checkbox_size"], height=LAYOUT["checkbox_size"], flexShrink=0),
+                ),
+                OreText(
+                    content=label,
+                    variant="row_title",
+                    color=palette_color("secondary_grey" if is_dis else "white"),
+                    singleLine=True,
+                ),
+            ],
+        ),
+    )
+
+
+def _select_cb(on_select):
+    if callable(on_select):
+        on_select()
+
+
+@pr.Component
+def OreRadio(selected=False, onSelect=None, label=None, style=None, **options):
+    """Bedrock `12x12` **diamond** radio indicator backed by `radio_{on,off}_*` skins."""
+    is_sel = bool(selected or options.get("checked", False))
+    sel_cb = onSelect if onSelect is not None else options.get("onChange", None)
+    is_dis = bool(options.get("disabled", False))
+    vstate = options.get("visualState", None)
+    prefix = "radio_on" if is_sel else "radio_off"
+
+    box_btn = NativeOrePressable(
+        skinPrefix=prefix,
+        disabled=is_dis,
+        visualState=vstate,
+        pressOffset=0.0,
+        sound="random.click",
+        onClick=partial(_select_cb, sel_cb),
+        style=pr.Style(width=LAYOUT["radio_size"], height=LAYOUT["radio_size"], flexShrink=0),
+    )
+    if label is None or label == "":
+        return pr.Panel(style=style, children=box_btn) if style is not None else box_btn
+
+    st_suffix = "disabled" if is_dis else (vstate if vstate in ("hover", "pressed") else "default")
+    return NativeOrePressable(
+        skins=_ROW_HIT_SKINS,
+        disabled=is_dis,
+        visualState=vstate,
+        pressOffset=0.0,
+        sound="random.click",
+        onClick=partial(_select_cb, sel_cb),
+        style=merge_style(pr.Style(flexShrink=0), style),
+        children=pr.Panel(
+            style=pr.Style(
+                flexDirection=pr.FlexDirection.row,
+                alignItems=pr.AlignItems.center,
+                gap=6.0,
+            ),
+            children=[
+                skin_image(
+                    "%s_%s" % (prefix, st_suffix),
+                    style=pr.Style(width=LAYOUT["radio_size"], height=LAYOUT["radio_size"], flexShrink=0),
+                ),
+                OreText(
+                    content=label,
+                    variant="row_title",
+                    color=palette_color("secondary_grey" if is_dis else "white"),
+                    singleLine=True,
+                ),
+            ],
+        ),
+    )
+
+
+def _normalize_choice_option(opt):
+    if isinstance(opt, dict):
+        val = opt.get("value", opt.get("label"))
+        lbl = opt.get("label", to_text_str(val))
+        return (val, lbl, bool(opt.get("disabled", False)))
+    if isinstance(opt, (list, tuple)) and len(opt) >= 2:
+        return (opt[1], opt[0], False)
+    return (opt, to_text_str(opt), False)
+
+
+def _emit_choice(on_change, opt_value):
+    if callable(on_change):
+        on_change(opt_value)
+
+
+@pr.Component
+def OreRadioGroup(options=None, value=None, onChange=None, style=None, **extra):
+    """Vertical group of diamond `OreRadio` items bound via `functools.partial`."""
+    group_disabled = bool(extra.get("disabled", False))
+    gap = float(extra.get("gap", 4.0))
+    items = []
+    for idx, raw_opt in enumerate(options or ()):
+        opt_val, opt_label, opt_disabled = _normalize_choice_option(raw_opt)
+        items.append(
+            OreRadio(
+                key="radio_" + str(idx),
+                selected=(value == opt_val),
+                onSelect=partial(_emit_choice, onChange, opt_val),
+                label=opt_label,
+                disabled=(group_disabled or opt_disabled),
+            )
+        )
+
+    return pr.Panel(
+        style=merge_style(
+            pr.Style(
+                flexDirection=pr.FlexDirection.column,
+                alignItems=pr.AlignItems.flex_start,
+                flexShrink=0,
+                gap=gap,
+            ),
+            style,
+        ),
+        children=items,
+    )
+
+
+def _build_segment_btn(idx, raw_opt, value, cfg):
+    opt_val, opt_label, opt_dis = _normalize_choice_option(raw_opt)
+    is_sel = value == opt_val
+    is_dis = cfg["disabled"] or opt_dis
+    base_h = cfg["height"]
+    seg_h = max(16.0, base_h - 2.0) if is_sel else base_h
+    lip = 0.0 if is_sel else 2.0
+    ink = palette_color("border_light" if is_dis else ("white" if is_sel else "text_dark"))
+    vstate = raw_opt.get("visualState", cfg["vstate"]) if isinstance(raw_opt, dict) else cfg["vstate"]
+
+    face_children = [
+        OreText(content=opt_label, variant="button", color=ink, align=pr.TextAlignment.center, singleLine=True),
+    ]
+    if is_sel:
+        face_children.append(
+            pr.Panel(
+                style=pr.Style(
+                    position=pr.Position.absolute,
+                    left=0.0,
+                    right=0.0,
+                    bottom=1.0,
+                    height=1.0,
+                    alignItems=pr.AlignItems.center,
+                ),
+                children=pr.Image(color=palette_color("white"), style=pr.Style(width=24.0, height=1.0)),
+            )
+        )
+
+    return NativeOrePressable(
+        key="seg_" + str(idx),
+        skinPrefix="segment_selected" if is_sel else "segment",
+        disabled=is_dis,
+        visualState=vstate,
+        pressOffset=lip,
+        sound=None if is_sel else "random.click",
+        onClick=None if is_sel else partial(_emit_choice, cfg["on_change"], opt_val),
+        style=pr.Style(
+            flexGrow=1, flexShrink=0, flexBasis=0, height=seg_h,
+            marginTop=2.0 if is_sel else 0.0,
+            marginLeft=-1.0 if idx > 0 else 0.0,
+            zIndex=2 if is_sel else 1,
+        ),
+        children=pr.Panel(
+            style=pr.Style(
+                width="100%", height="100%", paddingBottom=lip, paddingHorizontal=6.0,
+                alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center,
+            ),
+            children=face_children,
+        ),
+    )
+
+
+@pr.Component
+def OreSegmentedControl(options=None, value=None, onChange=None, style=None, **extra):
+    """Joined horizontal segmented toggle group (`30px` unselected / `28px` + `24x1` white bar selected)."""
+    height = float(extra.get("height", 30.0))
+    cfg = {
+        "disabled": bool(extra.get("disabled", False)),
+        "height": height,
+        "on_change": onChange,
+        "vstate": extra.get("visualState", None),
+    }
+    btns = [_build_segment_btn(idx, raw_opt, value, cfg) for idx, raw_opt in enumerate(options or ())]
+    return NativeOreJoinedRow(
+        style=merge_style(
+            pr.Style(
+                width="100%",
+                height=height,
+                flexDirection=pr.FlexDirection.row,
+                alignItems=pr.AlignItems.flex_end,
+                flexShrink=0,
+            ),
+            style,
+        ),
+        children=btns,
+    )

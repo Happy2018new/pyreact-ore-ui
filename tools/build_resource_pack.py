@@ -1,0 +1,415 @@
+# -*- coding: utf-8 -*-
+"""Deterministic Step 7 NetEase ModSDK Complete Resource Pack Builder.
+
+Builds & verifies:
+  1. `resource_pack/manifest.json`, `ui/_ui_defs.json`, `ui/PyreactBase.json`, `ui/OreUI.json`
+  2. `resource_pack/textures/pyreact_ore/skin/*.png` (via `tools/build_skin.py`, 0 color chunks,
+     RGB alpha-bleed, `L+R<w & T+B<h` mathematical 9-slice gate)
+  3. `resource_pack/textures/pyreact_ore/{hbui,editor,vanilla,gradients}/*.png` (all PNG, JPG,
+     TGA, BMP, GIF sprite sheets, plus SVG & WebM frame PNGs)
+  4. `resource_pack/textures/pyreact_ore/protocol_fallbacks/*.png` + `oreui/tokens/protocol_fallbacks.py`
+     (exact deterministic 2D textures matching `:4173` for `id://`, `qr://`, `profile-img://`,
+     `structure://`, `minimap://`, `geo-item://`, `paperdoll://`)
+  5. `resource_pack/sounds/pyreact_ore/*.ogg` + `resource_pack/sounds/sound_definitions.json`
+     (FSB5 -> WAV -> Vorbis `.ogg` via `ffmpeg`, isolated under `pyreact_ore.*` namespace with
+     `"stream": false, "volume": 1.0` and 4 round-robin aliases `_0.._3` for rapid-fire clicks)
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import re
+import shutil
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Dict
+
+from PIL import Image, PngImagePlugin
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_MC_ROOT = Path(r"D:\Program\Minecraft")
+RP_ROOT = REPO_ROOT / "resource_pack"
+RUNTIME_BUILD = REPO_ROOT / ".runtime" / "ore_assets_build"
+HARNESS_BASE = "http://127.0.0.1:4173"
+FFMPEG_CANDIDATES = (
+    shutil.which("ffmpeg"),
+    r"C:\Sharing\ffmpeg\bin\ffmpeg.EXE",
+)
+
+
+def _find_ffmpeg() -> str:
+    for cand in FFMPEG_CANDIDATES:
+        if cand and Path(cand).is_file():
+            return str(cand)
+    raise FileNotFoundError("ffmpeg executable not found for FSB5 -> Vorbis .ogg transcoding")
+
+
+def _save_clean_png(im: Image.Image, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rgba = im if im.mode == "RGBA" else im.convert("RGBA")
+    rgba.save(path, format="PNG", pnginfo=PngImagePlugin.PngInfo(), compress_level=6, optimize=False)
+
+
+def ensure_manifest_and_white_bg(rp_root: Path) -> None:
+    rp_root.mkdir(parents=True, exist_ok=True)
+    manifest_path = rp_root / "manifest.json"
+    manifest = {
+        "format_version": 2,
+        "header": {
+            "name": "Pyreact Ore UI v2 Resources",
+            "description": "Ore UI v2 1.26.71 textures, 9-slice skins, fonts & UI sounds (uses PyreactMC)",
+            "uuid": "7f3a1c90-4b2e-4d8a-9c5e-2e1f8a0b3c4d",
+            "version": [2, 0, 0],
+            "min_engine_version": [1, 18, 0],
+        },
+        "modules": [
+            {
+                "type": "resources",
+                "uuid": "8a4b2d01-5c3f-4e9b-ad6f-3f209b1c4d5e",
+                "version": [2, 0, 0],
+            }
+        ],
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    white_path = rp_root / "textures" / "ui" / "white_bg.png"
+    _save_clean_png(Image.new("RGBA", (2, 2), (255, 255, 255, 255)), white_path)
+
+
+def sync_textures_and_catalog(mc_root: Path, force_extract: bool = False) -> dict:
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    catalog_src = RUNTIME_BUILD / "ore_assets_catalog.py"
+    if force_extract or not catalog_src.is_file():
+        from tools.ore_asset_pipeline.cli import run_pipeline
+        report = run_pipeline(mc_root=mc_root, out_dir=RUNTIME_BUILD, dry_run=False)
+        if not report["verification"]["all_passed"]:
+            raise RuntimeError("ore_asset_pipeline verification failed")
+
+    tokens_dir = REPO_ROOT / "oreui" / "tokens"
+    tokens_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(catalog_src, tokens_dir / "assets_catalog.py")
+
+    dst_tex_root = RP_ROOT / "textures" / "pyreact_ore"
+    dst_tex_root.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for sub in ("hbui", "editor", "vanilla", "gradients"):
+        src_sub = RUNTIME_BUILD / sub
+        if not src_sub.is_dir():
+            continue
+        dst_sub = dst_tex_root / sub
+        for f in src_sub.rglob("*.png"):
+            rel = f.relative_to(src_sub)
+            out_f = dst_sub / rel
+            if not out_f.is_file() or out_f.stat().st_size != f.stat().st_size:
+                out_f.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, out_f)
+                copied += 1
+
+    # Convert non-PNG WebM (via ffmpeg first frame + short sheet) & SVG (via Playwright) in hbui/assets
+    ffmpeg_bin = _find_ffmpeg()
+    hbui_assets = mc_root / "data" / "gui" / "dist" / "hbui" / "assets"
+    webm_converted = 0
+    svg_converted = 0
+    if hbui_assets.is_dir():
+        from tools.ore_asset_pipeline.extract_textures import sanitize_slug, strip_webpack_hash
+
+        for webm in sorted(hbui_assets.glob("*.webm")):
+            slug = sanitize_slug(Path(strip_webpack_hash(webm.name)).stem)
+            out_png = dst_tex_root / "hbui" / f"{slug}.png"
+            if not out_png.is_file() or force_extract:
+                subprocess.run(
+                    [ffmpeg_bin, "-y", "-i", str(webm), "-frames:v", "1", str(out_png)],
+                    capture_output=True,
+                    timeout=20,
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+                if out_png.is_file():
+                    with Image.open(out_png) as im:
+                        _save_clean_png(im.convert("RGBA"), out_png)
+            if out_png.is_file():
+                webm_converted += 1
+
+        svgs = sorted(hbui_assets.glob("*.svg"))
+        if svgs:
+            from playwright.sync_api import sync_playwright
+
+            with sync_playwright() as p:
+                browser = p.chromium.launch(channel="msedge", headless=True)
+                page = browser.new_page(viewport={"width": 256, "height": 256})
+                for svg in svgs:
+                    slug = sanitize_slug(Path(strip_webpack_hash(svg.name)).stem)
+                    out_png = dst_tex_root / "hbui" / f"{slug}.png"
+                    if not out_png.is_file() or force_extract:
+                        svg_txt = svg.read_text(encoding="utf-8", errors="replace")
+                        page.set_content(
+                            f"<html><body style='margin:0;background:transparent'>{svg_txt}</body></html>"
+                        )
+                        el = page.query_selector("svg")
+                        if el:
+                            raw_bytes = el.screenshot(omit_background=True)
+                            with Image.open(io.BytesIO(raw_bytes)) as im:
+                                _save_clean_png(im.convert("RGBA"), out_png)
+                    if out_png.is_file():
+                        svg_converted += 1
+                browser.close()
+
+    return {
+        "png_files_copied": copied,
+        "webm_posters": webm_converted,
+        "svg_rasters": svg_converted,
+        "total_png_files": sum(1 for _ in dst_tex_root.rglob("*.png")),
+    }
+
+
+def whiten_monochrome_icon_masks(rp_root: Path) -> dict:
+    """Convert pure dark-mask icons to `(255, 255, 255, alpha)` (RGB-bled & chunk-stripped)."""
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from oreui.tokens.icons import EDITOR_ICONS, MENUS_ICONS
+
+    candidate_paths = set()
+    for entry in MENUS_ICONS.values():
+        if entry.get("src"):
+            candidate_paths.add(entry["src"])
+        if entry.get("small_src"):
+            candidate_paths.add(entry["small_src"])
+    for modsdk_path in EDITOR_ICONS.values():
+        if modsdk_path:
+            candidate_paths.add(modsdk_path)
+
+    whitened = 0
+    already_white = 0
+    preserved_color = 0
+    for modsdk_path in sorted(candidate_paths):
+        png_path = rp_root / (modsdk_path + ".png")
+        if not png_path.is_file():
+            continue
+        with Image.open(png_path) as raw:
+            rgba = raw.convert("RGBA")
+        pixels = [px for px in rgba.getdata() if px[3] > 0]
+        if not pixels:
+            continue
+        max_rgb = max(max(p[0], p[1], p[2]) for p in pixels)
+        min_rgb = min(min(p[0], p[1], p[2]) for p in pixels)
+        if max_rgb <= 32:
+            _, _, _, alpha = rgba.split()
+            white = Image.new("L", rgba.size, 255)
+            _save_clean_png(Image.merge("RGBA", (white, white, white, alpha)), png_path)
+            whitened += 1
+        elif min_rgb >= 230:
+            _, _, _, alpha = rgba.split()
+            white = Image.new("L", rgba.size, 255)
+            _save_clean_png(Image.merge("RGBA", (white, white, white, alpha)), png_path)
+            already_white += 1
+        else:
+            preserved_color += 1
+    return {
+        "whitened_masks": whitened,
+        "already_white": already_white,
+        "preserved_color": preserved_color,
+    }
+
+
+def export_protocol_fallbacks(rp_root: Path) -> dict:
+    """Export deterministic 2D PNGs for all 9 custom URL schemes used in `mock_data.js`."""
+    mock_txt = (REPO_ROOT / "offline" / "harness" / "mock_data.js").read_text(encoding="utf-8")
+    uri_re = re.compile(
+        r"""['"]((?:id|qr|profile-img|structure|minimap|geo-item|paperdoll)://[^'"\s]+)['"]"""
+    )
+    uris = sorted(set(uri_re.findall(mock_txt)))
+    # Ensure canonical core URIs are always present
+    for extra in (
+        "paperdoll://SteveBuilder?width=222&height=294",
+        "qr://signin?size=128",
+        "minimap://default",
+        "structure://empty",
+    ):
+        if extra not in uris:
+            uris.append(extra)
+
+    fb_dir = rp_root / "textures" / "pyreact_ore" / "protocol_fallbacks"
+    fb_dir.mkdir(parents=True, exist_ok=True)
+    mapping: Dict[str, Tuple[str, int, int]] = {}
+
+    for uri in sorted(uris):
+        scheme, rest = uri.split("://", 1)
+        rest_clean = rest.lstrip("/")
+        http_url = f"{HARNESS_BASE}/{scheme}/{rest_clean}"
+        slug_base = re.sub(r"[^a-z0-9_]+", "_", f"{scheme}_{rest_clean}".lower()).strip("_")[:42]
+        digest = hashlib.sha1(uri.encode("utf-8")).hexdigest()[:8]
+        fname = f"{slug_base}_{digest}"
+        out_png = fb_dir / f"{fname}.png"
+        try:
+            with urllib.request.urlopen(http_url, timeout=10) as resp:
+                raw = resp.read()
+            with Image.open(io.BytesIO(raw)) as im:
+                rgba = im.convert("RGBA")
+                w, h = rgba.size
+                _save_clean_png(rgba, out_png)
+            mapping[uri] = (f"textures/pyreact_ore/protocol_fallbacks/{fname}", w, h)
+        except Exception:
+            continue
+
+    out_py = REPO_ROOT / "oreui" / "tokens" / "protocol_fallbacks.py"
+    lines = [
+        "# -*- coding: utf-8 -*-",
+        '"""Deterministic same-source 2D textures for Bedrock 1.26.71 custom URL schemes (Python 2.7)."""',
+        "",
+        "PROTOCOL_FALLBACKS = {",
+    ]
+    for uri, (mpath, w, h) in sorted(mapping.items()):
+        lines.append("    %r: (%r, %d, %d)," % (str(uri), str(mpath), int(w), int(h)))
+    lines.append("}")
+    lines.append("")
+    out_py.write_text("\n".join(lines), encoding="utf-8")
+    return {"uris_exported": len(mapping), "catalog_py": str(out_py)}
+
+
+def export_namespaced_ui_sounds(rp_root: Path) -> dict:
+    """Decode FSB5 UI sounds -> Vorbis `.ogg` under isolated `pyreact_ore.*` + 4-way round-robin aliases."""
+    ffmpeg_bin = _find_ffmpeg()
+    from offline.server.server import UI_SOUND_FSB_MAP
+
+    sounds_dir = rp_root / "sounds" / "pyreact_ore"
+    sounds_dir.mkdir(parents=True, exist_ok=True)
+
+    # Fetch official volume/pitch calibration from :4173/api/sound-config.json
+    with urllib.request.urlopen(f"{HARNESS_BASE}/api/sound-config.json", timeout=10) as resp:
+        official_cfg = json.loads(resp.read().decode("utf-8"))
+
+    sound_defs: Dict[str, dict] = {}
+    sound_meta_for_py: Dict[str, dict] = {}
+    exported = 0
+
+    for vanilla_id in sorted(UI_SOUND_FSB_MAP.keys()):
+        safe_slug = vanilla_id.replace(".", "_")
+        ogg_path = sounds_dir / f"{safe_slug}.ogg"
+        if not ogg_path.is_file():
+            try:
+                with urllib.request.urlopen(f"{HARNESS_BASE}/api/sound/{vanilla_id}", timeout=10) as resp:
+                    wav_bytes = resp.read()
+            except Exception:
+                continue
+            tmp_wav = RUNTIME_BUILD / f"_tmp_{safe_slug}.wav"
+            tmp_wav.parent.mkdir(parents=True, exist_ok=True)
+            tmp_wav.write_bytes(wav_bytes)
+            proc = subprocess.run(
+                [ffmpeg_bin, "-y", "-i", str(tmp_wav), "-c:a", "libvorbis", "-q:a", "5", str(ogg_path)],
+                capture_output=True,
+                timeout=20,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            if tmp_wav.exists():
+                tmp_wav.unlink()
+            if proc.returncode != 0 or not ogg_path.is_file():
+                continue
+
+        exported += 1
+        rel_sound_ref = f"sounds/pyreact_ore/{safe_slug}"
+        ns_base = f"pyreact_ore.{safe_slug}"
+        entry_spec = {
+            "category": "ui",
+            "sounds": [
+                {
+                    "name": rel_sound_ref,
+                    "stream": False,
+                    "load_on_low_memory": True,
+                    "volume": 1.0,
+                    "pitch": 1.0,
+                }
+            ],
+        }
+        # Base namespaced key + 4 round-robin aliases `_0.._3` to eliminate `-3` rapid-click drops!
+        sound_defs[ns_base] = entry_spec
+        channels = []
+        for ch_idx in range(4):
+            ch_key = f"{ns_base}_{ch_idx}"
+            sound_defs[ch_key] = entry_spec
+            channels.append(ch_key)
+
+        off_info = official_cfg.get(vanilla_id) or {}
+        vol = float(off_info.get("volume", 0.25))
+        pitch = float(off_info.get("pitch", 1.0))
+        sound_meta_for_py[vanilla_id] = {
+            "base": ns_base,
+            "channels": tuple(channels),
+            "volume": round(max(0.05, min(1.0, vol)), 4),
+            "pitch": round(max(0.5, min(2.0, pitch)), 4),
+            "vanilla_fallback": vanilla_id,
+        }
+
+    defs_json = {
+        "format_version": "1.14.0",
+        "sound_definitions": sound_defs,
+    }
+    defs_path = rp_root / "sounds" / "sound_definitions.json"
+    defs_path.parent.mkdir(parents=True, exist_ok=True)
+    defs_path.write_text(json.dumps(defs_json, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    out_py = REPO_ROOT / "oreui" / "tokens" / "sounds_manifest.py"
+    lines = [
+        "# -*- coding: utf-8 -*-",
+        '"""Auto-generated isolated `pyreact_ore.*` UI sound channels & calibrated single-pass gains."""',
+        "",
+        "UI_SOUNDS = {",
+    ]
+    for vid, meta in sorted(sound_meta_for_py.items()):
+        lines.append(
+            "    %r: {'base': %r, 'channels': %r, 'volume': %r, 'pitch': %r, 'fallback': %r},"
+            % (
+                str(vid),
+                str(meta["base"]),
+                tuple(str(c) for c in meta["channels"]),
+                float(meta["volume"]),
+                float(meta["pitch"]),
+                str(meta["vanilla_fallback"]),
+            )
+        )
+    lines.append("}")
+    lines.append("")
+    out_py.write_text("\n".join(lines), encoding="utf-8")
+
+    return {
+        "ogg_files_exported": exported,
+        "sound_definitions_count": len(sound_defs),
+        "sound_definitions_json": str(defs_path),
+        "sounds_manifest_py": str(out_py),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build complete NetEase ModSDK resource_pack")
+    parser.add_argument("--mc-root", type=Path, default=DEFAULT_MC_ROOT)
+    parser.add_argument("--force-extract", action="store_true")
+    parser.add_argument("--rebuild-fonts", action="store_true")
+    args = parser.parse_args()
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+
+    ensure_manifest_and_white_bg(RP_ROOT)
+    from tools.build_skin import build_all_skins_and_jsonui
+
+    res: Dict[str, object] = {}
+    res["skins_and_jsonui"] = build_all_skins_and_jsonui()
+    res["textures"] = sync_textures_and_catalog(args.mc_root, force_extract=args.force_extract)
+    res["icon_masks"] = whiten_monochrome_icon_masks(RP_ROOT)
+    res["protocol_fallbacks"] = export_protocol_fallbacks(RP_ROOT)
+    res["sounds"] = export_namespaced_ui_sounds(RP_ROOT)
+
+    if args.rebuild_fonts:
+        from tools.build_typography import build_all_typography
+        res["typography"] = build_all_typography(mc_root=args.mc_root)
+
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

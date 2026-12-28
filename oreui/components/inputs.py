@@ -1,0 +1,679 @@
+# -*- coding: utf-8 -*-
+# pylint: disable=unexpected-keyword-arg,E1123
+"""Ore UI v2 Native-Backed Inputs (Slider, StepSlider, Portal Dropdown, TextField, TextArea, SearchBar).
+
+Implements Sections 3.4.3, 3.4.4, 3.5.1 of `docs/STEP7_EXECUTION_PLAN.md`:
+  - `OreSlider`: backed by `NativeOreSlider` (`6px` bar + `16x16` protruding 3D thumb +
+    `[8, width-8]` inset travel & discrete ticks + drag lock).
+  - `OreDropdown`: backed by `NativeOrePressable` (`btn_secondary` / `btn_neutral`, `h=24px`)
+    and `OrePortal` (`LAYERS["dropdown"] = 500`) so expanded menus NEVER clip inside
+    `ScrollView` and NEVER get pierced by `layer:100` scrollbars!
+  - `OreTextField` / `OreSearchBar` / `OreTextArea`: backed by `NativeOreInput` /
+    `NativeOreSearchInput` / `NativeOreMultilineInput` when editable, and isolated
+    `NativeOreReadOnly*` (`PanelPrimitive`, zero `text_edit_box`) when disabled or readOnly!
+"""
+
+from functools import partial
+
+from ..core._button import NativeOrePressable
+from ..core._input import (
+    NativeOreInput,
+    NativeOreMultilineInput,
+    NativeOreReadOnlyInput,
+    NativeOreReadOnlyMultilineInput,
+    NativeOreReadOnlySearchInput,
+    NativeOreSearchInput,
+)
+from ..core._joined import NativeOreJoinedRow
+from ..core._portal import (
+    OrePortal,
+    has_portal_host,
+    measure_control_global_rect,
+    pop_dropdown_dismiss,
+    push_dropdown_dismiss,
+)
+from ..core._skins import skin_image
+from ..core._slider import NativeOreSlider
+from ..core._text import NativeOreFieldText, NativeOreText
+from ..core.metrics import get_screen_size
+from ..core.pyreact_bridge import get_pyreact
+from ..core.theme import palette_color, rgba_to_color
+from ..tokens.spacing import LAYERS, LAYOUT
+from ..tokens.typography import OreFont
+from ._utils import merge_style, to_text_str
+from .button import CloseButton, OreButton
+from .media import OreIcon
+from .selection import OreSwitch
+from .typography import OreCaption, OreLabel, OreText
+
+pr = get_pyreact()
+
+_DROPDOWN_SEQ = [0]
+_SCRIM_SKINS = {
+    "default": "transparent",
+    "hover": "transparent",
+    "pressed": "transparent",
+    "disabled": "transparent",
+}
+
+
+def _clamp_slider_val(raw, min_v, max_v, step):
+    clamped = max(min_v, min(max_v, float(raw)))
+    if step and step > 0.0:
+        clamped = max(min_v, min(max_v, min_v + round((clamped - min_v) / step) * step))
+    return round(clamped, 4)
+
+
+def _format_slider_text(val, options):
+    explicit = options.get("valueText", options.get("valueLabel", None))
+    if explicit is not None and explicit != "":
+        return to_text_str(explicit)
+    digits = options.get("fixedDigits", None)
+    unit = to_text_str(options.get("unit", ""))
+    if digits is not None:
+        num_str = ("%." + str(int(digits)) + "f") % float(val)
+    elif abs(val - round(val)) < 0.0005:
+        num_str = str(int(round(val)))
+    else:
+        num_str = "%.2f" % float(val)
+    return num_str + unit
+
+
+def _on_slider_val(uncontrolled, set_internal, user_cb, next_v):
+    if uncontrolled:
+        set_internal(next_v)
+    if callable(user_cb):
+        user_cb(next_v)
+
+
+def _build_slider_title_row(heading, show_val, cur_val, disabled, options):
+    if not heading and not show_val:
+        return None
+    hdr_items = []
+    if heading:
+        hdr_items.append(OreLabel(content=heading, disabled=disabled))
+    if show_val:
+        hdr_items.append(
+            OreText(
+                content=_format_slider_text(cur_val, options),
+                variant="row_title",
+                color=palette_color("secondary_grey" if disabled else "white"),
+                singleLine=True,
+            )
+        )
+    return pr.Panel(
+        style=pr.Style(
+            width="100%",
+            flexDirection=pr.FlexDirection.row,
+            justifyContent=pr.JustifyContent.space_between,
+            alignItems=pr.AlignItems.center,
+            gap=4.0,
+        ),
+        children=hdr_items,
+    )
+
+
+@pr.Component
+def OreSlider(value=None, minValue=0.0, maxValue=100.0, onChange=None, style=None, **options):
+    """Bedrock 1.26.71 `NativeOreSlider` (`16px` thumb height, `6px` track, inset ticks)."""
+    min_v = float(minValue)
+    max_v = float(maxValue) if float(maxValue) > min_v else min_v + 1.0
+    internal_v, set_internal_v = pr.use_state(float(options.get("defaultValue", min_v)))
+
+    uncontrolled = value is None
+    raw_val = internal_v if uncontrolled else float(value)
+    step = float(options.get("step", 0.0) or 0.0)
+    steps = options.get("steps", None)
+    if steps is not None and int(steps) > 1 and step <= 0.0:
+        step = (max_v - min_v) / float(int(steps) - 1)
+    cur_val = _clamp_slider_val(raw_val, min_v, max_v, step)
+    disabled = bool(options.get("disabled", False))
+
+    heading = options.get("title", options.get("label", None))
+    has_val = bool(heading or options.get("valueText") or options.get("valueLabel"))
+    hdr = _build_slider_title_row(heading, bool(options.get("showValue", has_val)), cur_val, disabled, options)
+
+    rows = [hdr] if hdr is not None else []
+    if options.get("description", None):
+        rows.append(OreCaption(content=options["description"]))
+    if rows:
+        rows.append(pr.Panel(style=pr.Style(height=4.0, flexShrink=0)))
+    default_ticks = bool(steps is not None or (step > 0.0 and (max_v - min_v) / step <= 20.0))
+    show_ticks = bool(options["showSteps"]) if "showSteps" in options else default_ticks
+    rows.append(
+        pr.Panel(
+            style=pr.Style(
+                width="100%",
+                height=LAYOUT["slider_thumb_height"],
+                paddingHorizontal=LAYOUT["slider_inset"],
+                flexShrink=0,
+            ),
+            children=NativeOreSlider(
+                min=min_v, max=max_v, step=step, steps=steps, value=cur_val,
+                disabled=disabled, showTicks=show_ticks,
+                sound="random.click",
+                onChange=partial(_on_slider_val, uncontrolled, set_internal_v, onChange),
+                onChangeEnd=options.get("onChangeEnd", None),
+                style=pr.Style(width="100%", height=LAYOUT["slider_thumb_height"], flexShrink=0),
+            ),
+        )
+    )
+
+    return pr.Panel(
+        style=merge_style(pr.Style(width="100%", flexDirection=pr.FlexDirection.column, flexShrink=0, gap=0.0), style),
+        children=rows,
+    )
+
+
+def _normalize_step_opts(options):
+    result = []
+    for idx, item in enumerate(options or ()):
+        if isinstance(item, dict):
+            val = item.get("value", idx)
+            result.append((val, to_text_str(item.get("label", val))))
+        elif isinstance(item, (list, tuple)) and len(item) >= 2:
+            result.append((item[1], to_text_str(item[0])))
+        else:
+            result.append((item, to_text_str(item)))
+    return result
+
+
+def _on_step_idx(norm_opts, uncontrolled, set_idx, on_change, raw_idx):
+    if not norm_opts:
+        return
+    idx = max(0, min(len(norm_opts) - 1, int(round(raw_idx))))
+    if uncontrolled:
+        set_idx(idx)
+    if callable(on_change):
+        on_change(norm_opts[idx][0])
+
+
+@pr.Component
+def OreStepSlider(options=None, value=None, onChange=None, style=None, **extra):
+    """Discrete labeled step slider wrapping `OreSlider`."""
+    norm_opts = _normalize_step_opts(options)
+    internal_idx, set_internal_idx = pr.use_state(0)
+    uncontrolled = value is None
+
+    selected_idx = internal_idx
+    if not uncontrolled:
+        for idx, pair in enumerate(norm_opts):
+            if pair[0] == value:
+                selected_idx = idx
+                break
+        else:
+            if isinstance(value, (int, long, float)):
+                selected_idx = int(round(value))
+
+    count = len(norm_opts)
+    selected_idx = max(0, min(count - 1, selected_idx)) if count > 0 else 0
+    cur_label = norm_opts[selected_idx][1] if count > 0 else ""
+
+    return OreSlider(
+        value=float(selected_idx),
+        minValue=0.0,
+        maxValue=float(max(1, count - 1)),
+        steps=max(2, count),
+        showSteps=True,
+        valueText=cur_label,
+        showValue=extra.get("showValue", True),
+        title=extra.get("title", extra.get("label", None)),
+        description=extra.get("description", None),
+        disabled=bool(extra.get("disabled", False)),
+        onChange=partial(_on_step_idx, norm_opts, uncontrolled, set_internal_idx, onChange),
+        style=style,
+    )
+
+
+def _normalize_dropdown_opts(options):
+    out = []
+    for item in options or ():
+        if isinstance(item, dict):
+            val = item.get("value", item.get("label"))
+            out.append({
+                "value": val,
+                "label": to_text_str(item.get("label", val)),
+                "icon": item.get("icon", None),
+                "disabled": bool(item.get("disabled", False)),
+            })
+        elif isinstance(item, (list, tuple)) and len(item) >= 2:
+            out.append({"value": item[1], "label": to_text_str(item[0]), "icon": None, "disabled": False})
+        else:
+            out.append({"value": item, "label": to_text_str(item), "icon": None, "disabled": False})
+    return out
+
+
+def _select_dd_item(cfg, opt_val):
+    if cfg["uncontrolled"]:
+        cfg["set_val"](opt_val)
+    cfg["close_fn"]()
+    if callable(cfg["on_change"]):
+        cfg["on_change"](opt_val)
+
+
+def _build_dd_option_btn(idx, opt, is_sel, row_h, cfg):
+    opt_dis = opt["disabled"]
+    ink = palette_color("border_light" if opt_dis else "white")
+    return NativeOrePressable(
+        key="dd_opt_" + str(idx),
+        skinPrefix="btn_primary" if is_sel else "btn_neutral",
+        disabled=opt_dis,
+        pressOffset=0.0,
+        sound="random.click",
+        onClick=partial(_select_dd_item, cfg, opt["value"]),
+        style=pr.Style(width="100%", height=row_h, marginTop=-1.0 if idx > 0 else 0.0, flexShrink=0),
+        children=pr.Panel(
+            style=pr.Style(
+                width="100%", height="100%", paddingHorizontal=8.0,
+                flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+                justifyContent=pr.JustifyContent.space_between, gap=4.0,
+            ),
+            children=[
+                OreText(content=opt["label"], variant="button", color=ink, ellipsis=True),
+                OreIcon(name="checkmarkIconMedium", size=10.0, color=ink) if is_sel else None,
+            ],
+        ),
+    )
+
+
+def _build_portal_dd_menu(norm_opts, selected_val, rect, cfg):
+    gx, gy, gw, gh = rect
+    _sw, sh = get_screen_size()
+    row_h = 22.0
+    menu_h = min(132.0, max(row_h, len(norm_opts) * row_h + 2.0))
+    menu_w = max(96.0, gw if gw > 0 else 140.0)
+    if cfg.get("hosted", True):
+        left_x = gx
+        top_y = gy + gh + 1.0
+        if top_y + menu_h > sh - 4.0 and gy - menu_h - 1.0 >= 4.0:
+            top_y = gy - menu_h - 1.0
+    else:
+        left_x = 0.0
+        top_y = gh + 1.0
+
+    rows = [_build_dd_option_btn(idx, opt, opt["value"] == selected_val, row_h, cfg) for idx, opt in enumerate(norm_opts)]
+    scrim = NativeOrePressable(
+        key="dd_scrim", skins=_SCRIM_SKINS, pressOffset=0.0, sound=None, onClick=cfg["close_fn"],
+        style=pr.Style(position=pr.Position.absolute, left=0, top=0, width="100%", height="100%", zIndex=1),
+    )
+    menu_box = pr.Panel(
+        key="dd_box",
+        style=pr.Style(position=pr.Position.absolute, left=left_x, top=top_y, width=menu_w, flexDirection=pr.FlexDirection.column, zIndex=2),
+        children=[
+            skin_image("panel_elevated_dark", style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+            pr.Panel(style=pr.Style(width="100%", padding=1.0, flexDirection=pr.FlexDirection.column), children=rows),
+        ],
+    )
+    return [scrim, menu_box] if cfg.get("hosted", True) else [menu_box]
+
+
+def _build_dd_trigger(trig_ref, display_text, state_flags, extra, on_toggle):
+    is_open, disabled = state_flags
+    role = extra.get("role", "secondary")
+    skin_prefix = "btn_neutral" if role == "neutral" else "btn_secondary"
+    ink = palette_color("border_light" if disabled else ("white" if role == "neutral" else "text_dark"))
+    lip = 0.0 if is_open else LAYOUT["button_bevel_bottom"]
+    dd_h = float(extra.get("height", 25.0))
+    return NativeOrePressable(
+        ref=trig_ref,
+        skinPrefix=skin_prefix,
+        disabled=disabled,
+        visualState=extra.get("visualState", "pressed" if is_open else None),
+        pressOffset=lip,
+        sound="random.click",
+        onClick=on_toggle,
+        style=pr.Style(width="100%", height=dd_h, flexShrink=0),
+        children=pr.Panel(
+            style=pr.Style(
+                width="100%", height="100%", paddingLeft=8.0, paddingRight=8.0, paddingBottom=lip,
+                flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+                justifyContent=pr.JustifyContent.space_between, gap=4.0,
+            ),
+            children=[
+                OreText(content=display_text, variant="button", color=ink, ellipsis=True, style=pr.Style(flexGrow=1, flexShrink=1)),
+                OreIcon(name="ChevronUp" if is_open else "ChevronDown", size=12.0, color=ink),
+            ],
+        ),
+    )
+
+
+@pr.Component
+def OreDropdown(options=None, value=None, onChange=None, style=None, **extra):
+    """Bedrock 1.26.71 3D Dropdown trigger (`h=24px`) + top-level `OrePortal` menu (`layer=500`)."""
+    norm_opts = _normalize_dropdown_opts(options)
+    internal_val, set_internal_val = pr.use_state(extra.get("defaultValue", None))
+    internal_open, set_internal_open = pr.use_state(bool(extra.get("defaultOpen", False)))
+    rect_state, set_rect_state = pr.use_state((0.0, 0.0, 140.0, LAYOUT["input_height"]))
+    trig_ref = pr.use_ref(None)
+    pid_ref = pr.use_ref(None)
+    if pid_ref.current is None:
+        _DROPDOWN_SEQ[0] += 1
+        pid_ref.current = "dd_portal_%d" % _DROPDOWN_SEQ[0]
+
+    uncontrolled = value is None
+    selected_val = internal_val if uncontrolled else value
+    disabled = bool(extra.get("disabled", False))
+    ctrl_open = extra.get("isOpen", None)
+    is_open = False if disabled else (internal_open if ctrl_open is None else bool(ctrl_open))
+    on_open_change = extra.get("onOpenChange", None)
+    hosted = has_portal_host()
+
+    def _close_menu():
+        set_internal_open(False)
+        if callable(on_open_change):
+            on_open_change(False)
+
+    def _sync_esc():
+        return (lambda tok=push_dropdown_dismiss(_close_menu): pop_dropdown_dismiss(tok)) if is_open else None
+
+    pr.use_effect(_sync_esc, (is_open,))
+
+    def _toggle_open():
+        nxt = not is_open
+        if nxt and trig_ref.current is not None:
+            set_rect_state(measure_control_global_rect(trig_ref.current))
+        set_internal_open(nxt)
+        if callable(on_open_change):
+            on_open_change(nxt)
+
+    sel_opt = next((o for o in norm_opts if o["value"] == selected_val), None)
+    disp = sel_opt["label"] if sel_opt is not None else to_text_str(extra.get("placeholder", "请选择..."))
+    trigger = _build_dd_trigger(trig_ref, disp, (is_open, disabled), extra, _toggle_open)
+    p_children = _build_portal_dd_menu(
+        norm_opts, selected_val, rect_state,
+        {"uncontrolled": uncontrolled, "set_val": set_internal_val, "close_fn": _close_menu, "on_change": onChange, "hosted": hosted},
+    ) if is_open else None
+    portal_el = OrePortal(portalId=pid_ref.current, layer=LAYERS["dropdown"], children=p_children)
+    return _wrap_field_chrome(pr.Panel(style=pr.Style(width="100%"), children=[trigger, portal_el]), disabled, extra, style)
+
+
+def _coerce_field_str(raw_val):
+    if raw_val is None:
+        return ""
+    if isinstance(raw_val, bytes):
+        return raw_val.decode("utf-8", "replace")
+    return to_text_str(raw_val)
+
+
+def _on_text_change(uncontrolled, set_val, on_change, max_len, new_val):
+    txt = _coerce_field_str(new_val)
+    if max_len is not None and len(txt) > int(max_len):
+        txt = txt[:int(max_len)]
+    if uncontrolled:
+        set_val(txt)
+    if callable(on_change):
+        on_change(txt)
+
+
+def _wrap_field_chrome(field_el, disabled, options, style):
+    label = options.get("label", options.get("title", None))
+    error_text = options.get("errorText", None)
+    helper_text = options.get("helperText", options.get("description", None))
+    if not label and not error_text and not helper_text:
+        return pr.Panel(style=merge_style(pr.Style(width="100%", flexShrink=0), style), children=field_el)
+
+    rows = []
+    if label:
+        rows.append(OreLabel(content=label, required=bool(options.get("required", False)), disabled=disabled))
+    rows.append(field_el)
+    if error_text:
+        rows.append(OreCaption(content=error_text, color=palette_color("destructive_red")))
+    if helper_text:
+        rows.append(OreCaption(content=helper_text))
+    return pr.Panel(
+        style=merge_style(
+            pr.Style(width="100%", flexDirection=pr.FlexDirection.column, flexShrink=0, gap=2.0),
+            style,
+        ),
+        children=rows,
+    )
+
+
+@pr.Component
+def OreTextField(value=None, onChange=None, placeholder="", style=None, **options):
+    """Bedrock `24px` recessed `NativeOreInput` / `NativeOreReadOnlyInput` (`0` focus bug)."""
+    internal_val, set_internal_val = pr.use_state(to_text_str(options.get("defaultValue", "")))
+    uncontrolled = value is None
+    cur_text = internal_val if uncontrolled else _coerce_field_str(value)
+    disabled = bool(options.get("disabled", False))
+    read_only = bool(options.get("readOnly", False))
+    editable = (not disabled) and (not read_only)
+    height = float(options.get("height", LAYOUT["input_height"]))
+
+    has_text = bool(cur_text)
+    display_str = cur_text if has_text else to_text_str(placeholder)
+    if not editable:
+        # Verified on `edit_world_adv_4x_pc.png`: disabled/readonly seed text on `#b1b2b5` is `#58585a` (88, 88, 90)!
+        ink_col = rgba_to_color((88.0 / 255.0, 88.0 / 255.0, 90.0 / 255.0, 1.0))
+        field_el = NativeOreReadOnlyInput(
+            style=pr.Style(width="100%", height=height, justifyContent=pr.JustifyContent.center),
+            children=NativeOreText(
+                content=display_str,
+                color=ink_col,
+                fontSize=8.0,
+                lineHeight=10.0,
+                fontFamily=OreFont.pixel,
+                singleLine=True,
+                ellipsis=True,
+                style=pr.Style(width="100%"),
+            ),
+        )
+    else:
+        ink_col = palette_color("white" if has_text else "text_dim")
+        field_el = NativeOreInput(
+            value=cur_text,
+            fontSize=8.0,
+            textColor=palette_color("white"),
+            onChange=partial(
+                _on_text_change, uncontrolled, set_internal_val, onChange, options.get("maxLength", None),
+            ),
+            style=pr.Style(width="100%", height=height, justifyContent=pr.JustifyContent.center),
+            children=NativeOreFieldText(
+                content=display_str,
+                color=ink_col,
+                fontSize=8.0,
+                lineHeight=10.0,
+                fontFamily=OreFont.pixel,
+                singleLine=True,
+                ellipsis=True,
+                style=pr.Style(width="100%"),
+            ),
+        )
+
+    return _wrap_field_chrome(field_el, disabled, options, style)
+
+
+@pr.Component
+def OreTextArea(value=None, onChange=None, placeholder="", style=None, **options):
+    """Multi-line `<textarea>` backed by `NativeOreMultilineInput` / `NativeOreReadOnlyMultilineInput`."""
+    internal_val, set_internal_val = pr.use_state(to_text_str(options.get("defaultValue", "")))
+    uncontrolled = value is None
+    cur_text = internal_val if uncontrolled else _coerce_field_str(value)
+    disabled = bool(options.get("disabled", False))
+    read_only = bool(options.get("readOnly", False))
+    editable = (not disabled) and (not read_only)
+    height = float(options.get("height", 56.0))
+
+    has_text = bool(cur_text)
+    display_str = cur_text if has_text else to_text_str(placeholder)
+    if not editable:
+        field_el = NativeOreReadOnlyMultilineInput(
+            style=pr.Style(width="100%", height=height, paddingTop=2.0),
+            children=NativeOreText(
+                content=display_str,
+                color=palette_color("border_light"),
+                fontSize=8.0,
+                lineHeight=10.0,
+                fontFamily=OreFont.pixel,
+                singleLine=False,
+                style=pr.Style(width="100%"),
+            ),
+        )
+    else:
+        field_el = NativeOreMultilineInput(
+            value=cur_text,
+            fontSize=8.0,
+            textColor=palette_color("white"),
+            onChange=partial(
+                _on_text_change, uncontrolled, set_internal_val, onChange, options.get("maxLength", None),
+            ),
+            style=pr.Style(width="100%", height=height, paddingTop=2.0),
+            children=NativeOreFieldText(
+                content=display_str,
+                color=palette_color("white" if has_text else "text_dim"),
+                fontSize=8.0,
+                lineHeight=10.0,
+                fontFamily=OreFont.pixel,
+                singleLine=False,
+                style=pr.Style(width="100%"),
+            ),
+        )
+
+    return _wrap_field_chrome(field_el, disabled, options, style)
+
+
+@pr.Component
+def OreTextFieldWithButton(value=None, onChange=None, buttonLabel="", onButtonClick=None, style=None, **options):
+    """Joined `OreTextField` + action `OreButton` row (e.g. `World Seed + 复制种子`)."""
+    disabled = bool(options.get("disabled", False))
+    btn_disabled = disabled or bool(options.get("buttonDisabled", False))
+    height = float(options.get("height", LAYOUT["input_height"]))
+    gap = float(options.get("gap", 4.0))
+
+    btn_w = options.get("buttonWidth", None)
+    btn_style = pr.Style(
+        height=height,
+        width=float(btn_w) if btn_w is not None else None,
+        minWidth=float(btn_w) if btn_w is not None else None,
+        flexShrink=0,
+    )
+    row = NativeOreJoinedRow(
+        style=pr.Style(
+            width="100%",
+            height=height,
+            flexDirection=pr.FlexDirection.row,
+            alignItems=pr.AlignItems.center,
+            gap=gap,
+        ),
+        children=[
+            OreTextField(
+                value=value,
+                defaultValue=options.get("defaultValue", ""),
+                onChange=onChange,
+                placeholder=options.get("placeholder", ""),
+                disabled=disabled,
+                readOnly=bool(options.get("readOnly", False)),
+                maxLength=options.get("maxLength", None),
+                height=height,
+                style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, width=None),
+            ),
+            OreButton(
+                label=buttonLabel,
+                onClick=onButtonClick,
+                role=options.get("buttonRole", "secondary"),
+                icon=options.get("buttonIcon", None),
+                disabled=btn_disabled,
+                style=btn_style,
+            ),
+        ],
+    )
+    wrap_opts = {
+        "label": options.get("label", options.get("title", None)),
+        "required": options.get("required", False),
+        "helperText": options.get("helperText", options.get("description", None)),
+    }
+    return _wrap_field_chrome(row, disabled, wrap_opts, style)
+
+
+def _clear_search(uncontrolled, set_val, on_change, on_clear):
+    if uncontrolled:
+        set_val("")
+    if callable(on_change):
+        on_change("")
+    if callable(on_clear):
+        on_clear()
+
+
+def _build_search_input_prim(cur_text, display_str, disabled, height, change_cb):
+    if disabled:
+        return NativeOreReadOnlySearchInput(
+            style=pr.Style(flexGrow=1, flexShrink=1, height=height, justifyContent=pr.JustifyContent.center),
+            children=NativeOreText(
+                content=display_str, color=palette_color("border_light"),
+                fontSize=8.0, lineHeight=10.0, fontFamily=OreFont.pixel,
+                singleLine=True, ellipsis=True, style=pr.Style(width="100%"),
+            ),
+        )
+    return NativeOreSearchInput(
+        value=cur_text, fontSize=8.0, textColor=palette_color("white"),
+        onChange=change_cb,
+        style=pr.Style(flexGrow=1, flexShrink=1, height=height, justifyContent=pr.JustifyContent.center),
+        children=NativeOreFieldText(
+            content=display_str, color=palette_color("white" if cur_text else "text_dim"),
+            fontSize=8.0, lineHeight=10.0, fontFamily=OreFont.pixel,
+            singleLine=True, ellipsis=True, style=pr.Style(width="100%"),
+        ),
+    )
+
+
+@pr.Component
+def OreSearchBar(value=None, onChange=None, placeholder="搜索...", style=None, **options):
+    """Bedrock `24px` recessed `NativeOreSearchInput` with built-in magnifying glass & clear button."""
+    internal_val, set_internal_val = pr.use_state(to_text_str(options.get("defaultValue", "")))
+    uncontrolled = value is None
+    cur_text = internal_val if uncontrolled else _coerce_field_str(value)
+    disabled = bool(options.get("disabled", False))
+    height = float(options.get("height", LAYOUT["input_height"]))
+    display_str = cur_text if cur_text else to_text_str(placeholder)
+
+    input_el = _build_search_input_prim(
+        cur_text, display_str, disabled, height,
+        partial(_on_text_change, uncontrolled, set_internal_val, onChange, None),
+    )
+    children = [input_el]
+    if cur_text and not disabled and bool(options.get("showClear", True)):
+        children.append(
+            CloseButton(
+                light=False, size=16.0,
+                onClick=partial(_clear_search, uncontrolled, set_internal_val, onChange, options.get("onClear", None)),
+                style=pr.Style(position=pr.Position.absolute, right=4.0, top=(height - 16.0) * 0.5, zIndex=4),
+            )
+        )
+    return pr.Panel(
+        style=merge_style(pr.Style(width="100%", height=height, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, flexShrink=0), style),
+        children=children,
+    )
+
+
+@pr.Component
+def OreToggleRow(title="", checked=False, onChange=None, style=None, **options):
+    """Seamless `OptionPanel` toggle row (`minHeight=32px`, `paddingHorizontal=12px`, `OreSwitch`)."""
+    disabled = bool(options.get("disabled", False))
+    description = options.get("description", options.get("subtitle", None))
+    copy_items = [OreLabel(content=title, disabled=disabled)]
+    if description:
+        copy_items.append(OreCaption(content=description))
+
+    return pr.Panel(
+        style=merge_style(
+            pr.Style(
+                width="100%",
+                minHeight=30.0,
+                paddingHorizontal=12.0,
+                paddingVertical=5.0,
+                flexDirection=pr.FlexDirection.row,
+                alignItems=pr.AlignItems.center,
+                justifyContent=pr.JustifyContent.space_between,
+                flexShrink=0,
+                gap=8.0,
+            ),
+            style,
+        ),
+        children=[
+            pr.Panel(
+                style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column),
+                children=copy_items,
+            ),
+            OreSwitch(checked=checked, onChange=onChange, disabled=disabled),
+        ],
+    )

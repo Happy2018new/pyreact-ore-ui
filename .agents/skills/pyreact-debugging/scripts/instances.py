@@ -1,12 +1,15 @@
 """Launch and route independent MCDK projects; never select a game by window size."""
+# Local redirected-AppData world preparation fix: see docs/PYREACT_UPSTREAM.md.
 import argparse
 import copy
 import ctypes
+import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -16,6 +19,8 @@ from _session import (file_lock, load_session, process_identity, registry_dir,
                       terminate_owned, write_json)
 from mcdk import Client, return_value
 from setup_mcdk import resolve_game, resolve_mcdk
+from _window import (background_guard_state, foreground_snapshot, validate_foreground_snapshot,
+                     foreground_policy_satisfied, user_foreground_allowed)
 
 SCRIPTS = Path(__file__).resolve().parent
 RUNNABLE = {"mcdk.py", "get_ui_tree.py", "query_tree.py", "print_ui_tree.py",
@@ -59,22 +64,73 @@ def prepare_config(project, config, game_exe, port, instance_id, preset=None):
     result["ptvsd_debugger"] = {"enabled": False}
     if preset == "ui":
         result.update(world_seed=0, world_type=2, game_mode=1,
-                      do_weather_cycle=False, do_daylight_cycle=False)
-        # Explicit project settings take precedence over preset defaults.
-        result.setdefault("auto_hot_reload_mods", True)
-        result.setdefault("auto_hot_reload_ui", True)
+                      do_weather_cycle=False, do_daylight_cycle=False,
+                      auto_hot_reload_mods=config.get('auto_hot_reload_mods', True),
+                      auto_hot_reload_ui=config.get('auto_hot_reload_ui', True))
     return result
 
 
-def clean_environment(appdata):
+def clean_environment(appdata, noactivate=None):
     env = {k: v for k, v in os.environ.items()
-           if not k.upper().startswith("MCDEV_") and k.upper() != "PYREACT_MODULE"}
+           if not k.upper().startswith("MCDEV_")
+           and k.upper() not in ("PYREACT_MODULE", "MCDK_NOACTIVATE_DLL")}
     # Scope the data root only to this child and its game; never change user env.
     env["APPDATA"] = str(appdata)
+    if noactivate:
+        env['MCDK_NOACTIVATE_DLL'] = noactivate['dll']['path']
     return env
 
 
-def discover(mcdk_pid, port):
+def _verified_binary(path, expected, label):
+    if not isinstance(expected, str) or len(expected) != 64 or any(
+            char not in '0123456789abcdefABCDEF' for char in expected):
+        raise ValueError(label + ' needs an explicit SHA256')
+    path = Path(path).resolve(strict=True)
+    if not path.is_file():
+        raise ValueError(label + ' is not a regular file')
+    source = path.read_bytes()
+    actual = hashlib.sha256(source).hexdigest()
+    if actual != expected.lower():
+        raise ValueError(label + ' SHA256 mismatch')
+    if len(source) < 64 or source[:2] != b'MZ':
+        raise ValueError(label + ' must be a Windows x64 PE binary')
+    offset = int.from_bytes(source[60:64], 'little')
+    if source[offset:offset + 6] != b'PE\0\0\x64\x86':
+        raise ValueError(label + ' must be a Windows x64 PE binary')
+    return {'path': str(path), 'sha256': actual}, source
+
+
+def noactivate_contract(args, executable):
+    dll = getattr(args, 'noactivate_dll', None)
+    dll_hash = getattr(args, 'noactivate_sha256', None)
+    mcdk_hash = getattr(args, 'noactivate_mcdk_sha256', None)
+    if not any((dll, dll_hash, mcdk_hash)):
+        return None
+    if not all((dll, dll_hash, mcdk_hash)) or not args.mcdk:
+        raise ValueError('Noactivation requires --noactivate-dll, both SHA256 options and explicit --mcdk')
+    guard, source = _verified_binary(dll, dll_hash, 'Noactivation DLL')
+    if b'FocusGuardInitialize\0' not in source:
+        raise ValueError('Noactivation DLL lacks the guard initialization export')
+    mcdk, source = _verified_binary(executable, mcdk_hash, 'Patched MCDK')
+    if ('MCDK_NOACTIVATE_DLL'.encode('utf-16le') not in source
+            or b'Focus guard DLL identity not found in owned process' not in source):
+        raise ValueError('Patched MCDK lacks the suspended-child focus guard contract')
+    return {'schema': 1, 'requested': True, 'dll': guard, 'mcdk': mcdk,
+            'user_foreground_allowed': user_foreground_allowed(), 'agent_activation_allowed': False,
+            'patch': 'native_focus_guard/mcdk-v1.6.1.patch'}
+
+
+def finish_start(data):
+    data['foreground_after'] = foreground_snapshot()
+    before = data.get('foreground_before', {})
+    data['foreground_before_still_valid'] = validate_foreground_snapshot(before)
+    data['foreground_unchanged'] = all(data['foreground_after'].get(key) == before.get(key)
+                                       for key in ('hwnd', 'pid', 'identity'))
+    write_json(data['session_file'], data)
+    return data
+
+
+def discover(mcdk_pid, port, timeout=20):
     command = (
         "$ErrorActionPreference='Stop'; "
         "$children=@(Get-CimInstance Win32_Process -Filter "
@@ -85,11 +141,104 @@ def discover(mcdk_pid, port):
         "@{children=$children;listeners=$listeners}|ConvertTo-Json -Compress"
     ) % (mcdk_pid, port)
     result = subprocess.run(["powershell.exe", "-NoProfile", "-Command", command],
-                            capture_output=True, timeout=10,
+                            capture_output=True, timeout=timeout,
                             creationflags=subprocess.CREATE_NO_WINDOW)
     if result.returncode:
         raise RuntimeError(result.stderr.decode("utf-8", "replace"))
     return json.loads(result.stdout.decode("utf-8-sig"))
+
+
+def tcp_listener_owners(raw, port):
+    if len(raw) < 4:
+        raise ValueError('Truncated IPv4 TCP table')
+    count = struct.unpack_from('<I', raw)[0]
+    if count > (len(raw) - 4) // 24:
+        raise ValueError('Truncated IPv4 TCP rows')
+    owners = set()
+    for index in range(count):
+        state, address, local_port, _, _, pid = struct.unpack_from('<6I', raw, 4 + index * 24)
+        # The MCP URL is explicitly IPv4 loopback; only loopback or wildcard listeners serve it.
+        if (state == 2 and address in (0, 0x0100007f) and
+                socket.ntohs(local_port & 0xffff) == port):
+            owners.add(pid)
+    return sorted(owners)
+
+
+def listener_owners(port):
+    from ctypes import wintypes
+    library = ctypes.WinDLL('iphlpapi', use_last_error=True)
+    query = library.GetExtendedTcpTable
+    query.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), wintypes.BOOL,
+                      wintypes.ULONG, ctypes.c_int, wintypes.ULONG]
+    query.restype = wintypes.DWORD
+    size = wintypes.DWORD()
+    result = query(None, ctypes.byref(size), True, socket.AF_INET, 3, 0)
+    if result not in (0, 122):
+        raise OSError(result, 'GetExtendedTcpTable size query failed')
+    for _ in range(3):
+        buffer = ctypes.create_string_buffer(size.value)
+        result = query(buffer, ctypes.byref(size), True, socket.AF_INET, 3, 0)
+        if result == 0:
+            return tcp_listener_owners(buffer.raw[:size.value], port)
+        if result != 122:
+            raise OSError(result, 'GetExtendedTcpTable listener query failed')
+    raise RuntimeError('IPv4 listener table changed during all bounded reads')
+
+
+class ReadinessOwnershipError(RuntimeError):
+    pass
+
+
+def verify_startup_endpoint(data):
+    for kind in ('mcdk', 'game'):
+        if process_identity(data[kind + '_pid']) != data[kind + '_identity']:
+            raise ReadinessOwnershipError('Owned %s creation identity changed; refusing to bind' % kind)
+    owners = listener_owners(data['port'])
+    for kind in ('mcdk', 'game'):
+        if process_identity(data[kind + '_pid']) != data[kind + '_identity']:
+            raise ReadinessOwnershipError('Owned %s changed during listener check; refusing to bind' % kind)
+    if owners and owners != [data['mcdk_pid']]:
+        raise ReadinessOwnershipError('MCP loopback port belongs to another process; refusing to bind')
+    if not owners:
+        raise RuntimeError('Owned MCP loopback listener is not available')
+
+
+class ReadinessClient(Client):
+    def __init__(self, data, deadline):
+        self.readiness_data = data
+        self.readiness_deadline = deadline
+        self.readiness_method = None
+        super().__init__(data['mcp_url'], timeout=3, bind_session=False)
+
+    def _post(self, method, params=None, notification=False):
+        self.readiness_method = method
+        verify_startup_endpoint(self.readiness_data)
+        remaining = self.readiness_deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Readiness deadline reached before ' + method)
+        self.timeout = min(3, remaining)
+        result = super()._post(method, params, notification)
+        verify_startup_endpoint(self.readiness_data)
+        if time.monotonic() >= self.readiness_deadline:
+            raise TimeoutError('Readiness response arrived after deadline: ' + method)
+        return result
+
+    def close(self):
+        remaining = self.readiness_deadline - time.monotonic()
+        if remaining <= 0:
+            self.session = None
+            return
+        try:
+            verify_startup_endpoint(self.readiness_data)
+        except Exception:
+            self.session = None
+            return
+        remaining = self.readiness_deadline - time.monotonic()
+        if remaining <= 0:
+            self.session = None
+            return
+        self.timeout = min(3, remaining)
+        super().close()
 
 
 def native_worlds_dir():
@@ -112,6 +261,33 @@ def junction(link, target):
                    capture_output=True, timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
 
 
+def _relocate_prepared_world(world, exposed, appdata, native_root):
+    """Move one world between the explicit AppData/native roots, never replace."""
+    source_root = (Path(appdata) / "MinecraftPE_Netease" / "minecraftWorlds").resolve(strict=True)
+    target_root = Path(native_root).resolve()
+    source, target = Path(world).resolve(strict=True), Path(exposed).resolve()
+    if source.parent != source_root or target.parent != target_root or source.name != target.name:
+        raise ValueError("Prepared world relocation escaped its AppData/native world roots")
+    if Path(world).is_symlink() or Path(world).is_junction() or not source.is_dir():
+        raise ValueError("Prepared source must be an ordinary world directory")
+    move_source, move_target = str(world), str(exposed)
+    if os.name == "nt":
+        # Cross-volume move uses copytree/copy2/rmtree; every descendant must
+        # inherit the prefix, including files beyond the ordinary Win32 limit.
+        def extended(path):
+            value = str(path)
+            if value.startswith("\\\\?\\"):
+                return value
+            if value.startswith("\\\\"):
+                return "\\\\?\\UNC\\" + value[2:]
+            return "\\\\?\\" + value
+        move_source, move_target = extended(source), extended(target)
+    if os.path.lexists(move_target):
+        raise FileExistsError("World already exists: " + str(exposed))
+    Path(move_target).parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(move_source, move_target)
+
+
 def prepare_world(executable, root, appdata, prepared):
     """Let MCDK generate the world before exposing world-local pack junctions."""
     bootstrap = copy.deepcopy(prepared)
@@ -128,14 +304,13 @@ def prepare_world(executable, root, appdata, prepared):
     world = appdata / "MinecraftPE_Netease" / "minecraftWorlds" / prepared["world_folder_name"]
     if not (world / "level.dat").is_file():
         raise RuntimeError("MCDK world preparation failed; read " + str(root / "prepare.log"))
-    exposed = native_worlds_dir() / prepared["world_folder_name"]
-    if exposed.exists() or exposed.is_junction():
-        raise FileExistsError("World already exists: " + str(exposed))
-    exposed.parent.mkdir(parents=True, exist_ok=True)
-    # Move the plain world before attaching directory junctions. shutil.move's
-    # cross-directory fallback otherwise traverses every private pack junction,
-    # copying long paths and sometimes reporting WinError 3 mid-transfer.
-    shutil.move(str(world), str(exposed))
+    native_root = native_worlds_dir()
+    exposed = native_root / prepared["world_folder_name"]
+    # Local fix: relocate before adding junctions. Across redirected AppData
+    # volumes shutil.move falls back to copying, which follows those junctions
+    # and can copy entire packs into paths beyond the Win32 path limit.
+    _relocate_prepared_world(world, exposed, appdata, native_root)
+    junction(world, exposed)
     for kind in ("behavior_packs", "resource_packs"):
         container = exposed / kind
         container.mkdir(exist_ok=True)
@@ -146,9 +321,6 @@ def prepare_world(executable, root, appdata, prepared):
             if not pack.is_dir():
                 continue
             junction(container / ("mcdk_" + pack.name), pack)
-    # The game's LevelDB directory creation does not work through a world-root
-    # junction. Keep the actual world native and point MCDK's private path to it.
-    junction(world, exposed)
     write_json(root / ".mcdev.json", prepared)
     return exposed, world
 
@@ -185,6 +357,7 @@ def start(args):
     executable = resolve_mcdk(args.mcdk)
     if not executable:
         raise FileNotFoundError("Run setup_mcdk.py --install, or pass --mcdk / MCDK_EXE")
+    noactivate = noactivate_contract(args, executable)
     game_exe = resolve_game(project, config, args.game_exe)
     instance_id = uuid.uuid4().hex
     root = registry_dir() / instance_id
@@ -196,6 +369,8 @@ def start(args):
             "artifacts": str(root / "artifacts"), "appdata": str(appdata),
             "log": str(root / "mcdk.log"), "token": uuid.uuid4().hex,
             "state": "starting", "created_at": time.time(), "ready": False}
+    if noactivate:
+        data['noactivation'] = noactivate
     with file_lock(registry_dir() / "launch.lock"):
         with socket.socket() as reservation:
             reservation.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
@@ -213,54 +388,143 @@ def start(args):
             except Exception as exc:
                 data.update(state="failed", error=str(exc))
                 write_json(session_file, data)
-                return data
-        with Path(data["log"]).open("wb") as log:
-            process = subprocess.Popen([executable], cwd=str(root), env=clean_environment(appdata),
-                                       stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                       creationflags=subprocess.CREATE_NO_WINDOW)
+                return finish_start(data)
+        data['foreground_before'] = foreground_snapshot()
+        if (noactivate and not user_foreground_allowed() and
+                data['foreground_before']['process'].lower().startswith('minecraft')):
+            data.update(state='failed', error='Noactivation startup requires a non-Minecraft foreground')
+            return finish_start(data)
+        try:
+            # Check approved binary bytes again after world preparation, before spawn.
+            if noactivate:
+                noactivate = noactivate_contract(args, executable)
+            with Path(data["log"]).open("wb") as log:
+                process = subprocess.Popen([executable], cwd=str(root), env=clean_environment(appdata, noactivate),
+                                           stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                           creationflags=subprocess.CREATE_NO_WINDOW)
+        except (OSError, ValueError) as exc:
+            data.update(state='failed', error=str(exc))
+            return finish_start(data)
         data.update(mcdk_pid=process.pid, mcdk_identity=process_identity(process.pid))
         write_json(session_file, data)
     deadline = time.monotonic() + args.wait
     last_error = "World IPC not ready"
+    discovery_attempt = 0
+    fatal_error = False
     while time.monotonic() < deadline:
         try:
             if process.poll() is not None:
                 raise RuntimeError("MCDK exited with code %s; read %s" % (process.returncode, data["log"]))
-            observed = discover(process.pid, port)
-            if observed["listeners"] and observed["listeners"] != [process.pid]:
-                raise RuntimeError("MCP port belongs to another process; refusing to bind")
-            if len(observed["children"]) != 1 or observed["listeners"] != [process.pid]:
-                time.sleep(.5)
-                continue
-            game_pid = observed["children"][0]
-            identity = process_identity(game_pid)
-            if not identity:
-                continue
-            data.update(game_pid=game_pid, game_identity=identity)
+            if process_identity(process.pid) != data['mcdk_identity']:
+                raise ReadinessOwnershipError('Owned MCDK creation identity changed; refusing to bind')
+            if not data.get('game_pid'):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                discovery_timeout = min(20, remaining)
+                discovery_started = time.monotonic()
+                discovery_attempt += 1
+                try:
+                    observed = discover(process.pid, port, timeout=discovery_timeout)
+                except Exception as exc:
+                    data['last_discovery_error'] = {'attempt': discovery_attempt,
+                        'error_type': type(exc).__name__, 'error': str(exc)}
+                    if isinstance(exc, subprocess.TimeoutExpired):
+                        data.setdefault('discovery_timeouts', []).append({
+                            'attempt': discovery_attempt, 'command': exc.cmd,
+                            'timeout_seconds': exc.timeout,
+                            'elapsed_seconds': round(time.monotonic() - discovery_started, 3),
+                            'error': str(exc),
+                            'stdout': exc.output.decode('utf-8', 'replace') if isinstance(exc.output, bytes) else exc.output,
+                            'stderr': exc.stderr.decode('utf-8', 'replace') if isinstance(exc.stderr, bytes) else exc.stderr})
+                    write_json(session_file, data)
+                    raise
+                data.setdefault('discovery_observations', []).append({'attempt': discovery_attempt,
+                    'elapsed_seconds': round(time.monotonic() - discovery_started, 3),
+                    'children': observed['children'], 'listeners': observed['listeners']})
+                if process_identity(process.pid) != data['mcdk_identity']:
+                    raise ReadinessOwnershipError('Owned MCDK changed during discovery; refusing to bind')
+                if time.monotonic() >= deadline:
+                    break
+                if observed["listeners"] and observed["listeners"] != [process.pid]:
+                    raise ReadinessOwnershipError("MCP port belongs to another process; refusing to bind")
+                if len(observed["children"]) != 1 or observed["listeners"] != [process.pid]:
+                    time.sleep(min(.5, max(0, deadline - time.monotonic())))
+                    continue
+                game_pid = observed["children"][0]
+                identity = process_identity(game_pid)
+                if not identity:
+                    continue
+                data.update(game_pid=game_pid, game_identity=identity)
+                data['startup_endpoint_discovered'] = True
+            game_pid, identity = data['game_pid'], data['game_identity']
+            verify_startup_endpoint(data)
+            if noactivate:
+                guard = background_guard_state(game_pid, Path(data['game_executable']).name)
+                data['noactivation'].update(guard)
+                if (not foreground_policy_satisfied(guard, game_pid) or
+                        guard['windows'] and not guard['window_noactivate']):
+                    data.update(state='failed', error='Owned game violated the noactivation window contract')
+                    terminate_owned(game_pid, identity)
+                    terminate_owned(data['mcdk_pid'], data['mcdk_identity'])
+                    return finish_start(data)
+                if not guard['windows']:
+                    time.sleep(min(.5, max(0, deadline - time.monotonic())))
+                    continue
             write_json(session_file, data)
-            with Client(data["mcp_url"], timeout=3, bind_session=False) as client:
-                info = return_value(client.call("execute_code", {
-                    "code": "import os\n_result = {'pid':os.getpid(), 'appdata':os.environ.get('APPDATA')}",
-                    "is_client": True, "direct_return": True}))
-                if info != {"pid": game_pid, "appdata": str(appdata)}:
-                    raise RuntimeError("Game identity/data environment mismatch: " + repr(info))
-                code = "import sys\n_result = getattr(sys, '_pyreact_mcdk_session', None)"
-                for side in (True, False):
-                    if return_value(client.call("execute_code", {"code": code, "is_client": side,
-                                                                  "direct_return": True})) != data["token"]:
-                        raise RuntimeError("Could not bind game runtime")
+            sdk_phase, client = 'client_initialize', None
+            try:
+                client = ReadinessClient(data, deadline)
+                with client:
+                    sdk_phase = 'client_process_environment'
+                    info = return_value(client.call("execute_code", {
+                        "code": "import os\n_result = {'pid':os.getpid(), 'appdata':os.environ.get('APPDATA')}",
+                        "is_client": True, "direct_return": True}))
+                    if info != {"pid": game_pid, "appdata": str(appdata)}:
+                        raise RuntimeError("Game identity/data environment mismatch: " + repr(info))
+                    code = "import sys\n_result = getattr(sys, '_pyreact_mcdk_session', None)"
+                    for side in (True, False):
+                        sdk_phase = 'client_session_marker' if side else 'server_session_marker'
+                        if return_value(client.call("execute_code", {"code": code, "is_client": side,
+                                                                      "direct_return": True})) != data["token"]:
+                            raise RuntimeError("Could not bind game runtime")
+            except Exception as exc:
+                error = {'phase': sdk_phase, 'method': getattr(client, 'readiness_method', None),
+                         'error_type': type(exc).__name__, 'error': str(exc)}
+                if isinstance(getattr(exc, 'error', None), dict):
+                    error['raw_error'] = exc.error
+                data['last_sdk_error'] = error
+                data.setdefault('sdk_errors', []).append(error)
+                write_json(session_file, data)
+                raise
+            verify_startup_endpoint(data)
+            if noactivate:
+                guard = background_guard_state(game_pid, Path(data['game_executable']).name)
+                data['noactivation'].update(guard)
+                if not foreground_policy_satisfied(guard, game_pid) or not guard['window_noactivate']:
+                    data.update(state='failed', ready=False,
+                                error='Owned game violated the noactivation contract before readiness')
+                    terminate_owned(game_pid, identity)
+                    terminate_owned(data['mcdk_pid'], data['mcdk_identity'])
+                    return finish_start(data)
+            if time.monotonic() >= deadline:
+                raise TimeoutError('Readiness deadline reached before acceptance')
             data.update(state="ready", ready=True)
             write_json(session_file, data)
-            return data
+            return finish_start(data)
         except Exception as exc:
             last_error = str(exc)
-            if process.poll() is not None or "refusing to bind" in last_error:
+            if isinstance(exc, ReadinessOwnershipError) or process.poll() is not None or "refusing to bind" in last_error:
+                fatal_error = True
                 break
-            time.sleep(.5)
+            time.sleep(min(.5, max(0, deadline - time.monotonic())))
+    if not fatal_error and data.get('last_sdk_error'):
+        last_error = data['last_sdk_error']['error']
+    data['readiness_deadline_reached'] = time.monotonic() >= deadline
     data.update(state="failed", error=last_error)
     write_json(session_file, data)
     # Keep identities/evidence so a failed launch remains inspectable and stoppable.
-    return data
+    return finish_start(data)
 
 
 def stop(data, force=False):
@@ -309,6 +573,9 @@ def main():
     launch.add_argument("--owner", required=True, help="agent/task identifier; carried by every command")
     launch.add_argument("--name")
     launch.add_argument("--mcdk", help="existing MCDK; defaults to MCDK_EXE, managed installation, then PATH")
+    launch.add_argument('--noactivate-dll', help='Approved native focus guard DLL for patched MCDK')
+    launch.add_argument('--noactivate-sha256', help='Expected SHA256 of the noactivation DLL')
+    launch.add_argument('--noactivate-mcdk-sha256', help='Expected SHA256 of the explicitly supplied patched MCDK')
     launch.add_argument("--game-exe")
     launch.add_argument("--port", type=int)
     launch.add_argument("--wait", type=float, default=60)

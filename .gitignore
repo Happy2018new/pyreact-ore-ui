@@ -9,3 +9,7 @@ node_modules/
 offline/dist/
 offline/.vite/
 .agents/skills/pyreact-debugging/bin/
+resource_pack/textures/pyreact_ore/
+examples/showcase_addon/resource_pack
+examples/showcase_addon/behavior_pack/pyreact
+examples/showcase_addon/behavior_pack/oreui
