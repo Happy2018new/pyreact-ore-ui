@@ -17,9 +17,11 @@ import json
 import os
 import shutil
 import socket
+import SocketServer
 import struct
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import urlparse
@@ -149,6 +151,8 @@ class HeadlessViewerController(object):
         self._oreui_repo_u = _to_unicode_path(os.path.dirname(_THIS_DIR))
         self.sounds_root_u, self.sound_map = _load_sound_map(self._oreui_repo_u)
         self._fast_rgba_supported = False
+        self._tiles_supported = False
+        self._lock = threading.Lock()
 
         self._start_session()
 
@@ -196,6 +200,10 @@ class HeadlessViewerController(object):
         self._fast_rgba_supported = (
             hasattr(hl.session, "render_rgba_fast")
             and getattr(hl.session.bridge, "_fn_render_rgba_fast", None) is not None
+        )
+        self._tiles_supported = (
+            hasattr(hl.session, "render_rgba_tiles")
+            and getattr(hl.session.bridge, "_fn_render_rgba_tiles", None) is not None
         )
         self._sound_history = []
         self._last_sound_count = 0
@@ -253,6 +261,28 @@ class HeadlessViewerController(object):
     def _render_frame(self, force_full=False):
         t0 = time.clock()
         bg = [49, 50, 51, 255] if self.oracle_bg else [24, 25, 27, 255]
+        if self._tiles_supported:
+            res = self._hl.session.render_rgba_tiles(
+                draw_placeholders=False,
+                bg_rgba=bg,
+                force_full=bool(force_full),
+            )
+            dt_ms = round((time.clock() - t0) * 1000.0, 2)
+            self._last_render_ms = dt_ms
+            mode = int(res.get("mode", 0))
+            w = int(res.get("width", self.phys_w))
+            h = int(res.get("height", self.phys_h))
+            rx, ry, rw, rh = res.get("rect", (0, 0, w, h))
+            payload = res.get("payload") or ""
+            dirty = 0 if mode == 0 else (1 if mode == 3 else 2)
+            self._last_dirty = dirty
+            self._last_rect = (int(rx), int(ry), int(rw), int(rh))
+            self._last_bytes_len = len(payload)
+            if dirty > 0:
+                self._frame_seq += 1
+            fmt = "tiles" if mode == 3 else "rgba"
+            return fmt, dirty, (int(rx), int(ry), int(rw), int(rh)), payload
+
         if self._fast_rgba_supported:
             res = self._hl.session.render_rgba_fast(
                 draw_placeholders=False,
@@ -897,6 +927,24 @@ INDEX_HTML = r"""<!DOCTYPE html>
       return;
     }
     if (data.dirty === 0) return;
+    if (data.format === "tiles") {
+      if (buf.byteLength < jsonEnd + 4) return;
+      var tdv = new DataView(buf, jsonEnd);
+      var tileCount = tdv.getUint32(0, false);
+      var off = jsonEnd + 4;
+      for (var ti = 0; ti < tileCount; ti++) {
+        if (off + 8 > buf.byteLength) break;
+        var hdv = new DataView(buf, off, 8);
+        var tx = hdv.getUint16(0, false);
+        var ty = hdv.getUint16(2, false);
+        var tw = hdv.getUint16(4, false);
+        var th = hdv.getUint16(6, false);
+        off += 8;
+        drawRgbaRect(buf, off, tx, ty, tw, th);
+        off += tw * th * 4;
+      }
+      return;
+    }
     var rect = data.rect || [0, 0, data.width, data.height];
     var rx = rect[0], ry = rect[1], rw = rect[2], rh = rect[3];
     if (data.compressed === "deflate" && supportsDeflate) {
@@ -1046,11 +1094,15 @@ INDEX_HTML = r"""<!DOCTYPE html>
     if (!next) return;
 
     inFlight = true;
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var abortTimer = ctrl ? setTimeout(function() { try { ctrl.abort(); } catch (e) {} }, 8000) : 0;
     fetch("/api/ev", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(next)
+      body: JSON.stringify(next),
+      signal: ctrl ? ctrl.signal : undefined
     }).then(function(resp) {
+      if (abortTimer) clearTimeout(abortTimer);
       return resp.arrayBuffer();
     }).then(function(buf) {
       inFlight = false;
@@ -1072,11 +1124,15 @@ INDEX_HTML = r"""<!DOCTYPE html>
       }
       pumpQueue();
     }).catch(function(err) {
+      if (abortTimer) clearTimeout(abortTimer);
       inFlight = false;
-      showErr("连接断开: " + err);
+      isPointerDown = false;
+      showErr("请求中断，已自动恢复: " + err);
+      setTimeout(pumpQueue, 50);
     });
   }
 
+  var moveRafId = 0;
   function enqueue(payload) {
     actionQueue.push(payload);
     pumpQueue();
@@ -1084,7 +1140,12 @@ INDEX_HTML = r"""<!DOCTYPE html>
 
   function enqueueMove(x, y) {
     pendingMove = { action: "move", x: x, y: y };
-    pumpQueue();
+    if (!moveRafId) {
+      moveRafId = requestAnimationFrame(function() {
+        moveRafId = 0;
+        pumpQueue();
+      });
+    }
   }
 
   function enqueueWheel(x, y, dy) {
@@ -1323,8 +1384,9 @@ INDEX_HTML = r"""<!DOCTYPE html>
 """
 
 
-class ReusableHTTPServer(BaseHTTPServer.HTTPServer):
+class ReusableHTTPServer(SocketServer.ThreadingMixIn, BaseHTTPServer.HTTPServer):
     allow_reuse_address = True
+    daemon_threads = True
 
 
 def make_handler(controller, verbose=False):
@@ -1334,6 +1396,13 @@ def make_handler(controller, verbose=False):
         protocol_version = "HTTP/1.1"
         disable_nagle_algorithm = True
 
+        def setup(self):
+            BaseHTTPServer.BaseHTTPRequestHandler.setup(self)
+            try:
+                self.request.settimeout(15.0)
+            except Exception:
+                pass
+
         def log_message(self, fmt, *args):
             if verbose:
                 sys.stderr.write("[viewer] %s\n" % (fmt % args))
@@ -1341,6 +1410,8 @@ def make_handler(controller, verbose=False):
         def handle_one_request(self):
             try:
                 BaseHTTPServer.BaseHTTPRequestHandler.handle_one_request(self)
+            except socket.timeout:
+                self.close_connection = 1
             except socket.error as exc:
                 err_no = getattr(exc, "errno", None)
                 if err_no in (errno.ECONNRESET, errno.ECONNABORTED, errno.EPIPE, 10053, 10054):
@@ -1348,17 +1419,25 @@ def make_handler(controller, verbose=False):
                 else:
                     raise
 
-        def _send_bytes(self, code, content_type, body, cache_ctrl="no-store"):
+        def _send_chunks(self, code, content_type, chunks, cache_ctrl="no-store"):
+            total_len = sum(len(c) for c in chunks)
             self.send_response(code)
             self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(total_len))
             self.send_header("Cache-Control", cache_ctrl)
             self.send_header("Connection", "keep-alive")
             self.end_headers()
             try:
-                self.wfile.write(body)
+                self.wfile.flush()
+                sock = self.connection
+                for chunk in chunks:
+                    if chunk:
+                        sock.sendall(chunk)
             except socket.error:
                 self.close_connection = 1
+
+        def _send_bytes(self, code, content_type, body, cache_ctrl="no-store"):
+            self._send_chunks(code, content_type, (body,), cache_ctrl=cache_ctrl)
 
         def do_GET(self):
             parsed = urlparse.urlparse(self.path)
@@ -1391,7 +1470,8 @@ def make_handler(controller, verbose=False):
                 length = int(self.headers.get("Content-Length", "0"))
                 raw = self.rfile.read(length) if length > 0 else "{}"
                 req = json.loads(raw)
-                meta, rgba = controller.handle_event_binary(req)
+                with controller._lock:
+                    meta, rgba = controller.handle_event_binary(req)
                 payload = rgba or ""
                 if payload and len(payload) > 65536 and req.get("accept_deflate"):
                     comp = zlib.compress(payload, 1)
@@ -1400,8 +1480,8 @@ def make_handler(controller, verbose=False):
                         meta["compressed"] = "deflate"
                         meta["bytes"] = len(payload)
                 meta_bytes = _safe_json_bytes(meta)
-                envelope = struct.pack(">I", len(meta_bytes)) + meta_bytes + payload
-                self._send_bytes(200, "application/octet-stream", envelope)
+                hdr = struct.pack(">I", len(meta_bytes))
+                self._send_chunks(200, "application/octet-stream", (hdr, meta_bytes, payload))
             except Exception as exc:
                 tb = traceback.format_exc()
                 sys.stderr.write(tb)

@@ -210,3 +210,58 @@
 1. **性能硬指标（`1920×1080@4x`）**：设置冷切换 `< 60 ms`、热切换 `< 20 ms`、好友抽屉动画每帧渲染 `< 10 ms`（`0 layout_tree`），Live Viewer 1080p 丝滑 60 FPS。
 2. **全量闭环门禁**：`Ch1` + `Ch2` + `Ch3A` + `Ch3B`（含页面 400ms 滑屏、Snackbar/Toast 自动消失、动画开关联动）+ `Ch4`（15 类控件 FSM 100% PASS），既有回归套件全绿。
 3. **实机抽查与本地提交**：重启 Live Viewer `http://127.0.0.1:8765/`，执行 1 次纯后台网易 3.11 WGC 抽查（验证 Snackbar 底部弹出与自动消失、Gamma 滑屏、`0 [UI][error]`、`fg_pid_not_game=true`），按模块创建干净的本地提交（绝不 `git push`）。
+
+---
+
+## 8. 封闭性闭环升级方案（A/B/C/D 深度加固、Slider 物理等价重构与全轨迹动画验证）
+
+本节在 §7 基础上彻底封堵四类未封闭缺口：**(A) Toast/Snackbar 一等控件化真值与队列闭环**、**(B) PC 与手机 Touch 双环境正交测试矩阵**、**(C) 官方全量动画清单 + 首次加载淡入等遗漏动画补齐 + 全时窗轨迹等价性验证（Ch3B v2）**、**(D) 实时预览 Keep-Alive 死锁根治 + `OrePageCache` 零重排热切 + 瓦片增量帧流 + Ch5 并发压测**。
+
+### 8.1 Phase A：根治网页实时预览卡死与热切卡顿（Ch5 防假死门禁）
+1. **消灭单线程 Keep-Alive 死锁（`tools/headless_live_viewer.py`）**：
+   - 将 `ReusableHTTPServer` 升级为 `SocketServer.ThreadingMixIn + BaseHTTPServer.HTTPServer`（`daemon_threads = True`、单请求套接字超时 `15s`）；
+   - 静态资源（`/`、`/sounds/*.ogg`）完全无锁并发响应，仅无头引擎 `controller.handle_event_binary` 持有细粒度 `threading.Lock()`；
+   - 前端 `pumpQueue()` 增加 `AbortController` 超时保护（8s）、`.catch()` 强制恢复队列并重置 `isPointerDown`、`rAF` 合并限频 `mousemove`（最高 60Hz），后端在无事件且无活跃动画时直接返回 `dirty=0`（0 字节）。
+2. **`OrePageCache` 零重排热切（`oreui/core/_page_cache.py`、`oreui/templates/settings_screen.py`、`oreui/templates/worlds_edit.py`）**：
+   - 解决实测 `1920×1080@4x` 设置热切耗时 `171ms` 中 `PyreactMC.layout_tree()` 占 `95ms` 的核心瓶颈：
+   - 缓存页首次排版后保持原生布局几何，**仅在 backing `data`/配置变更时重建子树**；纯切 Tab 回到已缓存页时，通过原生控件 `ref` 直接切换 `SetVisible(is_current, False)` + 仅更新侧栏选中态，实现热切 `0` 全页 `layout_tree`（目标 `< 25 ms`）。
+3. **Rust `64×64` 瓦片增量帧流（`pyreact-headless-mcui` `mcui_render_rgba_tiles`）**：
+   - 对比当前帧与上次发送帧的 `64×64` 瓦片，仅回传发生变化的瓦片二进制块（`>75%` 变更时退化为整帧），100% bit-exact，将 1080p 滚屏/抽屉/滑屏每帧流量从 `8.3 MB` 压到 `100–600 KB`，前端仅 `putImageData` 变更瓦片。
+4. **Ch5 并发防假死与帧预算压测（`tools/verify_viewer_stress.py`）**：
+   - 启动真实 `headless_live_viewer.py`，并发施加 8 路 `/sounds/*.ogg` + 120Hz `mousemove` + 快速切 Tab + 社交抽屉开合 + 滚轮，硬性断言：**0 超时/死锁、0 未捕获异常、热切 `< 30 ms`、稳态动画帧 `< 16.6 ms`**。
+
+### 8.2 Phase B：Slider 视觉层物理重构、Snackbar 真值对齐与官方遗漏动画全补齐
+1. **根治 Slider "奇异回弹"（`oreui/core/_slider.py` + `resource_pack` 传感器模板）**：
+   - **根因**：原生 C++ `SliderComponent` 在 `mouse_down` 时立即将内部 `slider_box`/`slider_progress` 瞬移到点击处并锁定 `dragging=true`，而旧实现在 `mouse_up` 强行倒回 `pre_raw` 再起弹簧，产生 `100% → 25% → 100% → 21% → 25%` 倒飞鬼畜；且单步慢拖 `changes==1` 与结束取整也会触发假回弹。
+   - **架构重构**：原生 `SliderComponent` 仅作为不可见的输入/拖拽感应层（隐藏其内部 `slider_box`/`slider_progress`），进度条与 3D 滑块改由独立零重排原生视觉层（`ore_vis_progress` + `ore_vis_thumb`）统一以 60Hz 直接驱动：
+     - **PC 点击轨道**：`mouse_down` 瞬间直接从当前视觉位置 `old_vis → target` 启动 `300ms cubic-bezier(0.39,1.34,0.66,1.02)` 弹簧（零瞬移、零倒飞！）；
+     - **PC 拖动滑块**：对齐官方 `Cme` `.a039c6` 规则，拖动过程 `0ms` 线性跟手；连续滑块松手 `0` 回弹，步进滑块仅从松手位置轻弹至最近刻度；
+     - **Touch 拖动滑块**：对齐官方 `Cme`（无 `.a039c6`），手指拖动全程保持 `300ms` 弹簧插值跟随；
+     - **中途打断与程序重置**：从当前视觉坐标 `y(t_now)` 无缝衔接新目标，关闭动画时 `0ms` 瞬切。
+2. **Snackbar / Toast 严格对齐 Mojang `toast_screen.json` 与跨页持久化**：
+   - 精确对齐原版 `vanilla/ui/toast_screen.json` `snackbar`：`12px` 高度、`4px` 左右边距、`1px` 顶距、`2px` 黑底阴影（主体左偏 `-2px`）、底部 `12px` 偏移、线性 alpha 淡入淡出；
+   - `SettingsTemplate` / `EditWorldTemplate` 切至全局 `queue_snackbar` + 顶层宿主，确保切 Tab / 进出 Gamma 或技术详情子页时通知队列不丢失；
+   - 打通 `Settings → 可访问性 → 通知持续时间` (`acc-notif-duration`) 到 `set_notification_duration_ms()`。
+3. **基于官方源码 `animation_manifest.json` 补齐 Checkpoint A 全部遗漏动画（零重排 + 受 `acc-screen-anim` 控制）**：
+   - **① `ScrollView` (`hf`) 首次访问 `500ms ease-out` 内容淡入**（首次进入 Settings / EditWorld 任一 Tab 淡入 500ms，后续再次切回不淡入，精确还原 `lA + hf` 行为）；
+   - **② Touch 滚动条 (`nf`) `0s` 显形（`opacity 0.9`）+ `2s` 淡出（`opacity 0`）**；
+   - **③ Touch 滑块拖拽 `300ms` 弹簧 vs PC 拖拽 `0ms` 线性**；
+   - **④ 按键绑定捕获 `Xme` 左右 Chevron 双向微动画**（`cc5ff2` / `c99aca`）；
+   - **⑤ 社交抽屉 `invite-item` 周期轻跳动画**（`aa5514`，延迟 2s、周期 `2100ms infinite`）；
+   - *(按钮按压 2px 下沉保持与原生 `ButtonComponent` `/pressed` 贴图同步，避免文字与按钮边错位，并在 `animation_manifest.json` 显式登记为 `synced_native_bevel_2px`。)*
+
+### 8.3 Phase C：全封闭多维验证闭环（Ch1/Ch2 双环境 + Ch3B v2 轨迹等价 + Ch4 双环境 FSM + 动画清单）
+1. **官方动画清单封闭门禁（`tools/extract_animation_manifest.py` → `docs/animation_manifest.json`）**：
+   - 自动解析官方 `index-*.css` / `index-*.js` / `toast_screen.json` 全部 `@keyframes` 与 `transition`；Checkpoint A 路由内的每条规则必须显式绑定 `ch3b_test_id`，漏绑直接门禁失败。
+2. **Ch3B v2 全时窗轨迹等价性门禁（`tools/extract_trajectory_oracle.py` + `tools/verify_closed_loop.py`）**：
+   - 利用官方 Web Harness（Chromium）Web Animations `document.getAnimations()` `currentTime` 精确拖曳（+ 精确解析曲线），导出 60Hz 属性真值轨迹 $y_{\text{ref}}(t)$ 与密采无字像素真值 $I_{\text{ref}}(t_k)$；
+   - 采样时窗强制覆盖 `pre → pointer_down → hold(0ms/150ms) → move → pointer_up → anim → post_settle(+100ms)` 全程无盲区；
+   - 同步校验 **四项等价性条件**：① 逐帧 $L_\infty$ 误差 $\max_t |y(t) - y_{\text{ref}}(t)| \le \varepsilon_{\text{pos}}$、② 逐帧速度连续性 $\max_k |\Delta y_k - \Delta y_{\text{ref},k}| \le \varepsilon_{\text{vel}}$（专杀瞬移与倒飞回弹）、③ 密采时间点 Ch1 无字像素对齐、④ 每类控件全场景完备矩阵（含 Slider 6 场景与中断反转）。
+3. **PC + Touch 双环境矩阵 & Snackbar/Toast 一等控件化**：
+   - 状态空间正式扩维至 `(Node, LocalState, Overlay, Env ∈ {PC, Touch})`；
+   - 环境敏感页面在官方 Harness 下同步抽取 Touch 真值纳入 Ch1/Ch2；
+   - 使用 Rust 无头引擎直接渲染原版 `vanilla/ui/toast_screen.json` 的 `snackbar`/`popup` 作为 Ch1 基准真值图，与 `OreSnackbar`/`OreToast` 走同一套 Ch1/Ch2 与 Ch4 FIFO/透传/跨页/叠加/时长联动门禁；
+   - Ch4 全控件 FSM 门禁参数化运行 `PC` 与 `Touch` 两遍。
+4. **验收交付**：
+   - `Ch1`（PC+Touch+Snackbar/Toast）+ `Ch2` + `Ch3B v2`（轨迹等价 + `animation_manifest.json` 100% 绑定）+ `Ch4`（PC+Touch 全绿）+ `Ch5`（并发防卡死压测）+ 全部既有回归全绿；
+   - 重启 `http://127.0.0.1:8765/`、执行 1 次纯后台网易 3.11 WGC 抽检并人工核图、两仓库分类创建本地提交（绝不 `git push`）。

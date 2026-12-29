@@ -49,10 +49,12 @@ def OrePageCache(activeKey, renderPage, maxCached=8, style=None, renderViewport=
         is_current = pid == safe_active
         elem = builders_ref.current.get(pid)
         if renderViewport is not None:
+            # Keep cached viewport tabs laid out (`Display.flex`) and toggle strictly via
+            # native `visible` so warm tab switches trigger ZERO `layout_tree()` passes!
             page_style = _PR.Style(
                 position=_PR.Position.absolute, top=0, left=0,
                 width="100%", height="100%",
-                display=_PR.Display.flex if is_current else _PR.Display.none,
+                visible=is_current,
             )
             elem = renderViewport(elem, is_current)
         else:

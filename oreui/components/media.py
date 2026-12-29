@@ -261,9 +261,17 @@ def OreHighlightIcon(name=None, size=12.0, selected=False, style=None, **options
         ctrl = glint_ref.current
         if ctrl is None:
             return
-        idx = min(8, int(float(frac) * 8.0))
+        if float(frac) >= 1.0 - 1e-6:
+            last_frame_ref.current = -1
+            if hasattr(ctrl, "SetVisible"):
+                ctrl.SetVisible(False, False)
+            mark_native_dirty()
+            return
+        idx = min(7, int(float(frac) * 8.0))
         if idx != last_frame_ref.current:
             last_frame_ref.current = idx
+            if hasattr(ctrl, "SetVisible"):
+                ctrl.SetVisible(True, False)
             img = ctrl.asImage()
             if img is not None:
                 if hasattr(img, "SetSpriteUVSize"):
@@ -278,17 +286,23 @@ def OreHighlightIcon(name=None, size=12.0, selected=False, style=None, **options
     show_glint = glint_active and is_sel and are_animations_enabled()
 
     def _init_glint_uv():
-        if not show_glint:
-            return None
         ctrl = glint_ref.current
-        if ctrl is not None:
-            img = ctrl.asImage()
-            if img is not None:
-                if hasattr(img, "SetSpriteUVSize"):
-                    img.SetSpriteUVSize((24.0, 24.0))
-                if hasattr(img, "SetSpriteUV"):
-                    img.SetSpriteUV((0.0, 0.0))
-                mark_native_dirty()
+        if ctrl is None:
+            return None
+        if not show_glint:
+            last_frame_ref.current = -1
+            if hasattr(ctrl, "SetVisible"):
+                ctrl.SetVisible(False, False)
+            return None
+        img = ctrl.asImage()
+        if img is not None:
+            if hasattr(img, "SetSpriteUVSize"):
+                img.SetSpriteUVSize((24.0, 24.0))
+            if hasattr(img, "SetSpriteUV"):
+                img.SetSpriteUV((0.0, 0.0))
+        if hasattr(ctrl, "SetVisible"):
+            ctrl.SetVisible(True, False)
+        mark_native_dirty()
         return None
 
     pr.use_effect(_init_glint_uv, (show_glint,))
@@ -298,14 +312,11 @@ def OreHighlightIcon(name=None, size=12.0, selected=False, style=None, **options
         src=options.get("src", None),
         color=options.get("color", None),
     )
-    if not show_glint:
+    frame_idx = min(7, int(float(glint_frac) * 8.0)) if show_glint else 0
+    if show_glint:
+        last_frame_ref.current = frame_idx
+    else:
         last_frame_ref.current = -1
-        return pr.Panel(
-            style=merge_style(pr.Style(width=box_sz, height=box_sz, flexShrink=0), style),
-            children=icon_el,
-        )
-    frame_idx = min(8, int(float(glint_frac) * 8.0))
-    last_frame_ref.current = frame_idx
     glint_src = get_texture_path("hbui/icon-highlight-spritesheet") or "textures/pyreact_ore/hbui/icon-highlight-spritesheet"
     glint = pr.Image(
         ref=glint_ref,
@@ -315,6 +326,7 @@ def OreHighlightIcon(name=None, size=12.0, selected=False, style=None, **options
         style=pr.Style(
             position=pr.Position.absolute,
             left=0.0, top=0.0, width=box_sz, height=box_sz, zIndex=2,
+            visible=show_glint,
         ),
     )
     return NativeOreClipPanel(
