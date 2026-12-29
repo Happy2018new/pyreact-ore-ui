@@ -49,8 +49,11 @@ def OrePageCache(activeKey, renderPage, maxCached=8, style=None, renderViewport=
         is_current = pid == safe_active
         elem = builders_ref.current.get(pid)
         if renderViewport is not None:
-            page_style = _PR.Style(position=_PR.Position.absolute, top=0, left=0,
-                                   width="100%", height="100%", visible=is_current)
+            page_style = _PR.Style(
+                position=_PR.Position.absolute, top=0, left=0,
+                width="100%", height="100%",
+                display=_PR.Display.flex if is_current else _PR.Display.none,
+            )
             elem = renderViewport(elem, is_current)
         else:
             page_style = _PR.Style(width="100%", flexDirection=_PR.FlexDirection.column, flexShrink=0,

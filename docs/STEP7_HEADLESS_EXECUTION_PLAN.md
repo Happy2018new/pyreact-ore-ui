@@ -149,3 +149,64 @@
 1. 运行三通道封闭门禁全量扫描 Checkpoint A 状态图，集中修复所有暴露缺陷（含已定位的 `LinkButton` 宽度重叠、社交抽屉右页签图标与真实切页内容、L 形无缝 `在线/离线` 分组条、好友卡右侧 `⋮` 按钮与粗体/灰阶头像、滑块点轨动画及缺失官方动画）。
 2. 验证端到端交互延迟（hover `< 10ms`、点击/动画帧 `< 16ms`、滚动流畅不积压）、全部单测与三通道封闭门禁 **100% PASS**。
 3. 重启最新版实时预览器 `http://127.0.0.1:8765/`，执行 **1 次纯后台网易 3.11 实机抽检**，最后按模块创建干净的本地提交（不执行 `git push`）。
+
+---
+
+## 7. Phase 1–4 深度性能根治、Snackbar/Toast 重构、页面进出场动画与 Channel 4 控件 FSM 闭环（已获用户批准）
+
+在 §6（Stage C → A/B → D）交付并完成 Checkpoint A 51 态三通道基线验收后，基于实测性能剖析（`1920×1080@4x`）与国际基岩版 1.26.71 游戏包（`index-*.js/css` + `toast_screen.json`）复核，本节定义下一轮 **Phase 1 → Phase 2 → Phase 3 → Phase 4** 闭环执行方案：
+
+### 7.1 Phase 1：无头渲染与切页/抽屉卡顿根治（目标：1080p 全交互稳定 60 FPS）
+
+实测基线（`1920×1080@4x`）：设置冷切换 `344 ms`（`4,736` 次 JSON-RPC 占 `258 ms`）、热切换 `140–147 ms`（隐藏缓存页仍触发 `layout_tree` `85–88 ms`）、好友抽屉开关动画 `56–71 ms/帧`（全屏遮罩透明动画退化为 `1920×1080` 全帧单线程浮点重绘 `35–43 ms` + Python `zlib` `19–24 ms` + 浏览器解压与二次拷贝）。
+
+1. **直通 C ABI 消除高频 JSON-RPC（`pyreact-headless-mcui`）**：
+   - 在 `mcui-core` / `mcui-ffi` / `native_bridge.py` / `mock_modsdk` 为高频写/构建接口（`Clone`、`RemoveChild`、`SetLayer`、`SetSprite`、`SetSpriteUV`、`SetSpriteUVSize`、`SetSpriteColor`、`SetSpriteClipRatio`、`SetText`、`SetTouchEnable`、`SetClipChildren`、`SetFullPosition`、`SetFullSize`、`SetAnchorFrom`、`SetAnchorTo` 等）提供零 JSON 的直接 typed C ABI 函数，将冷切换 FFI 开销从 `258 ms` 压至 `< 10 ms`。
+2. **Rust 静态背景快照 + 整数快路径 + 水平分带并行光栅化（`mcui-render`）**：
+   - 当高 `layer`（`>= 800`）浮层（`OreDrawer` / `OreModal` / `OreSnackbar` / `OreToast`）动画而底层静态命令列表未变时，直接复用缓存的底层背景帧缓冲，每帧仅做纯色遮罩整数快速混合 + 仅重绘滑入浮层子树；
+   - `rasterizer.rs` 增加不透明/纯色/直通整数混合快路径，并使用 Rust 标准库 `std::thread::scope` 做零外部依赖的水平分带并行光栅化，1080p 抽屉动画每帧光栅化从 `35–43 ms` 压至 `< 6 ms`。
+3. **`OrePageCache` 零重排热切换（`pyreact-ore-ui`）**：
+   - 在 `oreui/core/_page_cache.py` 中对已缓存页的显隐切换采用 Direct Native Mutation（直接通过 ref 调用 `SetVisible`，不改 `Style` 不触发整树 `layout_tree`），使热切换耗时从 `140 ms` 压至 `< 15 ms`、冷切换压至 `< 50 ms`。
+4. **Live Viewer 本机低延迟传输与节拍重构（`tools/headless_live_viewer.py`）**：
+   - 本机 `127.0.0.1` 默认直传原始脏矩形 RGBA（跳过 Python `zlib` `20 ms` 与浏览器 `DecompressionStream` `15 ms`）；
+   - 消除前端 `new ImageData(new Uint8ClampedArray(view))` 二次全帧拷贝；
+   - 动画 `animStep` 改用墙钟 `deadline` 节拍替代 `inFlight + 15ms` 串行空等；
+   - 鼠标移动未改变命中控件且无拖拽时短路空帧渲染；支持页面切换滑屏预览。
+
+### 7.2 Phase 2：Snackbar 与 Toast 拆分重构（对齐 Mojang 原版真值）
+
+修复旧版 `OreToast` 的 5 大问题（永不自动消失、顶部 `10px` 遮挡标题栏、将 Snackbar/Toast/EditorToast 混用、无队列/同文案不可重触发、音效缺失）：
+1. **全局 FIFO 通知队列（`oreui/core/_notifications.py`）**：
+   - 提供 `queue_snackbar(message, duration_ms=2800)` 与 `queue_toast(title, subtitle, icon, duration_ms=3500)` 及 Hook `use_snackbar_queue` / `use_toast_queue`；
+   - 支持单调递增 `id`（连续相同文案可正常重新排队/重播）、FIFO 串行播放、基于 `time.time()`（兼容无头 `_vclock`）的自动消失与卸载自动清理。
+2. **`OreSnackbar`（菜单操作反馈，严格对齐 `toast_screen.json`）**：
+   - 底部居中（`bottom_middle`，绝不遮挡顶部导航栏），`#1f1f1f`（`[0.12, 0.12, 0.12]`）极简深灰底 + 底部 `2px` `#000000` 阴影条 + `4px` 左右内边距 + 紧凑单行白字（无左侧彩条、无图标）；
+   - 零重排底部滑入/淡入 → 自动停留 → 淡出滑出销毁，不拦截底层点击；替换 `EditWorldTemplate` 与 `SettingsTemplate` 现有菜单提示。
+3. **`OreToast`（顶部系统通知弹窗 `popup`）**：
+   - 顶部居中（从屏幕外 `-height` 滑入，停留后自动收回屏幕外），`13×13` 图标 + `toastTitle`/`toastSubtitle` 双行 + 像素边框 + `random.toast` 音效，纳入队列管理与自动关闭。
+
+### 7.3 Phase 3：页面级进出场动画与设置开关联动
+
+基于国际基岩版 1.26.71 `index-*.js/css` 逆向核实的真实动效规格：
+1. **通用页面过渡容器（`oreui/core/_transitions.py`）**：
+   - 实现 `OreScreenTransition`，支持原版 `slide`（`gC`：`400ms`，前进 `100%→0%` / `0%→-100%`，返回 `-100%→0%` / `0%→100%`）与 `fade`（`Uee` `mainMenuFade`：`400ms ease-out`，`opacity 0↔1`），全程 Direct Native Mutation（`SetPosition` / `SetAlpha`，`0 layout_tree`），并沉淀到通用路由层供 Checkpoint A 之后的界面直接复用。
+2. **Checkpoint A 接入与原版边界**：
+   - `SettingsTemplate`（`Settings ↔ Gamma` 子页）与 `EditWorldTemplate`（`EditWorld ↔ 技术详细信息 / 市场桥接`）接入 `400ms` 左右滑屏进出场动画；
+   - Settings / EditWorld 内部左侧导航切 Tab 严格保持原版语义（内容区瞬切 + 左侧 `OreHighlightIcon` `500ms steps(8)` 高光扫过）；Modal/Dropdown 保持原版瞬显。
+3. **设置项「启用界面动画」真实联动 + 控件微动效补齐**：
+   - `Settings → 可访问性 → 启用界面动画` 开关与 `oreui.core.metrics.set_animations_enabled()` 双向打通（关闭时所有页面/抽屉/开关/滑块/Snackbar 动画自动 0ms 瞬切）；
+   - 补齐 `HardcoreSwitch` `800ms` 红边脉冲与 `OreTooltip` `200ms` 弹出过渡。
+
+### 7.4 Phase 4：Channel 4 原子控件全状态机（FSM）自动门禁
+
+在现有 Ch1/Ch2/Ch3 基础上新增 **Channel 4（`tools/verify_control_fsm.py` 并集成至 `verify_closed_loop.py --channels fsm`）**，以 $O(\text{控件种类})$ 封闭 Checkpoint A 全部 **15 类原子控件** 的完整状态机（视觉 + 行为 + 音效）：
+1. **全部按钮角色**（`primary / secondary / neutral / destructive / realms / header / back / close / square_icon / link / pack_cell / modal_option`）：验证 `default / hover / pressed`（含 `2px` 顶面下沉）/ `disabled` 像素差异、悬停移入移出复原、**按下拖出取消（drag-out cancel：0 回调、0 音效）**、拖出再拖回触发（re-arm）、`disabled` 零响应、有效释放严格 1 次 `random.click`。
+2. **开关族**（`OreSwitch` / `HardcoreSwitch`）：`{off, on} × {default, hover, pressed, disabled}` + 整行点击与滑块点击均仅 1 次切换/1 次音效 + 250ms 弹性形变 + Hardcore 800ms 红边脉冲。
+3. **滑块族**（连续 & 步进 `OreSlider`）：`default / hover / track-click(300ms spring) / drag / out-of-bounds clamp / disabled`。
+4. **选择与下拉族**（`OreRadio` / `OreCheckbox` / `OreSegmentedControl` / `OreDropdown`）：`{unselected, selected} × {default, hover, pressed, disabled}` + 重复点已选项静默 + Dropdown 展开/悬停/选中/遮罩取消/Esc 关闭。
+5. **输入与容器/浮层族**（`OreTextField` / `OreSearchBar` / `OreScrollView` / `OreAccordion` / `ResourcePackRow` / `OreModal` / `OreDrawer` / `OreSnackbar` / `OreToast`）：键入与超长 200ms 抖动、滚动顶底钳位、折叠中途反点可逆、**Modal/Drawer 遮罩严格阻断穿透 hover 与穿透点击**、Snackbar/Toast 队列与定时自动消失。
+
+### 7.5 验收与交付标准
+1. **性能硬指标（`1920×1080@4x`）**：设置冷切换 `< 60 ms`、热切换 `< 20 ms`、好友抽屉动画每帧渲染 `< 10 ms`（`0 layout_tree`），Live Viewer 1080p 丝滑 60 FPS。
+2. **全量闭环门禁**：`Ch1` + `Ch2` + `Ch3A` + `Ch3B`（含页面 400ms 滑屏、Snackbar/Toast 自动消失、动画开关联动）+ `Ch4`（15 类控件 FSM 100% PASS），既有回归套件全绿。
+3. **实机抽查与本地提交**：重启 Live Viewer `http://127.0.0.1:8765/`，执行 1 次纯后台网易 3.11 WGC 抽查（验证 Snackbar 底部弹出与自动消失、Gamma 滑屏、`0 [UI][error]`、`fg_pid_not_game=true`），按模块创建干净的本地提交（绝不 `git push`）。

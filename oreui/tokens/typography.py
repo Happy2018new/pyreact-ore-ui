@@ -577,7 +577,28 @@ def layout_lines(value, font, width=None, **opts):
     return lines, spacing
 
 
+_LAYOUT_TEXT_CACHE = {}
+_LAYOUT_TEXT_CACHE_MAX = 1024
+
+
 def layout_text(value, font, width=None, **opts):
-    """Return glyph pieces and logical line widths for measurement and painting."""
-    lines, spacing = layout_lines(value, font, width, **opts)
-    return _emit_line_pieces(lines, spacing)
+    """Return glyph pieces and logical line widths for measurement and painting (cached)."""
+    u_val = text_value(value)
+    font_f = float(font)
+    family, is_bold, gscale, is_single, use_ellipsis, spacing = _resolve_layout_opts(
+        value, font_f, opts
+    )
+    w_key = None if width is None else round(float(width), 3)
+    cache_key = (
+        u_val, font_f, w_key, family, is_bold, round(float(gscale), 3),
+        is_single, use_ellipsis, round(float(spacing), 4),
+    )
+    cached = _LAYOUT_TEXT_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    lines, eff_spacing = layout_lines(value, font, width, **opts)
+    res = _emit_line_pieces(lines, eff_spacing)
+    if len(_LAYOUT_TEXT_CACHE) >= _LAYOUT_TEXT_CACHE_MAX:
+        _LAYOUT_TEXT_CACHE.clear()
+    _LAYOUT_TEXT_CACHE[cache_key] = res
+    return res
