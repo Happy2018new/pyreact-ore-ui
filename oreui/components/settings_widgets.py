@@ -2,12 +2,15 @@
 # pylint: disable=unexpected-keyword-arg,E1123
 """Official Bedrock 1.26.71 Settings Special Widgets (KeybindRow, StorageGauge, ControlModePreview, Gamma, SeedPicker)."""
 
+import time
 from functools import partial
 
 from ..core._button import NativeOrePressable
 from ..core._clip import NativeOreClipPanel
+from ..core._motion import EASE_IN_OUT, KEYBIND_CHEVRON_MS, eval_easing, mark_native_dirty
 from ..core._protocol_visuals import OreAssetImage
-from ..core.pyreact_bridge import get_pyreact
+from ..core.metrics import are_animations_enabled
+from ..core.pyreact_bridge import get_pyreact, is_runtime_event_ready
 from ..core.theme import has_texture, palette_color, rgba_to_color
 from ._utils import coerce_color, merge_style, to_text_str
 from .button import OreButton, SquareIconButton
@@ -93,13 +96,74 @@ _PAD_BINDINGS = {
 }
 
 
+@pr.Component
+def _CaptureChevronLabel(capturing=False):
+    """Official Bedrock `Xme` (`cc5ff2` / `c99aca`) animated dual-chevron capture indicator.
+
+    Matches official CSS: `animation-delay: 400ms; animation-duration: 800ms;
+    animation-timing-function: steps(2); animation-direction: alternate; infinite`
+    shifting left chevron `+1px -> -4px` (`+0.2rem -> -0.8rem`) and right `-1px -> +4px`.
+    """
+    left_ref = pr.use_ref(None)
+    right_ref = pr.use_ref(None)
+    start_ref = pr.use_ref(time.time())
+    last_step_ref = pr.use_ref(None)
+    active = bool(capturing) and are_animations_enabled() and is_runtime_event_ready()
+
+    def _on_tick(now):
+        elapsed_ms = (float(now) - start_ref.current) * 1000.0
+        delay_ms = 400.0
+        dur_ms = KEYBIND_CHEVRON_MS  # 800ms
+        if elapsed_ms < delay_ms:
+            p = 0.0
+        else:
+            t_adj = elapsed_ms - delay_ms
+            cycle = int(t_adj // dur_ms)
+            frac = (t_adj % dur_ms) / dur_ms
+            # steps(2, end): [0, 0.5) -> 0.0, [0.5, 1.0) -> 0.5; alternate reverses odd cycles
+            if (cycle % 2) == 0:
+                p = 0.0 if frac < 0.5 else 0.5
+            else:
+                p = 1.0 if frac < 0.5 else 0.5
+        if last_step_ref.current == p:
+            return
+        last_step_ref.current = p
+        lx = 1.0 - 5.0 * p
+        rx = -1.0 + 5.0 * p
+        lctrl = left_ref.current
+        rctrl = right_ref.current
+        if lctrl is not None and hasattr(lctrl, "SetPosition"):
+            lctrl.SetPosition((lx, 0.0))
+        if rctrl is not None and hasattr(rctrl, "SetPosition"):
+            rctrl.SetPosition((rx, 0.0))
+        mark_native_dirty()
+
+    fn = getattr(pr, "use_animation_frame", None)
+    if fn is None:
+        fn = getattr(getattr(pr, "hooks", None), "use_animation_frame", None)
+    if callable(fn):
+        fn(_on_tick, active=active)
+
+    return pr.Panel(
+        key="kb_capture_chevrons",
+        style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, gap=4.0),
+        children=[
+            pr.Panel(style=pr.Style(flexShrink=0), children=pr.Panel(key="kb_chev_l", ref=left_ref, style=pr.Style(flexShrink=0), children=OreText(content=">", variant="button", singleLine=True))),
+            OreText(content="_", variant="button", singleLine=True),
+            pr.Panel(style=pr.Style(flexShrink=0), children=pr.Panel(key="kb_chev_r", ref=right_ref, style=pr.Style(flexShrink=0), children=OreText(content="<", variant="button", singleLine=True))),
+        ],
+    )
+
+
 def _binding_button(binding, capturing, disabled, on_rebind):
     icon = _PAD_BINDINGS.get(binding)
     if icon and not capturing:
         asset, width, height = icon
         content = OreAssetImage(src="hbui/" + asset, width=width, height=height, smooth=True)
+    elif capturing:
+        content = _CaptureChevronLabel(capturing=True)
     else:
-        content = OreText(content="> _ <" if capturing else binding, variant="button", singleLine=True)
+        content = OreText(content=binding, variant="button", singleLine=True)
     bg_col = palette_color("bg_dark")
     return NativeOrePressable(
         skins={"default": "transparent", "hover": "transparent", "pressed": "transparent", "disabled": "transparent"},

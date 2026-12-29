@@ -39,7 +39,8 @@ from ..components.button import inline_label_width
 from ..core import (
     OreSubpageSlideOverlay,
     get_pyreact,
-    use_local_snackbar_queue,
+    queue_snackbar,
+    set_notification_duration_preset,
     use_navigation_stack,
 )
 from ..core._image import OreImage
@@ -680,6 +681,8 @@ def _commit_setting_val(set_data, bucket, item_id, next_val):
     is_anim_toggle = (bucket == "booleans" and item_id in ("acc-screen-anim", "vid-screen-anim"))
     if is_anim_toggle:
         set_animations_enabled(bool(next_val))
+    elif bucket == "options" and item_id == "acc-notif-duration":
+        set_notification_duration_preset(next_val)
 
     def _upd(prev):
         nxt = dict(prev)
@@ -800,7 +803,7 @@ def _build_settings_ctx(is_ingame, capturing_kb, setters):
     }
 
 
-def _render_settings_overlays(pending_confirm, set_pending_confirm, snackbar_item, dismiss_snackbar):
+def _render_settings_overlays(pending_confirm, set_pending_confirm):
     overlays = []
     if pending_confirm is not None:
         def _confirm_now():
@@ -815,7 +818,7 @@ def _render_settings_overlays(pending_confirm, set_pending_confirm, snackbar_ite
                 onConfirm=_confirm_now, onCancel=partial(set_pending_confirm, None),
             )
         )
-    overlays.append(OreSnackbarHost(item=snackbar_item, onDismiss=dismiss_snackbar))
+    overlays.append(OreSnackbarHost())
     return overlays
 
 
@@ -837,12 +840,11 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
     capturing_kb, set_capturing_kb = pr.use_state(None)
     safe_use_event("OnKeyPressInGame", partial(_capture_binding, capturing_kb, set_data, set_capturing_kb))
     pending_confirm, set_pending_confirm = pr.use_state(None)
-    active_snackbar, push_snackbar, dismiss_snackbar = use_local_snackbar_queue()
     main_shell_ref = pr.use_ref(None)
 
     setters = {
         "data": set_data, "subpage": set_subpage, "cap": set_capturing_kb,
-        "confirm": set_pending_confirm, "toast": push_snackbar,
+        "confirm": set_pending_confirm, "toast": queue_snackbar,
     }
     ctx = pr.use_memo(partial(_build_settings_ctx, is_ingame, capturing_kb, setters), (is_ingame, capturing_kb))
 
@@ -866,7 +868,7 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
     def _render_page(tid):
         return _SettingsPage(tab_id=tid, data=data, subpage=subpage, gamma_state=(gamma_val, set_gamma_val), ctx=ctx)
 
-    overlays = _render_settings_overlays(pending_confirm, set_pending_confirm, active_snackbar, dismiss_snackbar)
+    overlays = _render_settings_overlays(pending_confirm, set_pending_confirm)
     backdrop_tex = options.get("backdropTexture", "hbui/background-main")
     gamma_slide = OreSubpageSlideOverlay(
         open=(subpage == "gamma"),

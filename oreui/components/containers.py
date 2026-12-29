@@ -437,6 +437,7 @@ def OreScrollView(children=None, style=None, **options):
         scrollResetKey=options.get("scrollResetKey", None),
         inputMode=options.get("inputMode", None),
         scrollRef=options.get("scrollRef", None),
+        fadeOnMount=bool(options.get("fadeOnMount", False)),
         children=normalize_children_list(children),
     )
 
@@ -445,6 +446,7 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
     scrollable = bool(options.get("rightScrollable", False))
     reset_key = options.get("scrollResetKey", None)
     input_mode = options.get("inputMode", None)
+    fade_on_mount = bool(options.get("fadeOnMount", False))
 
     if not wide:
         # The card ends with its content. Short tabs expose the screen backdrop.
@@ -458,7 +460,8 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
         inner = OreScrollView(
             style=pr.Style(width="100%", height="100%"),
             contentStyle=pr.Style(paddingBottom=options.get("scrollBottomGap", 0.0)),
-            scrollResetKey=reset_key, inputMode=input_mode, scrollRef=options.get("scrollRef"), children=card,
+            scrollResetKey=reset_key, inputMode=input_mode, scrollRef=options.get("scrollRef"),
+            fadeOnMount=fade_on_mount, children=card,
         ) if scrollable else card
         return pr.Panel(
             style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height="100%"),
@@ -478,7 +481,8 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
     wrapped = pr.Panel(style=pr.Style(width="100%", paddingRight=ext_gutter, flexShrink=0), children=bordered_card) if ext_gutter > 0.0 else bordered_card
     body = (
         OreScrollView(style=pr.Style(width="100%", height="100%"), scrollResetKey=reset_key,
-                      inputMode=input_mode, scrollRef=options.get("scrollRef"), children=wrapped)
+                      inputMode=input_mode, scrollRef=options.get("scrollRef"),
+                      fadeOnMount=fade_on_mount, children=wrapped)
         if scrollable else pr.Panel(style=pr.Style(width="100%", height="100%"), children=wrapped)
     )
     return pr.Panel(
@@ -499,7 +503,7 @@ def _CachedSplitPane(page, active, wide, touch, height):
 
     pr.use_effect(_reset_scroll, (active, touch))
     return _build_split_right_pane(page, wide, touch, height, {
-        "rightScrollable": True, "scrollRef": ref, "scrollBottomGap": 4.0,
+        "rightScrollable": True, "scrollRef": ref, "scrollBottomGap": 4.0, "fadeOnMount": True,
     })
 
 

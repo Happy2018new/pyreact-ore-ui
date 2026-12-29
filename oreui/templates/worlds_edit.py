@@ -44,19 +44,26 @@ from ..components import (
     SquareIconButton,
 )
 from ..core import (
+    INVITE_BOUNCE_DELAY_MS,
+    INVITE_BOUNCE_PERIOD_MS,
     NativeOrePressable,
     OreAssetImage,
     OrePageCache,
     OreSubpageSlideOverlay,
+    are_animations_enabled,
+    eval_invite_bounce,
     get_pyreact,
     is_touch_mode,
+    mark_native_dirty,
     palette_color,
+    queue_snackbar,
     rgba_to_color,
     use_input_mode,
-    use_local_snackbar_queue,
     use_navigation_stack,
     use_viewport,
 )
+from ..core.pyreact_bridge import is_runtime_event_ready
+import time
 from ..tokens.assets_catalog import get_texture_path
 from ..tokens.harness_fixtures import get_fixture
 from ..tokens.spacing import BREAKPOINTS, rem_to_px
@@ -1026,6 +1033,46 @@ def _build_social_people_body(mut):
     )
 
 
+@pr.Component
+def _BouncingInviteWrap(children=None):
+    """Official Bedrock 1.26.71 `aa5514` (`invite-item`) 2s-delayed 2100ms infinite subtle bounce."""
+    wrap_ref = pr.use_ref(None)
+    start_ref = pr.use_ref(time.time())
+    last_y_ref = pr.use_ref(0.0)
+    active = are_animations_enabled() and is_runtime_event_ready()
+
+    def _on_tick(now):
+        ctrl = wrap_ref.current
+        if ctrl is None or not hasattr(ctrl, "SetPosition"):
+            return
+        elapsed_ms = (float(now) - start_ref.current) * 1000.0
+        if elapsed_ms < INVITE_BOUNCE_DELAY_MS:
+            dy = 0.0
+        else:
+            frac = ((elapsed_ms - INVITE_BOUNCE_DELAY_MS) % INVITE_BOUNCE_PERIOD_MS) / INVITE_BOUNCE_PERIOD_MS
+            dy = eval_invite_bounce(frac, height_px=12.0)
+        if abs(dy - last_y_ref.current) > 0.02:
+            last_y_ref.current = dy
+            ctrl.SetPosition((0.0, float(dy)))
+            mark_native_dirty()
+
+    fn = getattr(pr, "use_animation_frame", None)
+    if fn is None:
+        fn = getattr(getattr(pr, "hooks", None), "use_animation_frame", None)
+    if callable(fn):
+        fn(_on_tick, active=active)
+
+    return pr.Panel(
+        style=pr.Style(flexShrink=0),
+        children=pr.Panel(
+            key="invite_bounce_wrap",
+            ref=wrap_ref,
+            style=pr.Style(flexShrink=0),
+            children=children,
+        ),
+    )
+
+
 def _build_social_party_body(mut):
     return pr.Panel(
         style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column),
@@ -1048,13 +1095,15 @@ def _build_social_party_body(mut):
                 children=[
                     OreText(content="无可加入派对", variant="row_title", align=pr.TextAlignment.center),
                     OreImage(textureId="hbui/parties_empty", style=pr.Style(width=130.0, height=45.0, flexShrink=0)),
-                    OreButton(
-                        label="创建队伍",
-                        role="secondary",
-                        icon="hbui/iconpartyinvitewhite",
-                        iconSize=12.0,
-                        onClick=partial(mut, "_toast", "正在创建派对..."),
-                        style=pr.Style(minWidth=71.0, paddingLeft=8.0, paddingRight=8.0),
+                    _BouncingInviteWrap(
+                        children=OreButton(
+                            label="创建队伍",
+                            role="secondary",
+                            icon="hbui/iconpartyinvitewhite",
+                            iconSize=12.0,
+                            onClick=partial(mut, "_toast", "正在创建派对..."),
+                            style=pr.Style(minWidth=71.0, paddingLeft=8.0, paddingRight=8.0),
+                        )
                     ),
                 ],
             ),
@@ -1224,7 +1273,7 @@ def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
                 onCancel=partial(ui_cbs["confirm_del"], False),
             )
         )
-    out.append(OreSnackbarHost(item=overlays["snackbar"], onDismiss=ui_cbs["dismiss_snackbar"]))
+    out.append(OreSnackbarHost())
     return out
 
 
@@ -1258,7 +1307,7 @@ def _build_edit_world_callbacks(state, setters):
         setters["toast"]("已删除世界: " + state["worldName"])
 
     ui_cbs = {
-        "toast": setters["toast"], "dismiss_snackbar": setters["dismiss_snackbar"],
+        "toast": setters["toast"],
         "confirm_del": setters["del"], "tech_pack": setters["tech"],
         "marketplace": setters["marketplace"],
         "social": setters["social"], "social_tab": setters["social_tab"],
@@ -1285,7 +1334,6 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     friend_menu, set_friend_menu = pr.use_state(None)
     thumb_open, set_thumb_open = pr.use_state(False)
     del_open, set_del_open = pr.use_state(False)
-    active_snackbar, push_snackbar, dismiss_snackbar = use_local_snackbar_queue()
     main_shell_ref = pr.use_ref(None)
     vp = use_viewport()
 
@@ -1297,7 +1345,7 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
             set_market_route("/marketplace?packId=" + pack_id if pack_id else "/marketplace?title=&pageId=")
 
     ui_cbs, _mut = _build_edit_world_callbacks(state, {
-        "state": set_state, "toast": push_snackbar, "dismiss_snackbar": dismiss_snackbar,
+        "state": set_state, "toast": queue_snackbar,
         "del": set_del_open,
         "tech": set_tech_pack, "social": set_social_open, "social_tab": set_social_tab,
         "friend_menu": set_friend_menu, "thumb": set_thumb_open,
@@ -1342,7 +1390,6 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
             "friend_menu": friend_menu,
             "thumb": thumb_open,
             "del": del_open,
-            "snackbar": active_snackbar,
         },
         ui_cbs,
         _mut,

@@ -797,8 +797,27 @@
       {
         "slider_progress@OreUI.slider_progress": {
           "layer": 3,
+          "visible": false,
           "clip_direction": "left",
           "clip_pixelperfect": false
+        }
+      },
+      {
+        "ore_vis_progress@OreUI.slider_progress": {
+          "layer": 3,
+          "clip_direction": "left",
+          "clip_pixelperfect": false
+        }
+      },
+      {
+        "ore_vis_thumb@OreUI.slider_thumb_default": {
+          "layer": 6,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            0,
+            -5
+          ]
         }
       }
     ]
@@ -820,8 +839,27 @@
       {
         "slider_progress_hover@OreUI.slider_progress_hover": {
           "layer": 3,
+          "visible": false,
           "clip_direction": "left",
           "clip_pixelperfect": false
+        }
+      },
+      {
+        "ore_vis_progress_hover@OreUI.slider_progress_hover": {
+          "layer": 3,
+          "clip_direction": "left",
+          "clip_pixelperfect": false
+        }
+      },
+      {
+        "ore_vis_thumb_hover@OreUI.slider_thumb_hover": {
+          "layer": 6,
+          "anchor_from": "top_left",
+          "anchor_to": "top_left",
+          "offset": [
+            0,
+            -5
+          ]
         }
       }
     ]
@@ -910,10 +948,10 @@
       16,
       16
     ],
-    "$slider_box_layout": "OreUI.slider_thumb_default",
-    "$slider_box_hover_layout": "OreUI.slider_thumb_hover",
-    "$slider_box_indent_layout": "OreUI.slider_thumb_pressed",
-    "$slider_box_locked_layout": "OreUI.slider_thumb_disabled",
+    "$slider_box_layout": "OreUI.empty_image",
+    "$slider_box_hover_layout": "OreUI.empty_image",
+    "$slider_box_indent_layout": "OreUI.empty_image",
+    "$slider_box_locked_layout": "OreUI.empty_image",
     "$slider_step_factory_control_ids": {},
     "controls": [
       {

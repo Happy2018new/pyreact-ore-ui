@@ -41,7 +41,7 @@ from ..core._portal import (
 )
 from ..core._shield import OreTouchShield
 from ..core._skins import skin_image
-from ..core.metrics import get_screen_size
+from ..core.metrics import are_animations_enabled, get_screen_size
 from ..core.pyreact_bridge import get_pyreact
 from ..core.sound import play_sound
 from ..core.theme import palette_color, rgba_to_color
@@ -666,7 +666,7 @@ def OreSnackbar(message="", visible=True, itemId=None, durationMs=DEFAULT_SNACKB
     _use_auto_dismiss_timer(
         want_open and (not is_inline) and float(durationMs or 0.0) > 0.0,
         item_key,
-        durationMs,
+        (SNACKBAR_DURATION_MS if are_animations_enabled() else 0.0) + float(durationMs or 0.0),
         _begin_exit,
     )
 
@@ -711,15 +711,17 @@ def OreSnackbar(message="", visible=True, itemId=None, durationMs=DEFAULT_SNACKB
     if not eff_msg:
         return None
 
-    # Mojang toast_screen.json snackbar: #1f1f1f ([0.12, 0.12, 0.12]) bar + 2px black bottom shadow
+    # Exact Mojang `vanilla/ui/toast_screen.json` snackbar geometry:
+    # 12px height, #1f1f1f ([0.12, 0.12, 0.12]) bar offset (-2px, 0) over 2px #000000 bottom shadow,
+    # 4px left/right padding, 1px top padding, bottom_middle anchor.
     bar = pr.Panel(
         style=merge_style(
-            pr.Style(minHeight=14.0, flexShrink=0),
+            pr.Style(minHeight=12.0, height=12.0, flexShrink=0),
             style,
         ),
         children=[
             pr.Image(
-                color=palette_color("black", 0.90),
+                color=palette_color("black", 1.0),
                 style=pr.Style(position=pr.Position.absolute, left=2.0, right=-2.0, bottom=-2.0, height=2.0, zIndex=1),
             ),
             pr.Image(
@@ -728,9 +730,9 @@ def OreSnackbar(message="", visible=True, itemId=None, durationMs=DEFAULT_SNACKB
             ),
             pr.Panel(
                 style=pr.Style(
-                    minHeight=14.0,
-                    paddingHorizontal=6.0,
-                    paddingVertical=2.0,
+                    height=12.0,
+                    paddingHorizontal=4.0,
+                    paddingTop=1.0,
                     alignItems=pr.AlignItems.center,
                     justifyContent=pr.JustifyContent.center,
                     zIndex=3,
@@ -810,7 +812,7 @@ def OreToast(message="", visible=True, role="informative", style=None, **options
     _use_auto_dismiss_timer(
         want_open and (not is_inline) and auto_dismiss and duration_ms > 0.0,
         item_key,
-        duration_ms,
+        (TOAST_DURATION_MS if are_animations_enabled() else 0.0) + duration_ms,
         _begin_exit,
     )
 

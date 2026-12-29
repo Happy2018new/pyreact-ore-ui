@@ -42,6 +42,10 @@ HARDCORE_PULSE_MS = 800.0
 ICON_GLINT_DURATION_MS = 500.0
 SHAKE_DURATION_MS = 200.0
 SCROLLBAR_FADE_MS = 2000.0
+SCROLL_FADEIN_MS = 500.0
+KEYBIND_CHEVRON_MS = 800.0
+INVITE_BOUNCE_DELAY_MS = 2000.0
+INVITE_BOUNCE_PERIOD_MS = 2100.0
 
 # Exact Bedrock 1.26.71 HardcoreSwitch 800ms border pulse (`c0e8f968f8879b460b7e`)
 HARDCORE_BORDER_KEYFRAMES = (
@@ -166,6 +170,79 @@ def eval_horizontal_shake(frac):
     if t <= 0.75:
         return 2.0 - 4.0 * eval_easing((t - 0.25) / 0.50, EASE)
     return -2.0 + 2.0 * eval_easing((t - 0.75) / 0.25, EASE)
+
+
+def eval_invite_bounce(frac, height_px=12.0):
+    """Official Bedrock 1.26.71 `aa5514` (`invite-item`) 2100ms bounce Y offset in logical px."""
+    t = max(0.0, min(1.0, float(frac)))
+    if t <= 0.06:
+        p = eval_easing(t / 0.06, EASE_IN_OUT)
+        return -0.20 * height_px * p
+    if t <= 0.08:
+        p = eval_easing((t - 0.06) / 0.02, EASE_IN_OUT)
+        return (-0.20 + 0.30 * p) * height_px
+    if t <= 0.12:
+        p = eval_easing((t - 0.08) / 0.04, EASE_IN_OUT)
+        return (0.10 - 0.15 * p) * height_px
+    if t <= 0.16:
+        p = eval_easing((t - 0.12) / 0.04, EASE_IN_OUT)
+        return (-0.05 + 0.05 * p) * height_px
+    return 0.0
+
+
+def use_first_mount_fade_in(veil_ref, duration_ms=SCROLL_FADEIN_MS, enabled=True):
+    """Zero-relayout official Bedrock `hf` ScrollView first-visit `500ms ease-out` fade-in.
+
+    Drives a solid-backdrop veil overlay from `veil_alpha = 1.0 -> 0.0` (`1 - ease_out(t)`),
+    which is algebraically identical to fading content `0.0 -> 1.0` over the same opaque
+    surface (`(1-p)*B + p*C`), while keeping all descendant controls at native `alpha=1.0`
+    (immune to Bedrock `Panel` non-propagating alpha and PyreactMC commit alpha bake) with
+    strictly `0` `layout_tree()` calls. Plays ONCE per mount (never replays on 2nd visit).
+    Returns current `veil_alpha` (`1.0` -> `0.0`).
+    """
+    pr = get_pyreact()
+    allow = _can_animate(enabled, duration_ms)
+    st_ref = pr.use_ref(None)
+    if st_ref.current is None:
+        st_ref.current = {
+            "active": allow,
+            "veil_alpha": 1.0 if allow else 0.0,
+            "start_time": time.time(),
+            "duration_s": max(0.0, float(duration_ms) / 1000.0),
+        }
+    st = st_ref.current
+    if (not allow) and st["active"]:
+        st["active"] = False
+        st["veil_alpha"] = 0.0
+        ctrl = veil_ref.current if veil_ref is not None else None
+        if ctrl is not None:
+            if hasattr(ctrl, "SetAlpha"):
+                ctrl.SetAlpha(0.0)
+            if hasattr(ctrl, "SetVisible"):
+                ctrl.SetVisible(False, False)
+            mark_native_dirty()
+
+    def _on_tick(now):
+        if not st["active"]:
+            return
+        dur = st["duration_s"]
+        frac = 1.0 if dur <= 1e-6 else max(0.0, min(1.0, (float(now) - st["start_time"]) / dur))
+        content_alpha = eval_easing(frac, EASE_OUT)
+        done = frac >= 1.0 - 1e-6
+        veil_alpha = 0.0 if done else max(0.0, min(1.0, 1.0 - content_alpha))
+        st["veil_alpha"] = veil_alpha
+        if done:
+            st["active"] = False
+        ctrl = veil_ref.current if veil_ref is not None else None
+        if ctrl is not None:
+            if hasattr(ctrl, "SetAlpha"):
+                ctrl.SetAlpha(float(veil_alpha))
+            if done and hasattr(ctrl, "SetVisible"):
+                ctrl.SetVisible(False, False)
+            mark_native_dirty()
+
+    _use_anim_frame(_on_tick, st["active"])
+    return st["veil_alpha"]
 
 
 def use_keyframe_timeline(trigger_val, duration_ms, enabled=True, on_frame=None, rerender_on_end=True):

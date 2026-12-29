@@ -16,14 +16,41 @@ from .pyreact_bridge import get_pyreact
 
 _PR = get_pyreact()
 
-DEFAULT_SNACKBAR_DURATION_MS = 2800.0
+DEFAULT_SNACKBAR_DURATION_MS = 3000.0
 DEFAULT_TOAST_DURATION_MS = 3500.0
 
+# Bedrock 1.26.71 `acc-notif-duration` options: 0 -> 3s, 1 -> 10s, 2 -> 30s
+NOTIFICATION_DURATION_PRESETS = {
+    0: 3000.0,
+    1: 10000.0,
+    2: 30000.0,
+}
+
+_NOTIF_DURATION_MS = [DEFAULT_SNACKBAR_DURATION_MS]
 _SEQ = [0]
 _SNACKBAR_QUEUE = []
 _SNACKBAR_LISTENERS = []
 _TOAST_QUEUE = []
 _TOAST_LISTENERS = []
+
+
+def get_notification_duration_ms():
+    """Return active global notification hold duration (linked to `acc-notif-duration`)."""
+    return float(_NOTIF_DURATION_MS[0])
+
+
+def set_notification_duration_ms(duration_ms):
+    """Set global notification hold duration in milliseconds."""
+    _NOTIF_DURATION_MS[0] = max(250.0, float(duration_ms))
+
+
+def set_notification_duration_preset(preset_val):
+    """Apply Bedrock `acc-notif-duration` enum (`0=3s`, `1=10s`, `2=30s`)."""
+    try:
+        key = int(preset_val)
+    except Exception:
+        key = 0
+    _NOTIF_DURATION_MS[0] = float(NOTIFICATION_DURATION_PRESETS.get(key, DEFAULT_SNACKBAR_DURATION_MS))
 
 
 def _next_notif_id():
@@ -37,15 +64,16 @@ def _notify(listeners):
             cb()
 
 
-def queue_snackbar(message, duration_ms=DEFAULT_SNACKBAR_DURATION_MS):
+def queue_snackbar(message, duration_ms=None):
     """Push a menu feedback message onto the FIFO `OreSnackbar` queue (returns monotonic id)."""
     if message is None or message == "":
         return 0
+    eff_dur = float(_NOTIF_DURATION_MS[0] if duration_ms is None else duration_ms)
     item_id = _next_notif_id()
     _SNACKBAR_QUEUE.append({
         "id": item_id,
         "message": message,
-        "duration_ms": float(duration_ms),
+        "duration_ms": eff_dur,
         "queued_at": time.time(),
     })
     _notify(_SNACKBAR_LISTENERS)
@@ -80,12 +108,13 @@ def queue_toast(
     subtitle="",
     icon="informationIconMedium",
     role="informative",
-    duration_ms=DEFAULT_TOAST_DURATION_MS,
+    duration_ms=None,
     sound="random.toast",
 ):
     """Push a system notification onto the FIFO `OreToast` queue (returns monotonic id)."""
     if not title and not subtitle:
         return 0
+    eff_dur = float(max(_NOTIF_DURATION_MS[0], DEFAULT_TOAST_DURATION_MS) if duration_ms is None else duration_ms)
     item_id = _next_notif_id()
     _TOAST_QUEUE.append({
         "id": item_id,
@@ -93,7 +122,7 @@ def queue_toast(
         "subtitle": subtitle,
         "icon": icon,
         "role": role,
-        "duration_ms": float(duration_ms),
+        "duration_ms": eff_dur,
         "sound": sound,
         "queued_at": time.time(),
     })
@@ -126,6 +155,7 @@ def get_active_toast():
 
 def reset_notification_queues():
     """Reset both snackbar and toast queues (safe for tests and session resets)."""
+    _NOTIF_DURATION_MS[0] = DEFAULT_SNACKBAR_DURATION_MS
     clear_snackbars()
     clear_toasts()
 

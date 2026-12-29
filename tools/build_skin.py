@@ -1287,8 +1287,24 @@ def build_oreui_json() -> dict:
                 {
                     "slider_progress@OreUI.slider_progress": {
                         "layer": 3,
+                        "visible": False,
                         "clip_direction": "left",
                         "clip_pixelperfect": False,
+                    }
+                },
+                {
+                    "ore_vis_progress@OreUI.slider_progress": {
+                        "layer": 3,
+                        "clip_direction": "left",
+                        "clip_pixelperfect": False,
+                    }
+                },
+                {
+                    "ore_vis_thumb@OreUI.slider_thumb_default": {
+                        "layer": 6,
+                        "anchor_from": "top_left",
+                        "anchor_to": "top_left",
+                        "offset": [0, -5],
                     }
                 },
             ],
@@ -1307,8 +1323,24 @@ def build_oreui_json() -> dict:
                 {
                     "slider_progress_hover@OreUI.slider_progress_hover": {
                         "layer": 3,
+                        "visible": False,
                         "clip_direction": "left",
                         "clip_pixelperfect": False,
+                    }
+                },
+                {
+                    "ore_vis_progress_hover@OreUI.slider_progress_hover": {
+                        "layer": 3,
+                        "clip_direction": "left",
+                        "clip_pixelperfect": False,
+                    }
+                },
+                {
+                    "ore_vis_thumb_hover@OreUI.slider_thumb_hover": {
+                        "layer": 6,
+                        "anchor_from": "top_left",
+                        "anchor_to": "top_left",
+                        "offset": [0, -5],
                     }
                 },
             ],
@@ -1332,10 +1364,10 @@ def build_oreui_json() -> dict:
             "$focus_enabled": False,
             "focus_enabled": False,
             "$slider_box_size": [16, 16],
-            "$slider_box_layout": f"{NS}.slider_thumb_default",
-            "$slider_box_hover_layout": f"{NS}.slider_thumb_hover",
-            "$slider_box_indent_layout": f"{NS}.slider_thumb_pressed",
-            "$slider_box_locked_layout": f"{NS}.slider_thumb_disabled",
+            "$slider_box_layout": f"{NS}.empty_image",
+            "$slider_box_hover_layout": f"{NS}.empty_image",
+            "$slider_box_indent_layout": f"{NS}.empty_image",
+            "$slider_box_locked_layout": f"{NS}.empty_image",
             "$slider_step_factory_control_ids": {},
             "controls": [
                 {
