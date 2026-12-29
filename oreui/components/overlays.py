@@ -13,15 +13,25 @@ Implements Section 3.5 of `docs/STEP7_EXECUTION_PLAN.md`:
 """
 
 from functools import partial
+import time
 
 from ..core._button import NativeOrePressable
 from ..core._motion import (
     DRAWER_DURATION_MS,
     EASE_IN_OUT,
     EASE_OUT,
+    SNACKBAR_DURATION_MS,
     TOAST_DURATION_MS,
+    TOOLTIP_POP_MS,
     mark_native_dirty,
+    use_mount_transition,
     use_presence_transition,
+)
+from ..core._notifications import (
+    DEFAULT_SNACKBAR_DURATION_MS,
+    DEFAULT_TOAST_DURATION_MS,
+    use_snackbar_queue,
+    use_toast_queue,
 )
 from ..core._portal import (
     OrePortal,
@@ -548,9 +558,57 @@ def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **op
     return OrePortal(portalId=pid_ref.current, layer=drawer_layer, children=tree)
 
 
+def _use_auto_dismiss_timer(active, item_key, duration_ms, on_expire):
+    """Main-thread deterministic auto-dismiss timer (`use_animation_frame` + `time.time()`)."""
+    dur_s = max(0.0, float(duration_ms or 0.0) / 1000.0)
+    should_run = bool(active) and dur_s > 0.0 and callable(on_expire)
+    st_ref = pr.use_ref(None)
+    if st_ref.current is None:
+        st_ref.current = {"key": None, "start": 0.0, "fired": False, "cb": on_expire}
+    st = st_ref.current
+    st["cb"] = on_expire
+    if should_run:
+        if st["key"] != item_key:
+            st["key"] = item_key
+            st["start"] = time.time()
+            st["fired"] = False
+    else:
+        st["key"] = None
+        st["fired"] = False
+
+    def _on_tick(now):
+        if not should_run or st["fired"]:
+            return
+        if (float(now) - st["start"]) >= dur_s:
+            st["fired"] = True
+            cb = st["cb"]
+            if callable(cb):
+                cb()
+
+    fn = getattr(pr, "use_animation_frame", None)
+    if fn is None:
+        fn = getattr(getattr(pr, "hooks", None), "use_animation_frame", None)
+    if callable(fn):
+        fn(_on_tick, active=(should_run and not st["fired"]))
+
+
 @pr.Component
 def OreTooltip(text="", visible=True, style=None, **options):
-    """Dark Bedrock Ore UI tooltip bubble (`layer=520`)."""
+    """Dark Bedrock Ore UI tooltip bubble (`layer=520`) with 200ms zero-relayout pop-in."""
+    tip_ref = pr.use_ref(None)
+
+    def _apply_tip_frame(p):
+        ctrl = tip_ref.current
+        if ctrl is not None and hasattr(ctrl, "SetAlpha"):
+            ctrl.SetAlpha(max(0.0, min(1.0, float(p))))
+            mark_native_dirty()
+
+    pop_p, _is_anim = use_mount_transition(
+        TOOLTIP_POP_MS,
+        easing=EASE_OUT,
+        enabled=bool(visible) and bool(options.get("animate", True)),
+        on_frame=_apply_tip_frame,
+    )
     if not visible:
         return None
     title = options.get("title", None)
@@ -568,22 +626,203 @@ def OreTooltip(text="", visible=True, style=None, **options):
             paddingVertical=4.0,
             flexDirection=pr.FlexDirection.column,
             gap=2.0,
+            opacity=max(0.0, min(1.0, float(pop_p))),
             zIndex=int(options.get("zIndex", LAYERS["tooltip"])),
         ),
         style,
     )
-    return NineSlicePanel(textureId="hbui/tooltip", style=box_style, children=body_items)
+    return pr.Panel(
+        key="tooltip_anim_wrap",
+        ref=tip_ref,
+        style=pr.Style(opacity=max(0.0, min(1.0, float(pop_p))), zIndex=int(options.get("zIndex", LAYERS["tooltip"]))),
+        children=NineSlicePanel(textureId="hbui/tooltip", style=box_style, children=body_items),
+    )
+
+
+@pr.Component
+def OreSnackbar(message="", visible=True, itemId=None, durationMs=DEFAULT_SNACKBAR_DURATION_MS, onDismiss=None, style=None, **options):
+    """Mojang Bedrock `toast_screen.json` Ore UI bottom-center compact snackbar (`#1f1f1f` + `2px` drop shadow).
+
+    Auto-dismisses cleanly via main-thread `use_animation_frame` + `time.time()` (compatible
+    with headless `_vclock`), never obscures the top navigation bar, and never blocks clicks
+    on the underlying UI.
+    """
+    is_inline = bool(options.get("inline", False))
+    target_bottom = float(options.get("offset", 12.0))
+    start_bottom = -18.0
+    wrap_ref = pr.use_ref(None)
+    _sw, sh = get_screen_size()
+
+    item_key = (itemId, message)
+    dismissed_key, set_dismissed_key = pr.use_state(None)
+    want_open = bool(visible) and bool(message) and (dismissed_key != item_key)
+    cached_msg_ref = pr.use_ref(message)
+    if want_open and message:
+        cached_msg_ref.current = message
+
+    def _begin_exit():
+        set_dismissed_key(item_key)
+
+    _use_auto_dismiss_timer(
+        want_open and (not is_inline) and float(durationMs or 0.0) > 0.0,
+        item_key,
+        durationMs,
+        _begin_exit,
+    )
+
+    def _apply_sb_frame(p, _p2):
+        ctrl = wrap_ref.current
+        if ctrl is None:
+            return
+        prog = max(0.0, min(1.0, float(p)))
+        cur_bot = start_bottom + (target_bottom - start_bottom) * prog
+        if hasattr(ctrl, "SetPosition"):
+            h = float(ctrl.GetSize()[1]) if hasattr(ctrl, "GetSize") and ctrl.GetSize() else 16.0
+            ctrl.SetPosition((0.0, sh - h - cur_bot))
+        if hasattr(ctrl, "SetAlpha"):
+            ctrl.SetAlpha(prog)
+        mark_native_dirty()
+
+    mounted, enter_p, _p2, is_anim = use_presence_transition(
+        want_open,
+        SNACKBAR_DURATION_MS,
+        SNACKBAR_DURATION_MS,
+        enter_easing=EASE_OUT,
+        exit_easing=EASE_IN_OUT,
+        enabled=(not is_inline),
+        on_frame=_apply_sb_frame,
+        initial_from_zero=True,
+    )
+
+    # Notify caller/FIFO queue once exit animation finishes and snackbar unmounts
+    notified_ref = pr.use_ref(None)
+
+    def _notify_dismissed():
+        if (not mounted) and (not want_open) and dismissed_key == item_key and notified_ref.current != item_key:
+            notified_ref.current = item_key
+            if callable(onDismiss):
+                onDismiss()
+
+    pr.use_effect(_notify_dismissed, (mounted, want_open, dismissed_key, item_key))
+
+    if not mounted:
+        return None
+    eff_msg = message if want_open else cached_msg_ref.current
+    if not eff_msg:
+        return None
+
+    # Mojang toast_screen.json snackbar: #1f1f1f ([0.12, 0.12, 0.12]) bar + 2px black bottom shadow
+    bar = pr.Panel(
+        style=merge_style(
+            pr.Style(minHeight=14.0, flexShrink=0),
+            style,
+        ),
+        children=[
+            pr.Image(
+                color=palette_color("black", 0.90),
+                style=pr.Style(position=pr.Position.absolute, left=2.0, right=-2.0, bottom=-2.0, height=2.0, zIndex=1),
+            ),
+            pr.Image(
+                color=rgba_to_color((31.0 / 255.0, 31.0 / 255.0, 31.0 / 255.0, 1.0)),
+                style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, right=0.0, bottom=0.0, zIndex=2),
+            ),
+            pr.Panel(
+                style=pr.Style(
+                    minHeight=14.0,
+                    paddingHorizontal=6.0,
+                    paddingVertical=2.0,
+                    alignItems=pr.AlignItems.center,
+                    justifyContent=pr.JustifyContent.center,
+                    zIndex=3,
+                ),
+                children=OreText(
+                    content=eff_msg,
+                    variant="body",
+                    color=palette_color("white"),
+                    align=pr.TextAlignment.center,
+                    singleLine=True,
+                ),
+            ),
+        ],
+    )
+    if is_inline:
+        return bar
+
+    prog = max(0.0, min(1.0, float(enter_p)))
+    cur_bot = start_bottom + (target_bottom - start_bottom) * prog
+    return pr.Panel(
+        key="snackbar_anim_wrap",
+        ref=wrap_ref,
+        style=pr.Style(
+            position=pr.Position.absolute,
+            left=0.0,
+            right=0.0,
+            bottom=cur_bot,
+            alignItems=pr.AlignItems.center,
+            opacity=prog,
+            zIndex=int(options.get("zIndex", LAYERS["toast"])),
+        ),
+        children=bar,
+    )
+
+
+@pr.Component
+def OreSnackbarHost(item=None, onDismiss=None, style=None):
+    """FIFO snackbar overlay renderer (uses explicit `item` or global `use_snackbar_queue()`)."""
+    q_item, q_dismiss = use_snackbar_queue()
+    eff_item = item if item is not None else q_item
+    if eff_item is None:
+        return OreSnackbar(message="", visible=False, style=style)
+    cb = (partial(onDismiss, eff_item["id"]) if callable(onDismiss) else partial(q_dismiss, eff_item["id"]))
+    return OreSnackbar(
+        message=eff_item.get("message", ""),
+        visible=True,
+        itemId=eff_item.get("id"),
+        durationMs=eff_item.get("duration_ms", DEFAULT_SNACKBAR_DURATION_MS),
+        onDismiss=cb,
+        style=style,
+    )
 
 
 @pr.Component
 def OreToast(message="", visible=True, role="informative", style=None, **options):
-    """Top/bottom floating Ore UI notification toast (`layer=2000`) with 600ms zero-relayout slide in/out."""
+    """Top-center Bedrock system notification `popup` (`layer=2000`) with 600ms slide & auto-dismiss."""
     is_inline = bool(options.get("inline", False))
     is_bottom = options.get("position", "top") == "bottom"
     target_off = float(options.get("offset", 10.0))
     start_off = -32.0
+    duration_ms = float(options.get("durationMs", DEFAULT_TOAST_DURATION_MS))
+    auto_dismiss = bool(options.get("autoDismiss", duration_ms > 0.0))
+    item_key = (options.get("itemId", None), options.get("title", None), message)
+    on_dismiss = options.get("onDismiss", options.get("onClose", None))
     wrap_ref = pr.use_ref(None)
     _sw, sh = get_screen_size()
+
+    dismissed_key, set_dismissed_key = pr.use_state(None)
+    want_open = bool(visible) and (dismissed_key != item_key)
+    cached_copy_ref = pr.use_ref((options.get("title", None), message))
+    if want_open:
+        cached_copy_ref.current = (options.get("title", None), message)
+
+    def _begin_exit():
+        set_dismissed_key(item_key)
+
+    _use_auto_dismiss_timer(
+        want_open and (not is_inline) and auto_dismiss and duration_ms > 0.0,
+        item_key,
+        duration_ms,
+        _begin_exit,
+    )
+
+    played_ref = pr.use_ref(None)
+    toast_sound = options.get("sound", "random.toast")
+
+    def _play_toast_snd():
+        if want_open and (not is_inline) and toast_sound and played_ref.current != item_key:
+            played_ref.current = item_key
+            play_sound(toast_sound)
+
+    pr.use_effect(_play_toast_snd, (want_open, is_inline, item_key, toast_sound))
 
     def _apply_toast_frame(p, _p2):
         ctrl = wrap_ref.current
@@ -598,27 +837,38 @@ def OreToast(message="", visible=True, role="informative", style=None, **options
         mark_native_dirty()
 
     mounted, enter_p, _p2, _is_anim = use_presence_transition(
-        bool(visible), TOAST_DURATION_MS, TOAST_DURATION_MS,
+        want_open, TOAST_DURATION_MS, TOAST_DURATION_MS,
         enter_easing=EASE_IN_OUT, exit_easing=EASE_IN_OUT,
         enabled=(not is_inline), on_frame=_apply_toast_frame, initial_from_zero=True,
     )
+
+    notified_ref = pr.use_ref(None)
+
+    def _notify_done():
+        if (not mounted) and (not want_open) and dismissed_key == item_key and notified_ref.current != item_key:
+            notified_ref.current = item_key
+            if callable(on_dismiss):
+                on_dismiss()
+
+    pr.use_effect(_notify_done, (mounted, want_open, dismissed_key, item_key))
+
     if not mounted:
         return None
     default_icon, accent_rgba = _TOAST_ROLES.get(role, _TOAST_ROLES["informative"])
     icon_name = options.get("icon", default_icon)
     accent_col = coerce_color(options.get("accentColor", None)) or rgba_to_color(accent_rgba)
-    title = options.get("title", None)
+    eff_title, eff_msg = (options.get("title", None), message) if want_open else cached_copy_ref.current
     on_close = options.get("onClose", None)
 
     copy_items = []
-    if title:
-        copy_items.append(OreText(content=title, variant="row_title", color=palette_color("white")))
-    if message:
-        copy_items.append(OreText(content=message, variant="body", color=palette_color("secondary_grey")))
+    if eff_title:
+        copy_items.append(OreText(content=eff_title, variant="row_title", color=palette_color("white")))
+    if eff_msg:
+        copy_items.append(OreText(content=eff_msg, variant="body", color=palette_color("secondary_grey")))
 
-    row_items = [pr.Image(color=accent_col, style=pr.Style(width=3.0, height=18.0, flexShrink=0))]
+    row_items = []
     if icon_name:
-        row_items.append(OreIcon(name=icon_name, size=12.0, color=accent_col))
+        row_items.append(OreIcon(name=icon_name, size=13.0, color=accent_col))
     row_items.append(
         pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column, gap=1.0), children=copy_items)
     )
@@ -636,7 +886,7 @@ def OreToast(message="", visible=True, role="informative", style=None, **options
             pr.Style(
                 minWidth=140.0,
                 maxWidth=260.0,
-                paddingHorizontal=6.0,
+                paddingHorizontal=7.0,
                 paddingVertical=5.0,
                 flexDirection=pr.FlexDirection.row,
                 alignItems=pr.AlignItems.center,
@@ -659,3 +909,25 @@ def OreToast(message="", visible=True, role="informative", style=None, **options
     }
     anchor_kwargs["bottom" if is_bottom else "top"] = cur_off
     return pr.Panel(key="toast_anim_wrap", ref=wrap_ref, style=pr.Style(**anchor_kwargs), children=card)
+
+
+@pr.Component
+def OreToastHost(item=None, onDismiss=None, style=None):
+    """FIFO top system toast renderer subscribing to `use_toast_queue()`."""
+    q_item, q_dismiss = use_toast_queue()
+    eff_item = item if item is not None else q_item
+    if eff_item is None:
+        return OreToast(message="", visible=False, style=style)
+    cb = (partial(onDismiss, eff_item["id"]) if callable(onDismiss) else partial(q_dismiss, eff_item["id"]))
+    return OreToast(
+        title=eff_item.get("title", ""),
+        message=eff_item.get("subtitle", ""),
+        icon=eff_item.get("icon", "informationIconMedium"),
+        role=eff_item.get("role", "informative"),
+        sound=eff_item.get("sound", "random.toast"),
+        visible=True,
+        itemId=eff_item.get("id"),
+        durationMs=eff_item.get("duration_ms", DEFAULT_TOAST_DURATION_MS),
+        onDismiss=cb,
+        style=style,
+    )
