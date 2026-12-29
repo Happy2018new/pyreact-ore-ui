@@ -95,21 +95,31 @@ _PAD_BINDINGS = {
 
 def _binding_button(binding, capturing, disabled, on_rebind):
     icon = _PAD_BINDINGS.get(binding)
-    if icon:
+    if icon and not capturing:
         asset, width, height = icon
         content = OreAssetImage(src="hbui/" + asset, width=width, height=height, smooth=True)
     else:
-        content = OreText(content="" if capturing else binding, variant="button", singleLine=True)
+        content = OreText(content="> _ <" if capturing else binding, variant="button", singleLine=True)
+    bg_col = palette_color("bg_dark")
     return NativeOrePressable(
-        skins={"default": "field_default", "hover": "field_hover", "pressed": "field_focused",
-               "disabled": "field_disabled"},
-        visualState="pressed" if capturing else None,
+        skins={"default": "transparent", "hover": "transparent", "pressed": "transparent", "disabled": "transparent"},
         disabled=disabled, pressOffset=0.0, onClick=on_rebind,
         style=pr.Style(width=120.0, height=24.0),
         children=pr.Panel(
-            style=pr.Style(width="100%", height="100%", alignItems=pr.AlignItems.center,
-                           justifyContent=pr.JustifyContent.center),
-            children=content,
+            style=pr.Style(width="100%", height="100%"),
+            children=[
+                pr.Image(color=pr.Color(0.0, 0.0, 0.0),
+                         style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+                pr.Image(color=rgba_to_color((36.0 / 255.0, 36.0 / 255.0, 37.0 / 255.0, 1.0)),
+                         style=pr.Style(position=pr.Position.absolute, left=1, top=1, right=1, height=2, zIndex=1)),
+                pr.Image(color=bg_col,
+                         style=pr.Style(position=pr.Position.absolute, left=1, top=3, right=1, bottom=1, zIndex=1)),
+                pr.Panel(
+                    style=pr.Style(width="100%", height="100%", alignItems=pr.AlignItems.center,
+                                   justifyContent=pr.JustifyContent.center, zIndex=2),
+                    children=content,
+                ),
+            ],
         ),
     )
 
@@ -150,7 +160,7 @@ def KeybindRow(label="", binding="", onRebind=None, onReset=None, style=None, **
             )
         )
 
-    return OreOptionPanel(
+    panel = OreOptionPanel(
         title=eff_label,
         description=options.get("description", None),
         disabled=disabled,
@@ -161,6 +171,20 @@ def KeybindRow(label="", binding="", onRebind=None, onReset=None, style=None, **
         ),
         style=style,
     )
+    if capturing and options.get("recessed"):
+        return pr.Panel(
+            style=pr.Style(width="100%", flexShrink=0),
+            children=[
+                pr.Image(color=rgba_to_color((105.0 / 255.0, 105.0 / 255.0, 107.0 / 255.0, 1.0)),
+                         style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, height=1.0, zIndex=3)),
+                pr.Image(color=rgba_to_color((88.0 / 255.0, 88.0 / 255.0, 90.0 / 255.0, 1.0)),
+                         style=pr.Style(position=pr.Position.absolute, left=0, top=1, right=0, bottom=1, zIndex=1)),
+                pr.Image(color=rgba_to_color((61.0 / 255.0, 61.0 / 255.0, 63.0 / 255.0, 1.0)),
+                         style=pr.Style(position=pr.Position.absolute, left=0, right=0, bottom=0, height=1.0, zIndex=3)),
+                pr.Panel(style=pr.Style(width="100%", zIndex=2), children=panel),
+            ],
+        )
+    return panel
 
 
 def _normalize_storage_segments(segments):
@@ -321,9 +345,14 @@ def BuildInfoRow(label="", value="", onCopy=None, style=None, **options):
             title=label, description=to_text_str(value), control=btn,
             showDivider=bool(options.get("showDivider", True)), style=style,
         )
-    container = NativeOreClipPanel if options.get("clipValue", True) else pr.Panel
+    clip_val = bool(options.get("clipValue", True))
+    container = NativeOreClipPanel if clip_val else pr.Panel
+    val_style = (
+        pr.Style(width="50%" if btn else "100%", height=26.0, justifyContent=pr.JustifyContent.center)
+        if clip_val else pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, marginRight=8.0 if btn else 0.0, height=26.0, justifyContent=pr.JustifyContent.center)
+    )
     version = container(
-        style=pr.Style(width="50%" if btn else "100%", height=26.0, justifyContent=pr.JustifyContent.center),
+        style=val_style,
         children=OreCaption(content=to_text_str(value), singleLine=True),
     )
     return OreOptionPanel(

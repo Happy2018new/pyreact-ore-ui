@@ -543,25 +543,25 @@ def _pack_details(description, options):
     if options.get("marketplace") and options.get("sizeText"):
         links.append(OreCaption(content=options["sizeText"], singleLine=True))
     if options.get("onMarketplace"):
-        links.append(LinkButton(label="更多详情", icon=None, color=palette_color("white"), onClick=options["onMarketplace"]))
+        links.append(LinkButton(label="更多详情", icon=None, color=palette_color("white"), onClick=options["onMarketplace"], style=pr.Style(paddingVertical=0.0)))
     if options.get("onDetails"):
-        links.append(LinkButton(label="技术详细信息", icon=None, color=palette_color("white"), onClick=options["onDetails"]))
+        links.append(LinkButton(label="技术详细信息", icon=None, color=palette_color("white"), onClick=options["onDetails"], style=pr.Style(paddingVertical=0.0)))
     right_col = (
         pr.Panel(
-            style=pr.Style(flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.flex_end, gap=2.0, flexShrink=0),
+            style=pr.Style(flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.flex_end, marginTop=5.0, gap=2.0, flexShrink=0),
             children=links,
         )
         if links else None
     )
     return pr.Panel(
-        style=pr.Style(width="100%", flexShrink=0),
+        style=pr.Style(width="100%", marginBottom=7.0, flexShrink=0),
         children=[
             pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
             pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1, top=0, right=1, bottom=1)),
             pr.Panel(
                 style=pr.Style(
-                    width="100%", paddingHorizontal=7.0, paddingVertical=7.0, gap=8.0,
-                    flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+                    width="100%", minHeight=23.0, paddingLeft=7.0, paddingRight=5.0, paddingTop=5.0, paddingBottom=1.0, gap=8.0,
+                    flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.flex_start,
                     justifyContent=pr.JustifyContent.space_between,
                 ),
                 children=[

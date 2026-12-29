@@ -180,6 +180,7 @@ def _render_boolean_item(item_id, item, ctx):
         title=item.get("name", item_id),
         description=item.get("description") or None,
         disabled=disabled,
+        onRowClick=partial(on_toggle, not checked) if not disabled else None,
         control=OreSwitch(checked=checked, disabled=disabled, onChange=on_toggle),
     )
 
@@ -391,6 +392,10 @@ def _render_text_item(item_id, item, ctx):
     return _render_group_header(item_id, item)
 
 
+def _toast_copy(toast_fn, msg, _val=None):
+    toast_fn(msg)
+
+
 def _render_action_item(item_id, item, is_last, ctx):
     disabled = int(item.get("state", 0)) == 1
     if item_id in ("general.buildInfo", "account.account_information"):
@@ -402,7 +407,7 @@ def _render_action_item(item_id, item, is_last, ctx):
             value=item.get("description") or "Minecraft Bedrock 1.26.7101.0 (Pyreact Ore UI v2)",
             disabled=disabled,
             showDivider=not is_last,
-            onCopy=partial(ctx["toast"], "已复制构建版本信息"),
+            onCopy=partial(_toast_copy, ctx["toast"], "已复制构建版本信息"),
         )
     action_type = int(item.get("actionType", 1))
     role = "destructive" if action_type == 2 else "secondary"
@@ -445,6 +450,8 @@ def _render_joined_str_action_group(gid, members, data, ctx):
             readOnly=s_dis,
             disabled=False,
             buttonLabel=a_item.get("actionLabel") or a_item.get("name") or "操作",
+            buttonWidth=80.0,
+            gap=4.0,
             buttonDisabled=(int(a_item.get("state", 0)) == 1),
             helperText=s_item.get("description") or None,
             onChange=partial(ctx["set_val"], "strings", str_id, None),
@@ -562,14 +569,15 @@ def _build_gamma_backdrop_layers(vp, backdrop_texture):
 
 def _build_gamma_footer(set_gamma, on_back):
     return pr.Panel(
-        style=pr.Style(width="100%", paddingHorizontal=8.0, paddingVertical=4.0),
+        style=pr.Style(width="100%"),
         children=[
             pr.Image(color=palette_color("bg_dark"),
                      style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0, zIndex=1)),
             pr.Panel(
                 style=pr.Style(
-                    width="100%", flexDirection=pr.FlexDirection.row,
-                    alignItems=pr.AlignItems.center, gap=4.0, zIndex=2,
+                    width="100%", paddingHorizontal=8.0, paddingVertical=4.0,
+                    flexDirection=pr.FlexDirection.row,
+                    alignItems=pr.AlignItems.center, gap=6.0, zIndex=2,
                 ),
                 children=[
                     OreButton(label="重置", role="secondary", onClick=partial(set_gamma, 50),
@@ -606,12 +614,12 @@ def _render_gamma_fullscreen(gamma_val, set_gamma, on_back, backdrop_texture):
                     ),
                     pr.Image(color=pr.Color(70.0 / 255.0, 71.0 / 255.0, 72.0 / 255.0), style=pr.Style(width="100%", height=1.0)),
                     pr.Panel(
-                        style=pr.Style(width="100%", height=50.0, paddingHorizontal=8.0, paddingTop=5.0, paddingBottom=4.0),
+                        style=pr.Style(width="100%", height=50.0),
                         children=[
                             pr.Image(color=palette_color("bg_dark"),
                                      style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0, zIndex=1)),
                             pr.Panel(
-                                style=pr.Style(width="100%", zIndex=2),
+                                style=pr.Style(width="100%", paddingHorizontal=12.0, paddingTop=5.0, paddingBottom=4.0, zIndex=2),
                                 children=OreSlider(
                                     title="调整亮度", description="使用滑块调整亮度，直到图像清晰可见。",
                                     value=gamma_val, minValue=0, maxValue=100, step=1, showSteps=False,
@@ -784,6 +792,7 @@ def _render_settings_overlays(pending_confirm, set_pending_confirm, toast_msg):
             OreConfirmModal(
                 open=True, title=pending_confirm["title"], message=pending_confirm["description"],
                 confirmLabel=pending_confirm["confirmLabel"], cancelLabel=pending_confirm["cancelLabel"],
+                centerMessage=True,
                 onConfirm=_confirm_now, onCancel=partial(set_pending_confirm, None),
             )
         )

@@ -134,6 +134,16 @@ TYPOGRAPHY = {
         "rem": 1.6,
         "font_family": OreFont.pixel,
     },
+    "section_heading": {
+        "font_size": 8.0,
+        "line_padding": 1.0,
+        "line_height": 10.0,
+        "letter_spacing": 0.2,
+        "bold": False,
+        "shadow": False,
+        "rem": 1.6,
+        "font_family": OreFont.ten,
+    },
     "row_title": {
         "font_size": 8.0,
         "line_padding": 1.0,

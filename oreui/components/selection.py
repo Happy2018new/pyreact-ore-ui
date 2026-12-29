@@ -19,6 +19,7 @@ from ..core._motion import (
     SWITCH_DURATION_MS,
     SWITCH_OFF_KEYFRAMES,
     SWITCH_ON_KEYFRAMES,
+    mark_native_dirty,
     step_start_keyframes,
     use_keyframe_timeline,
 )
@@ -46,17 +47,35 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
     is_dis = bool(disabled)
     hardcore = bool(options.get("hardcore", False))
     vstate = options.get("visualState", None)
+    thumb_ref = pr.use_ref(None)
+    last_kf_ref = pr.use_ref(None)
+    stops = SWITCH_ON_KEYFRAMES if is_on else SWITCH_OFF_KEYFRAMES
+
+    def _apply_switch_frame(frac):
+        ctrl = thumb_ref.current
+        if ctrl is None:
+            return
+        _, x_val, w_val = step_start_keyframes(frac, stops)
+        pair = (x_val, w_val)
+        if last_kf_ref.current != pair:
+            last_kf_ref.current = pair
+            ctrl.SetPosition((float(x_val), 0.0))
+            ctrl.SetSize((float(w_val), float(LAYOUT["switch_thumb"])))
+            mark_native_dirty()
+
     anim_active, anim_frac = use_keyframe_timeline(
         is_on, SWITCH_DURATION_MS, enabled=(not is_dis and vstate is None),
+        on_frame=_apply_switch_frame, rerender_on_end=True,
     )
 
     if anim_active:
         prefix = "hardcore_switch_track" if hardcore else "switch_track"
-        stops = SWITCH_ON_KEYFRAMES if is_on else SWITCH_OFF_KEYFRAMES
         _, kf_x, kf_w = step_start_keyframes(anim_frac, stops)
+        last_kf_ref.current = (kf_x, kf_w)
         anim_children = skin_image(
             "thumb_default",
             key="sw_anim_thumb",
+            ref=thumb_ref,
             style=pr.Style(
                 position=pr.Position.absolute,
                 left=kf_x,
@@ -67,6 +86,7 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
             ),
         )
     else:
+        last_kf_ref.current = None
         base = "hardcore_switch" if hardcore else "switch"
         prefix = "%s_%s" % (base, "on" if is_on else "off")
         scale = max(2, min(4, int(round(get_gui_scale()))))

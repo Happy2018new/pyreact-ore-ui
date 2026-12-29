@@ -214,6 +214,7 @@ def OreOptionPanel(title="", control=None, style=None, children=None, **options)
     if caption_below and description:
         body_rows.append(OreCaption(content=description))
 
+    on_row_click = options.get("onRowClick", None)
     row = pr.Panel(
         style=merge_style(
             pr.Style(
@@ -227,17 +228,35 @@ def OreOptionPanel(title="", control=None, style=None, children=None, **options)
                 justifyContent=pr.JustifyContent.center,
                 flexShrink=0,
                 gap=2.0,
+                zIndex=2 if (callable(on_row_click) and not disabled) else None,
             ),
             style,
         ),
         children=body_rows,
     )
-    if not show_divider:
+    row_bg_btn = (
+        NativeOrePressable(
+            skins={"default": "transparent", "hover": "transparent", "pressed": "transparent", "disabled": "transparent"},
+            disabled=False,
+            pressOffset=0.0,
+            sound="random.click",
+            onClick=on_row_click,
+            style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1),
+        )
+        if (callable(on_row_click) and not disabled) else None
+    )
+    if not show_divider and row_bg_btn is None:
         return row
     # Pyreact positions absolute children relative to the parent's padded content.
+    layers = []
+    if row_bg_btn is not None:
+        layers.append(row_bg_btn)
+    if show_divider:
+        layers.extend([_surface_edge(True), _surface_edge(False)])
+    layers.append(row)
     return pr.Panel(
         style=pr.Style(width="100%", flexShrink=0),
-        children=[_surface_edge(True), _surface_edge(False), row],
+        children=layers,
     )
 
 
@@ -376,7 +395,7 @@ def OreAccordion(title="", children=None, style=None, **options):
     left_items = [OreIcon(name=options["icon"], size=12.0, color=ink)] if options.get("icon") else []
     left_items.append(OreText(content=title, variant="row_title", color=ink, singleLine=True))
     if options.get("count", None) is not None:
-        left_items.append(OreCaption(content="(%s)" % str(options["count"]), variant="row_title"))
+        left_items.append(OreText(content="(%s)" % str(options["count"]), variant="row_title", color=palette_color("text_dim"), singleLine=True))
 
     header = NativeOrePressable(
         skinPrefix="btn_dark" if dark else "btn_neutral", disabled=disabled, pressOffset=0.0 if dark else 2.0, sound="random.click",
@@ -386,7 +405,7 @@ def OreAccordion(title="", children=None, style=None, **options):
             style=pr.Style(width="100%", height="100%", paddingHorizontal=10.0, paddingBottom=2.0, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.space_between, gap=4.0),
             children=[
                 pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=4.0), children=left_items),
-                OreIcon(name="chevronUpIconSmall" if is_open else "chevronDownIconSmall", size=8.0, small=True, color=ink),
+                OreImage(textureId="hbui/arrowupwhite" if is_open else "hbui/arrow-down_14x8", style=pr.Style(width=7.0, height=4.0)),
             ],
         ),
     )

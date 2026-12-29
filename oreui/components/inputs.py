@@ -25,6 +25,7 @@ from ..core._input import (
     NativeOreSearchInput,
 )
 from ..core._joined import NativeOreJoinedRow
+from ..core._motion import use_horizontal_shake
 from ..core._portal import (
     OrePortal,
     has_portal_host,
@@ -435,7 +436,7 @@ def _build_dd_trigger(trig_ref, display_text, state_flags, extra, on_toggle):
             ),
             children=[
                 OreText(content=display_text, variant="button", color=ink, ellipsis=True, style=pr.Style(flexGrow=1, flexShrink=1)),
-                OreIcon(name="ChevronUp" if is_open else "ChevronDown", size=12.0, color=ink),
+                OreIcon(name="ChevronDown", size=12.0, color=ink),
             ],
         ),
     )
@@ -521,17 +522,17 @@ def _on_text_change(uncontrolled, set_val, on_change, max_len, new_val):
         on_change(txt)
 
 
-def _wrap_field_chrome(field_el, disabled, options, style):
+def _wrap_field_chrome(field_el, disabled, options, style, field_ref=None):
     label = options.get("label", options.get("title", None))
     error_text = options.get("errorText", None)
     helper_text = options.get("helperText", options.get("description", None))
     if not label and not error_text and not helper_text:
-        return pr.Panel(style=merge_style(pr.Style(width="100%", flexShrink=0), style), children=field_el)
+        return pr.Panel(ref=field_ref, style=merge_style(pr.Style(width="100%", flexShrink=0), style), children=field_el)
 
     rows = []
     if label:
         rows.append(OreLabel(content=label, required=bool(options.get("required", False)), disabled=disabled))
-    rows.append(field_el)
+    rows.append(pr.Panel(ref=field_ref, style=pr.Style(width="100%", flexShrink=0), children=field_el) if field_ref is not None else field_el)
     if error_text:
         rows.append(OreCaption(content=error_text, color=palette_color("destructive_red")))
     if helper_text:
@@ -555,6 +556,9 @@ def OreTextField(value=None, onChange=None, placeholder="", style=None, **option
     read_only = bool(options.get("readOnly", False))
     editable = (not disabled) and (not read_only)
     height = float(options.get("height", LAYOUT["input_height"]))
+    shake_ref = pr.use_ref(None)
+    shake_sig = (bool(options.get("errorText")), options.get("shakeTrigger", 0))
+    use_horizontal_shake(shake_sig, shake_ref, enabled=bool(options.get("errorText") or options.get("shakeTrigger")))
 
     has_text = bool(cur_text)
     display_str = cur_text if has_text else to_text_str(placeholder)
@@ -599,7 +603,7 @@ def OreTextField(value=None, onChange=None, placeholder="", style=None, **option
             ),
         )
 
-    return _wrap_field_chrome(field_el, disabled, options, style)
+    return _wrap_field_chrome(field_el, disabled, options, style, field_ref=shake_ref)
 
 
 @pr.Component
@@ -649,7 +653,7 @@ def OreTextArea(value=None, onChange=None, placeholder="", style=None, **options
             ),
         )
 
-    return _wrap_field_chrome(field_el, disabled, options, style)
+    return _wrap_field_chrome(field_el, disabled, options, style, field_ref=shake_ref)
 
 
 @pr.Component

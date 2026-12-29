@@ -159,7 +159,7 @@ def OreButton(label="", onClick=None, role="secondary", style=None, **options):
     ink_col = coerce_color(options.get("textColor", None))
     if ink_col is None:
         if disabled:
-            ink_col = palette_color("border_light")
+            ink_col = rgba_to_color((88.0 / 255.0, 88.0 / 255.0, 90.0 / 255.0, 1.0))
         else:
             ink_col = palette_color(_ROLE_TEXT_COLOR.get(role, "text_dark"))
 
@@ -252,6 +252,8 @@ def _header_icon_button(icon_name, on_click, style, options):
             position=pr.Position.absolute, left=(size - 4.0) / 2.0,
             top=snap_physical_px((size - 7.0) / 2.0),
         ))
+    elif icon_name == "Cross" and not light and not disabled:
+        icon = OreImage(src="hbui/cross_0_5x_icon-a30f9556f5895c0d6996af977c6fbb91", width=7.0, height=7.0)
     else:
         icon = OreIcon(name=icon_name, size=12.0, color=icon_col)
     skins = (
@@ -333,24 +335,31 @@ def HeaderActionButton(label="社交 (2)", icon="Friends", onClick=None, style=N
 
 @pr.Component
 def LinkButton(label="", onClick=None, icon="externalLinkIcon", style=None, **options):
-    """Inline external-link Ore UI button with crisp 1px underline."""
+    """Inline external-link Ore UI button with exact intrinsic width & crisp 1px underline."""
     disabled = bool(options.get("disabled", False))
     ink_col = coerce_color(options.get("color", None))
     if ink_col is None:
         ink_col = palette_color("text_dim") if disabled else rgba_to_color((0.5490, 0.7020, 1.0, 1.0))
 
-    row_items = [OreText(content=label, variant="body", color=ink_col, singleLine=True)]
+    lbl_w = snap_physical_px(inline_label_width(label, "body")) if label else 0.0
+    content_w = lbl_w + (11.0 if icon else 0.0)
+    row_items = [
+        OreText(
+            content=label, variant="body", color=ink_col, singleLine=True,
+            style=pr.Style(width=lbl_w, flexShrink=0),
+        ),
+    ]
     if icon:
         row_items.append(OreIcon(name=icon, size=8.0, color=ink_col))
 
     inner = [
         pr.Panel(
-            style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=3.0),
+            style=pr.Style(width=content_w, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=3.0),
             children=row_items,
         ),
     ]
-    if options.get("underline", True):
-        inner.append(pr.Image(color=ink_col, style=pr.Style(width="100%", height=1.0, marginTop=1.0)))
+    if options.get("underline", True) and content_w > 0.0:
+        inner.append(pr.Image(color=ink_col, style=pr.Style(width=content_w, height=1.0, marginTop=1.0)))
 
     return NativeOrePressable(
         skins=_TRANSPARENT_SKINS,
@@ -359,6 +368,6 @@ def LinkButton(label="", onClick=None, icon="externalLinkIcon", style=None, **op
         pressOffset=0.0,
         sound="random.click",
         onClick=onClick,
-        style=merge_style(pr.Style(paddingHorizontal=2.0, paddingVertical=2.0, flexShrink=0), style),
-        children=pr.Panel(style=pr.Style(flexDirection=pr.FlexDirection.column), children=inner),
+        style=merge_style(pr.Style(width=content_w + 4.0, paddingHorizontal=2.0, paddingVertical=2.0, flexShrink=0), style),
+        children=pr.Panel(style=pr.Style(width=content_w, flexDirection=pr.FlexDirection.column), children=inner),
     )
