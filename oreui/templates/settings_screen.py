@@ -10,6 +10,7 @@ Data-driven over `settings_main_zh` (`inGame=False`, 15 tabs) & `settings_ingame
 """
 
 from functools import partial
+import re
 
 from ..components import (
     BuildInfoRow,
@@ -182,15 +183,24 @@ def _render_boolean_item(item_id, item, ctx):
     )
 
 
+def _format_setting_slider_value(cur, raw_val_txt):
+    if not raw_val_txt:
+        return None
+    txt = str(raw_val_txt)
+    num_str = str(int(round(cur))) if abs(cur - round(cur)) < 0.0005 else ("%.2f" % cur).rstrip("0").rstrip(".")
+    if num_str in txt:
+        return txt
+    replaced = re.sub(r"-?\d+(?:\.\d+)?", num_str, txt, count=1)
+    return replaced if replaced != txt else None
+
+
 def _render_number_item(item_id, item, ctx):
     disabled = int(item.get("state", 0)) == 1
     mn = float(item.get("min", 0.0))
     mx = float(item.get("max", 100.0))
     step = float(item.get("step", 1.0) or 1.0)
     cur = float(item.get("value", mn))
-    val_txt = item.get("valueText")
-    if val_txt and str(int(round(cur))) not in str(val_txt):
-        val_txt = None
+    val_txt = _format_setting_slider_value(cur, item.get("valueText"))
     return OreOptionPanel(
         key="nm_" + item_id,
         children=OreSlider(

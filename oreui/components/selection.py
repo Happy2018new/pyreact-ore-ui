@@ -16,7 +16,6 @@ from ..core._button import NativeOrePressable
 from ..core._image import OreImage
 from ..core._joined import NativeOreJoinedRow
 from ..core.metrics import get_gui_scale
-from ..core._skins import skin_image
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import palette_color
 from ..tokens.spacing import LAYOUT
@@ -25,13 +24,6 @@ from .button import inline_label_width
 from .typography import OreCaption, OreLabel, OreText
 
 pr = get_pyreact()
-
-_ROW_HIT_SKINS = {
-    "default": "transparent",
-    "hover": "transparent",
-    "pressed": "transparent",
-    "disabled": "transparent",
-}
 
 
 def _toggle_cb(checked, on_change):
@@ -52,8 +44,11 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
         prefix += "_%dx" % scale
     if hardcore:
         snd = "ui.hardcore_disable" if is_on else "ui.hardcore_enable"
+    elif "soundEffectPressed" in options:
+        snd = options["soundEffectPressed"]
     else:
         snd = options.get("sound", "random.click")
+    hover_snd = options.get("hoverSound", options.get("soundEffectHovered", None))
 
     return NativeOrePressable(
         skinPrefix=prefix,
@@ -61,6 +56,7 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
         visualState=options.get("visualState", None),
         pressOffset=0.0,
         sound=snd,
+        hoverSound=hover_snd,
         onClick=partial(_toggle_cb, is_on, onChange),
         style=merge_style(
             pr.Style(
@@ -144,45 +140,47 @@ def OreCheckbox(checked=False, onChange=None, label=None, style=None, **options)
     vstate = options.get("visualState", None)
     prefix = "checkbox_on" if is_on else "checkbox_off"
 
-    box_btn = NativeOrePressable(
-        skinPrefix=prefix,
-        disabled=is_dis,
-        visualState=vstate,
-        pressOffset=0.0,
-        sound="random.click",
-        onClick=partial(_toggle_cb, is_on, onChange),
-        style=pr.Style(width=LAYOUT["checkbox_size"], height=LAYOUT["checkbox_size"], flexShrink=0),
-    )
+    box_sz = LAYOUT["checkbox_size"]
+    snd = options.get("soundEffectPressed", options.get("sound", "random.click"))
+    hover_snd = options.get("hoverSound", options.get("soundEffectHovered", None))
     if label is None or label == "":
+        box_btn = NativeOrePressable(
+            skinPrefix=prefix,
+            disabled=is_dis,
+            visualState=vstate,
+            pressOffset=0.0,
+            sound=snd,
+            hoverSound=hover_snd,
+            onClick=partial(_toggle_cb, is_on, onChange),
+            style=pr.Style(width=box_sz, height=box_sz, flexShrink=0),
+        )
         return pr.Panel(style=style, children=box_btn) if style is not None else box_btn
 
-    st_suffix = "disabled" if is_dis else (vstate if vstate in ("hover", "pressed") else "default")
+    # Use native indicatorSize so the entire labelled row receives pointer input
+    # while /default, /hover, /pressed sprites animate natively on the leading checkbox slot.
     return NativeOrePressable(
-        skins=_ROW_HIT_SKINS,
+        skinPrefix=prefix,
+        indicatorSize=box_sz,
         disabled=is_dis,
         visualState=vstate,
         pressOffset=0.0,
-        sound="random.click",
+        sound=snd,
+        hoverSound=hover_snd,
         onClick=partial(_toggle_cb, is_on, onChange),
-        style=merge_style(pr.Style(flexShrink=0), style),
+        style=merge_style(pr.Style(minHeight=box_sz, flexShrink=0), style),
         children=pr.Panel(
             style=pr.Style(
+                minHeight=box_sz,
+                paddingLeft=box_sz + 6.0,
                 flexDirection=pr.FlexDirection.row,
                 alignItems=pr.AlignItems.center,
-                gap=6.0,
             ),
-            children=[
-                skin_image(
-                    "%s_%s" % (prefix, st_suffix),
-                    style=pr.Style(width=LAYOUT["checkbox_size"], height=LAYOUT["checkbox_size"], flexShrink=0),
-                ),
-                OreText(
-                    content=label,
-                    variant="row_title",
-                    color=palette_color("secondary_grey" if is_dis else "white"),
-                    singleLine=True,
-                ),
-            ],
+            children=OreText(
+                content=label,
+                variant="row_title",
+                color=palette_color("secondary_grey" if is_dis else "white"),
+                singleLine=True,
+            ),
         ),
     )
 
@@ -214,45 +212,45 @@ def OreRadio(selected=False, onSelect=None, label=None, style=None, **options):
             ),
         )
 
-    box_btn = NativeOrePressable(
-        skinPrefix=prefix,
-        disabled=is_dis,
-        visualState=vstate,
-        pressOffset=0.0,
-        sound="random.click",
-        onClick=partial(_select_cb, sel_cb),
-        style=pr.Style(width=LAYOUT["radio_size"], height=LAYOUT["radio_size"], flexShrink=0),
-    )
+    rad_sz = LAYOUT["radio_size"]
+    snd = options.get("soundEffectPressed", options.get("sound", "random.click"))
+    hover_snd = options.get("hoverSound", options.get("soundEffectHovered", None))
     if label is None or label == "":
+        box_btn = NativeOrePressable(
+            skinPrefix=prefix,
+            disabled=is_dis,
+            visualState=vstate,
+            pressOffset=0.0,
+            sound=snd,
+            hoverSound=hover_snd,
+            onClick=partial(_select_cb, sel_cb),
+            style=pr.Style(width=rad_sz, height=rad_sz, flexShrink=0),
+        )
         return pr.Panel(style=style, children=box_btn) if style is not None else box_btn
 
-    st_suffix = "disabled" if is_dis else (vstate if vstate in ("hover", "pressed") else "default")
     return NativeOrePressable(
-        skins=_ROW_HIT_SKINS,
+        skinPrefix=prefix,
+        indicatorSize=rad_sz,
         disabled=is_dis,
         visualState=vstate,
         pressOffset=0.0,
-        sound="random.click",
+        sound=snd,
+        hoverSound=hover_snd,
         onClick=partial(_select_cb, sel_cb),
-        style=merge_style(pr.Style(flexShrink=0), style),
+        style=merge_style(pr.Style(minHeight=rad_sz, flexShrink=0), style),
         children=pr.Panel(
             style=pr.Style(
+                minHeight=rad_sz,
+                paddingLeft=rad_sz + 6.0,
                 flexDirection=pr.FlexDirection.row,
                 alignItems=pr.AlignItems.center,
-                gap=6.0,
             ),
-            children=[
-                skin_image(
-                    "%s_%s" % (prefix, st_suffix),
-                    style=pr.Style(width=LAYOUT["radio_size"], height=LAYOUT["radio_size"], flexShrink=0),
-                ),
-                OreText(
-                    content=label,
-                    variant="row_title",
-                    color=palette_color("secondary_grey" if is_dis else "white"),
-                    singleLine=True,
-                ),
-            ],
+            children=OreText(
+                content=label,
+                variant="row_title",
+                color=palette_color("secondary_grey" if is_dis else "white"),
+                singleLine=True,
+            ),
         ),
     )
 

@@ -370,6 +370,7 @@ def T1B1Board():
 def T1B2Board():
     """Live pure-background showcase for T1-B2 (Inputs, Containers, Navigation, Overlays)."""
     import oreui.components as C
+    from oreui.core._portal import OrePortalHost
     active_tab, set_tab = pyreact.use_state("worlds")
     side_key, set_side = pyreact.use_state("accessibility")
     dd_val, set_dd = pyreact.use_state("normal")
@@ -470,6 +471,7 @@ def T1B2Board():
                     ),
                 ],
             ),
+            OrePortalHost(),
         ],
     )
 

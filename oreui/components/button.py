@@ -188,7 +188,15 @@ def OreButton(label="", onClick=None, role="secondary", style=None, **options):
         user_inner,
     )
 
-    sound_id = None if options.get("soundKey") is None and "soundKey" in options else "random.click"
+    if "soundEffectPressed" in options:
+        sound_id = options["soundEffectPressed"]
+    elif "sound" in options:
+        sound_id = options["sound"]
+    elif "soundKey" in options and options["soundKey"] is None:
+        sound_id = None
+    else:
+        sound_id = "random.click"
+    hover_sound = options.get("hoverSound", options.get("soundEffectHovered", None))
     return NativeOrePressable(
         skinPrefix=skin_prefix,
         skins=options.get("skins", None),
@@ -196,6 +204,10 @@ def OreButton(label="", onClick=None, role="secondary", style=None, **options):
         visualState=vstate,
         pressOffset=press_offset,
         sound=sound_id,
+        hoverSound=hover_sound,
+        onHoverChange=options.get("onHoverChange", None),
+        onPressIn=options.get("onPressIn", None),
+        onPressOut=options.get("onPressOut", None),
         onClick=onClick,
         style=merge_style(base_outer, user_outer),
         children=pr.Panel(style=face_style, children=inner_items),

@@ -8,6 +8,8 @@ Implements Section 3.4.3 of `docs/STEP7_EXECUTION_PLAN.md`:
   - Divides the full rail into equal intervals. Only the thumb travels on the inset rail.
 """
 
+import struct
+
 from ..tokens.spacing import LAYOUT
 from .metrics import get_gui_scale, snap_physical_px
 from .pyreact_bridge import get_pyreact
@@ -19,6 +21,11 @@ _BaseSliderPrimitive = _PR.primitives.SliderPrimitive
 _STEP_TEMPLATE = "/root/ore_step_tmpl"
 _STEP_TEX = "textures/pyreact_ore/skin/step_inactive"
 _STEP_TEX_DISABLED = "textures/pyreact_ore/skin/step_disabled"
+
+
+def _quantize_f32(val):
+    """Match NetEase C++ `SliderComponent` IEEE-754 float32 round-trip precision."""
+    return struct.unpack("f", struct.pack("f", float(val)))[0]
 
 
 def _raw_to_domain(raw_val, rec):
@@ -177,16 +184,26 @@ class _OreSliderBase(_BaseSliderPrimitive):
             "sound_id": next_props.get("sound"),
         })
 
-        raw_val = _domain_to_raw(dom_val, rec)
+        raw_val = _quantize_f32(_domain_to_raw(dom_val, rec))
         user_cb = next_props.get("onChange")
 
         def _on_raw_change(raw_v):
             if rec["disabled"]:
                 return
-            mapped = _raw_to_domain(raw_v, rec)
+            raw_f = float(raw_v)
+            prev_raw = fiber.primitive_state.get("_ore_raw_val")
+            mapped = _raw_to_domain(raw_f, rec)
+            # Guard against NetEase C++ float32 vs Python float64 quantization noise
+            # (e.g. 0.7_f64 vs 0.699999988_f32) on untouched sibling sliders sharing
+            # the single ScreenNode slider binder!
+            if (not rec["dragging"]) and prev_raw is not None:
+                if abs(raw_f - float(prev_raw)) < 1e-5 or abs(mapped - rec["domain_value"]) < 1e-4:
+                    fiber.primitive_state["_ore_raw_val"] = raw_f
+                    return
             rec["dragging"] = True
             rec["domain_value"] = mapped
             rec["last_emitted_domain"] = mapped
+            fiber.primitive_state["_ore_raw_val"] = raw_f
             applied = fiber.primitive_state.get("_layout_applied")
             if applied:
                 _sync_step_ticks(host, fiber, applied[0], applied[1], rec)

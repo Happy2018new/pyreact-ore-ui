@@ -24,6 +24,7 @@ _MODAL_STACK = []             # [(token_id, close_callable)]
 _SUBROUTE_STACK = []          # [(token_id, back_callable)]
 _PORTAL_ENTRIES = []          # [(portal_id, layer_z, element)]
 _PORTAL_LISTENERS = []
+_HOST_READY_LISTENERS = []
 _PAPERDOLL_LISTENERS = []
 _SEQ = [0]
 
@@ -88,6 +89,17 @@ def is_paperdoll_suppressed():
 def has_portal_host():
     """Return `True` when at least one top-level `OrePortalHost` is mounted."""
     return len(_PORTAL_LISTENERS) > 0
+
+
+def _notify_host_ready():
+    ready = has_portal_host()
+    for cb in list(_HOST_READY_LISTENERS):
+        cb(ready)
+
+
+def use_portal_host_ready():
+    """Reactive Hook returning whether an `OrePortalHost` is currently mounted."""
+    return use_list_subscription(_HOST_READY_LISTENERS, has_portal_host)
 
 
 def use_paperdoll_suppressed():
@@ -218,7 +230,8 @@ _PR = get_pyreact()
 def OrePortal(portalId, children=None, layer=None):
     """Teleport `children` into top-level `OrePortalHost` (or inline fallback if unhosted)."""
     z_layer = int(layer if layer is not None else LAYERS["dropdown"])
-    hosted = has_portal_host()
+    host_ready = use_portal_host_ready()
+    hosted = has_portal_host() or host_ready
 
     def _sync():
         if hosted and children is not None:
@@ -246,7 +259,24 @@ def OrePortal(portalId, children=None, layer=None):
 @_PR.Component
 def OrePortalHost():
     """Mount at the end of a screen root so teleported Dropdowns/Modals/Drawers/Toasts float cleanly."""
-    entries = use_list_subscription(_PORTAL_LISTENERS, lambda: list(_PORTAL_ENTRIES))
+    entries, set_entries = _PR.use_state(lambda: list(_PORTAL_ENTRIES))
+
+    def _subscribe_host():
+        was_ready = has_portal_host()
+        _PORTAL_LISTENERS.append(set_entries)
+        set_entries(list(_PORTAL_ENTRIES))
+        if not was_ready:
+            _notify_host_ready()
+
+        def _cleanup():
+            if set_entries in _PORTAL_LISTENERS:
+                _PORTAL_LISTENERS.remove(set_entries)
+            if not has_portal_host():
+                _notify_host_ready()
+
+        return _cleanup
+
+    _PR.use_effect(_subscribe_host, ())
     if not entries:
         return _PR.Panel(style=_PR.Style(width=0, height=0, display=_PR.Display.none))
 

@@ -104,6 +104,26 @@ def _ore_dispatch_touch_up(screen, args):
             rec["on_click"]()
 
 
+def _ore_dispatch_hover_in(screen, args):
+    path = args.get("ButtonPath") if isinstance(args, dict) else None
+    rec = getattr(screen, "_ore_press_states", {}).get(path)
+    if not rec or rec["disabled"] or rec["visual_state"] is not None:
+        return
+    if rec.get("hover_sound"):
+        play_sound(rec["hover_sound"])
+    if callable(rec.get("on_hover_change")):
+        rec["on_hover_change"](True)
+
+
+def _ore_dispatch_hover_out(screen, args):
+    path = args.get("ButtonPath") if isinstance(args, dict) else None
+    rec = getattr(screen, "_ore_press_states", {}).get(path)
+    if not rec or rec["disabled"] or rec["visual_state"] is not None:
+        return
+    if callable(rec.get("on_hover_change")):
+        rec["on_hover_change"](False)
+
+
 def _ensure_host_button_dispatchers(host):
     cls = host.__class__
     # Python 2 clears module globals on reload. Existing ScreenNode classes
@@ -115,6 +135,8 @@ def _ensure_host_button_dispatchers(host):
         cls._ore_dispatch_touch_cancel = _ore_dispatch_touch_cancel
         cls._ore_dispatch_touch_move_out = _ore_dispatch_touch_move_out
         cls._ore_dispatch_touch_move_in = _ore_dispatch_touch_move_in
+        cls._ore_dispatch_hover_in = _ore_dispatch_hover_in
+        cls._ore_dispatch_hover_out = _ore_dispatch_hover_out
         cls._ore_button_version = _DISPATCH_VERSION
     if not hasattr(host, "_ore_press_states"):
         host._ore_press_states = {}
@@ -285,6 +307,16 @@ class _OreButtonBase(_BaseButtonPrimitive):
         if drag and not fiber.primitive_state.get("ore_drag_bound"):
             button.SetButtonTouchMoveCallback(host._ore_dispatch_touch_move)
             fiber.primitive_state["ore_drag_bound"] = True
+        hover_sound = next_props.get("hoverSound", next_props.get("soundEffectHovered"))
+        on_hover_change = next_props.get("onHoverChange")
+        if (hover_sound or callable(on_hover_change)) and not fiber.primitive_state.get("ore_hover_bound"):
+            if hasattr(button, "AddHoverEventParams"):
+                button.AddHoverEventParams()
+            if hasattr(button, "SetButtonHoverInCallback"):
+                button.SetButtonHoverInCallback(host._ore_dispatch_hover_in)
+            if hasattr(button, "SetButtonHoverOutCallback"):
+                button.SetButtonHoverOutCallback(host._ore_dispatch_hover_out)
+            fiber.primitive_state["ore_hover_bound"] = True
         if rec and rec["pressed"] and rec.get("drag") and (locked or not drag):
             rec["drag"]("cancel", {})
         if rec is None or rec["disabled"] != disabled or rec["visual_state"] != vstate:
@@ -305,9 +337,11 @@ class _OreButtonBase(_BaseButtonPrimitive):
             "visual_state": vstate,
             "press_offset": press_off,
             "sound_id": None if disabled else sound_id,
+            "hover_sound": None if disabled else hover_sound,
             "on_click": None if disabled else on_click,
             "on_press_in": next_props.get("onPressIn"),
             "on_press_out": next_props.get("onPressOut"),
+            "on_hover_change": on_hover_change,
             "drag": drag,
         })
 

@@ -71,6 +71,11 @@ class _OreEditableInputBase(_BaseInputPrimitive):
 
         wrapped_next = dict(next_props, onChange=_tracked_change)
         _BaseInputPrimitive.apply_props(self, host, fiber, control, prev_props, wrapped_next)
+        max_len = next_props.get("maxLength")
+        if max_len is not None and (prev_props is None or prev_props.get("maxLength") != max_len):
+            eb = control.asTextEditBox() if control is not None else None
+            if eb is not None and hasattr(eb, "SetEditTextMaxLength"):
+                eb.SetEditTextMaxLength(int(max_len))
         if prev_props is None:
             for st in ("default", "hover", "pressed", "locked"):
                 sc = _NATIVE.get_control(host, native_path + "/" + st)

@@ -31,6 +31,7 @@ from ..core._portal import (
     measure_control_global_rect,
     pop_dropdown_dismiss,
     push_dropdown_dismiss,
+    use_portal_host_ready,
 )
 from ..core._scroll import OreScrollContainer
 from ..core._shield import OreTouchShield
@@ -194,6 +195,13 @@ def _on_step_idx(norm_opts, uncontrolled, set_idx, on_change, raw_idx):
         on_change(norm_opts[idx][0])
 
 
+def _on_step_end(norm_opts, on_change_end, raw_idx):
+    if not norm_opts or not callable(on_change_end):
+        return
+    idx = max(0, min(len(norm_opts) - 1, int(round(raw_idx))))
+    on_change_end(norm_opts[idx][0])
+
+
 @pr.Component
 def OreStepSlider(options=None, value=None, onChange=None, style=None, **extra):
     """Discrete labeled step slider wrapping `OreSlider`."""
@@ -214,19 +222,21 @@ def OreStepSlider(options=None, value=None, onChange=None, style=None, **extra):
     count = len(norm_opts)
     selected_idx = max(0, min(count - 1, selected_idx)) if count > 0 else 0
     cur_label = norm_opts[selected_idx][1] if count > 0 else ""
+    on_end = extra.get("onChangeEnd", None)
 
     return OreSlider(
         value=float(selected_idx),
         minValue=0.0,
         maxValue=float(max(1, count - 1)),
         steps=max(2, count),
-        showSteps=True,
+        showSteps=bool(extra.get("showSteps", True)),
         valueText=cur_label,
         showValue=extra.get("showValue", True),
         title=extra.get("title", extra.get("label", None)),
         description=extra.get("description", None),
         disabled=bool(extra.get("disabled", False)),
         onChange=partial(_on_step_idx, norm_opts, uncontrolled, set_internal_idx, onChange),
+        onChangeEnd=partial(_on_step_end, norm_opts, on_end) if callable(on_end) else None,
         style=style,
     )
 
@@ -376,10 +386,19 @@ def _build_portal_dd_menu(norm_opts, selected_val, rect, cfg):
                 children=rows,
             ),
         )
-    scrim = NativeOrePressable(
-        key="dd_scrim", skins=_SCRIM_SKINS, pressOffset=0.0, sound=None, onClick=cfg["close_fn"],
-        style=pr.Style(position=pr.Position.absolute, left=0, top=0, width="100%", height="100%", zIndex=1),
-    )
+    hosted = cfg.get("hosted", True)
+    if hosted:
+        scrim = NativeOrePressable(
+            key="dd_scrim", skins=_SCRIM_SKINS, pressOffset=0.0, sound=None, onClick=cfg["close_fn"],
+            style=pr.Style(position=pr.Position.absolute, left=0, top=0, width="100%", height="100%", zIndex=1),
+        )
+    else:
+        # Unhosted inline fallback still renders a screen-sized transparent scrim offset to (0, 0)
+        # so outside clicks always dismiss the menu even without a root OrePortalHost.
+        scrim = NativeOrePressable(
+            key="dd_scrim", skins=_SCRIM_SKINS, pressOffset=0.0, sound=None, onClick=cfg["close_fn"],
+            style=pr.Style(position=pr.Position.absolute, left=-gx, top=-gy, width=sw, height=sh, zIndex=1),
+        )
     menu_box = pr.Panel(
         key="dd_box",
         style=pr.Style(position=pr.Position.absolute, left=left_x, top=top_y, width=menu_w, height=menu_h,
@@ -389,7 +408,7 @@ def _build_portal_dd_menu(norm_opts, selected_val, rect, cfg):
             pr.Panel(style=pr.Style(width="100%", height="100%", padding=1.0, flexDirection=pr.FlexDirection.column), children=rows),
         ],
     )
-    return [scrim, menu_box] if cfg.get("hosted", True) else [menu_box]
+    return [scrim, menu_box]
 
 
 def _build_dd_trigger(trig_ref, display_text, state_flags, extra, on_toggle):
@@ -441,7 +460,8 @@ def OreDropdown(options=None, value=None, onChange=None, style=None, **extra):
     ctrl_open = extra.get("isOpen", None)
     is_open = False if disabled else (internal_open if ctrl_open is None else bool(ctrl_open))
     on_open_change = extra.get("onOpenChange", None)
-    hosted = has_portal_host()
+    host_ready = use_portal_host_ready()
+    hosted = has_portal_host() or host_ready
 
     def _close_menu():
         set_internal_open(False)
@@ -454,6 +474,14 @@ def OreDropdown(options=None, value=None, onChange=None, style=None, **extra):
         return None
 
     pr.use_effect(_sync_esc, (is_open,))
+
+    def _sync_trigger_rect():
+        if is_open and trig_ref.current is not None:
+            measured = measure_control_global_rect(trig_ref.current)
+            if measured != rect_state:
+                set_rect_state(measured)
+
+    pr.use_effect(_sync_trigger_rect, (is_open,))
 
     def _toggle_open():
         nxt = not is_open
@@ -551,6 +579,7 @@ def OreTextField(value=None, onChange=None, placeholder="", style=None, **option
         ink_col = palette_color("white" if has_text else "text_dim")
         field_el = NativeOreInput(
             value=cur_text,
+            maxLength=options.get("maxLength", None),
             fontSize=8.0,
             textColor=palette_color("white"),
             onChange=partial(
@@ -602,6 +631,7 @@ def OreTextArea(value=None, onChange=None, placeholder="", style=None, **options
     else:
         field_el = NativeOreMultilineInput(
             value=cur_text,
+            maxLength=options.get("maxLength", None),
             fontSize=8.0,
             textColor=palette_color("white"),
             onChange=partial(
@@ -684,7 +714,7 @@ def _clear_search(uncontrolled, set_val, on_change, on_clear):
         on_clear()
 
 
-def _build_search_input_prim(cur_text, display_str, disabled, height, change_cb):
+def _build_search_input_prim(cur_text, display_str, disabled, height, change_cb, max_len=None):
     if disabled:
         return NativeOreReadOnlySearchInput(
             style=pr.Style(flexGrow=1, flexShrink=1, height=height, justifyContent=pr.JustifyContent.center),
@@ -695,7 +725,7 @@ def _build_search_input_prim(cur_text, display_str, disabled, height, change_cb)
             ),
         )
     return NativeOreSearchInput(
-        value=cur_text, fontSize=8.0, textColor=palette_color("white"),
+        value=cur_text, maxLength=max_len, fontSize=8.0, textColor=palette_color("white"),
         onChange=change_cb,
         style=pr.Style(flexGrow=1, flexShrink=1, height=height, justifyContent=pr.JustifyContent.center),
         children=NativeOreFieldText(
@@ -716,9 +746,11 @@ def OreSearchBar(value=None, onChange=None, placeholder="搜索...", style=None,
     height = float(options.get("height", LAYOUT["input_height"]))
     display_str = cur_text if cur_text else to_text_str(placeholder)
 
+    max_len = options.get("maxLength", None)
     input_el = _build_search_input_prim(
         cur_text, display_str, disabled, height,
-        partial(_on_text_change, uncontrolled, set_internal_val, onChange, None),
+        partial(_on_text_change, uncontrolled, set_internal_val, onChange, max_len),
+        max_len=max_len,
     )
     children = [input_el]
     if cur_text and not disabled and bool(options.get("showClear", True)):

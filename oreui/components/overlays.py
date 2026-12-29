@@ -164,7 +164,9 @@ def OreModal(open=True, title="", onClose=None, children=None, style=None, **opt
     is_open = bool(open)
 
     def _sync_stack():
-        return (lambda tok=push_modal_dismiss(onClose): pop_modal_dismiss(tok)) if is_open else None
+        if not is_open:
+            return None
+        return partial(pop_modal_dismiss, push_modal_dismiss(onClose))
 
     pr.use_effect(_sync_stack, (is_open, onClose))
     if not is_open:
@@ -235,8 +237,9 @@ def OreConfirmModal(open=True, title="", message="", onConfirm=None, onCancel=No
     )
 
 
-def _close_drawer_cb(on_close):
-    play_sound("ui.drawer_close")
+def _close_drawer_cb(on_close, disable_sound=False):
+    if not disable_sound:
+        play_sound("ui.drawer_close")
     if callable(on_close):
         on_close()
 
@@ -274,16 +277,17 @@ def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **op
     if pid_ref.current is None:
         pid_ref.current = _next_overlay_id("drawer")
     is_open = bool(open)
-    close_cb = partial(_close_drawer_cb, onClose) if callable(onClose) else None
+    disable_sound = bool(options.get("disableSound", False))
+    close_cb = partial(_close_drawer_cb, onClose, disable_sound) if callable(onClose) else None
 
     def _sync_drawer():
         if not is_open:
             return None
-        play_sound("ui.drawer_open")
-        tok = push_modal_dismiss(close_cb)
-        return lambda: pop_modal_dismiss(tok)
+        if not disable_sound:
+            play_sound("ui.drawer_open")
+        return partial(pop_modal_dismiss, push_modal_dismiss(close_cb))
 
-    pr.use_effect(_sync_drawer, (is_open,))
+    pr.use_effect(_sync_drawer, (is_open, disable_sound))
     if not is_open:
         if options.get("inline", True) and not options.get("usePortal", False):
             return None
