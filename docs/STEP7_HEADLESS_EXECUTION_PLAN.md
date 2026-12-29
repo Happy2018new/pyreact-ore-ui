@@ -71,3 +71,42 @@
 
 - **主开发（Antigravity / Gemini）**：按 M0 → M1 → M2 推进代码实现与 L1 无头自动化回归，遵守 20 分钟止损与零放水门禁；每个阶段产出干净的本地 `git commit`。
 - **独立审计（Codex / GPT，按阶段由用户触发）**：仅审本阶段 diff，限时一轮，**只做真实功能/交互/状态 Bug 挑刺**（列出文件与行号）；严禁修改流程文档、严禁引入已排除的手柄/Focus 需求、严禁纠结 1px 舍入微差。
+
+---
+
+## 5. 增补阶段 P1 → P4：人类可用实时无头预览、交互子态与动画时间轴门禁
+
+> **增补日期**：2026-12-29（针对首版无头预览卡顿/低分/无声、以及“仅验路由首屏漏掉交互子态与动画过程”的方法论盲区，在不另建新文档的前提下直接增补为正式执行契约）。
+
+### 阶段 P1：无头渲染“人类可视化可交互版”（`pyreact-headless-mcui` + `tools/headless_live_viewer.py`）
+1. **Rust C ABI 内存直出 + 脏检测（消除 PNG 压盘与整屏空转）**：
+   - `mcui-core` / `mcui-ffi` 新增 `mcui_render_rgba_fast`（`DisplayList` 摘要脏跳过 `dirty=0` + 前后帧像素最小脏矩形裁切 `dirty=1` + 全帧直出 `dirty=2`，并同步维护 `last_display_list` 以支持 `explain_pixel`）。
+   - `NativeBridge` / `HeadlessSession` 暴露 `render_rgba_fast`，Python 2.7 通过 `ctypes` 零磁盘读取字节流。
+2. **单往返 HTTP/1.1 Keep-Alive 二进制帧流**：
+   - `tools/headless_live_viewer.py` 升级为 `HTTP/1.1` 长连接，事件响应采用 `[4B json_len][JSON][RGBA/patch]` 单次返回；前端按 `rAF` 合并鼠标移动、支持拖拽与中文 IME（`compositionend`），有动画时平滑推进虚拟时钟。
+3. **画质、真实背景与原生分辨率**：
+   - 默认 `oracle_bg=False`（透出 `hbui/background-main`，顶部保留实景/Oracle 切换）；
+   - 增加“跟随窗口 1:1（原生 DPR）”与主流清晰预设（默认 `1920×1080@4x` 或自适应，仅整数倍开启 `pixelated`）；
+   - 切至 `t1_5state_matrix` 等标定板时自动匹配其 `1920×1020@4x (480×255)` 尺寸；窄窗口默认折叠右侧检视器。
+4. **Web Audio API 真实音效**：
+   - 服务端解析 `resource_pack/sounds/sound_definitions.json` 并暴露 `/sounds/*.ogg`，前端按 `SoundEventRecorder` 返回的 `volume` 与 `pitch` 实时播放（含音量/静音开关与多音效标红日志）。
+
+### 阶段 P2：交互子态 + 动画时间轴双端视觉门禁（`tools/verify_interactive_visual.py`）
+1. **彻底堵死“路由首屏 ≠ 交互子态”盲区**：
+   - 同一声明式动作脚本驱动官方 `:4173/harness/`（Playwright 缓存关键帧到 `.runtime/interactive_baselines/`）与无头端（`OreUiHeadlessSession` + Rust `diff_png`）。
+   - 首批 Checkpoint A 必测子态：EditWorld 资源包（点“活跃”1包 / 2包排序手柄 / 展开首包详情 / 点“可用”）、行为包（空态 / 可用）、通用（下拉展开）、高级（删除确认弹窗）、社交抽屉、缩略图弹窗；Settings 可访问性（重置确认窗）、音频（拖滑块后）、视频（Gamma 子页）、轻触（3 种控制模式）。
+2. **双端确定性动画时间轴采样（零时间抖动）**：
+   - 官方端通过 Web Animations API `document.getAnimations()` 读取真实 `duration` / `cubic-bezier` 并用 `anim.pause(); anim.currentTime = t`（JS 动画用 `page.clock`）钉死在 `t = 0% / 25% / 50% / 75% / 100%`；
+   - 无头端以 `_vclock + step_frame(1/60.0)` 步进到同毫秒；
+   - 双门禁判定：**轨迹数值门禁**（位置 `±2px`、透明度 `±0.03`）+ **首/中/尾（`0% / 50% / 100%`）三帧 `diff_png`** + **精确音效计数**。
+
+### 阶段 P3：修掉资源包/TabBar 确认缺陷并扫清首批交互子态
+1. 修复 `_pack_group_title`（[worlds_edit.py](file:///d:/Happy2018newの个人文件/GitHub/pyreact-ore-ui/oreui/templates/worlds_edit.py#L570-L587)）：去掉实心 `4px` 黑块，改为 `1px` 顶黑线 + `3px` `#48494a` 灰面填充、标签底边打通的文件夹页签结构。
+2. 新增独立扁平 `pack_row_*` 皮肤（[build_skin.py](file:///d:/Happy2018newの个人文件/GitHub/pyreact-ore-ui/tools/build_skin.py) + [lists_social.py](file:///d:/Happy2018newの个人文件/GitHub/pyreact-ore-ui/oreui/components/lists_social.py)）：替换 `ResourcePackRow`、`_pack_action`、`_drag_handle` 误用的 `tab_unselected` 3D 厚底唇皮肤，还原原版 `1px` 淡顶高光 + `1px` 底暗线与 `1px 暗 + 1px 淡高光` 无缝拼接。
+3. 校准 `OreTabBar` 选中白条（[navigation.py](file:///d:/Happy2018newの个人文件/GitHub/pyreact-ore-ui/oreui/components/navigation.py#L106)）：校准为原版 `height=1.0, width=24.0`，并通跑 P2 首批子态门禁扫除其余视觉问题。
+
+### 阶段 P4：统一 `cubic-bezier` 动画底座 + 6 类高频动画 + 实机抽检收口
+1. 先用 Playwright 从官方 `:4173/harness/` 的 `document.getAnimations()` 导出真实时长与曲线参数（`.runtime/official_animation_specs.json`），不拍脑袋编参数。
+2. 新增 `oreui/core/_motion.py`（基于 `GameRenderTickEvent` + `time.time()`，精确 `cubic-bezier` 求解，尊重 `are_animations_enabled()`，卸载零泄漏；遵守网易 3.11 边界，不强求离屏 Group Opacity / 3D 透视 / 毛玻璃）。
+3. 接入 6 类高频动画：`OreSwitch`/`HardcoreSwitch` 滑块平移、`OreSlider` 点击/步进弹性过渡（拖动禁用）、`OreDrawer` 侧滑与遮罩淡入淡出、`OreModal`/`OreConfirmModal`/`OreToast` 淡入与位移、`OreDropdown`/`OreAccordion` 展开收起，以及官方实测存在的按钮/页签过渡。
+4. 全部通过 P2 交互子态 + 动画时间轴门禁，在 P1 预览器实操确认后，执行 **1 次集中后台网易 3.11 实机抽检**，关闭 Checkpoint A。
