@@ -451,8 +451,11 @@ def run_substate_suite(baseline_dir, out_dir, case_filter=None, max_non_text_mae
         )
 
     summary_path = os.path.join(_to_unicode_path(out_dir), u"substates_report.json")
+    payload = json.dumps({"passed": passed, "failed": failed, "results": results}, indent=2, ensure_ascii=False)
+    if isinstance(payload, str):
+        payload = payload.decode("utf-8", "replace")
     with io.open(summary_path, "w", encoding="utf-8") as f:
-        f.write(json.dumps({"passed": passed, "failed": failed, "results": results}, indent=2, ensure_ascii=False))
+        f.write(payload)
     print "Substate Visual Gate: %d passed, %d failed (report: %s)" % (passed, failed, summary_path.encode("utf-8"))
     return passed, failed, results
 
@@ -704,15 +707,20 @@ def _timeline_check_slider(specs, out_dir):
             sls = s.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n))
             if not sls:
                 return None
-            top = s.session.context.get_top_screen()
-            sv = top.GetBaseUIControl(sls[0]["path"]).asSlider().GetSliderValue()
-            return {"slider_val": round(float(sv), 4)}
+            sl = sls[0]
+            sx, _sy, sw, _sh = _node_rect_logical(sl)
+            thumb = s.node_by_path(sl["path"] + "/slider_bar_default/ore_vis_thumb")
+            if thumb is None or sw <= 1e-3:
+                return None
+            tx = float((thumb.get("pos") or [0.0, 0.0])[0])
+            vis_norm = tx / float(sw)
+            return {"slider_val": round(vis_norm, 4)}
 
         samples = _sample_timeline_points(hl, dur_ms, _sample, out_dir=out_dir, prefix="slider_jump")
         v0 = samples[0]["value"]["slider_val"]
         v50 = samples[2]["value"]["slider_val"]
         v100 = samples[4]["value"]["slider_val"]
-        assert v0 < v50 and abs(v100 - 0.9) <= 0.02, "Slider did not spring-transition 0.1 -> 0.9: %r" % (samples,)
+        assert v0 < v50 and abs(v100 - 0.9) <= 0.02, "Slider visual thumb did not spring-transition 0.1 -> 0.9: %r" % (samples,)
         return {"samples": samples}
 
 

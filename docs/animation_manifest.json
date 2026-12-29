@@ -1,0 +1,1931 @@
+{
+  "schema_version": "1.0",
+  "bedrock_version": "1.26.71",
+  "netease_version": "3.11.0.499929",
+  "sources": {
+    "hbui_css": "index-9694a7298a901e20d2f8.css",
+    "hbui_js": "index-a4f182116a64afbf2657.js",
+    "toast_screen_json": "vanilla/ui/toast_screen.json"
+  },
+  "summary": {
+    "total_rules": 88,
+    "keyframes_count": 22,
+    "transition_count": 59,
+    "jsonui_anim_count": 7,
+    "checkpoint_a_count": 48,
+    "checkpoint_a_bound_count": 48,
+    "out_of_scope_route_count": 40,
+    "unmapped_rules_count": 0,
+    "unique_ch3b_test_ids": [
+      "HardcoreSwitch_800ms_pulse",
+      "KeybindCapture_Chevron_Anim",
+      "OreDrawer_275ms_close",
+      "OreDrawer_275ms_open",
+      "OreHighlightIcon_500ms_steps8",
+      "OreSlider_PC_Drag_0ms",
+      "OreSlider_PC_TrackClick",
+      "OreSlider_Touch_Drag_300ms",
+      "OreSnackbar_250ms_bottom",
+      "OreSubpageSlide_400ms_Gamma",
+      "OreSwitch_250ms",
+      "OreTextField_200ms_shake",
+      "OreToast_600ms_top",
+      "ResourcePackRow_100ms_collapse",
+      "ResourcePackRow_225ms_expand",
+      "ScrollView_FirstVisit_500ms_FadeIn",
+      "SocialInvite_Bounce_2100ms",
+      "TouchScrollbar_2s_FadeOut",
+      "synced_native_bevel_2px"
+    ]
+  },
+  "rules": [
+    {
+      "id": "kf_01_b1654eb8",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes b1654eb809784a4e33f5",
+      "raw_rule": "@keyframes b1654eb809784a4e33f5{0%{transform:translate(0rem)}25%{transform:translate(0.4rem)}75%{transform:translate(-0.4rem)}to{transform:translate(0rem)}}",
+      "duration_ms": 200,
+      "delay_ms": 0,
+      "easing": "ease",
+      "iteration_count": "1",
+      "fill_mode": null,
+      "direction": null,
+      "properties": [
+        "transform"
+      ],
+      "bound_selectors": [
+        ".b544d94a041b664d9fb0"
+      ],
+      "js_component_hint": "BaseTextField (eg.HORIZONTAL_SHAKE invalid input shake) [ns=Link,BaseTextField]",
+      "js_offset": 369275,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreTextField_200ms_shake",
+      "additional_ch3b_test_ids": [],
+      "rationale": "200ms horizontal invalid-input shake (0 -> +0.4rem -> -0.4rem -> 0) in Settings/EditWorld text fields.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_02_f3c305f9",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes f3c305f9317b1739caed",
+      "raw_rule": "@keyframes f3c305f9317b1739caed{0%{transform:translateX(100%)}to{transform:translateX(0%)}}",
+      "duration_ms": 400,
+      "delay_ms": 0,
+      "easing": "ease",
+      "iteration_count": null,
+      "fill_mode": "forwards",
+      "direction": null,
+      "properties": [
+        "transform"
+      ],
+      "bound_selectors": [
+        ".de995424ad7009319244.f36bb4857a90a5e5fb94"
+      ],
+      "js_component_hint": "ScreenTransition gC (slide forward enter: 100% -> 0%)",
+      "js_offset": 495677,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "additional_ch3b_test_ids": [],
+      "rationale": "400ms ease subpage forward enter slide (Settings -> Gamma, EditWorld -> Technical Details).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_03_a37329e0",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes a37329e011e75916a0ee",
+      "raw_rule": "@keyframes a37329e011e75916a0ee{0%{transform:translateX(0%)}to{transform:translateX(-100%)}}",
+      "duration_ms": 400,
+      "delay_ms": 0,
+      "easing": "ease",
+      "iteration_count": null,
+      "fill_mode": "forwards",
+      "direction": null,
+      "properties": [
+        "transform"
+      ],
+      "bound_selectors": [
+        ".de995424ad7009319244.c2a010bbde68683398f9"
+      ],
+      "js_component_hint": "ScreenTransition gC (slide forward exit: 0% -> -100%)",
+      "js_offset": 495677,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "additional_ch3b_test_ids": [],
+      "rationale": "400ms ease subpage forward exit slide.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_04_ae9f567e",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes ae9f567e245aff30a546",
+      "raw_rule": "@keyframes ae9f567e245aff30a546{0%{transform:translateX(-100%)}to{transform:translateX(0%)}}",
+      "duration_ms": 400,
+      "delay_ms": 0,
+      "easing": "ease",
+      "iteration_count": null,
+      "fill_mode": "forwards",
+      "direction": null,
+      "properties": [
+        "transform"
+      ],
+      "bound_selectors": [
+        ".fc70d5d376de6830b891.f36bb4857a90a5e5fb94"
+      ],
+      "js_component_hint": "ScreenTransition gC (slide back enter: -100% -> 0%)",
+      "js_offset": 495703,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "additional_ch3b_test_ids": [],
+      "rationale": "400ms ease subpage back enter slide.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_05_f1263ceb",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes f1263cebdc5de48da926",
+      "raw_rule": "@keyframes f1263cebdc5de48da926{0%{transform:translateX(0%)}to{transform:translateX(100%)}}",
+      "duration_ms": 400,
+      "delay_ms": 0,
+      "easing": "ease",
+      "iteration_count": null,
+      "fill_mode": "forwards",
+      "direction": null,
+      "properties": [
+        "transform"
+      ],
+      "bound_selectors": [
+        ".fc70d5d376de6830b891.c2a010bbde68683398f9"
+      ],
+      "js_component_hint": "ScreenTransition gC (slide back exit: 0% -> 100%)",
+      "js_offset": 495729,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "additional_ch3b_test_ids": [],
+      "rationale": "400ms ease subpage back exit slide (Gamma -> Settings, TechDetails -> EditWorld).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_06_a105b6f3",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes a105b6f3afff8c19e69f",
+      "raw_rule": "@keyframes a105b6f3afff8c19e69f{0%{left:0rem}25%{left:0.6rem;width:4rem}50%{left:2.8rem;width:3.2rem}75%{left:2.6rem}to{left:2.8rem}}",
+      "duration_ms": 250,
+      "delay_ms": 0,
+      "easing": "step-start",
+      "iteration_count": "1",
+      "fill_mode": "forwards",
+      "direction": null,
+      "properties": [
+        "left",
+        "width"
+      ],
+      "bound_selectors": [
+        ".ae3534ec5c54f25dca8f"
+      ],
+      "js_component_hint": "OreSwitch (toggleTopOnAnimated switch-toggle-top-animation-on)",
+      "js_offset": 605543,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSwitch_250ms",
+      "additional_ch3b_test_ids": [],
+      "rationale": "250ms 5-stop step-start stretch-bounce left/width transition when toggling switch ON.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_07_fb3f380f",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes fb3f380ff3fe1a7abdde",
+      "raw_rule": "@keyframes fb3f380ff3fe1a7abdde{0%{right:0rem}25%{right:0.6rem;width:4rem}50%{right:2.8rem;width:3.2rem}75%{right:2.6rem}to{right:2.8rem}}",
+      "duration_ms": 250,
+      "delay_ms": 0,
+      "easing": "step-start",
+      "iteration_count": "1",
+      "fill_mode": "forwards",
+      "direction": null,
+      "properties": [
+        "right",
+        "width"
+      ],
+      "bound_selectors": [
+        ".db00f48fecb12aa0056f"
+      ],
+      "js_component_hint": "OreSwitch (toggleTopOffAnimated switch-toggle-top-animation-off)",
+      "js_offset": 605587,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSwitch_250ms",
+      "additional_ch3b_test_ids": [],
+      "rationale": "250ms 5-stop step-start stretch-bounce right/width transition when toggling switch OFF.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_08_caa327c0",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes caa327c01ef79259bfeb",
+      "raw_rule": "@keyframes caa327c01ef79259bfeb{0%{background-position:0% 0}to{background-position:100% 0}}",
+      "duration_ms": 500,
+      "delay_ms": 0,
+      "easing": "steps(8)",
+      "iteration_count": null,
+      "fill_mode": null,
+      "direction": null,
+      "properties": [
+        "background-position"
+      ],
+      "bound_selectors": [],
+      "js_component_hint": "SpriteSheet qO / OreHighlightIcon eA & HardcoreSwitch smoke [ns=ProgressSpinnerModal,ProfanityWarningModalRoute]",
+      "js_offset": 619380,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreHighlightIcon_500ms_steps8",
+      "additional_ch3b_test_ids": [
+        "HardcoreSwitch_800ms_pulse"
+      ],
+      "rationale": "Spritesheet background-position 0%->100% driving sidebar icon glint (500ms steps(8)) and Hardcore smoke (1000ms steps(10)).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_09_aa551411",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes aa5514116d943573e5e0",
+      "raw_rule": "@keyframes aa5514116d943573e5e0{0%{transform:translateY(0)}6%{transform:translateY(-20%)}8%{transform:translateY(10%)}12%{transform:translateY(-5%)}16%,to{transform:translateY(0)}}",
+      "duration_ms": 2100,
+      "delay_ms": 2000,
+      "easing": "linear",
+      "iteration_count": "infinite",
+      "fill_mode": null,
+      "direction": null,
+      "properties": [
+        "transform"
+      ],
+      "bound_selectors": [
+        ".b639fc0e88dd01e5c8b4"
+      ],
+      "js_component_hint": "SocialDrawer InviteItem r$ (data-testid=invite-item bounce) [ns=InviteItem.narration,InviteItem.inputLegend,InviteItem.party; testid=invite-item,invite-item-accept,invite-item-ignore]",
+      "js_offset": 870596,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "SocialInvite_Bounce_2100ms",
+      "additional_ch3b_test_ids": [],
+      "rationale": "2100ms infinite periodic bounce (2s delay, 0/6/8/12/16% stops) on animated Social Drawer invite item.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_10_a2d3b186",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes a2d3b186c67e8a4ecabb",
+      "raw_rule": "@keyframes a2d3b186c67e8a4ecabb{50%{transform:translateY(-0.6rem)}to{transform:translate(0rem)}}",
+      "duration_ms": 250,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "iteration_count": null,
+      "fill_mode": null,
+      "direction": null,
+      "properties": [
+        "transform"
+      ],
+      "bound_selectors": [
+        ".fbba005302a51ef7154c .a394ac9f38a76e8154d8"
+      ],
+      "js_component_hint": "NewPlayerPathRoute character doll selection bounce [ns=NewPlayerPathRoute.SkipButton,Common.narration,Toggle]",
+      "js_offset": 1078410,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /new-player-path character selection route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_11_ebcf1cf4",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes ebcf1cf4b3087d60b986",
+      "raw_rule": "@keyframes ebcf1cf4b3087d60b986{0%{opacity:0}to{opacity:1}}",
+      "duration_ms": 400,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "iteration_count": null,
+      "fill_mode": "backwards",
+      "direction": null,
+      "properties": [
+        "opacity"
+      ],
+      "bound_selectors": [
+        ".a39605e936f2b7461378"
+      ],
+      "js_component_hint": "MainMenu route transition Uee (mainMenuFade enter)",
+      "js_offset": 1316689,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu route transition (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_12_a4dd9da8",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes a4dd9da8d33dfca6c5d5",
+      "raw_rule": "@keyframes a4dd9da8d33dfca6c5d5{0%{opacity:1}to{opacity:0}}",
+      "duration_ms": 400,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "iteration_count": null,
+      "fill_mode": "forwards",
+      "direction": null,
+      "properties": [
+        "opacity"
+      ],
+      "bound_selectors": [
+        ".dad8fd717e392420f942"
+      ],
+      "js_component_hint": "MainMenu route transition Uee (mainMenuFade exit)",
+      "js_offset": 1316716,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu route transition (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_13_e3203094",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes e32030947eed41ef6218",
+      "raw_rule": "@keyframes e32030947eed41ef6218{0%{opacity:0}to{opacity:1}}",
+      "duration_ms": 200,
+      "delay_ms": 0,
+      "easing": "ease",
+      "iteration_count": null,
+      "fill_mode": null,
+      "direction": null,
+      "properties": [
+        "opacity"
+      ],
+      "bound_selectors": [
+        ".d549550730783594a8a9"
+      ],
+      "js_component_hint": "PlayerAvatarsOnlineInWorld Qte (world list online avatars fade) [ns=PlayerAvatarsOnlineInWorld]",
+      "js_offset": 1341488,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on Play/Worlds/Realms world cards (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_14_cc5ff268",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes cc5ff268d8706e7e3d7b",
+      "raw_rule": "@keyframes cc5ff268d8706e7e3d7b{0%{transform:translateX(0.2rem)}to{background-color:#6e6f70;transform:translateX(-0.8rem)}}",
+      "duration_ms": 800,
+      "delay_ms": 400,
+      "easing": "steps(2)",
+      "iteration_count": "infinite",
+      "fill_mode": "backwards",
+      "direction": "alternate",
+      "properties": [
+        "background-color",
+        "transform"
+      ],
+      "bound_selectors": [
+        ".d9e60f04726fb3cdc116",
+        ".eba88926b0e82a8b8e00"
+      ],
+      "js_component_hint": "Settings KeybindCapture Xme (left chevron oscillate) [ns=Settings,Settings.inputBindingButton]",
+      "js_offset": 1642395,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "KeybindCapture_Chevron_Anim",
+      "additional_ch3b_test_ids": [],
+      "rationale": "800ms alternate infinite steps(2) (400ms delay) left chevron indicator while listening for keybind in Settings Keyboard & Mouse.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_15_c99acadf",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes c99acadf06ce73a36fdd",
+      "raw_rule": "@keyframes c99acadf06ce73a36fdd{0%{transform:translateX(-0.2rem)}to{background-color:#6e6f70;transform:translateX(0.8rem)}}",
+      "duration_ms": 800,
+      "delay_ms": 400,
+      "easing": "steps(2)",
+      "iteration_count": "infinite",
+      "fill_mode": "backwards",
+      "direction": "alternate",
+      "properties": [
+        "background-color",
+        "transform"
+      ],
+      "bound_selectors": [
+        ".a7852df8ffad2b17e86f",
+        ".d9e60f04726fb3cdc116"
+      ],
+      "js_component_hint": "Settings KeybindCapture Xme (right chevron oscillate) [ns=Settings,Settings.inputBindingButton]",
+      "js_offset": 1642395,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "KeybindCapture_Chevron_Anim",
+      "additional_ch3b_test_ids": [],
+      "rationale": "800ms alternate infinite steps(2) (400ms delay) right chevron indicator while listening for keybind in Settings Keyboard & Mouse.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_16_c0e8f968",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes c0e8f968f8879b460b7e",
+      "raw_rule": "@keyframes c0e8f968f8879b460b7e{0%{border-color:#eb572b}49%{border-color:#eb572b}50%{border-color:#c3290e}74%{border-color:#c3290e}75%{border-color:#600707}99%{border-color:#600707}to{border-color:#1e1e1f}}",
+      "duration_ms": 800,
+      "delay_ms": 0,
+      "easing": "linear",
+      "iteration_count": null,
+      "fill_mode": "forwards",
+      "direction": null,
+      "properties": [
+        "border-color"
+      ],
+      "bound_selectors": [
+        ".e7e811db456f8cd6a36e.e771f5b653881f46f3cd:after"
+      ],
+      "js_component_hint": "EditWorld/CreateNewWorld HardcoreSwitch WorldImage _ge (ember border pulse) [ns=CreateNewWorldSideMenu,EditWorld,TrialModeModal; testid=edit-thumbnail-button,trial-mode-modal-buy-minecraft]",
+      "js_offset": 1688494,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "HardcoreSwitch_800ms_pulse",
+      "additional_ch3b_test_ids": [],
+      "rationale": "800ms linear 4-color ember border flash (#eb572b -> #c3290e -> #600707 -> #1e1e1f) when Hardcore mode toggles ON.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_17_b5c53d4b",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes b5c53d4b7fa7e177a520",
+      "raw_rule": "@keyframes b5c53d4b7fa7e177a520{0%{transform:translateY(-7.5vh)}to{transform:translateY(0)}}",
+      "duration_ms": 1000,
+      "delay_ms": 1500,
+      "easing": "cubic-bezier(0.25,1,0.5,1)",
+      "iteration_count": null,
+      "fill_mode": "backwards",
+      "direction": null,
+      "properties": [
+        "transform"
+      ],
+      "bound_selectors": [
+        ".ec2b93093ffd74567e5e"
+      ],
+      "js_component_hint": "PreStartScreen newPlayerPathLanding hero slide-down [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427017,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_18_d3350f58",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes d3350f5821e009cedeb7",
+      "raw_rule": "@keyframes d3350f5821e009cedeb7{0%{opacity:0}to{opacity:1}}",
+      "duration_ms": 700,
+      "delay_ms": 1500,
+      "easing": "cubic-bezier(0.11,0,0.5,0)",
+      "iteration_count": null,
+      "fill_mode": "backwards",
+      "direction": null,
+      "properties": [
+        "opacity"
+      ],
+      "bound_selectors": [
+        ".ec2b93093ffd74567e5e"
+      ],
+      "js_component_hint": "PreStartScreen newPlayerPathLanding hero fade-in [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427017,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_19_ac95ea7c",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes ac95ea7c5b6de6563ffe",
+      "raw_rule": "@keyframes ac95ea7c5b6de6563ffe{0%{opacity:0;transform:translateX(-50%) scale(0.7)}to{opacity:1;transform:translateX(-50%) scale(1)}}",
+      "duration_ms": 350,
+      "delay_ms": 2500,
+      "easing": "cubic-bezier(0.34,1.56,0.64,1)",
+      "iteration_count": "1",
+      "fill_mode": "backwards",
+      "direction": null,
+      "properties": [
+        "opacity",
+        "transform"
+      ],
+      "bound_selectors": [
+        ".ef51f4431a3019bb3af8"
+      ],
+      "js_component_hint": "PreStartScreen splash text pop-in [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427098,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_20_f978fb39",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes f978fb396b06b7bba9a2",
+      "raw_rule": "@keyframes f978fb396b06b7bba9a2{0%{transform:translateX(-50%) scale(1)}10%{transform:translateX(-50%) scale(1.04)}20%{transform:translateX(-50%) scale(1)}30%{transform:translateX(-50%) scale(1.03)}40%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.03)}60%{transform:translateX(-50%) scale(1)}70%{transform:translateX(-50%) scale(1.03)}80%{transform:translateX(-50%) scale(1)}90%{transform:translateX(-50%) scale(1.03)}to{transform:translateX(-50%) scale(1)}}",
+      "duration_ms": 2400,
+      "delay_ms": 2850,
+      "easing": "ease-in-out",
+      "iteration_count": "infinite",
+      "fill_mode": "none",
+      "direction": null,
+      "properties": [
+        "transform"
+      ],
+      "bound_selectors": [
+        ".e4a091dcfbf2120bec27",
+        ".ef51f4431a3019bb3af8"
+      ],
+      "js_component_hint": "PreStartScreen splash text idle pulse [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427071,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_21_cc21c032",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes cc21c0324e4421e6436b",
+      "raw_rule": "@keyframes cc21c0324e4421e6436b{0%{opacity:0}to{opacity:1}}",
+      "duration_ms": 500,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "iteration_count": null,
+      "fill_mode": null,
+      "direction": null,
+      "properties": [
+        "opacity"
+      ],
+      "bound_selectors": [
+        ".bc983db1d41f46fd1899 .f2d81cbd9e844c11c587",
+        ".c262913581262c3d8b41"
+      ],
+      "js_component_hint": "PreStartScreen brandMoment content fade-in [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment,AddFriendSideMenu.narration; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2429296,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_22_e1a2a8b7",
+      "kind": "keyframes",
+      "css_name_or_selector": "@keyframes e1a2a8b7b844e0fa2fb8",
+      "raw_rule": "@keyframes e1a2a8b7b844e0fa2fb8{0%{opacity:1}to{opacity:0}}",
+      "duration_ms": 400,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "iteration_count": null,
+      "fill_mode": "forwards",
+      "direction": null,
+      "properties": [
+        "opacity"
+      ],
+      "bound_selectors": [
+        ".a88ec817850fa894093a",
+        ".aa714eba04e6bffb2a90"
+      ],
+      "js_component_hint": "PreStartScreen brandMoment content fade-out [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2429215,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_01_3f4ecbd0",
+      "kind": "transition",
+      "css_name_or_selector": ".ef189058575a7f01048f .f2bb989b06e886e3e559",
+      "raw_rule": ".ef189058575a7f01048f .f2bb989b06e886e3e559{transition-property:opacity}",
+      "duration_ms": 2000,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "TouchScrollbar nf (vertical thumb opacity transition property) [testid=mouse-scrollbar]",
+      "js_offset": 351625,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Vertical Touch scrollbar thumb opacity transition (0s show via .b190ef7e, 2s fade-out via .c5ead432).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_02_f3c0c2ac",
+      "kind": "transition",
+      "css_name_or_selector": ".ff1fe6a65b8a8d609e34 .f2bb989b06e886e3e559",
+      "raw_rule": ".ff1fe6a65b8a8d609e34 .f2bb989b06e886e3e559{transition-property:opacity}",
+      "duration_ms": 2000,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "TouchScrollbar nf (horizontal thumb opacity transition property) [testid=mouse-scrollbar]",
+      "js_offset": 351651,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Horizontal Touch scrollbar thumb opacity transition (0s show / 2s fade-out).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_03_0ac4e802",
+      "kind": "transition",
+      "css_name_or_selector": ".ff1fe6a65b8a8d609e34 .b190ef7e4fe4244959a5",
+      "raw_rule": ".ff1fe6a65b8a8d609e34 .b190ef7e4fe4244959a5{transition-duration:0s}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [],
+      "js_component_hint": "TouchScrollbar nf (horizontal active/show 0s) [testid=mouse-scrollbar]",
+      "js_offset": 351651,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Horizontal Touch scrollbar instant 0s reveal to opacity 0.9 on touch/scroll.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_04_940c8879",
+      "kind": "transition",
+      "css_name_or_selector": ".ff1fe6a65b8a8d609e34 .c5ead43212c3b0359be9",
+      "raw_rule": ".ff1fe6a65b8a8d609e34 .c5ead43212c3b0359be9{transition-duration:2s}",
+      "duration_ms": 2000,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [],
+      "js_component_hint": "TouchScrollbar nf (horizontal idle fade-out 2s) [testid=mouse-scrollbar]",
+      "js_offset": 351651,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Horizontal Touch scrollbar 2000ms opacity fade-out from 0.9 to 0.0 when scroll ends.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_05_c659d098",
+      "kind": "transition",
+      "css_name_or_selector": ".ef189058575a7f01048f .b190ef7e4fe4244959a5",
+      "raw_rule": ".ef189058575a7f01048f .b190ef7e4fe4244959a5{transition-duration:0s}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [],
+      "js_component_hint": "TouchScrollbar nf (vertical active/show 0s) [testid=mouse-scrollbar]",
+      "js_offset": 351625,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Vertical Touch scrollbar instant 0s reveal to opacity 0.9 on touch/scroll.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_06_771ab1e6",
+      "kind": "transition",
+      "css_name_or_selector": ".ef189058575a7f01048f .c5ead43212c3b0359be9",
+      "raw_rule": ".ef189058575a7f01048f .c5ead43212c3b0359be9{transition-duration:2s}",
+      "duration_ms": 2000,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [],
+      "js_component_hint": "TouchScrollbar nf (vertical idle fade-out 2s) [testid=mouse-scrollbar]",
+      "js_offset": 351625,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Vertical Touch scrollbar 2000ms opacity fade-out from 0.9 to 0.0 when scroll ends.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_07_fd235354",
+      "kind": "transition",
+      "css_name_or_selector": ".dce4cdccf7cdebbedc22",
+      "raw_rule": ".dce4cdccf7cdebbedc22{transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "duration_ms": 500,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "ScrollView hf / Cf (first-visit 500ms ease-out content fade-in / spinner fade-out)",
+      "js_offset": 353615,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "ScrollView_FirstVisit_500ms_FadeIn",
+      "additional_ch3b_test_ids": [],
+      "rationale": "First-visit 500ms ease-out opacity transition inside ScrollView (hf + lA); cached subsequent visits render at constant opacity 1.0.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_08_4bb96063",
+      "kind": "transition",
+      "css_name_or_selector": ".a0dc8cbfa12576e4777f",
+      "raw_rule": ".a0dc8cbfa12576e4777f{transition:opacity 275ms ease-out}",
+      "duration_ms": 275,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "Drawer scrim overlay (275ms ease-out opacity) [ns=ErrorModal]",
+      "js_offset": 491120,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_open",
+      "additional_ch3b_test_ids": [
+        "OreDrawer_275ms_close"
+      ],
+      "rationale": "Social Drawer backdrop scrim 275ms ease-out opacity fade on open and close.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_09_ef16f8d2",
+      "kind": "transition",
+      "css_name_or_selector": ".a0dc8cbfa12576e4777f.ce3de3b187108505cd19",
+      "raw_rule": ".a0dc8cbfa12576e4777f.ce3de3b187108505cd19{transition:none}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "none",
+      "properties": [
+        "none"
+      ],
+      "js_component_hint": "Drawer scrim overlay (skipAnimation / animations disabled -> transition:none) [ns=ErrorModal]",
+      "js_offset": 488204,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_open",
+      "additional_ch3b_test_ids": [
+        "OreDrawer_275ms_close"
+      ],
+      "rationale": "Disables Drawer scrim transition (0ms instant) when screen animations are disabled.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_10_a870046b",
+      "kind": "transition",
+      "css_name_or_selector": ".a6c4a14704bcbad77a95",
+      "raw_rule": ".a6c4a14704bcbad77a95{transition:opacity 275ms ease-out}",
+      "duration_ms": 275,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "Drawer companion panel (275ms ease-out opacity) [ns=ErrorModal]",
+      "js_offset": 491286,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_open",
+      "additional_ch3b_test_ids": [
+        "OreDrawer_275ms_close"
+      ],
+      "rationale": "Drawer companion slot 275ms ease-out opacity fade synced with drawer open/close.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_11_2877c0b6",
+      "kind": "transition",
+      "css_name_or_selector": ".a6c4a14704bcbad77a95.ce3de3b187108505cd19",
+      "raw_rule": ".a6c4a14704bcbad77a95.ce3de3b187108505cd19{transition:none}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "none",
+      "properties": [
+        "none"
+      ],
+      "js_component_hint": "Drawer companion panel (animations disabled -> transition:none) [ns=ErrorModal]",
+      "js_offset": 488204,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_open",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Disables Drawer companion transition when screen animations are disabled.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_12_ff0cd012",
+      "kind": "transition",
+      "css_name_or_selector": ".cecbf049509edc3932a7.b44f4784d7458000927b",
+      "raw_rule": ".cecbf049509edc3932a7.b44f4784d7458000927b{transition:transform 275ms ease-in-out}",
+      "duration_ms": 275,
+      "delay_ms": 0,
+      "easing": "ease-in-out",
+      "properties": [
+        "transform"
+      ],
+      "js_component_hint": "Drawer panel open (transform 275ms ease-in-out) [ns=ErrorModal]",
+      "js_offset": 488178,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_open",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Social Drawer slide-in X transform over 275ms ease-in-out.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_13_ffddb800",
+      "kind": "transition",
+      "css_name_or_selector": ".cecbf049509edc3932a7.f8222d36a063efa1d6c8",
+      "raw_rule": ".cecbf049509edc3932a7.f8222d36a063efa1d6c8{transition:transform 275ms ease-in-out,opacity 0ms 275ms}",
+      "duration_ms": 275,
+      "delay_ms": 275,
+      "easing": "ease-in-out",
+      "properties": [
+        "transform",
+        "opacity"
+      ],
+      "js_component_hint": "Drawer panel close (transform 275ms ease-in-out, opacity 0ms 275ms) [ns=ErrorModal]",
+      "js_offset": 488230,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_close",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Social Drawer slide-out X transform over 275ms ease-in-out followed by delayed 0ms opacity hide.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_14_5f4c43a3",
+      "kind": "transition",
+      "css_name_or_selector": ".cecbf049509edc3932a7.ce3de3b187108505cd19",
+      "raw_rule": ".cecbf049509edc3932a7.ce3de3b187108505cd19{transition:none}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "none",
+      "properties": [
+        "none"
+      ],
+      "js_component_hint": "Drawer panel (animations disabled -> transition:none) [ns=ErrorModal]",
+      "js_offset": 488204,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_close",
+      "additional_ch3b_test_ids": [
+        "OreDrawer_275ms_open"
+      ],
+      "rationale": "Disables Drawer panel slide transition (0ms instant) when screen animations are disabled.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_15_78ce2049",
+      "kind": "transition",
+      "css_name_or_selector": ".dac7904e45a40d8e2340",
+      "raw_rule": ".dac7904e45a40d8e2340{transition:height 100ms linear}",
+      "duration_ms": 100,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [
+        "height"
+      ],
+      "js_component_hint": "Accordion RO collapsible body (collapse height 100ms linear) [ns=Accordion,SwitchAccordion; testid=accordion-pressable]",
+      "js_offset": 614314,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "ResourcePackRow_100ms_collapse",
+      "additional_ch3b_test_ids": [],
+      "rationale": "100ms linear height collapse shared by Accordion and expandable pack rows in EditWorld Resource/Behavior Packs.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_16_9a6816c7",
+      "kind": "transition",
+      "css_name_or_selector": ".e0da8998fafdf089b881",
+      "raw_rule": ".e0da8998fafdf089b881{transition-duration:225ms;transition-timing-function:cubic-bezier(0.34,1.56,0.64,1)}",
+      "duration_ms": 225,
+      "delay_ms": 0,
+      "easing": "cubic-bezier(0.34,1.56,0.64,1)",
+      "properties": [],
+      "js_component_hint": "Accordion RO expanded body (expand 225ms cubic-bezier(0.34,1.56,0.64,1)) [ns=Accordion,SwitchAccordion; testid=accordion-pressable]",
+      "js_offset": 614341,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "ResourcePackRow_225ms_expand",
+      "additional_ch3b_test_ids": [],
+      "rationale": "225ms spring overshoot cubic-bezier(0.34,1.56,0.64,1) height expand in Accordion (EditWorld Resource Packs Available -> Owned).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_17_1a2fbba0",
+      "kind": "transition",
+      "css_name_or_selector": ".a1bbe33c72b24b702ddc.d8b669df59e6b33c140c",
+      "raw_rule": ".a1bbe33c72b24b702ddc.d8b669df59e6b33c140c{transition:height forwards 300ms ease-in}",
+      "duration_ms": 300,
+      "delay_ms": 0,
+      "easing": "ease-in",
+      "properties": [
+        "height"
+      ],
+      "js_component_hint": "SocialDrawer InviteBanner collapsed (height 300ms ease-in) [ns=InviteItem.game]",
+      "js_offset": 874179,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "SocialInvite_Bounce_2100ms",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Social Drawer invite banner 300ms ease-in collapse transition alongside invite-item periodic bounce.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_18_e91998ab",
+      "kind": "transition",
+      "css_name_or_selector": ".a1bbe33c72b24b702ddc.bd8e2a59a97415286665",
+      "raw_rule": ".a1bbe33c72b24b702ddc.bd8e2a59a97415286665{transition:height forwards 300ms ease-out 100ms}",
+      "duration_ms": 300,
+      "delay_ms": 100,
+      "easing": "ease-out",
+      "properties": [
+        "height"
+      ],
+      "js_component_hint": "SocialDrawer InviteBanner visible (height 300ms ease-out 100ms delay) [ns=InviteItem.game]",
+      "js_offset": 874156,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "SocialInvite_Bounce_2100ms",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Social Drawer invite banner 300ms ease-out height expand transition (100ms delay).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_19_603e5893",
+      "kind": "transition",
+      "css_name_or_selector": ".a1bbe33c72b24b702ddc .ebf3b4f764e2652bea2b",
+      "raw_rule": ".a1bbe33c72b24b702ddc .ebf3b4f764e2652bea2b{transition:top forwards 300ms ease-out}",
+      "duration_ms": 300,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "top"
+      ],
+      "js_component_hint": "SocialDrawer InviteBanner inner slide (top 300ms ease-out) [ns=InviteItem.game,SocialDrawer]",
+      "js_offset": 874204,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "SocialInvite_Bounce_2100ms",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Social Drawer invite banner inner content 300ms ease-out top slide transition.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_20_428e027c",
+      "kind": "transition",
+      "css_name_or_selector": ".fb1cdfcc107a5fef86a8",
+      "raw_rule": ".fb1cdfcc107a5fef86a8{transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "duration_ms": 500,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "AchievementDetails W$/z$ loading spinner overlay (500ms opacity ease-out) [ns=Window,DescriptionList,AchievementDetails]",
+      "js_offset": 887691,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /achievements route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_21_9c597cc5",
+      "kind": "transition",
+      "css_name_or_selector": ".ec9b392c07ed5cf6ab91",
+      "raw_rule": ".ec9b392c07ed5cf6ab91{transition:transform 50ms ease-out}",
+      "duration_ms": 50,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "transform"
+      ],
+      "js_component_hint": "Card/Button pressable surface wV (transform 50ms ease-out) [ns=Achievements.layoutButton,Card,AchievementListItem; testid=achievements-layout-button]",
+      "js_offset": 902109,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "synced_native_bevel_2px",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Button/card 2px press depression is synced instantaneously to NetEase native ButtonComponent /pressed bevel texture so label and 3D bevel never desynchronize mid-press; verified by Ch4 pressed-state pixel gate.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_22_a98b9c6c",
+      "kind": "transition",
+      "css_name_or_selector": ".c5ea9c5c22d25fa54165",
+      "raw_rule": ".c5ea9c5c22d25fa54165{transition:transform 50ms ease-out}",
+      "duration_ms": 50,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "transform"
+      ],
+      "js_component_hint": "Card/Button drop shadow wV (transform 50ms ease-out) [ns=Card,AchievementListItem; testid=achievements-layout-button]",
+      "js_offset": 902714,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "synced_native_bevel_2px",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Drop-shadow 50ms transform paired with .ec9b392c07ed5cf6ab91; synced synchronously to native 9-slice /pressed bevel texture to prevent shadow-to-face tearing.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_23_ee2deba2",
+      "kind": "transition",
+      "css_name_or_selector": ".ab0fff4b61eabb7130f5",
+      "raw_rule": ".ab0fff4b61eabb7130f5{transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "duration_ms": 500,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "AchievementsSummary DV spinner overlay (500ms opacity ease-out) [ns=AchievementListItem,AchievementsSummary]",
+      "js_offset": 905336,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /achievements summary route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_24_5f203990",
+      "kind": "transition",
+      "css_name_or_selector": ".b7585076afea217609d0",
+      "raw_rule": ".b7585076afea217609d0{transition:transform 50ms ease-out}",
+      "duration_ms": 50,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "transform"
+      ],
+      "js_component_hint": "ScreenshotGalleryItem pressable tile (transform 50ms ease-out) [ns=ScreenshotGalleryItem,ScreenshotGalleryItem.narration]",
+      "js_offset": 1126141,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /profile/screenshots route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_25_25a3bbd5",
+      "kind": "transition",
+      "css_name_or_selector": ".c8484639bcafb45089bf",
+      "raw_rule": ".c8484639bcafb45089bf{--transitionDuration:0.8s;transition-duration:var(--transitionDuration);transition-property:opacity,transform;transition-timing-function:var(--easing)}",
+      "duration_ms": 800,
+      "delay_ms": 0,
+      "easing": "cubic-bezier(0.19,1,0.22,1) (via var(--easing))",
+      "properties": [
+        "opacity",
+        "transform"
+      ],
+      "js_component_hint": "MainMenu D8 Play/Marketplace buttons container (opacity,transform 0.8s var(--easing)) [ns=MainMenu.RealmsButton,MainMenu,MainMenu.SettingsButton; testid=animated-marketplace-button,static-marketplace-button,realms-button]",
+      "js_offset": 1228904,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_26_1bb4d251",
+      "kind": "transition",
+      "css_name_or_selector": ".c8484639bcafb45089bf.a035e4426640ea5ef87a",
+      "raw_rule": ".c8484639bcafb45089bf.a035e4426640ea5ef87a{--transitionDuration:0.5s}",
+      "duration_ms": 500,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [],
+      "js_component_hint": "MainMenu D8 button container variant (--transitionDuration 0.5s) [ns=MainMenu.RealmsButton,MainMenu,MainMenu.SettingsButton; testid=animated-marketplace-button,static-marketplace-button,realms-button]",
+      "js_offset": 1227923,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_27_7db571b6",
+      "kind": "transition",
+      "css_name_or_selector": ".c8484639bcafb45089bf.d99bdcbc735a2cd9636b",
+      "raw_rule": ".c8484639bcafb45089bf.d99bdcbc735a2cd9636b{--transitionDuration:0.3s}",
+      "duration_ms": 300,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [],
+      "js_component_hint": "MainMenu D8 button container variant (--transitionDuration 0.3s) [ns=MainMenu.RealmsButton,MainMenu,MainMenu.SettingsButton; testid=animated-marketplace-button,static-marketplace-button,realms-button]",
+      "js_offset": 1227975,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_28_1341f84c",
+      "kind": "transition",
+      "css_name_or_selector": ".c8484639bcafb45089bf.e41206926c008e78161a",
+      "raw_rule": ".c8484639bcafb45089bf.e41206926c008e78161a{transition-property:none}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "none",
+      "properties": [
+        "none"
+      ],
+      "js_component_hint": "MainMenu D8 button container drag/disable override (transition-property:none) [ns=MainMenu.RealmsButton,MainMenu,MainMenu.SettingsButton; testid=animated-marketplace-button,static-marketplace-button,realms-button]",
+      "js_offset": 1228001,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_29_a665c190",
+      "kind": "transition",
+      "css_name_or_selector": ".c7c964926dce084375a8",
+      "raw_rule": ".c7c964926dce084375a8{transition-duration:0.3s;transition-property:opacity;transition-timing-function:ease-out}",
+      "duration_ms": 300,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "MainMenu PaperDoll opacity fade (0.3s ease-out)",
+      "js_offset": 1236618,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu PaperDoll widget (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_30_e1a39bcc",
+      "kind": "transition",
+      "css_name_or_selector": ".dd724f3a322f2bcb379c",
+      "raw_rule": ".dd724f3a322f2bcb379c{transition-duration:150ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "duration_ms": 150,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "MainMenu DiscoverySection header fade (150ms opacity ease-out) [ns=MainMenu.DiscoverySection,MainMenu.ClientDrivenRecentlyPlayedFab.noWorlds; testid=discovery-section-header]",
+      "js_offset": 1248727,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_31_8dd7ff72",
+      "kind": "transition",
+      "css_name_or_selector": ".dd724f3a322f2bcb379c.e4eb99c5270169f8163e",
+      "raw_rule": ".dd724f3a322f2bcb379c.e4eb99c5270169f8163e{transition-property:none}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "none",
+      "properties": [
+        "none"
+      ],
+      "js_component_hint": "MainMenu DiscoverySection header override (transition-property:none) [ns=MainMenu.DiscoverySection,MainMenu.ClientDrivenRecentlyPlayedFab.noWorlds; testid=discovery-section-header]",
+      "js_offset": 1248727,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_32_63012600",
+      "kind": "transition",
+      "css_name_or_selector": ".b9db9745b546d2caaff8",
+      "raw_rule": ".b9db9745b546d2caaff8{transition-duration:0.4s;transition-property:opacity;transition-timing-function:var(--discoveryEasing)}",
+      "duration_ms": 400,
+      "delay_ms": 0,
+      "easing": "cubic-bezier(0.215,0.61,0.355,1) (via var(--discoveryEasing))",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "MainMenu Discovery content opacity (0.4s var(--discoveryEasing)) [ns=MainMenu.Discovery; testid=discovery-layout-content,discovery-retry-button,discovery-platform-sign-in-button]",
+      "js_offset": 1298772,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_33_d79393e3",
+      "kind": "transition",
+      "css_name_or_selector": ".a511c10ec97537284baa",
+      "raw_rule": ".a511c10ec97537284baa{transition-behavior:allow-discrete;transition-delay:0.3s;transition-property:pointer-events}",
+      "duration_ms": 0,
+      "delay_ms": 300,
+      "easing": "discrete",
+      "properties": [
+        "pointer-events"
+      ],
+      "js_component_hint": "MainMenu Discovery pointer-events allow-discrete (0.3s delay) [ns=MainMenu.Discovery,MainMenu.ButtonNext; testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1304891,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_34_b33a4f97",
+      "kind": "transition",
+      "css_name_or_selector": ".a511c10ec97537284baa.e78227aa1e748edf62d6",
+      "raw_rule": ".a511c10ec97537284baa.e78227aa1e748edf62d6{transition-delay:0s}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [],
+      "js_component_hint": "MainMenu Discovery pointer-events active (0s delay) [ns=MainMenu.Discovery,MainMenu.ButtonNext; testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1300716,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_35_d0af388c",
+      "kind": "transition",
+      "css_name_or_selector": ".aa1efe0e0bf1e39ae830",
+      "raw_rule": ".aa1efe0e0bf1e39ae830{--transitionDuration:0.3s;transition-duration:var(--transitionDuration);transition-property:transform;transition-timing-function:var(--discoveryEasing)}",
+      "duration_ms": 300,
+      "delay_ms": 0,
+      "easing": "cubic-bezier(0.215,0.61,0.355,1) (via var(--discoveryEasing))",
+      "properties": [
+        "transform"
+      ],
+      "js_component_hint": "MainMenu Discovery drawer transform (0.3s var(--discoveryEasing)) [testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1305387,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_36_e6074416",
+      "kind": "transition",
+      "css_name_or_selector": ".aa1efe0e0bf1e39ae830.e78227aa1e748edf62d6",
+      "raw_rule": ".aa1efe0e0bf1e39ae830.e78227aa1e748edf62d6{--transitionDuration:0.4s}",
+      "duration_ms": 400,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [],
+      "js_component_hint": "MainMenu Discovery drawer active (--transitionDuration 0.4s) [ns=MainMenu.Discovery; testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1300716,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_37_e7a702ae",
+      "kind": "transition",
+      "css_name_or_selector": ".ad5d9fa190f586003d03",
+      "raw_rule": ".ad5d9fa190f586003d03{transition-duration:0.3s;transition-property:opacity;transition-timing-function:var(--discoveryEasing)}",
+      "duration_ms": 300,
+      "delay_ms": 0,
+      "easing": "cubic-bezier(0.215,0.61,0.355,1) (via var(--discoveryEasing))",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "MainMenu Discovery scrim opacity (0.3s var(--discoveryEasing)) [ns=MainMenu.ButtonNext; testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1305118,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_38_62f22547",
+      "kind": "transition",
+      "css_name_or_selector": ".aa1efe0e0bf1e39ae830.e65c25f0613a82599224,.ad5d9fa190f586003d03.e65c25f0613a82599224",
+      "raw_rule": ".aa1efe0e0bf1e39ae830.e65c25f0613a82599224,.ad5d9fa190f586003d03.e65c25f0613a82599224{transition-property:none}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "none",
+      "properties": [
+        "none"
+      ],
+      "js_component_hint": "MainMenu Discovery manual drag override (transition-property:none) [ns=MainMenu.ButtonNext,MainMenu.Discovery; testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1300770,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_39_7152bdea",
+      "kind": "transition",
+      "css_name_or_selector": ".bbafb3072e420249f76e",
+      "raw_rule": ".bbafb3072e420249f76e{transition-behavior:allow-discrete;transition-duration:0.2s;transition-property:opacity,visibility;transition-timing-function:ease-out}",
+      "duration_ms": 200,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity",
+        "visibility"
+      ],
+      "js_component_hint": "MainMenu Discovery scrollbar opacity/visibility (0.2s ease-out) [testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1306214,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_40_4f5b5d22",
+      "kind": "transition",
+      "css_name_or_selector": ".e9125ab74ca19f0095e7",
+      "raw_rule": ".e9125ab74ca19f0095e7{transition-behavior:allow-discrete;transition-delay:0.8s;transition-property:visibility}",
+      "duration_ms": 0,
+      "delay_ms": 800,
+      "easing": "discrete",
+      "properties": [
+        "visibility"
+      ],
+      "js_component_hint": "MainMenu top buttons visibility allow-discrete (0.8s delay)",
+      "js_offset": 1315089,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_41_627e5cc5",
+      "kind": "transition",
+      "css_name_or_selector": ".e9125ab74ca19f0095e7.cb3954d874fe2f534e8a",
+      "raw_rule": ".e9125ab74ca19f0095e7.cb3954d874fe2f534e8a{transition-delay:0s}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [],
+      "js_component_hint": "MainMenu top buttons visibility active (0s delay) [testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1307377,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_42_1c0ed304",
+      "kind": "transition",
+      "css_name_or_selector": ".b2b2170eff541dcc4be7",
+      "raw_rule": ".b2b2170eff541dcc4be7{transition:opacity 0.3s ease-in-out}",
+      "duration_ms": 300,
+      "delay_ms": 0,
+      "easing": "ease-in-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "MainMenu PaperDoll wrapper opacity (0.3s ease-in-out)",
+      "js_offset": 1315974,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_43_1b60f4f1",
+      "kind": "transition",
+      "css_name_or_selector": ".b2b2170eff541dcc4be7.ff87fec91d49899e91fe",
+      "raw_rule": ".b2b2170eff541dcc4be7.ff87fec91d49899e91fe{transition-property:none}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "none",
+      "properties": [
+        "none"
+      ],
+      "js_component_hint": "MainMenu PaperDoll wrapper drag override (transition-property:none) [testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1307431,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_44_c2ff6299",
+      "kind": "transition",
+      "css_name_or_selector": ".c9d2eee29f1f3dff930a",
+      "raw_rule": ".c9d2eee29f1f3dff930a{transition-duration:200ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "duration_ms": 200,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "PlayerAvatarsOnlineInWorld Qte loading opacity (200ms ease-out) [ns=PlayerAvatarsOnlineInWorld]",
+      "js_offset": 1341450,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on Play/Worlds/Realms world cards (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_45_af7f8f06",
+      "kind": "transition",
+      "css_name_or_selector": ".bc02cfcafc8021de1e33",
+      "raw_rule": ".bc02cfcafc8021de1e33{transition-property:clip-path;transition-timing-function:cubic-bezier(0.39,1.34,0.66,1.02)}",
+      "duration_ms": 300,
+      "delay_ms": 0,
+      "easing": "cubic-bezier(0.39,1.34,0.66,1.02)",
+      "properties": [
+        "clip-path"
+      ],
+      "js_component_hint": "BaseSlider Cme track overlay (clip-path 0.3s cubic-bezier(0.39,1.34,0.66,1.02)) [ns=Slider]",
+      "js_offset": 1625056,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSlider_PC_TrackClick",
+      "additional_ch3b_test_ids": [
+        "OreSlider_Touch_Drag_300ms"
+      ],
+      "rationale": "Slider active track fill clip-path 300ms spring transition (PC track-click & Touch drag).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_46_9cfdc993",
+      "kind": "transition",
+      "css_name_or_selector": ".b56a0c7a0da1c91dfbf6,.bc02cfcafc8021de1e33",
+      "raw_rule": ".b56a0c7a0da1c91dfbf6,.bc02cfcafc8021de1e33{transition-duration:0.3s}",
+      "duration_ms": 300,
+      "delay_ms": 0,
+      "easing": "cubic-bezier(0.39,1.34,0.66,1.02)",
+      "properties": [],
+      "js_component_hint": "BaseSlider Cme thumb & track overlay shared duration (0.3s) [ns=Slider]",
+      "js_offset": 1625056,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSlider_Touch_Drag_300ms",
+      "additional_ch3b_test_ids": [
+        "OreSlider_PC_TrackClick"
+      ],
+      "rationale": "Shared 300ms spring duration for Slider thumb and filled progress bar on PC track-click, stepped release snap, and Touch drag.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_47_dc176a21",
+      "kind": "transition",
+      "css_name_or_selector": ".b56a0c7a0da1c91dfbf6",
+      "raw_rule": ".b56a0c7a0da1c91dfbf6{transition-property:left;transition-timing-function:cubic-bezier(0.39,1.34,0.66,1.02)}",
+      "duration_ms": 300,
+      "delay_ms": 0,
+      "easing": "cubic-bezier(0.39,1.34,0.66,1.02)",
+      "properties": [
+        "left"
+      ],
+      "js_component_hint": "BaseSlider Cme thumb (left 0.3s cubic-bezier(0.39,1.34,0.66,1.02)) [ns=Slider]",
+      "js_offset": 1625322,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSlider_PC_TrackClick",
+      "additional_ch3b_test_ids": [
+        "OreSlider_Touch_Drag_300ms"
+      ],
+      "rationale": "Slider thumb left-position 300ms spring transition with overshoot cubic-bezier(0.39,1.34,0.66,1.02).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_48_8d15d678",
+      "kind": "transition",
+      "css_name_or_selector": ".a039c6aff207de36af8c .b56a0c7a0da1c91dfbf6,.a039c6aff207de36af8c .bc02cfcafc8021de1e33",
+      "raw_rule": ".a039c6aff207de36af8c .b56a0c7a0da1c91dfbf6,.a039c6aff207de36af8c .bc02cfcafc8021de1e33{transition-duration:0s;transition-timing-function:linear}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [],
+      "js_component_hint": "BaseSlider Cme PC mouse drag override (0s linear, class mme=de && isLastInputMouse) [ns=Settings,BaseSlider,Slider; testid=async-modal-title,async-modal-description,async-modal-cancel-button]",
+      "js_offset": 1617285,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSlider_PC_Drag_0ms",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Active ONLY when isDragging && isLastInputMouse: forces 0ms linear direct-follow during PC mouse drag while Touch drag retains 300ms spring.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_49_3546e796",
+      "kind": "transition",
+      "css_name_or_selector": ".ea01f37659eeb024aec6:after,.ea01f37659eeb024aec6:before",
+      "raw_rule": ".ea01f37659eeb024aec6:after,.ea01f37659eeb024aec6:before{transition:opacity 300ms,box-shadow 0ms 300ms}",
+      "duration_ms": 300,
+      "delay_ms": 300,
+      "easing": "ease",
+      "properties": [
+        "opacity",
+        "box-shadow"
+      ],
+      "js_component_hint": "HardcoreSwitch WorldImage _ge pseudo-elements (opacity 300ms, box-shadow 0ms 300ms) [ns=CreateNewWorldSideMenu,EditWorld,TrialModeModal; testid=edit-thumbnail-button,trial-mode-modal-buy-minecraft]",
+      "js_offset": 1688471,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "HardcoreSwitch_800ms_pulse",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Hardcore world thumbnail red overlay fade-out over 300ms when disabling Hardcore.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_50_9ca6bdd6",
+      "kind": "transition",
+      "css_name_or_selector": ".e7e811db456f8cd6a36e:after,.e7e811db456f8cd6a36e:before",
+      "raw_rule": ".e7e811db456f8cd6a36e:after,.e7e811db456f8cd6a36e:before{transition:opacity 0ms}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "ease",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "HardcoreSwitch WorldImage _ge enabled state (opacity 0ms instant) [ns=CreateNewWorldSideMenu,EditWorld,TrialModeModal; testid=edit-thumbnail-button,trial-mode-modal-buy-minecraft]",
+      "js_offset": 1688494,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "HardcoreSwitch_800ms_pulse",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Hardcore world thumbnail instant 0ms opacity reveal on enabling Hardcore.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_51_48a7c709",
+      "kind": "transition",
+      "css_name_or_selector": ".e771f5b653881f46f3cd:after",
+      "raw_rule": ".e771f5b653881f46f3cd:after{transition:box-shadow 0ms linear}",
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [
+        "box-shadow"
+      ],
+      "js_component_hint": "HardcoreSwitch WorldImage _ge animated border base (box-shadow 0ms linear) [ns=CreateNewWorldSideMenu,EditWorld,TrialModeModal; testid=edit-thumbnail-button,trial-mode-modal-buy-minecraft]",
+      "js_offset": 1688517,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "HardcoreSwitch_800ms_pulse",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Hardcore world thumbnail border box-shadow reset before 800ms pulse.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_52_85cdff54",
+      "kind": "transition",
+      "css_name_or_selector": ".e7e811db456f8cd6a36e.e771f5b653881f46f3cd:after",
+      "raw_rule": ".e7e811db456f8cd6a36e.e771f5b653881f46f3cd:after{animation-duration:800ms;animation-fill-mode:forwards;animation-name:c0e8f968f8879b460b7e;animation-timing-function:linear;transition:box-shadow 400ms linear 400ms}",
+      "duration_ms": 400,
+      "delay_ms": 400,
+      "easing": "linear",
+      "properties": [
+        "box-shadow"
+      ],
+      "js_component_hint": "HardcoreSwitch WorldImage _ge ember pulse + 400ms delayed shadow (800ms linear + box-shadow 400ms linear 400ms) [ns=CreateNewWorldSideMenu,EditWorld,TrialModeModal; testid=edit-thumbnail-button,trial-mode-modal-buy-minecraft]",
+      "js_offset": 1688494,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "HardcoreSwitch_800ms_pulse",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Combines 800ms border-color keyframe pulse (c0e8f968) with 400ms linear box-shadow transition delayed by 400ms.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_53_a7bf0d6b",
+      "kind": "transition",
+      "css_name_or_selector": ".e0ca0eff2869297588cd",
+      "raw_rule": ".e0ca0eff2869297588cd{transition:height 100ms linear}",
+      "duration_ms": 100,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [
+        "height"
+      ],
+      "js_component_hint": "EditWorld ResourcePackRow expandableWrapper (collapse height 100ms linear) [ns=CreateNewWorld.resourcePacksPlatformLockedModal]",
+      "js_offset": 1743393,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "ResourcePackRow_100ms_collapse",
+      "additional_ch3b_test_ids": [],
+      "rationale": "EditWorld Resource/Behavior Pack row 100ms linear height collapse.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_54_d4585377",
+      "kind": "transition",
+      "css_name_or_selector": ".ca937db2fafe42d3e545",
+      "raw_rule": ".ca937db2fafe42d3e545{transition-duration:225ms;transition-timing-function:cubic-bezier(0.34,1.56,0.64,1)}",
+      "duration_ms": 225,
+      "delay_ms": 0,
+      "easing": "cubic-bezier(0.34,1.56,0.64,1)",
+      "properties": [],
+      "js_component_hint": "EditWorld ResourcePackRow expanded (expand 225ms cubic-bezier(0.34,1.56,0.64,1)) [ns=CreateNewWorld.resourcePacksPlatformLockedModal]",
+      "js_offset": 1743425,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "ResourcePackRow_225ms_expand",
+      "additional_ch3b_test_ids": [],
+      "rationale": "EditWorld Resource/Behavior Pack row 225ms spring overshoot height expand.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_55_9a403845",
+      "kind": "transition",
+      "css_name_or_selector": ".d4e38a295ed7a669478b",
+      "raw_rule": ".d4e38a295ed7a669478b{transition:height 100ms linear}",
+      "duration_ms": 100,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [
+        "height"
+      ],
+      "js_component_hint": "Realms SavesScreen SaveListItem collapse (height 100ms linear) [ns=Realms.RealmsHub.SavesScreen.RestoreConfirmModal,Realms.RealmsHub.SavesScreen.SaveListItem,Realms.RealmsHub.SavesScreen; testid=restore-save-confirm-button,restore-save-cancel-button]",
+      "js_offset": 2072140,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on Realms SavesScreen route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_56_884fb90c",
+      "kind": "transition",
+      "css_name_or_selector": ".e38ca5530992b5ef088e",
+      "raw_rule": ".e38ca5530992b5ef088e{transition-duration:225ms;transition-timing-function:cubic-bezier(0.34,1.56,0.64,1)}",
+      "duration_ms": 225,
+      "delay_ms": 0,
+      "easing": "cubic-bezier(0.34,1.56,0.64,1)",
+      "properties": [],
+      "js_component_hint": "Realms SavesScreen SaveListItem expand (225ms cubic-bezier(0.34,1.56,0.64,1)) [ns=Realms.RealmsHub.SavesScreen.DeleteConfirmModal,Realms.RealmsHub.SavesScreen.RestoreConfirmModal,Realms.RealmsHub.SavesScreen.SaveListItem; testid=cancel-download-confirm-button,delete-save-cancel-button,delete-save-confirm-button]",
+      "js_offset": 2071136,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on Realms SavesScreen route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_57_5b692752",
+      "kind": "transition",
+      "css_name_or_selector": ".bd1daca04aaaa3281547",
+      "raw_rule": ".bd1daca04aaaa3281547{transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "duration_ms": 500,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "Realms ChooseRealmRoute loading overlay (500ms opacity ease-out) [ns=ChooseRealmRoute,RealmsStories.settings]",
+      "js_offset": 2230494,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on Realms ChooseRealm route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_58_d4f2f783",
+      "kind": "transition",
+      "css_name_or_selector": ".ba53eb91b386c80c985b",
+      "raw_rule": ".ba53eb91b386c80c985b{transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "duration_ms": 500,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "RealmsStoriesSettings loading overlay (500ms opacity ease-out) [ns=PrivacyAndOnlineSafetyModal; testid=moderation-button]",
+      "js_offset": 2235186,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on Realms Stories Settings route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "tr_59_337d99e1",
+      "kind": "transition",
+      "css_name_or_selector": ".e393f1dbca4a701f8ab1",
+      "raw_rule": ".e393f1dbca4a701f8ab1{transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "duration_ms": 500,
+      "delay_ms": 0,
+      "easing": "ease-out",
+      "properties": [
+        "opacity"
+      ],
+      "js_component_hint": "Realms ChooseSlotRoute loading overlay (500ms opacity ease-out) [ns=ChooseSlotRoute,Realms.MemberSettings.Modals]",
+      "js_offset": 2312188,
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Only mounted on Realms ChooseSlot route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "jsonui_popup_anim",
+      "kind": "jsonui_anim",
+      "css_name_or_selector": "toast_screen.popup_anim",
+      "raw_rule": "{\"popup_anim\":{\"$anim_event_name|default\":\"toast_animation_finished\",\"anim_type\":\"offset\",\"duration\":\"$transition_time\",\"easing\":\"linear\",\"end_event\":\"$anim_event_name\",\"from\":\"$popup_distance_from\",\"to\":\"$popup_distance_to\"}}",
+      "duration_ms": 600,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [
+        "offset"
+      ],
+      "js_component_hint": "vanilla/ui/toast_screen.json popup_anim (offset linear for top popup & bottom snackbar)",
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreToast_600ms_top",
+      "additional_ch3b_test_ids": [
+        "OreSnackbar_250ms_bottom"
+      ],
+      "rationale": "Shared JSON UI offset animation (`$popup_distance_from -> $popup_distance_to`) instantiated at 600ms for top OreToast (`popup`) and 250ms for bottom OreSnackbar (`snackbar`).",
+      "source_file": "toast_screen.json",
+      "registry_mapped": true
+    },
+    {
+      "id": "jsonui_popup",
+      "kind": "jsonui_anim",
+      "css_name_or_selector": "toast_screen.popup",
+      "raw_rule": "{\"$alpha_anims|default\":[],\"$background_alpha_anims|default\":null,\"$offset_anims|default\":[\"@toast_screen.popup_anim\"],\"anchor_from\":\"$toast_anchor_from\",\"anchor_to\":\"$toast_anchor_to\",\"anims\":\"$offset_anims\",\"control\":\"popup@common.input_panel\"}",
+      "duration_ms": 600,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [
+        "offset"
+      ],
+      "js_component_hint": "vanilla/ui/toast_screen.json popup control (top_middle system toast notification)",
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreToast_600ms_top",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Official JSON UI top-middle system toast popup binding `@toast_screen.popup_anim` (600ms slide in/out).",
+      "source_file": "toast_screen.json",
+      "registry_mapped": true
+    },
+    {
+      "id": "jsonui_fade_anim_end",
+      "kind": "jsonui_anim",
+      "css_name_or_selector": "toast_screen.fade_anim_end",
+      "raw_rule": "{\"fade_anim_end\":{\"anim_type\":\"alpha\",\"destroy_at_end\":\"$toast_control\",\"duration\":\"$transition_out_time\",\"easing\":\"linear\",\"from\":1.0,\"to\":0.0}}",
+      "duration_ms": 150,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [
+        "alpha"
+      ],
+      "js_component_hint": "vanilla/ui/toast_screen.json fade_anim_end (formfitting_alpha_toast 0.15s alpha fade-out)",
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Used exclusively by legacy `formfitting_alpha_toast` (not Ore UI snackbar/toast).",
+      "source_file": "toast_screen.json",
+      "registry_mapped": true
+    },
+    {
+      "id": "jsonui_fade_anim_wait",
+      "kind": "jsonui_anim",
+      "css_name_or_selector": "toast_screen.fade_anim_wait",
+      "raw_rule": "{\"fade_anim_wait\":{\"anim_type\":\"wait\",\"duration\":\"$display_time\",\"next\":\"@toast_screen.fade_anim_end\"}}",
+      "duration_ms": 3000,
+      "delay_ms": 0,
+      "easing": "wait",
+      "properties": [
+        "wait"
+      ],
+      "js_component_hint": "vanilla/ui/toast_screen.json fade_anim_wait (formfitting_alpha_toast 3.0s wait)",
+      "scope": "out_of_scope_route",
+      "ch3b_test_id": null,
+      "additional_ch3b_test_ids": [],
+      "rationale": "Used exclusively by legacy `formfitting_alpha_toast` (not Ore UI snackbar/toast).",
+      "source_file": "toast_screen.json",
+      "registry_mapped": true
+    },
+    {
+      "id": "jsonui_fade_anim_snackbar",
+      "kind": "jsonui_anim",
+      "css_name_or_selector": "toast_screen.fade_anim_snackbar",
+      "raw_rule": "{\"fade_anim_snackbar\":{\"anim_type\":\"alpha\",\"duration\":\"$transition_time\",\"easing\":\"linear\",\"from\":\"$popup_alpha_from\",\"to\":\"$popup_alpha_to\"}}",
+      "duration_ms": 250,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [
+        "alpha"
+      ],
+      "js_component_hint": "vanilla/ui/toast_screen.json fade_anim_snackbar (alpha linear for snackbar body/text)",
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSnackbar_250ms_bottom",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Linear alpha fade-in/out (`$popup_alpha_from -> $popup_alpha_to`) on Ore UI JSON UI snackbar background & text.",
+      "source_file": "toast_screen.json",
+      "registry_mapped": true
+    },
+    {
+      "id": "jsonui_fade_anim_snackbar_background",
+      "kind": "jsonui_anim",
+      "css_name_or_selector": "toast_screen.fade_anim_snackbar_background",
+      "raw_rule": "{\"fade_anim_snackbar_background\":{\"anim_type\":\"alpha\",\"duration\":\"$transition_time\",\"easing\":\"linear\",\"from\":\"$popup_background_alpha_from\",\"to\":\"$popup_background_alpha_to\"}}",
+      "duration_ms": 250,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [
+        "alpha"
+      ],
+      "js_component_hint": "vanilla/ui/toast_screen.json fade_anim_snackbar_background (alpha linear for snackbar 2px shadow)",
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSnackbar_250ms_bottom",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Linear alpha fade-in/out (`$popup_background_alpha_from -> $popup_background_alpha_to`) on Ore UI JSON UI snackbar bottom/right 2px shadow.",
+      "source_file": "toast_screen.json",
+      "registry_mapped": true
+    },
+    {
+      "id": "jsonui_snackbar",
+      "kind": "jsonui_anim",
+      "css_name_or_selector": "toast_screen.snackbar",
+      "raw_rule": "{\"$alpha_anims|default\":[\"@toast_screen.fade_anim_snackbar\"],\"$background_alpha_anims|default\":[\"@toast_screen.fade_anim_snackbar_background\"],\"$offset_anims|default\":[\"@toast_screen.popup_anim\"],\"anchor_from\":\"bottom_middle\",\"anchor_to\":\"center\",\"anims\":\"$offset_anims\",\"control\":\"snackbar\"}",
+      "duration_ms": 250,
+      "delay_ms": 0,
+      "easing": "linear",
+      "properties": [
+        "offset",
+        "alpha"
+      ],
+      "js_component_hint": "vanilla/ui/toast_screen.json snackbar control (bottom_middle, 12px height, 2px black shadow)",
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSnackbar_250ms_bottom",
+      "additional_ch3b_test_ids": [],
+      "rationale": "Official JSON UI Ore UI snackbar binding `@toast_screen.popup_anim`, `@toast_screen.fade_anim_snackbar`, and `@toast_screen.fade_anim_snackbar_background`.",
+      "source_file": "toast_screen.json",
+      "registry_mapped": true
+    }
+  ]
+}

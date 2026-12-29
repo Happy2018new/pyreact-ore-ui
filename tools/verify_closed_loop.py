@@ -70,7 +70,7 @@ _DEFAULT_OUT_DIR = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report")
 _ALLOWLISTED_TEXTS_BY_STATE = {
     "social_drawer_tab1_people": set(["在此查看更多玩家选项", "NoorArchitect"]),
     "social_drawer_friend_options_menu": set(["前往此处查看队伍。组队可让你和好友集结！"]),
-    "settings_kb_mouse_keybind_clicked": set(["> _ <"]),
+    "settings_kb_mouse_keybind_clicked": set(["> _ <", ">", "_", "<"]),
 }
 
 _SOCIAL_AVATAR_MASKS = [
@@ -446,7 +446,7 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
     from oreui.templates.settings_screen import SettingsTemplate
     from oreui.templates.worlds_edit import EditWorldTemplate
 
-    sid = node_meta["state_id"]
+    sid = node_meta.get("base_state_id") or node_meta["state_id"]
     group = node_meta["group"]
     route = node_meta.get("route_actual") or node_meta.get("route_requested") or ""
     in_game = bool(node_meta.get("in_game", 0))
@@ -576,6 +576,7 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
 
 def _run_channel1_pixel_gate(hl, node_meta, out_dir, threshold, min_area, use_allowlist):
     sid = node_meta["state_id"]
+    base_sid = node_meta.get("base_state_id") or sid
     ref_base_rel = node_meta["files"]["official_base_png"]
     ref_base_path = os.path.join(_OREUI_REPO, ref_base_rel)
     actual_dir = os.path.join(out_dir, "renders")
@@ -588,7 +589,7 @@ def _run_channel1_pixel_gate(hl, node_meta, out_dir, threshold, min_area, use_al
     finally:
         _restore_hidden_glyphs(hl, hidden)
 
-    masks = _ALLOWLISTED_MASKS_BY_STATE.get(sid, []) if use_allowlist else []
+    masks = _ALLOWLISTED_MASKS_BY_STATE.get(base_sid, []) if use_allowlist else []
     diff = hl.session.diff_png(
         ref_base_path,
         actual_png_path=actual_base_path,
@@ -667,9 +668,10 @@ def _normalize_text_for_match(s):
 
 def _run_channel2_text_gate(hl, node_meta, use_allowlist):
     sid = node_meta["state_id"]
+    base_sid = node_meta.get("base_state_id") or sid
     off_path = os.path.join(_OREUI_REPO, node_meta["files"]["text_nodes_json"])
     off_raw = _load_json(off_path)
-    allow_texts = _ALLOWLISTED_TEXTS_BY_STATE.get(sid, set()) if use_allowlist else set()
+    allow_texts = _ALLOWLISTED_TEXTS_BY_STATE.get(base_sid, set()) if use_allowlist else set()
 
     py_all = _collect_ore_text_nodes(hl)
     py_nodes = [p for p in py_all if not p["occluded"]]
@@ -1256,8 +1258,9 @@ def _run_channel3_animation_audit():
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="3-Channel Closed-Loop Checkpoint A Verifier")
-    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,causal,anim,fsm or all")
+    parser = argparse.ArgumentParser(description="5-Channel Closed-Loop Checkpoint A Verifier (PC + Touch)")
+    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,causal,anim,fsm,viewer or all")
+    parser.add_argument("--env", default="all", choices=["all", "pc", "touch"], help="Environment matrix: all (PC+Touch), pc, or touch")
     parser.add_argument("--states", default="", help="Optional comma-separated state_id substrings to run")
     parser.add_argument("--group", default="", help="Optional group filter (edit_world, social_drawer, settings_main, settings_ingame, edit_world_responsive)")
     parser.add_argument("--out-dir", default=_DEFAULT_OUT_DIR)
@@ -1271,8 +1274,24 @@ def main():
     use_allowlist = not args.no_allowlist
     _ensure_dirs(args.out_dir)
 
-    manifest = _load_json(os.path.join(_ORACLE_DIR, "graph_manifest.json"))
-    nodes = list(manifest.get("nodes") or [])
+    nodes = []
+    if args.env in ("all", "pc"):
+        manifest = _load_json(os.path.join(_ORACLE_DIR, "graph_manifest.json"))
+        for n in (manifest.get("nodes") or []):
+            nc = dict(n)
+            nc.setdefault("base_state_id", nc["state_id"])
+            nc.setdefault("env", "PC")
+            nodes.append(nc)
+    if args.env in ("all", "touch"):
+        touch_manifest_path = os.path.join(_ORACLE_DIR, "touch", "manifest.json")
+        if os.path.isfile(_to_unicode_path(touch_manifest_path)):
+            tmanifest = _load_json(touch_manifest_path)
+            for n in (tmanifest.get("nodes") or []):
+                nc = dict(n)
+                nc["base_state_id"] = nc["state_id"]
+                nc["state_id"] = "touch__" + nc["state_id"]
+                nc["env"] = "Touch"
+                nodes.append(nc)
 
     if args.group:
         nodes = [n for n in nodes if n.get("group") == args.group]
@@ -1285,12 +1304,14 @@ def main():
     t_start = time.time()
     report = {
         "channels": sorted(list(ch_set)),
+        "env": args.env,
         "pixel_threshold": args.pixel_threshold,
         "min_component_area": args.min_area,
         "use_allowlist": use_allowlist,
         "states": {},
         "animation_audit": None,
         "fsm_audit": None,
+        "viewer_stress": None,
         "summary": {},
     }
 
@@ -1325,7 +1346,7 @@ def main():
                             )
                         if "text" in ch_set:
                             st_res["channel2_text"] = _run_channel2_text_gate(hl, n, use_allowlist)
-                        if "causal" in ch_set and (causal_filter is None or any(p in sid for p in causal_filter)):
+                        if "causal" in ch_set and n.get("files", {}).get("controls_causal_json") and (causal_filter is None or any(p in sid for p in causal_filter)):
                             st_res["channel3_causal"] = _run_channel3_causal_probe(hl, n)
                     except Exception as exc:
                         import traceback
@@ -1354,21 +1375,27 @@ def main():
                     report["states"][sid] = st_res
 
     if "anim" in ch_set:
-        _safe_print("=== Channel 3B: Full Checkpoint A Animation Audit ===")
-        anim_res = _run_channel3_animation_audit()
+        _safe_print("=== Channel 3B v2: Full-Trajectory 60Hz Equivalence Gate + Mojang Toast Oracle ===")
+        from verify_trajectory_v2 import run_channel3b_trajectory_v2
+        anim_res = run_channel3b_trajectory_v2()
         report["animation_audit"] = anim_res
-        for ck in anim_res["checks"]:
-            _safe_print("  [%s] %-36s | %s" % (
-                "PASS" if ck["passed"] else "FAIL",
-                ck["name"],
-                json.dumps(ck, ensure_ascii=False),
-            ))
 
     if "fsm" in ch_set:
-        _safe_print("=== Channel 4: Atomic Control Full-FSM Verification Gate ===")
+        _safe_print("=== Channel 4: Dual-Env (PC + Touch) Atomic Control Full-FSM Gate ===")
         from verify_control_fsm import run_channel4_fsm_suite
-        fsm_res = run_channel4_fsm_suite()
+        fsm_modes = ("pc",) if args.env == "pc" else (("touch",) if args.env == "touch" else ("pc", "touch"))
+        fsm_res = run_channel4_fsm_suite(modes=fsm_modes)
         report["fsm_audit"] = fsm_res
+
+    if "viewer" in ch_set:
+        _safe_print("=== Channel 5: Live Viewer Concurrency & Anti-Deadlock Stress Gate ===")
+        import subprocess
+        py3 = r"D:\Program\Python\python.exe"
+        stress_script = os.path.join(_OREUI_REPO_RAW, "tools", "verify_viewer_stress.py")
+        stress_out = os.path.join(_OREUI_REPO_RAW, ".runtime", "closed_loop_report", "channel5_viewer_stress.json")
+        rc = subprocess.call([py3, stress_script, "--out", stress_out])
+        v_res = _load_json(stress_out) if os.path.isfile(_to_unicode_path(stress_out)) else {"passed": rc == 0}
+        report["viewer_stress"] = v_res
 
     # Compute summary
     st_vals = report["states"].values()
@@ -1388,6 +1415,7 @@ def main():
         "ch3_causal_total": len(c3_list),
         "ch3_anim_pass": bool(report["animation_audit"]["passed"]) if report["animation_audit"] else None,
         "ch4_fsm_pass": bool(report["fsm_audit"]["passed"]) if report["fsm_audit"] else None,
+        "ch5_viewer_pass": bool(report["viewer_stress"]["passed"]) if report["viewer_stress"] else None,
     }
     report_path = os.path.join(args.out_dir, "report.json")
     _write_json(report_path, report)
@@ -1402,11 +1430,18 @@ def main():
         report["summary"]["ch3_causal_pass"], report["summary"]["ch3_causal_total"],
     ))
     if report["animation_audit"] is not None:
-        _safe_print("  Ch3B Animation Audit:         %s" % ("PASS" if report["animation_audit"]["passed"] else "FAIL"))
+        _safe_print("  Ch3B v2 Trajectory & Toast:   %d / %d PASS (ToastOracle=%s, Manifest=%s)" % (
+            report["animation_audit"]["trajectory_pass_count"],
+            report["animation_audit"]["trajectory_total_count"],
+            "PASS" if report["animation_audit"]["native_toast_oracle"]["passed"] else "FAIL",
+            "PASS" if report["animation_audit"]["manifest"]["passed"] else "FAIL",
+        ))
     if report["fsm_audit"] is not None:
         _safe_print("  Ch4 Atomic Control FSM:       %d / %d PASS" % (
             report["fsm_audit"]["pass_count"], report["fsm_audit"]["total_count"],
         ))
+    if report["viewer_stress"] is not None:
+        _safe_print("  Ch5 Live Viewer Stress:       %s" % ("PASS" if report["viewer_stress"]["passed"] else "FAIL"))
     _safe_print("  State Errors: %d | Report: %s" % (err_count, report_path))
 
     all_ok = (
@@ -1416,6 +1451,7 @@ def main():
         and report["summary"]["ch3_causal_pass"] == report["summary"]["ch3_causal_total"]
         and (report["animation_audit"] is None or report["animation_audit"]["passed"])
         and (report["fsm_audit"] is None or report["fsm_audit"]["passed"])
+        and (report["viewer_stress"] is None or report["viewer_stress"]["passed"])
     )
     return 0 if all_ok else 1
 
