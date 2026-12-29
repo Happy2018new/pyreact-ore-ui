@@ -1,6 +1,6 @@
 # Pyreact Ore UI v2 — Agent 工作规范与硬性约束
 
-本文件定义 `pyreact-ore-ui` (`v2` 分支) 从零重写过程中的**最高约束、质量红线、分析真值源、工具链入口与阶段推进纪律**。所有参与本仓库开发的 Agent 必须严格遵守；详细的 7 阶段实施细则与进度追踪见 [docs/ENGINEERING_PLAN.md](docs/ENGINEERING_PLAN.md)，步骤 7（ModSDK / PyreactMC 逐像素重铸）的权威执行细则与防呆规范见 [docs/STEP7_EXECUTION_PLAN.md](docs/STEP7_EXECUTION_PLAN.md)。
+本文件定义 `pyreact-ore-ui` (`v2` 分支) 从零重写过程中的**最高约束、质量红线、分析真值源、工具链入口与阶段推进纪律**。所有参与本仓库开发的 Agent 必须严格遵守；详细的 7 阶段实施细则与进度追踪见 [docs/ENGINEERING_PLAN.md](docs/ENGINEERING_PLAN.md)，步骤 7（ModSDK / PyreactMC 逐像素重铸）的权威执行细则见 [docs/STEP7_EXECUTION_PLAN.md](docs/STEP7_EXECUTION_PLAN.md)，**当前生效的 M0→M3 无头驱动执行方案、范围边界（仅 PC 鼠标 + 触屏，排除手柄/Focus）与双模型防呆契约见 [docs/STEP7_HEADLESS_EXECUTION_PLAN.md](docs/STEP7_HEADLESS_EXECUTION_PLAN.md)**。
 
 ---
 
