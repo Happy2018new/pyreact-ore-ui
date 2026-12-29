@@ -11,12 +11,23 @@ _GUI_SCALE_OVERRIDE = [None]
 _ANIMATIONS_ENABLED = [True]
 _ORACLE_MODE = [False]
 _ORACLE_BACKDROP = [None]
+# FFI cache for high-frequency layout queries (`get_gui_scale` / `get_screen_size`),
+# keyed by `(id(api), id(active_host), mock_gui_scale)` and invalidated on resize.
+_METRICS_CACHE = {"key": None, "scale": None, "screen": None}
+
+
+def invalidate_metrics_cache():
+    """Clear cached ModSDK screen geometry/scale (called on ScreenSizeChangedClientEvent)."""
+    _METRICS_CACHE["key"] = None
+    _METRICS_CACHE["scale"] = None
+    _METRICS_CACHE["screen"] = None
 
 
 def set_calibration_scale(scale):
     val = float(scale)
     if val > 0.0:
         _CALIBRATION_SCALE[0] = val
+        invalidate_metrics_cache()
 
 
 def get_calibration_scale():
@@ -26,6 +37,17 @@ def get_calibration_scale():
 def set_gui_scale_override(scale):
     """Override detected GUI scale `S` (None restores live NetEase view/logical ratio)."""
     _GUI_SCALE_OVERRIDE[0] = float(scale) if scale is not None and float(scale) > 0.0 else None
+    invalidate_metrics_cache()
+
+
+def _metrics_cache_key():
+    pr = get_pyreact()
+    api = getattr(pr.native, "clientApi", None)
+    host_slot = getattr(getattr(pr, "host", None), "_ACTIVE_HOST", None)
+    host = host_slot[0] if host_slot else None
+    mock_gs = getattr(api, "gui_scale", None)
+    mock_sz = getattr(api, "screen_size", None)
+    return (id(api), id(host), mock_gs, mock_sz)
 
 
 def _query_client_game_comp():
@@ -36,16 +58,30 @@ def _query_client_game_comp():
     return api.GetEngineCompFactory().CreateGame(api.GetLevelId())
 
 
+def _cache_slot_for(ckey):
+    if _METRICS_CACHE["key"] != ckey:
+        _METRICS_CACHE["key"] = ckey
+        _METRICS_CACHE["scale"] = None
+        _METRICS_CACHE["screen"] = None
+    return _METRICS_CACHE
+
+
 def get_gui_scale():
     """Return physical-to-logical pixel ratio `S = GetScreenViewInfo()[0] / GetScreenSize()[0]`."""
     if _GUI_SCALE_OVERRIDE[0] is not None:
         return _GUI_SCALE_OVERRIDE[0]
+    slot = _cache_slot_for(_metrics_cache_key())
+    if slot["scale"] is not None:
+        return slot["scale"]
     game = _query_client_game_comp()
     if game is not None and hasattr(game, "GetScreenSize") and hasattr(game, "GetScreenViewInfo"):
         lsz = game.GetScreenSize()
         vsz = game.GetScreenViewInfo()
         if lsz and vsz and lsz[0] > 0 and vsz[0] > 0:
-            return float(vsz[0]) / float(lsz[0])
+            val = float(vsz[0]) / float(lsz[0])
+            slot["scale"] = val
+            slot["screen"] = (float(lsz[0]), float(lsz[1]))
+            return val
     return 2.0
 
 
@@ -67,11 +103,16 @@ def snap_px(value):
 
 def get_screen_size():
     """Return full client-area logical `(width, height)` for backdrops, modals & shields."""
+    slot = _cache_slot_for(_metrics_cache_key())
+    if slot["screen"] is not None:
+        return slot["screen"]
     game = _query_client_game_comp()
     if game is not None and hasattr(game, "GetScreenSize"):
         sz = game.GetScreenSize()
         if sz is not None and len(sz) >= 2 and sz[0] > 0 and sz[1] > 0:
-            return (float(sz[0]), float(sz[1]))
+            res = (float(sz[0]), float(sz[1]))
+            slot["screen"] = res
+            return res
     return get_viewport_size()
 
 
@@ -163,6 +204,7 @@ def use_viewport():
     _tick, set_tick = pr.use_state(0)
 
     def _on_resize(_args=None):
+        invalidate_metrics_cache()
         set_tick(lambda n: n + 1)
 
     safe_use_event("ScreenSizeChangedClientEvent", _on_resize)

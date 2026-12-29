@@ -110,3 +110,42 @@
 2. 新增 `oreui/core/_motion.py`（基于 `GameRenderTickEvent` + `time.time()`，精确 `cubic-bezier` 求解，尊重 `are_animations_enabled()`，卸载零泄漏；遵守网易 3.11 边界，不强求离屏 Group Opacity / 3D 透视 / 毛玻璃）。
 3. 接入 6 类高频动画：`OreSwitch`/`HardcoreSwitch` 滑块平移、`OreSlider` 点击/步进弹性过渡（拖动禁用）、`OreDrawer` 侧滑与遮罩淡入淡出、`OreModal`/`OreConfirmModal`/`OreToast` 淡入与位移、`OreDropdown`/`OreAccordion` 展开收起，以及官方实测存在的按钮/页签过渡。
 4. 全部通过 P2 交互子态 + 动画时间轴门禁，在 P1 预览器实操确认后，执行 **1 次集中后台网易 3.11 实机抽检**，关闭 Checkpoint A。
+
+---
+
+## 6. 增补阶段 C → A/B → D：无头真 60fps 性能闭环与三通道封闭自动门禁（Checkpoint A 范围）
+
+> **增补日期**：2026-12-29（针对用户实测暴露的无头端交互/动画卡顿、滑块点轨动画被短路、社交抽屉死页签/图标/L形分组条/LinkButton 文字重叠等缺陷，以及旧门禁“全局 3% 稀释局部错像素、手工子态漏死按钮、文字渲染耦合导致无人管字”三大方法论缺口，制定完全封闭的自动验证与修复方案）。
+
+### 阶段 C：彻底解决无头卡顿与补齐 Checkpoint A 官方动画（最高优先级）
+1. **Rust 真正脏区裁剪光栅化（`pyreact-headless-mcui`）**：
+   - `UiEngine::render_rgba_fast` 在光栅化**之前**对比新旧 `DisplayList`，求出新增/删除/变更命令的并集脏矩形 `dirty_rect`，在 `mcui-render` 中以 `dirty_rect` 为 scissor 裁剪窗口原地重绘增量区域（hover/局部动画耗时目标 `< 5ms`，0 LSB 比特级一致）。
+2. **Python 2.7 `mock_modsdk` & `oreui/core/metrics.py` 去冗余 JSON FFI 缓存**：
+   - 缓存 `get_screen_info`（仅在 resize/reset 失效）、`ScreenNode.GetBaseUIControl` 命中已存在控件直接 O(1) 返回（在 `RemoveChildControl`/`_clear_internal_state` 时精确清理）、缓存控件不可变类型名 `BaseUIControl._get_type_name()`，并在 `oreui/core/metrics.py` 缓存视口/缩放率（`ScreenSizeChangedClientEvent` 触发失效），将单次 `layout_tree` 从 `395ms` 压至 `< 30ms`。
+3. **直写原生控件的零重排运动引擎（`oreui/core/_motion.py`）**：
+   - `OreSwitch`、`OreDrawer`、`OreToast`、`OreHighlightIcon` 等过渡动画中间帧通过 `use_animation_frame` 直接修改原生控件 `SetPosition / SetSize / SetAlpha / SetSpriteUV`（仅在起止点做一次 React 挂载/卸载），彻底消除每帧 `324ms` 全树重排。
+   - **修复 `OreSlider` / `OreStepSlider` 鼠标点轨 300ms 弹簧动画**：区分“单次点轨跳跃（无拖动位移）”与“连续拖拽跟随（0ms linear）”，使点轨跳跃在无头端与网易 3.11 均真实触发 `cubic-bezier(0.39, 1.34, 0.66, 1.02)`。
+   - **补齐 Checkpoint A 缺失官方动画**：`OreToast` 600ms 退场滑出、滚动条 2s 自动淡出、非法输入 200ms 水平抖动（`±2px`）、以及 `HardcoreSwitch` 世界封面联动动效（红框余烬/白光/烟雾/脉冲红心）。
+4. **预览器零阻塞传输（`tools/headless_live_viewer.py`）**：
+   - 大脏区（`> 64KB`）自适应走 `zlib(level=1)` + 浏览器原生 `DecompressionStream('deflate')` 传输，前端对滚轮 `wheel` 与 `mousemove` 一并做队列合并，保证快速滚轮与连续 hover 零积压。
+
+### 阶段 A + B：三通道封闭自动门禁（Checkpoint A 全部界面）
+1. **通道 1 — 去字逐像素零容忍连通域门禁**：
+   - 在 `pyreact-headless-mcui` 的 Rust `diff_png` 中新增 **4/8-连通域分析器**，直接输出每个超阈值（`delta > 10`）误差连通块的 `(x, y, w, h, area, max_delta, control_path)`。
+   - **废除全屏 `3%` 面积宽容阈值**：在双端隐藏全部文字后（排除显式声明的 3D/一次性新手引导白名单遮罩），**任何面积 `>= 16` 物理像素（`2×2` 逻辑像素）的连通误差块即刻 FAIL**。
+2. **通道 2 — 统一 HTML→Pyreact 排版转换规格 + 5 条自动文字几何/属性门禁**：
+   - 从官方 `:4173/harness/` 抽取完整 `ComputedStyle` 排版编译表（`.runtime/official_typography_specs.json`），作为 `OreText` 字体/字号/字重/斜体/阴影/颜色/基线补偿的唯一真值来源，并由原子校准集验证转换器正确性。
+   - 爬虫每访问一个状态节点，同步抽取双端结构化文本清单，自动执行 **5 条硬断言**：
+     1. 文本内容 1:1 匹配（无缺字/错字/占位符）；
+     2. 同层零重叠碰撞（捕获 `LinkButton` 挤压叠字）；
+     3. 零父容器溢出裁切（捕获紧凑标签压字）；
+     4. 位置与换行对齐（`|dx|, |dy| <= 1.5 logical px` 且 `line_count` 一致）；
+     5. 排版属性一致（`bold` / `italic` / `shadow` / `color` / `font_family`）。
+3. **通道 3 — Checkpoint A 有向状态图自动爬虫 + 因果同构检测 + 全量动画对账**：
+   - 范围锁定为 Checkpoint A 全部页面（`EditWorld` 7 页 + 弹窗 + 社交抽屉全部页签 + 资源包/行为包全部展开与排序 + 技术详情；`Settings` 主界面 15 页 + 局内 19 页 + Gamma + 确认窗 + 下拉 + 轻触模式 + 键位绑定；T1 标定板）。
+   - 用规范化 `state_sig` 做有环安全 BFS 遍历；对每个结构节点内全部可用控件在双端执行相同点击，若官方产生状态/路由/DOM 迁移而 Pyreact 无变化则直接报 **`DEAD_CONTROL`**；同步拦截官方 `document.getAnimations()`，核对 Pyreact 动画触发、曲线与时长。
+
+### 阶段 D：全量清零缺陷 + 端到端性能验证 + 网易 3.11 抽检与本地提交
+1. 运行三通道封闭门禁全量扫描 Checkpoint A 状态图，集中修复所有暴露缺陷（含已定位的 `LinkButton` 宽度重叠、社交抽屉右页签图标与真实切页内容、L 形无缝 `在线/离线` 分组条、好友卡右侧 `⋮` 按钮与粗体/灰阶头像、滑块点轨动画及缺失官方动画）。
+2. 验证端到端交互延迟（hover `< 10ms`、点击/动画帧 `< 16ms`、滚动流畅不积压）、全部单测与三通道封闭门禁 **100% PASS**。
+3. 重启最新版实时预览器 `http://127.0.0.1:8765/`，执行 **1 次纯后台网易 3.11 实机抽检**，最后按模块创建干净的本地提交（不执行 `git push`）。

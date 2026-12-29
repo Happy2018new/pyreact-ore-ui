@@ -78,18 +78,38 @@ def _install_host_slider_hooks(host):
                 if not rec["dragging"]:
                     continue
                 rec["dragging"] = False
+                changes = int(rec.get("drag_changes", 0))
+                pre_raw = rec.get("pre_drag_raw")
+                end_raw = rec.get("last_raw")
+                rec["drag_changes"] = 0
+                rec["pre_drag_raw"] = None
                 if rec["sound_id"]:
                     play_sound(rec["sound_id"])
                 if callable(rec["on_change_end"]):
                     rec["on_change_end"](rec["last_emitted_domain"])
-                if path in self._slider_controlled_values:
+                # Official Bedrock 1.26.71: track-click / single-step jump (not multi-step drag)
+                # springs smoothly over 300ms with cubic-bezier(0.39, 1.34, 0.66, 1.02).
+                can_click_spring = (
+                    changes <= 1
+                    and pre_raw is not None
+                    and end_raw is not None
+                    and abs(float(end_raw) - float(pre_raw)) > 1e-4
+                    and are_animations_enabled()
+                    and is_runtime_event_ready()
+                    and not rec.get("disabled")
+                    and rec.get("fiber") is not None
+                    and rec.get("control") is not None
+                )
+                if can_click_spring:
+                    _start_slider_anim(self, rec["fiber"], rec["control"], rec, pre_raw, end_raw)
+                elif path in self._slider_controlled_values:
                     self._slider_sync_pending = True
 
     def _wrapped_sync(self):
         recs = getattr(self, "_ore_slider_records", {})
         held = {}
         for path, rec in recs.items():
-            if rec.get("dragging") and path in self._slider_controlled_values:
+            if (rec.get("dragging") or rec.get("anim") is not None) and path in self._slider_controlled_values:
                 held[path] = self._slider_controlled_values.pop(path)
         try:
             orig_sync(self)
@@ -164,6 +184,25 @@ def _stop_slider_anim(host, rec):
     rec["anim"] = None
 
 
+def _apply_stepped_slider_visual(host, path, control, norm):
+    n = max(0.0, min(1.0, float(norm)))
+    clip = 1.0 - n
+    for rel in ("/slider_bar_default/slider_progress", "/slider_bar_hover/slider_progress_hover"):
+        pctrl = host.GetBaseUIControl(path + rel)
+        if pctrl is not None:
+            img = pctrl.asImage()
+            if img is not None and hasattr(img, "SetSpriteClipRatio"):
+                img.SetSpriteClipRatio(clip)
+    bctrl = host.GetBaseUIControl(path + "/slider_box")
+    if bctrl is not None and control is not None and hasattr(control, "GetSize"):
+        tsize = control.GetSize()
+        bsize = bctrl.GetSize() if hasattr(bctrl, "GetSize") else (16.0, 16.0)
+        if tsize and bsize:
+            bx = n * float(tsize[0]) - float(bsize[0]) * 0.5
+            by = (float(tsize[1]) - float(bsize[1])) * 0.5
+            bctrl.SetPosition((bx, by))
+
+
 def _start_slider_anim(host, fiber, control, rec, start_raw, target_raw):
     _stop_slider_anim(host, rec)
     anim = {
@@ -174,7 +213,20 @@ def _start_slider_anim(host, fiber, control, rec, start_raw, target_raw):
     }
     rec["anim"] = anim
     path = fiber.native_path
-    max_raw = float(rec["steps"] - 1) if rec["steps"] > 1 else 1.0
+    is_stepped = rec["steps"] > 1
+    max_raw = float(rec["steps"] - 1) if is_stepped else 1.0
+    # Rewind immediately to start_raw so the very first frame shows the spring beginning
+    start_clamped = max(0.0, min(max_raw, float(start_raw)))
+    start_q = _quantize_f32(start_clamped)
+    fiber.primitive_state["_ore_raw_val"] = start_q
+    if hasattr(host, "pyreact_set_slider_controlled_value"):
+        host.pyreact_set_slider_controlled_value(path, start_q)
+    init_slider = control.asSlider() if control is not None else None
+    if is_stepped:
+        _apply_stepped_slider_visual(host, path, control, start_clamped / max_raw)
+    elif init_slider is not None:
+        init_slider.SetSliderValue(start_q)
+    host._commit_native_dirty = True
 
     def _tick(now):
         cur_anim = rec.get("anim")
@@ -186,14 +238,7 @@ def _start_slider_anim(host, fiber, control, rec, start_raw, target_raw):
         eased = eval_easing(frac, SLIDER_SPRING)
         val = cur_anim["start"] + (cur_anim["target"] - cur_anim["start"]) * eased
         val = max(0.0, min(max_raw, val))
-        qval = _quantize_f32(val)
-        fiber.primitive_state["_ore_raw_val"] = qval
-        if hasattr(host, "pyreact_set_slider_controlled_value"):
-            host.pyreact_set_slider_controlled_value(path, qval)
         slider_ctrl = control.asSlider() if control is not None else None
-        if slider_ctrl is not None:
-            slider_ctrl.SetSliderValue(qval)
-        host._commit_native_dirty = True
         if frac >= 1.0 - 1e-6:
             final_q = _quantize_f32(cur_anim["target"])
             fiber.primitive_state["_ore_raw_val"] = final_q
@@ -201,7 +246,22 @@ def _start_slider_anim(host, fiber, control, rec, start_raw, target_raw):
                 host.pyreact_set_slider_controlled_value(path, final_q)
             if slider_ctrl is not None:
                 slider_ctrl.SetSliderValue(final_q)
+            if is_stepped:
+                _apply_stepped_slider_visual(host, path, control, float(cur_anim["target"]) / max_raw)
+            host._commit_native_dirty = True
             _stop_slider_anim(host, rec)
+            return
+
+        if is_stepped:
+            _apply_stepped_slider_visual(host, path, control, val / max_raw)
+        else:
+            qval = _quantize_f32(val)
+            fiber.primitive_state["_ore_raw_val"] = qval
+            if hasattr(host, "pyreact_set_slider_controlled_value"):
+                host.pyreact_set_slider_controlled_value(path, qval)
+            if slider_ctrl is not None:
+                slider_ctrl.SetSliderValue(qval)
+        host._commit_native_dirty = True
 
     slot = {"type": "animation_frame", "fiber": fiber, "active": True, "callback": _tick}
     rec["anim_slot"] = slot
@@ -238,6 +298,8 @@ class _OreSliderBase(_BaseSliderPrimitive):
             "split_column": bool(next_props.get("splitColumn")),
             "on_change_end": next_props.get("onChangeEnd"),
             "sound_id": next_props.get("sound"),
+            "fiber": fiber,
+            "control": control,
         })
 
         raw_val = _quantize_f32(_domain_to_raw(dom_val, rec))
@@ -257,6 +319,12 @@ class _OreSliderBase(_BaseSliderPrimitive):
                     fiber.primitive_state["_ore_raw_val"] = raw_f
                     return
             _stop_slider_anim(host, rec)
+            if not rec["dragging"]:
+                rec["pre_drag_raw"] = prev_raw
+                rec["drag_changes"] = 1
+            else:
+                rec["drag_changes"] = int(rec.get("drag_changes", 0)) + 1
+            rec["last_raw"] = raw_f
             rec["dragging"] = True
             rec["domain_value"] = mapped
             rec["last_emitted_domain"] = mapped
@@ -310,6 +378,8 @@ class _OreSliderBase(_BaseSliderPrimitive):
             rec = host._ore_slider_records.pop(fiber.native_path, None)
             if rec is not None:
                 _stop_slider_anim(host, rec)
+                rec["fiber"] = None
+                rec["control"] = None
         _BaseSliderPrimitive.unmount(self, host, fiber)
 
 

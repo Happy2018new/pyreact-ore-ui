@@ -23,6 +23,7 @@ import tempfile
 import time
 import traceback
 import urlparse
+import zlib
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 if _THIS_DIR not in sys.path:
@@ -767,6 +768,8 @@ INDEX_HTML = r"""<!DOCTYPE html>
   var inFlight = false;
   var actionQueue = [];
   var pendingMove = null;
+  var pendingWheel = null;
+  var supportsDeflate = (typeof DecompressionStream !== "undefined");
   var lastDrawnPngSeq = -1;
   var textDecoder = new TextDecoder("utf-8");
   var isComposing = false;
@@ -840,6 +843,15 @@ INDEX_HTML = r"""<!DOCTYPE html>
       .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
+  function drawRgbaRect(bytes, rx, ry, rw, rh) {
+    var need = rw * rh * 4;
+    if (rw > 0 && rh > 0 && bytes.byteLength >= need) {
+      var view = new Uint8ClampedArray(bytes.buffer, bytes.byteOffset, need);
+      var imgData = new ImageData(new Uint8ClampedArray(view), rw, rh);
+      ctx.putImageData(imgData, rx, ry);
+    }
+  }
+
   function applyBinaryFrame(data, buf, jsonEnd) {
     if (data.format === "png") {
       if (data.seq !== lastDrawnPngSeq) {
@@ -857,11 +869,17 @@ INDEX_HTML = r"""<!DOCTYPE html>
     if (data.dirty === 0) return;
     var rect = data.rect || [0, 0, data.width, data.height];
     var rx = rect[0], ry = rect[1], rw = rect[2], rh = rect[3];
+    if (data.compressed === "deflate" && supportsDeflate) {
+      var compressedSlice = new Uint8Array(buf, jsonEnd);
+      var ds = new DecompressionStream("deflate");
+      new Response(new Blob([compressedSlice]).stream().pipeThrough(ds)).arrayBuffer().then(function(rawBuf) {
+        drawRgbaRect(new Uint8Array(rawBuf), rx, ry, rw, rh);
+      });
+      return;
+    }
     var need = rw * rh * 4;
     if (rw > 0 && rh > 0 && buf.byteLength >= jsonEnd + need) {
-      var view = new Uint8ClampedArray(buf, jsonEnd, need);
-      var imgData = new ImageData(new Uint8ClampedArray(view), rw, rh);
-      ctx.putImageData(imgData, rx, ry);
+      drawRgbaRect(new Uint8Array(buf, jsonEnd, need), rx, ry, rw, rh);
     }
   }
 
@@ -991,11 +1009,15 @@ INDEX_HTML = r"""<!DOCTYPE html>
     var next = null;
     if (actionQueue.length > 0) {
       next = actionQueue.shift();
+    } else if (pendingWheel !== null) {
+      next = pendingWheel;
+      pendingWheel = null;
     } else if (pendingMove !== null) {
       next = pendingMove;
       pendingMove = null;
     }
     if (!next) return;
+    if (supportsDeflate) next.accept_deflate = true;
 
     inFlight = true;
     fetch("/api/ev", {
@@ -1039,10 +1061,21 @@ INDEX_HTML = r"""<!DOCTYPE html>
     pumpQueue();
   }
 
+  function enqueueWheel(x, y, dy) {
+    if (pendingWheel !== null) {
+      pendingWheel.x = x;
+      pendingWheel.y = y;
+      pendingWheel.delta_y = Math.max(-12.0, Math.min(12.0, pendingWheel.delta_y + dy));
+    } else {
+      pendingWheel = { action: "wheel", x: x, y: y, delta_y: dy };
+    }
+    pumpQueue();
+  }
+
   function animStep(ts) {
     animRafId = 0;
     if (!state.animations || !state.animating) return;
-    if (!inFlight && actionQueue.length === 0 && pendingMove === null && (ts - lastTickAt) >= 15) {
+    if (!inFlight && actionQueue.length === 0 && pendingWheel === null && pendingMove === null && (ts - lastTickAt) >= 15) {
       var dtSec = Math.min(0.05, Math.max(0.016, (ts - (lastTickAt || ts)) / 1000.0));
       lastTickAt = ts;
       enqueue({ action: "tick", frames: 1, dt: dtSec });
@@ -1101,7 +1134,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
     else if (e.deltaMode === 2) norm *= 240;
     var dy = -Math.max(-3.0, Math.min(3.0, norm / 100.0));
     if (Math.abs(dy) < 0.05) dy = norm > 0 ? -0.5 : 0.5;
-    enqueue({ action: "wheel", x: pt.x, y: pt.y, delta_y: dy });
+    enqueueWheel(pt.x, pt.y, dy);
   }, { passive: false });
 
   canvas.addEventListener("contextmenu", function(e) { e.preventDefault(); });
@@ -1268,6 +1301,7 @@ def make_handler(controller, verbose=False):
 
     class ViewerHandler(BaseHTTPServer.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+        disable_nagle_algorithm = True
 
         def log_message(self, fmt, *args):
             if verbose:
@@ -1327,8 +1361,15 @@ def make_handler(controller, verbose=False):
                 raw = self.rfile.read(length) if length > 0 else "{}"
                 req = json.loads(raw)
                 meta, rgba = controller.handle_event_binary(req)
+                payload = rgba or ""
+                if payload and len(payload) > 65536 and req.get("accept_deflate"):
+                    comp = zlib.compress(payload, 1)
+                    if len(comp) < len(payload):
+                        payload = comp
+                        meta["compressed"] = "deflate"
+                        meta["bytes"] = len(payload)
                 meta_bytes = _safe_json_bytes(meta)
-                envelope = struct.pack(">I", len(meta_bytes)) + meta_bytes + (rgba or "")
+                envelope = struct.pack(">I", len(meta_bytes)) + meta_bytes + payload
                 self._send_bytes(200, "application/octet-stream", envelope)
             except Exception as exc:
                 tb = traceback.format_exc()

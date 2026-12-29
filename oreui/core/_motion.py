@@ -1,15 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Unified Bedrock 1.26.71 Cubic-Bezier & Keyframe Motion Engine (Python 2.7).
+"""Unified Bedrock 1.26.71 Cubic-Bezier & Direct-Native-Mutation Motion Engine (Python 2.7).
 
-Implements P4 of `docs/STEP7_EXECUTION_PLAN.md` §5:
+Implements Stage C of `docs/STEP7_HEADLESS_EXECUTION_PLAN.md` §6:
   - Exact CSS `cubic-bezier(x1, y1, x2, y2)` solver (Newton-Raphson + bisection) matching
     Blink/Chromium `UnitBezier` and `.runtime/official_animation_specs.json`.
   - Exact CSS `step-start` (`steps(1, start)`) keyframe evaluator for `OreSwitch` 250ms
     stretch-bounce (`0% -> 25% -> 50% -> 75% -> 100%`) and `OreHighlightIcon` `500ms steps(8)`.
-  - Driven by PyreactMC's native `use_animation_frame(cb, active=...)` hook:
-    `O(0)` idle cost (unregistered when idle), automatic cleanup on unmount (`0` leaks),
-    deterministic `_vclock` in headless mode + wall clock in NetEase 3.11, and instant `0ms`
-    snap whenever `are_animations_enabled()` is `False`.
+  - **Direct Native Mutation** (`on_frame=...`): intermediate 60fps animation ticks mutate
+    mounted native controls (`SetPosition`/`SetSize`/`SetAlpha`/`SetSpriteUV`) directly and
+    mark `host._commit_native_dirty = True` WITHOUT calling React `set_state` or full-tree
+    `layout_tree()`! React only re-renders on mount/unmount boundaries (`rerender_on_end`).
+  - Driven by PyreactMC's native `use_animation_frame(cb, active=...)`: `O(0)` idle cost,
+    automatic unmount cleanup (`0` leaks), deterministic `_vclock` in headless mode, and
+    instant `0ms` snap whenever `are_animations_enabled()` is `False`.
 """
 
 import time
@@ -19,6 +22,7 @@ from .pyreact_bridge import get_pyreact, is_runtime_event_ready
 
 # Official Bedrock 1.26.71 timing & easing constants (`.runtime/official_animation_specs.json`)
 LINEAR = None
+EASE = (0.25, 0.1, 0.25, 1.0)
 EASE_IN_OUT = (0.42, 0.0, 0.58, 1.0)
 EASE_OUT = (0.0, 0.0, 0.58, 1.0)
 SLIDER_SPRING = (0.39, 1.34, 0.66, 1.02)
@@ -31,6 +35,8 @@ ACCORDION_EXPAND_MS = 225.0
 ACCORDION_COLLAPSE_MS = 100.0
 TOAST_DURATION_MS = 600.0
 ICON_GLINT_DURATION_MS = 500.0
+SHAKE_DURATION_MS = 200.0
+SCROLLBAR_FADE_MS = 2000.0
 
 # Exact Bedrock 1.26.71 OreSwitch 250ms 5-stop keyframes `(offset, left_logical_px, width_logical_px)`
 SWITCH_ON_KEYFRAMES = (
@@ -52,6 +58,15 @@ SWITCH_OFF_KEYFRAMES = (
 
 def _can_animate(enabled, duration_ms=1.0):
     return bool(enabled) and are_animations_enabled() and is_runtime_event_ready() and float(duration_ms) > 0.0
+
+
+def mark_native_dirty():
+    """Mark the active Pyreact host dirty for native-only screen flush (zero layout_tree)."""
+    pr = get_pyreact()
+    host_slot = getattr(getattr(pr, "host", None), "_ACTIVE_HOST", None)
+    host = host_slot[0] if host_slot else None
+    if host is not None:
+        host._commit_native_dirty = True
 
 
 def _use_anim_frame(callback, active):
@@ -130,11 +145,22 @@ def step_start_keyframes(t, stops):
     return chosen
 
 
-def use_keyframe_timeline(trigger_val, duration_ms, enabled=True):
+def eval_horizontal_shake(frac):
+    """Official Bedrock 1.26.71 invalid-input 200ms shake (`0 -> +2px -> -2px -> 0`)."""
+    t = max(0.0, min(1.0, float(frac)))
+    if t <= 0.25:
+        return 2.0 * eval_easing(t / 0.25, EASE)
+    if t <= 0.75:
+        return 2.0 - 4.0 * eval_easing((t - 0.25) / 0.50, EASE)
+    return -2.0 + 2.0 * eval_easing((t - 0.75) / 0.25, EASE)
+
+
+def use_keyframe_timeline(trigger_val, duration_ms, enabled=True, on_frame=None, rerender_on_end=True):
     """Run a one-shot `[0.0 -> 1.0]` linear timeline whenever `trigger_val` changes.
 
-    Returns `(active, frac)`. Stays `(False, 1.0)` on initial mount or when
-    `are_animations_enabled()` is `False`.
+    When `on_frame(frac)` is provided, intermediate frames mutate native controls directly
+    with ZERO React re-renders and ZERO `layout_tree()`!
+    Returns `(active, frac)`.
     """
     pr = get_pyreact()
     allow_anim = _can_animate(enabled, duration_ms)
@@ -146,10 +172,14 @@ def use_keyframe_timeline(trigger_val, duration_ms, enabled=True):
             "frac": 1.0,
             "start_time": 0.0,
             "duration_s": max(0.0, float(duration_ms) / 1000.0),
+            "on_frame": on_frame,
+            "rerender_on_end": bool(rerender_on_end),
         }
 
     st = st_ref.current
     st["duration_s"] = max(0.0, float(duration_ms) / 1000.0)
+    st["on_frame"] = on_frame
+    st["rerender_on_end"] = bool(rerender_on_end)
     _rev, set_rev = pr.use_state(0)
 
     if trigger_val != st["last_trigger"]:
@@ -171,10 +201,17 @@ def use_keyframe_timeline(trigger_val, duration_ms, enabled=True):
         dur = st["duration_s"]
         frac = 1.0 if dur <= 1e-6 else max(0.0, min(1.0, (float(now) - st["start_time"]) / dur))
         st["frac"] = frac
-        if frac >= 1.0 - 1e-6:
+        done = frac >= 1.0 - 1e-6
+        if done:
             st["frac"] = 1.0
             st["active"] = False
-        set_rev(lambda n: n + 1)
+        cb = st["on_frame"]
+        if callable(cb):
+            cb(st["frac"])
+            if done and st["rerender_on_end"]:
+                set_rev(lambda n: n + 1)
+        else:
+            set_rev(lambda n: n + 1)
 
     _use_anim_frame(_on_tick, st["active"])
     return st["active"], st["frac"]
@@ -250,11 +287,14 @@ def use_presence_transition(
     exit_easing=None,
     secondary_easing=None,
     enabled=True,
+    on_frame=None,
+    initial_from_zero=False,
 ):
     """Mount/unmount presence transition driving `progress` (`0.0` closed <-> `1.0` open).
 
-    Keeps the element mounted while closing until `exit_ms` finishes. Snaps instantaneously
-    when `are_animations_enabled()` is `False`.
+    When `on_frame(progress, progress2)` is supplied, intermediate ticks mutate native
+    controls directly (ZERO React re-renders / ZERO `layout_tree()` per frame), re-rendering
+    ONLY at completion to unregister the animation slot or unmount a closed overlay.
     Returns `(mounted, progress, secondary_progress, is_animating)`.
     """
     pr = get_pyreact()
@@ -265,24 +305,27 @@ def use_presence_transition(
 
     st_ref = pr.use_ref(None)
     if st_ref.current is None:
-        init_p = 1.0 if want_open else 0.0
+        start_on_mount = bool(initial_from_zero and want_open and allow_anim and float(enter_ms) > 0.0)
+        init_p = 0.0 if start_on_mount else (1.0 if want_open else 0.0)
         st_ref.current = {
             "mounted": want_open,
             "target_open": want_open,
-            "active": False,
+            "active": start_on_mount,
             "start_p": init_p,
             "start_p2": init_p,
-            "target_p": init_p,
+            "target_p": 1.0 if want_open else 0.0,
             "progress": init_p,
             "progress2": init_p,
-            "start_time": 0.0,
-            "duration_s": 0.0,
+            "start_time": time.time(),
+            "duration_s": float(enter_ms) / 1000.0 if start_on_mount else 0.0,
             "easing": enter_easing,
             "easing2": secondary_easing,
+            "on_frame": on_frame,
         }
 
     st = st_ref.current
     st["easing2"] = secondary_easing
+    st["on_frame"] = on_frame
     _rev, set_rev = pr.use_state(0)
 
     if want_open != st["target_open"]:
@@ -328,20 +371,27 @@ def use_presence_transition(
             st["progress2"] = st["start_p2"] + (st["target_p"] - st["start_p2"]) * e2
         else:
             st["progress2"] = st["progress"]
-        if frac >= 1.0 - 1e-6:
+        done = frac >= 1.0 - 1e-6
+        if done:
             st["progress"] = st["target_p"]
             st["progress2"] = st["target_p"]
             st["active"] = False
             if not st["target_open"]:
                 st["mounted"] = False
-        set_rev(lambda n: n + 1)
+        cb = st["on_frame"]
+        if callable(cb):
+            cb(st["progress"], st["progress2"])
+            if done:
+                set_rev(lambda n: n + 1)
+        else:
+            set_rev(lambda n: n + 1)
 
     _use_anim_frame(_on_tick, st["active"])
     return st["mounted"], st["progress"], st["progress2"], st["active"]
 
 
-def use_mount_transition(duration_ms, easing=EASE_IN_OUT, enabled=True):
-    """Run a one-shot `0.0 -> 1.0` transition starting immediately on mount (e.g. `OreToast`)."""
+def use_mount_transition(duration_ms, easing=EASE_IN_OUT, enabled=True, on_frame=None):
+    """Run a one-shot `0.0 -> 1.0` transition starting immediately on mount."""
     pr = get_pyreact()
     allow_anim = _can_animate(enabled, duration_ms)
 
@@ -353,9 +403,11 @@ def use_mount_transition(duration_ms, easing=EASE_IN_OUT, enabled=True):
             "start_time": time.time(),
             "duration_s": max(0.0, float(duration_ms) / 1000.0),
             "easing": easing,
+            "on_frame": on_frame,
         }
 
     st = st_ref.current
+    st["on_frame"] = on_frame
     _rev, set_rev = pr.use_state(0)
 
     if (not allow_anim) and st["active"]:
@@ -368,10 +420,41 @@ def use_mount_transition(duration_ms, easing=EASE_IN_OUT, enabled=True):
         dur = st["duration_s"]
         frac = 1.0 if dur <= 1e-6 else max(0.0, min(1.0, (float(now) - st["start_time"]) / dur))
         st["progress"] = eval_easing(frac, st["easing"])
-        if frac >= 1.0 - 1e-6:
+        done = frac >= 1.0 - 1e-6
+        if done:
             st["progress"] = 1.0
             st["active"] = False
-        set_rev(lambda n: n + 1)
+        cb = st["on_frame"]
+        if callable(cb):
+            cb(st["progress"])
+            if done:
+                set_rev(lambda n: n + 1)
+        else:
+            set_rev(lambda n: n + 1)
 
     _use_anim_frame(_on_tick, st["active"])
     return st["progress"], st["active"]
+
+
+def use_horizontal_shake(trigger_val, target_ref, enabled=True):
+    """Direct-native 200ms horizontal invalid-input shake (`0 -> +2px -> -2px -> 0`)."""
+    base_pos_ref = get_pyreact().use_ref(None)
+
+    def _apply_shake(frac):
+        ctrl = target_ref.current
+        if ctrl is None or not hasattr(ctrl, "SetPosition"):
+            return
+        if base_pos_ref.current is None and hasattr(ctrl, "GetPosition"):
+            pos = ctrl.GetPosition()
+            base_pos_ref.current = (float(pos[0]), float(pos[1])) if pos else (0.0, 0.0)
+        bx, by = base_pos_ref.current or (0.0, 0.0)
+        dx = 0.0 if frac >= 1.0 - 1e-6 else eval_horizontal_shake(frac)
+        ctrl.SetPosition((bx + dx, by))
+        mark_native_dirty()
+        if frac >= 1.0 - 1e-6:
+            base_pos_ref.current = None
+
+    use_keyframe_timeline(
+        trigger_val, SHAKE_DURATION_MS, enabled=enabled,
+        on_frame=_apply_shake, rerender_on_end=False,
+    )
