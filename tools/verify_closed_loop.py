@@ -1122,23 +1122,66 @@ def _run_channel3_animation_audit():
                 "distinct_mid_frames": len(set(exp_hashes)),
             })
 
-            # 6. OreToast 600ms zero-relayout slide-in
+            # 6. OreSnackbar 250ms bottom-center slide-in + auto-dismiss (0 layout_tree mid-anim!)
             _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab="general"))
             _scroll_right_pane(hl, 100.0)
             _click_text(hl, "复制世界", exact=True, min_x_logical=200.0, settle_frames=1)
             layout_calls[0] = 0
-            toast_ys = []
-            for _ in range(24):
+            sb_ys = []
+            for _ in range(10):
                 hl.step_frames(1)
-                tws = hl.find_nodes(lambda n: "toast_anim_wrap__" in (n.get("path") or ""))
-                if tws:
-                    toast_ys.append(round(_node_rect_logical(tws[0])[1], 2))
-            toast_layouts = layout_calls[0]
+                sbs = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or ""))
+                if sbs:
+                    sb_ys.append(round(_node_rect_logical(sbs[0])[1], 2))
+            sb_layouts = layout_calls[0]
+            # Settle enter end and record final resting bottom Y, then advance past 2800ms hold + 250ms exit
+            hl.step_frames(8)
+            sbs_end = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or ""))
+            if sbs_end:
+                sb_ys.append(round(_node_rect_logical(sbs_end[0])[1], 2))
+            hl.step_frames(210)
+            sb_remaining = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))
             results.append({
-                "name": "OreToast_600ms_slide",
-                "passed": (len(set(toast_ys)) >= 6 and toast_layouts == 0),
-                "distinct_y": len(set(toast_ys)),
-                "layout_tree_calls": toast_layouts,
+                "name": "OreSnackbar_250ms_bottom_autodismiss",
+                "passed": (len(set(sb_ys)) >= 5 and sb_layouts == 0 and (sb_ys[-1] > 260.0 if sb_ys else False) and len(sb_remaining) == 0),
+                "distinct_y": len(set(sb_ys)),
+                "end_y": sb_ys[-1] if sb_ys else None,
+                "auto_dismissed": len(sb_remaining) == 0,
+                "layout_tree_calls": sb_layouts,
+            })
+
+            # 6b. OreSubpageSlideOverlay 400ms slide (Settings -> Gamma) + zero-relayout
+            _mount_fresh_screen(hl, SettingsTemplate(initialCategory="video", inGame=False))
+            _click_text(hl, "校准", exact=True, min_x_logical=400.0, settle_frames=1)
+            layout_calls[0] = 0
+            gm_xs = []
+            for _ in range(20):
+                hl.step_frames(1)
+                gms = hl.find_nodes(lambda n: "gamma_slide_wrap__" in (n.get("path") or ""))
+                if gms:
+                    gm_xs.append(round(_node_rect_logical(gms[0])[0], 1))
+            gm_layouts = layout_calls[0]
+            hl.step_frames(15)
+            results.append({
+                "name": "OreSubpageSlide_400ms_Gamma",
+                "passed": (len(set(gm_xs)) >= 6 and gm_layouts == 0),
+                "distinct_x": len(set(gm_xs)),
+                "start_x": gm_xs[0] if gm_xs else None,
+                "end_x": gm_xs[-1] if gm_xs else None,
+                "layout_tree_calls": gm_layouts,
+            })
+
+            # 6c. Settings -> Accessibility -> "启用界面动画" toggle linkage
+            from oreui.core.metrics import are_animations_enabled, set_animations_enabled
+            _mount_fresh_screen(hl, SettingsTemplate(initialCategory="accessibility", inGame=False))
+            _scroll_right_pane(hl, pos_logical=200.0)
+            _click_text(hl, "启用界面动画", exact=True, min_x_logical=200.0, settle_frames=4)
+            toggled_off = (are_animations_enabled() is False)
+            set_animations_enabled(True)
+            results.append({
+                "name": "Settings_ScreenAnimToggle_Linkage",
+                "passed": toggled_off,
+                "disabled_via_ui": toggled_off,
             })
 
             # 7. OreHighlightIcon 500ms steps(8) zero-relayout UV step
@@ -1214,7 +1257,7 @@ def _run_channel3_animation_audit():
 
 def main():
     parser = argparse.ArgumentParser(description="3-Channel Closed-Loop Checkpoint A Verifier")
-    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,causal,anim or all")
+    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,causal,anim,fsm or all")
     parser.add_argument("--states", default="", help="Optional comma-separated state_id substrings to run")
     parser.add_argument("--group", default="", help="Optional group filter (edit_world, social_drawer, settings_main, settings_ingame, edit_world_responsive)")
     parser.add_argument("--out-dir", default=_DEFAULT_OUT_DIR)
@@ -1224,7 +1267,7 @@ def main():
     parser.add_argument("--causal-states", default="", help="Optional comma-separated subset for causal probe (default: all selected states)")
     args = parser.parse_args()
 
-    ch_set = set(["pixel", "text", "causal", "anim"]) if args.channels == "all" else set(c.strip() for c in args.channels.split(",") if c.strip())
+    ch_set = set(["pixel", "text", "causal", "anim", "fsm"]) if args.channels == "all" else set(c.strip() for c in args.channels.split(",") if c.strip())
     use_allowlist = not args.no_allowlist
     _ensure_dirs(args.out_dir)
 
@@ -1247,6 +1290,7 @@ def main():
         "use_allowlist": use_allowlist,
         "states": {},
         "animation_audit": None,
+        "fsm_audit": None,
         "summary": {},
     }
 
@@ -1320,6 +1364,12 @@ def main():
                 json.dumps(ck, ensure_ascii=False),
             ))
 
+    if "fsm" in ch_set:
+        _safe_print("=== Channel 4: Atomic Control Full-FSM Verification Gate ===")
+        from verify_control_fsm import run_channel4_fsm_suite
+        fsm_res = run_channel4_fsm_suite()
+        report["fsm_audit"] = fsm_res
+
     # Compute summary
     st_vals = report["states"].values()
     c1_list = [s["channel1_pixel"] for s in st_vals if "channel1_pixel" in s]
@@ -1337,6 +1387,7 @@ def main():
         "ch3_causal_pass": sum(1 for x in c3_list if x["passed"]),
         "ch3_causal_total": len(c3_list),
         "ch3_anim_pass": bool(report["animation_audit"]["passed"]) if report["animation_audit"] else None,
+        "ch4_fsm_pass": bool(report["fsm_audit"]["passed"]) if report["fsm_audit"] else None,
     }
     report_path = os.path.join(args.out_dir, "report.json")
     _write_json(report_path, report)
@@ -1352,6 +1403,10 @@ def main():
     ))
     if report["animation_audit"] is not None:
         _safe_print("  Ch3B Animation Audit:         %s" % ("PASS" if report["animation_audit"]["passed"] else "FAIL"))
+    if report["fsm_audit"] is not None:
+        _safe_print("  Ch4 Atomic Control FSM:       %d / %d PASS" % (
+            report["fsm_audit"]["pass_count"], report["fsm_audit"]["total_count"],
+        ))
     _safe_print("  State Errors: %d | Report: %s" % (err_count, report_path))
 
     all_ok = (
@@ -1360,6 +1415,7 @@ def main():
         and report["summary"]["ch2_pass"] == report["summary"]["ch2_total"]
         and report["summary"]["ch3_causal_pass"] == report["summary"]["ch3_causal_total"]
         and (report["animation_audit"] is None or report["animation_audit"]["passed"])
+        and (report["fsm_audit"] is None or report["fsm_audit"]["passed"])
     )
     return 0 if all_ok else 1
 
