@@ -96,6 +96,9 @@
         "ore_smooth_glyph_tmpl@OreUI.smooth_glyph": {}
       },
       {
+        "ore_smooth_image_tmpl@OreUI.smooth_image": {}
+      },
+      {
         "ore_field_text_tmpl@OreUI.field_text": {}
       },
       {

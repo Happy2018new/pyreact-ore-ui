@@ -338,10 +338,15 @@ def test_ddui_components_and_renderer():
     assert ("msg_action", "delete") in events
 
     # Test DduiRenderer customForm toggle interaction
-    sw_btns = [b for b in sess.find_buttons() if b.size == (26.0, 14.0)]
+    sw_btns = [
+        b for b in sess.find_buttons()
+        if b.GetChildByPath("/default").sprite.endswith("/switch_off_default")
+    ]
     assert len(sw_btns) == 1
+    assert sw_btns[0].size == (30.0, 16.0)
     sess.click_button(sw_btns[0])
     assert ("field", "pvp", True) in events
+    assert sw_btns[0].GetChildByPath("/default").sprite.endswith("/switch_on_default")
 
     # Test dropdown open + option selection
     sess.click_button_with_label("生存模式")

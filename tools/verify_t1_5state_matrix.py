@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Wave 2.2 Pure-Background Live T1 5-State Matrix 3-Up Pixel Verifier (`1920x1020` @ exact `4x`).
+"""Background native state-lock regression and optional visual diagnostics.
 
-1. Captures genuine 1:1 unscaled Official `/harness/index.html` (`guiScale=4`, `1920x1020`,
+1. Diagnostic mode captures unscaled Official `/harness/index.html` (`guiScale=4`, `1920x1020`,
    `inputMethod=2`, `animations=0`) pixel crops across `default / hover / pressed / disabled / selected`
    by dynamically querying each control's exact DOM bounding box at `1920x1020`, and composites
    them onto `t1_5state_matrix_4x_im2_harness_ref.png` at the exact `(4*lx, 4*ly)` coordinates
    of `t1_matrix_board.py`.
 2. Resizes the pure-background NetEase 3.11 instance via `SWP_NOACTIVATE` to `(1920, 1020)`
    (`logical = 480.0 x 255.0`, exact `guiScale = 4.0000`), switches to `t1_5state_matrix`,
-   enforces all 7 gates, and outputs the strict same-resolution 3-Up comparison PNG + `exact_tol0_pct`!
+   and verifies visibility and full-frame stability after applying the native input lock.
+   A sheet composed from multiple source regions cannot establish Checkpoint A visual parity.
 """
 from __future__ import annotations
 
@@ -34,8 +35,11 @@ from verify_pyreact_pixel import (  # noqa: E402
     capture_background_wgc_png,
     check_latest_client_logs,
     compare_strict_same_res,
+    finish_report,
     get_instance_status,
+    harness_state,
     run_instance_exec,
+    switch_and_measure,
 )
 
 CLIENT_W, CLIENT_H = 1920, 1020  # Exact 4.0000x (logical 480.0 x 255.0) on NetEase 3.11!
@@ -101,8 +105,16 @@ _LOCATE_JS = r"""
     if (!lf) return null;
     let row = lf;
     while (row && row.getBoundingClientRect().width < 900) row = row.parentElement;
-    const rr = row.getBoundingClientRect();
-    return [Math.round(rr.x), Math.round(rr.y), Math.round(rr.width), Math.round(rr.height)];
+    const track = row.querySelector('.vanilla-neutral50-border').getBoundingClientRect();
+    const thumb = row.querySelector('.vanilla-secondary-border').getBoundingClientRect();
+    const left = Math.round(Math.min(track.left, thumb.left));
+    const top = Math.round(Math.min(track.top, thumb.top));
+    const right = Math.round(Math.max(track.right, thumb.right));
+    const bottom = Math.round(Math.max(track.bottom, thumb.bottom));
+    if (right-left !== 120 || bottom-top !== 64 || top < 0 || bottom > innerHeight) {
+      throw Error('Unexpected switch bounds for ' + labelTxt);
+    }
+    return [left, top, right-left, bottom-top];
   }
   const smAdvBox = leaf('高级') ? outerBox(leaf('高级'), 88, 660) : null;
   const smGenBox = smAdvBox ? [smAdvBox[0], smAdvBox[1] - 96, 592, 96] : null;
@@ -123,22 +135,28 @@ _LOCATE_JS = r"""
 """
 
 
-def build_official_harness_5state_sheet(out_png: Path) -> Path:
+def build_official_harness_5state_sheet(out_png: Path) -> list[dict]:
     """Compose `1920x1020` (`4x`) reference sheet exclusively from 1:1 Official `/harness/` renders."""
     canvas = Image.new("RGB", (CLIENT_W, CLIENT_H), (72, 73, 74))
     draw = ImageDraw.Draw(canvas)
     # Left sidebar frame (0, 24, 160, 231) -> (0, 96, 640, 1020)
     draw.rectangle([0, 96, 639, CLIENT_H - 1], fill=(30, 30, 31))
     draw.rectangle([4, 100, 635, CLIENT_H - 5], fill=(49, 50, 51))
+    sources = []
 
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge", headless=True)
         ctx = browser.new_context(viewport={"width": CLIENT_W, "height": CLIENT_H}, device_scale_factor=1)
         page = ctx.new_page()
 
+        def visit(route):
+            url = _harness_url(route)
+            page.goto(url, wait_until="networkidle")
+            page.wait_for_timeout(350)
+            sources.append(harness_state(page, url))
+
         # 1) /edit-world/world-2/advanced @ 1920x1020 (480x255 logical -> 160 / 320 split!)
-        page.goto(_harness_url("/edit-world/world-2/advanced"), wait_until="networkidle")
-        page.wait_for_timeout(350)
+        visit("/edit-world/world-2/advanced")
         adv_boxes = page.evaluate(_LOCATE_JS)
         base_adv = _shot(page)
 
@@ -171,28 +189,10 @@ def build_official_harness_5state_sheet(out_png: Path) -> Path:
         canvas.paste(copy_st["hover"], (688 + 325, 176 * 4))
         canvas.paste(copy_st["pressed"], (688 + 650, 176 * 4))
 
-        def _exact_switch_box(row_box, fallback_x=None):
-            import numpy as np
-            rx, ry, rw, rh = row_box
-            if fallback_x is not None:
-                sub = np.asarray(base_adv.crop((fallback_x, ry + 4, fallback_x + 120, ry + rh - 4)))
-                brd = (sub[:, :, 0] == 88) & (sub[:, :, 1] == 88) & (sub[:, :, 2] == 90)
-                ys, _xs = np.where(brd)
-                if len(ys):
-                    return (fallback_x, ry + 4 + int(ys.min()), 120, 64)
-                return (fallback_x, ry + (rh - 64) // 2, 120, 64)
-            sub = np.asarray(base_adv.crop((rx + rw - 200, ry + 4, rx + rw - 24, ry + rh - 4)))
-            dark = (sub[:, :, 0] == 30) & (sub[:, :, 1] == 30) & (sub[:, :, 2] == 31)
-            ys, xs = np.where(dark)
-            if len(xs):
-                return (rx + rw - 200 + int(xs.min()), ry + 4 + int(ys.min()), 120, 64)
-            return (rx + rw - 168, ry + 32, 120, 64)
-
-        sw_off_box = _exact_switch_box(adv_boxes["swOff"])
-        sw_off = _crop_states(page, sw_off_box)
-        dx, dy, dw, dh = _exact_switch_box(adv_boxes["swDis"], fallback_x=sw_off_box[0])
+        sw_off = _crop_states(page, tuple(adv_boxes["swOff"]))
+        dx, dy, dw, dh = adv_boxes["swDis"]
         sw_dis = base_adv.crop((dx, dy, dx + dw, dy + dh))
-        sw_on = _crop_states(page, _exact_switch_box(adv_boxes["swOn"]))
+        sw_on = _crop_states(page, tuple(adv_boxes["swOn"]))
         for idx, crop in enumerate((
             sw_off["default"], sw_off["hover"], sw_off["pressed"],
             sw_dis,
@@ -201,8 +201,7 @@ def build_official_harness_5state_sheet(out_png: Path) -> Path:
             canvas.paste(crop, (688 + idx * 141, 154 * 4))
 
         # 2) /edit-world/world-2/general @ 1920x1020
-        page.goto(_harness_url("/edit-world/world-2/general"), wait_until="networkidle")
-        page.wait_for_timeout(300)
+        visit("/edit-world/world-2/general")
         gen_boxes = page.evaluate(_LOCATE_JS)
         base_gen = _shot(page)
         ix, iy, iw, ih = gen_boxes["inp"]
@@ -215,8 +214,7 @@ def build_official_harness_5state_sheet(out_png: Path) -> Path:
         canvas.paste(_shot(page).crop((ix, s1y, ix + iw, s1y + 120)), (688, 88 * 4))
 
         # 2b) /create-new-world/advanced @ 1920x1020: genuine full-width 1184x100 Dropdown ('8 个区块')
-        page.goto(_harness_url("/create-new-world/advanced"), wait_until="networkidle")
-        page.wait_for_timeout(300)
+        visit("/create-new-world/advanced")
         dd_box = page.evaluate(
             """() => {
               const lf = Array.from(document.querySelectorAll('*')).find(
@@ -241,8 +239,7 @@ def build_official_harness_5state_sheet(out_png: Path) -> Path:
         canvas.paste(dd_st["hover"], (688, 123 * 4))
 
         # 3) /oreui-settings/accessibility @ 1920x1020 (top): 100% Green Slider + 3D Thumb
-        page.goto(_harness_url("/oreui-settings/accessibility"), wait_until="networkidle")
-        page.wait_for_timeout(300)
+        visit("/oreui-settings/accessibility")
         sl_y = page.evaluate(
             """() => {
               const lf = Array.from(document.querySelectorAll('*')).find(
@@ -265,22 +262,62 @@ def build_official_harness_5state_sheet(out_png: Path) -> Path:
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_png, format="PNG")
-    return out_png
+    return sources
+
+
+def check_preview_lock(args, status: dict, initial_png: Path) -> dict:
+    """Reapplying the input lock resets any still-interactive native button to default."""
+    probe = args.out_dir / "_check_preview_lock.py"
+    probe.write_text(
+        """# -*- coding: utf-8 -*-
+import pyreact.host as host
+screen = host._ACTIVE_HOST[0]
+states = ('default', 'hover', 'pressed')
+previews = []
+for path, record in sorted(screen._ore_press_states.items()):
+    target = record['visual_state']
+    if target not in states:
+        continue
+    button = screen.GetBaseUIControl(path).asButton()
+    button.SetTouchEnable(False)
+    previews.append((path, target))
+screen.UpdateScreen(True)
+_result = []
+for path, target in previews:
+    visible = [s for s in states if screen.GetBaseUIControl(path + '/' + s).GetVisible()]
+    _result.append(dict(path=path, target=target, visible=visible))
+""", encoding="utf-8")
+    nodes = json.loads(run_instance_exec(args.session, args.owner, ["mcdk.py", "exec", str(probe)]))
+    after = initial_png.with_name(initial_png.stem + "_relock.png")
+    capture = capture_background_wgc_png(status, after)
+    diff = compare_strict_same_res(after, initial_png)
+    counts = {state: sum(node["target"] == state for node in nodes) for state in ("hover", "pressed")}
+    stable = all(node["visible"] == [node["target"]] for node in nodes)
+    return {
+        "nodes": nodes,
+        "counts": counts,
+        "capture": capture,
+        "different_pixels": diff["different_pixels"],
+        "passed": counts == {"hover": 8, "pressed": 5} and stable
+                  and capture["foreground_unchanged"] and diff["pixel_pass"],
+    }
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Live T1 5-State Matrix 3-Up Pixel Verifier")
+    parser = argparse.ArgumentParser(description="Native fixed-preview lock regression")
     parser.add_argument("--session", required=True)
     parser.add_argument("--owner", default="oreui-v2")
     parser.add_argument("--out-dir", type=Path, default=REPO_ROOT / ".runtime" / "wave2_t1_matrix")
     parser.add_argument("--reload-jsonui", action="store_true", help="Pop UI & reload_game for OreUI.json/skin edits")
-    parser.add_argument("--skip-ref", action="store_true")
+    parser.add_argument("--skip-ref", action="store_true", help="Reuse existing reference for diagnostics only")
+    parser.add_argument("--diagnostics", action="store_true", help="Also compose a diagnostic contact sheet")
     args = parser.parse_args()
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     ref_png = args.out_dir / "t1_5state_matrix_4x_im2_harness_ref.png"
-    if not (args.skip_ref and ref_png.is_file()):
-        build_official_harness_5state_sheet(ref_png)
+    if args.skip_ref and not ref_png.is_file():
+        parser.error("--skip-ref requires an existing reference PNG")
+    sources = build_official_harness_5state_sheet(ref_png) if args.diagnostics and not args.skip_ref else []
 
     if args.reload_jsonui:
         # Cleanly close active Pyreact screen BEFORE reload_game so old ScreenNode never ticks with navigator=None!
@@ -320,6 +357,8 @@ def main() -> int:
             except Exception:
                 pass
             time.sleep(1.0)
+        else:
+            raise RuntimeError("Timed out waiting for AppReady after reload_game")
 
     status = get_instance_status(args.session, args.owner)
     win_cal = calibrate_background_window(status, (CLIENT_W, CLIENT_H))
@@ -348,42 +387,39 @@ def main() -> int:
         encoding="ascii",
     )
 
-    parsed_out = {}
-    deadline = time.time() + 25.0
-    while True:
-        try:
-            raw = run_instance_exec(args.session, args.owner, ["mcdk.py", "exec", str(probe_file)])
-            parsed_out = json.loads(json.loads(raw)) if raw.startswith('"') else json.loads(raw)
-        except Exception:
-            parsed_out = {}
-        metrics = parsed_out.get("metrics") or {}
-        vinfo = metrics.get("view_info")
-        if metrics.get("safe_size") is not None and vinfo and int(vinfo[0]) == CLIENT_W and int(vinfo[1]) == CLIENT_H:
-            break
-        if time.time() >= deadline:
-            raise RuntimeError(f"Timed out waiting for t1_5state_matrix @ {CLIENT_W}x{CLIENT_H}: {parsed_out}")
-        time.sleep(0.7)
-    time.sleep(0.6)
-
-    metrics = parsed_out.get("metrics") or {}
-    ss = metrics.get("screen_size") or [0.0, 0.0]
-    vi = metrics.get("view_info") or [CLIENT_W, CLIENT_H]
-    if abs(vi[0] / ss[0] - 4.0) > 0.01:
-        raise RuntimeError(f"Expected exact 4.0x GUI scale, got view={vi} / logical={ss}")
-
-    log_audit = check_latest_client_logs(args.session, args.owner, since_marker=marker)
-    if log_audit["ui_error_count"] > 0 or log_audit["traceback_count"] > 0:
-        raise RuntimeError(f"Log audit failed on t1_5state_matrix: {log_audit}")
+    metrics, scale = switch_and_measure(
+        args.session, args.owner, probe_file, "t1_5state_matrix", (CLIENT_W, CLIENT_H), 4,
+    )
 
     actual_png = args.out_dir / "t1_5state_matrix_4x_im2_netease311.png"
     cap = capture_background_wgc_png(status, actual_png)
+    if (cap["width"], cap["height"]) != (CLIENT_W, CLIENT_H):
+        raise RuntimeError(f"Unexpected matrix capture size: {cap}")
+    preview_lock = check_preview_lock(args, status, actual_png)
+    log_audit = check_latest_client_logs(args.session, args.owner, since_marker=marker)
+    report = {
+        "board": "t1_5state_matrix",
+        "scope": "fixed_preview_lock",
+        "measured_gui_scale": scale,
+        "preview_lock": preview_lock,
+        "window_calibration": win_cal,
+        "metrics": metrics,
+        "log_audit": log_audit,
+        "capture": cap,
+    }
+    if args.diagnostics or args.skip_ref:
+        report["diagnostics"] = diagnostic_sheet(args, actual_png, ref_png, sources)
+    return finish_report(report, actual_png.with_suffix(".json"))
+
+
+def diagnostic_sheet(args, actual_png, ref_png, sources):
     diff_png = args.out_dir / "t1_5state_matrix_4x_im2_diff_3up.png"
     diff = compare_strict_same_res(actual_png, ref_png, diff_png)
 
-    # Mandatory 1:1 per-region zoomed audit strip (Ref over Act) + per-control exact0 table
+    # Preserve coordinates and metrics for investigation only.
     import numpy as np
-    ref_im = Image.open(ref_png).convert("RGB")
-    act_im = Image.open(actual_png).convert("RGB")
+    ref_im = Image.open(ref_png).convert("RGBA")
+    act_im = Image.open(actual_png).convert("RGBA")
     ra, aa = np.asarray(ref_im), np.asarray(act_im)
     regions = [
         ("Header Right Social", (1580, 0, 1920, 96)),
@@ -395,12 +431,16 @@ def main() -> int:
         ("Switches 7-state + Copy 3-state", (680, 610, 1680, 810)),
         ("Slider 100%", (680, 828, 1880, 900)),
     ]
+    for index in range(7):
+        left = 688 + index * 141
+        regions.append((f"Switch {index + 1}", (left, 616, left + 120, 680)))
     per_region = {}
     for label, (x0, y0, x1, y1) in regions:
         r_s = ra[y0:y1, x0:x1]
         a_s = aa[y0:y1, x0:x1]
         d_s = np.abs(r_s.astype(int) - a_s.astype(int)).max(axis=2)
         per_region[label] = {
+            "different_pixels": int(np.count_nonzero(d_s)),
             "exact0_pct": round(100.0 * float((d_s == 0).mean()), 2),
             "tol12_pct": round(100.0 * float((d_s <= 12).mean()), 2),
             "mae": round(float(d_s.mean()), 2),
@@ -412,16 +452,12 @@ def main() -> int:
         z_im.paste(act_im.crop((x0, y0, x1, y1)), (0, h + 4))
         z_im.save(args.out_dir / f"zoom_{slug}.png")
 
-    report = {
-        "window_calibration": win_cal,
-        "metrics": metrics,
-        "log_audit": log_audit,
-        "capture": cap,
-        "diff": diff,
+    return {
+        "harness_sources": sources,
+        "reference_reused": args.skip_ref,
+        "different_pixels": diff["different_pixels"],
         "per_region": per_region,
     }
-    print(json.dumps(report, indent=2, ensure_ascii=False))
-    return 0
 
 
 if __name__ == "__main__":

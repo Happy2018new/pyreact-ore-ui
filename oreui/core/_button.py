@@ -10,7 +10,8 @@ Implements Section 3.4.2 of `docs/STEP7_EXECUTION_PLAN.md`:
     `/default`, `/hover`, `/pressed` visibility + `_move_content` without fake bypasses.
 """
 
-from ._skins import apply_skin_to_image_control, resolve_state_skins
+from ._skins import apply_skin_to_image_control, get_skin, resolve_state_skins
+from .metrics import get_gui_scale, get_screen_size
 from .pyreact_bridge import get_pyreact
 from .sound import play_sound
 
@@ -18,6 +19,7 @@ _PR = get_pyreact()
 _NATIVE = _PR.native
 _BaseButtonPrimitive = _PR.primitives.ButtonPrimitive
 _STATE_NAMES = ("default", "hover", "pressed")
+_DISPATCH_VERSION = object()
 
 
 def _move_content(host, native_path, dy):
@@ -30,13 +32,22 @@ def _move_content(host, native_path, dy):
 def _ore_dispatch_touch_down(screen, args):
     path = args.get("ButtonPath") if isinstance(args, dict) else None
     rec = getattr(screen, "_ore_press_states", {}).get(path)
-    if not rec or rec["disabled"] or rec["visual_state"] is not None:
+    if not rec or rec["disabled"] or rec["visual_state"] is not None or rec["pressed"]:
         return
     rec["pressed"] = True
     rec["inside"] = True
     _move_content(screen, path, rec["press_offset"])
     if callable(rec["on_press_in"]):
         rec["on_press_in"]()
+    if rec.get("drag"):
+        rec["drag"]("start", args)
+
+
+def _ore_dispatch_touch_move(screen, args):
+    path = args.get("ButtonPath") if isinstance(args, dict) else None
+    rec = getattr(screen, "_ore_press_states", {}).get(path)
+    if rec and rec["pressed"] and rec.get("drag"):
+        rec["drag"]("move", args)
 
 
 def _ore_dispatch_touch_move_out(screen, args):
@@ -60,29 +71,32 @@ def _ore_dispatch_touch_move_in(screen, args):
 def _ore_dispatch_touch_cancel(screen, args):
     path = args.get("ButtonPath") if isinstance(args, dict) else None
     rec = getattr(screen, "_ore_press_states", {}).get(path)
-    if not rec:
+    if not rec or not rec["pressed"]:
         return
     rec["pressed"] = False
     rec["inside"] = False
     _move_content(screen, path, 0.0)
     if callable(rec["on_press_out"]):
         rec["on_press_out"]()
+    if rec.get("drag"):
+        # ModSDK calls Cancel on release outside the original handle.
+        rec["drag"]("outside", args)
 
 
 def _ore_dispatch_touch_up(screen, args):
     path = args.get("ButtonPath") if isinstance(args, dict) else None
     rec = getattr(screen, "_ore_press_states", {}).get(path)
-    if not rec:
+    if not rec or not rec["pressed"]:
         return
-    was_valid = bool(rec["pressed"] and rec["inside"] and not rec["disabled"] and rec["visual_state"] is None)
-    # In touch mode or single-tap injection where TouchDown wasn't separately routed, allow clean tap
-    if not rec["pressed"] and not rec["disabled"] and rec["visual_state"] is None:
-        was_valid = True
+    was_valid = rec["inside"]
     rec["pressed"] = False
     rec["inside"] = False
     _move_content(screen, path, 0.0)
     if callable(rec["on_press_out"]):
         rec["on_press_out"]()
+    if rec.get("drag"):
+        rec["drag"]("release", args)
+        return
     if was_valid:
         if rec["sound_id"]:
             play_sound(rec["sound_id"])
@@ -92,62 +106,144 @@ def _ore_dispatch_touch_up(screen, args):
 
 def _ensure_host_button_dispatchers(host):
     cls = host.__class__
-    if not hasattr(cls, "_ore_dispatch_touch_up"):
+    # Python 2 clears module globals on reload. Existing ScreenNode classes
+    # outlive that module, so rebind all dispatchers together on the next mount.
+    if getattr(cls, "_ore_button_version", None) is not _DISPATCH_VERSION:
+        cls._ore_dispatch_touch_move = _ore_dispatch_touch_move
         cls._ore_dispatch_touch_down = _ore_dispatch_touch_down
         cls._ore_dispatch_touch_up = _ore_dispatch_touch_up
         cls._ore_dispatch_touch_cancel = _ore_dispatch_touch_cancel
         cls._ore_dispatch_touch_move_out = _ore_dispatch_touch_move_out
         cls._ore_dispatch_touch_move_in = _ore_dispatch_touch_move_in
+        cls._ore_button_version = _DISPATCH_VERSION
     if not hasattr(host, "_ore_press_states"):
         host._ore_press_states = {}
 
 
-def _apply_state_vis_and_alpha(host, native_path, vstate, disabled, inherited_alpha):
+def _show_button_state(host, native_path, state):
+    # Native hover changes visibility independently of layout. All three child
+    # images must keep their inherited opacity, including after preview unlock.
     for st in _STATE_NAMES:
         ctrl = _NATIVE.get_control(host, native_path + "/" + st)
-        if ctrl is None:
-            continue
-        if vstate in _STATE_NAMES:
-            is_target = st == vstate
-            ctrl.SetVisible(is_target, False)
-            ctrl.SetAlpha(float(inherited_alpha) if is_target else 0.0)
-        elif disabled:
-            is_def = st == "default"
-            ctrl.SetVisible(is_def, False)
-            ctrl.SetAlpha(float(inherited_alpha) if is_def else 0.0)
+        if ctrl is not None:
+            ctrl.SetVisible(st == state, False)
+
+
+def _gradient_uv(top, height, screen_height):
+    # Chromium's raster tiles overlap by one physical texel on either side.
+    # The first sample on an internal tile edge belongs to the preceding tile.
+    stride = max(256, ((screen_height + 127) // 128 + 1) * 32) - 2
+    tile, phase = divmod(top, stride)
+    if tile and not phase:
+        return 126
+    if phase + height > stride:
+        return 126 - (stride - phase)
+    return phase % 8
+
+
+def _nav_sprite(host, path, skin, origin=(0, 0), size=None):
+    control = _NATIVE.get_control(host, path)
+    spec = get_skin(skin)
+    image = control.asImage() if control is not None else None
+    if image is not None:
+        # Preserve the template's keep_ratio=false for full-width bevel strips.
+        image.SetSprite(spec["src"])
+        image.SetSpriteUV(origin)
+        image.SetSpriteUVSize(size or (spec["width"], spec["height"]))
+
+
+def _bevel_uv(y, scale, screen_h, split, bottom):
+    # Same strip packing as build_skin._navigation_gradient. The first strip
+    # has no dimmed scanline, the others correspond to physical rows 0..3.
+    row = 256 + 64 * int(bottom) + 32 * (split - 1)
+    for index in range(scale):
+        if _gradient_uv(y + index, 1, screen_h) == 0:
+            return row + 4 * (index + 1)
+    return row
+
+
+def _sync_selected_gradient(host, fiber):
+    state = fiber.primitive_state
+    frame = state.get("ore_nav_rect")
+    if not frame or not fiber.props.get("selected"):
+        return
+    scale = get_gui_scale()
+    x, y, width, height = [int(round(v * scale)) for v in frame]
+    screen_h = int(round(get_screen_size()[1] * scale))
+    remainder = fiber.props.get("subpixelY", 0.0)
+    signature = (x, y, width, height, screen_h, scale, remainder)
+    if state.get("ore_gradient") == signature:
+        return
+    state["ore_gradient"] = signature
+    left = x % 4
+    bevel = int(scale)
+    inner = height - 2 * bevel
+    use_pattern = (scale in (2, 3, 4) and 0 < inner <= 120 and 0 < width <= 1024 - left)
+    start = _gradient_uv(y + bevel, inner, screen_h)
+    split = int(0.5 * scale + remainder + 0.5)
+    top = _bevel_uv(y, bevel, screen_h, split, False)
+    bottom = _bevel_uv(y + height - bevel, bevel, screen_h, split, True)
+    for branch in ("default", "hover"):
+        path = fiber.native_path + "/" + branch
+        if use_pattern:
+            _nav_sprite(host, path + "/mid_fill", "nav_gradient", (left, start), (width, inner))
+            _nav_sprite(host, path + "/top_bevel", "nav_gradient", (left, top), (width, bevel))
+            _nav_sprite(host, path + "/bot_bevel", "nav_gradient", (left, bottom), (width, bevel))
         else:
-            # Leave hover/pressed hidden at mount; C++ common.button toggles #visible at 60fps on mouse hover/press!
-            ctrl.SetVisible(st == "default", False)
-            ctrl.SetAlpha(float(inherited_alpha))
+            _nav_sprite(host, path + "/mid_fill", "nav_fill_selected")
+            _nav_sprite(host, path + "/top_bevel", "nav_selected_top")
+            _nav_sprite(host, path + "/bot_bevel", "nav_selected_bottom")
+
+
+def _sync_navigation_skins(host, fiber, selected):
+    # Keep the native button and its input binding alive as selection moves.
+    path = fiber.native_path
+    hover = "selected" if selected else "hover"
+    for part, skin in (("top_bevel", "nav_%s_top" % hover),
+                       ("mid_fill", "nav_fill_%s" % hover),
+                       ("bot_bevel", "nav_%s_bottom" % hover)):
+        default_part = _NATIVE.get_control(host, path + "/default/" + part)
+        if default_part is not None:
+            _NATIVE.set_visible(default_part, selected)
+        _nav_sprite(host, path + "/hover/" + part, skin)
+    fiber.primitive_state.pop("ore_gradient", None)
+    _sync_selected_gradient(host, fiber)
 
 
 def _sync_button_skins(host, fiber, next_props, is_nav):
     disabled = bool(next_props.get("disabled", False))
     vstate = next_props.get("visualState")
-    press_off = float(next_props.get("pressOffset", 0.0 if is_nav else 2.0))
-    inherited = float(fiber.primitive_state.get("_inherited_opacity", 1.0))
     skin_sig = (
         next_props.get("skinPrefix"),
-        id(next_props.get("skins")) if next_props.get("skins") is not None else None,
+        next_props.get("skins"),
+        next_props.get("selected"),
         disabled,
         vstate,
-        press_off,
-        inherited,
     )
     if fiber.primitive_state.get("_ore_skin_sig") == skin_sig:
         return
     fiber.primitive_state["_ore_skin_sig"] = skin_sig
 
-    if not is_nav:
+    if is_nav and "selected" in next_props:
+        _sync_navigation_skins(host, fiber, next_props["selected"])
+    elif not is_nav:
         skin_map = resolve_state_skins(next_props.get("skinPrefix"), next_props.get("skins"))
         for st in _STATE_NAMES:
             ctrl = _NATIVE.get_control(host, fiber.native_path + "/" + st)
             spec = skin_map["disabled"] if (disabled and vstate is None) else skin_map[st]
             apply_skin_to_image_control(ctrl, spec)
 
-    _apply_state_vis_and_alpha(host, fiber.native_path, vstate, disabled, inherited)
-    sink_y = press_off if (vstate == "pressed" and not disabled) else 0.0
-    _move_content(host, fiber.native_path, sink_y)
+
+def _bind_touch_callbacks(host, button):
+    button.AddTouchEventParams({"isSwallow": True})
+    button.SetButtonTouchDownCallback(host._ore_dispatch_touch_down)
+    button.SetButtonTouchUpCallback(host._ore_dispatch_touch_up)
+    if hasattr(button, "SetButtonTouchCancelCallback"):
+        button.SetButtonTouchCancelCallback(host._ore_dispatch_touch_cancel)
+    if hasattr(button, "SetButtonTouchMoveOutCallback"):
+        button.SetButtonTouchMoveOutCallback(host._ore_dispatch_touch_move_out)
+    if hasattr(button, "SetButtonTouchMoveInCallback"):
+        button.SetButtonTouchMoveInCallback(host._ore_dispatch_touch_move_in)
 
 
 class _OreButtonBase(_BaseButtonPrimitive):
@@ -173,7 +269,6 @@ class _OreButtonBase(_BaseButtonPrimitive):
         if button is None:
             return
         _ensure_host_button_dispatchers(host)
-        _sync_button_skins(host, fiber, next_props, self.is_nav_button)
 
         disabled = bool(next_props.get("disabled", False))
         vstate = next_props.get("visualState")
@@ -182,25 +277,29 @@ class _OreButtonBase(_BaseButtonPrimitive):
         on_click = next_props.get("onClick")
 
         if prev_props is None:
-            button.AddTouchEventParams({"isSwallow": True})
-            button.SetButtonTouchDownCallback(host._ore_dispatch_touch_down)
-            button.SetButtonTouchUpCallback(host._ore_dispatch_touch_up)
-            if hasattr(button, "SetButtonTouchCancelCallback"):
-                button.SetButtonTouchCancelCallback(host._ore_dispatch_touch_cancel)
-            if hasattr(button, "SetButtonTouchMoveOutCallback"):
-                button.SetButtonTouchMoveOutCallback(host._ore_dispatch_touch_move_out)
-            if hasattr(button, "SetButtonTouchMoveInCallback"):
-                button.SetButtonTouchMoveInCallback(host._ore_dispatch_touch_move_in)
-
-        if hasattr(button, "SetTouchEnable"):
-            # Do NOT call SetTouchEnable(False) when `vstate` is set, because C++ ButtonComponent::setLocked
-            # forces `/default` visible and overrides `/hover` & `/pressed`! Touch callbacks already guard `vstate`.
-            button.SetTouchEnable(not disabled)
+            _bind_touch_callbacks(host, button)
 
         rec = host._ore_press_states.get(fiber.native_path)
+        locked = disabled or vstate is not None
+        drag = next_props.get("onDrag")
+        if drag and not fiber.primitive_state.get("ore_drag_bound"):
+            button.SetButtonTouchMoveCallback(host._ore_dispatch_touch_move)
+            fiber.primitive_state["ore_drag_bound"] = True
+        if rec and rec["pressed"] and rec.get("drag") and (locked or not drag):
+            rec["drag"]("cancel", {})
+        if rec is None or rec["disabled"] != disabled or rec["visual_state"] != vstate:
+            # SetTouchEnable resets the native state to /default. Lock first,
+            # then select the real preview child, including navigation panels.
+            button.SetTouchEnable(not locked)
+            _show_button_state(host, fiber.native_path, vstate or "default")
+            _move_content(host, fiber.native_path, press_off if vstate == "pressed" and not disabled else 0.0)
+        _sync_button_skins(host, fiber, next_props, self.is_nav_button)
         if rec is None:
             rec = {"pressed": False, "inside": False}
             host._ore_press_states[fiber.native_path] = rec
+        if locked:
+            rec["pressed"] = False
+            rec["inside"] = False
         rec.update({
             "disabled": disabled,
             "visual_state": vstate,
@@ -209,26 +308,40 @@ class _OreButtonBase(_BaseButtonPrimitive):
             "on_click": None if disabled else on_click,
             "on_press_in": next_props.get("onPressIn"),
             "on_press_out": next_props.get("onPressOut"),
+            "drag": drag,
         })
 
         def _ipc_click():
-            if not disabled and vstate is None:
-                if sound_id:
-                    play_sound(sound_id)
-                if callable(on_click):
-                    on_click()
+            if sound_id:
+                play_sound(sound_id)
+            if callable(on_click):
+                on_click()
 
-        host.pyreact_register_button(fiber.native_path, None, None, None if disabled else _ipc_click)
+        host.pyreact_register_button(fiber.native_path, None, None, None if locked else _ipc_click)
 
     def apply_layout(self, host, node):
         path = node.fiber.native_path
         rec = getattr(host, "_ore_press_states", {}).get(path)
         vstate = rec["visual_state"] if rec is not None else None
         disabled = rec["disabled"] if rec is not None else False
+        _BaseButtonPrimitive.apply_layout(self, host, node)
+        indicator = node.fiber.props.get("indicatorSize")
+        if indicator or node.fiber.primitive_state.get("ore_indicator"):
+            # A labelled radio uses the entire row for input while its native
+            # hover and pressed sprites occupy only the leading icon slot.
+            size = (indicator, indicator) if indicator else (node.frame_w, node.frame_h)
+            pos = ((12.0 - indicator) * 0.5, (node.frame_h - indicator) * 0.5) if indicator else (0.0, 0.0)
+            for state in _STATE_NAMES:
+                ctrl = _NATIVE.get_control(host, path + "/" + state)
+                if ctrl is not None:
+                    _NATIVE.set_size(ctrl, size)
+                    ctrl.SetPosition(pos)
+            node.fiber.primitive_state["ore_indicator"] = bool(indicator)
+        if self.is_nav_button:
+            node.fiber.primitive_state["ore_nav_rect"] = (node.frame_x, node.frame_y, node.frame_w, node.frame_h)
+            _sync_selected_gradient(host, node.fiber)
         if vstate in _STATE_NAMES or disabled:
-            _apply_state_vis_and_alpha(host, path, vstate, disabled, node.inherited_opacity)
-        else:
-            _BaseButtonPrimitive.apply_layout(self, host, node)
+            _show_button_state(host, path, vstate or "default")
         content_ctrl = _NATIVE.get_control(host, path + "/content")
         if content_ctrl is not None:
             content_ctrl.SetAlpha(node.inherited_opacity)

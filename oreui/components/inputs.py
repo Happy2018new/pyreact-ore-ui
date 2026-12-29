@@ -32,17 +32,19 @@ from ..core._portal import (
     pop_dropdown_dismiss,
     push_dropdown_dismiss,
 )
+from ..core._scroll import OreScrollContainer
+from ..core._shield import OreTouchShield
 from ..core._skins import skin_image
 from ..core._slider import NativeOreSlider
 from ..core._text import NativeOreFieldText, NativeOreText
-from ..core.metrics import get_screen_size
+from ..core.metrics import get_gui_scale, get_screen_size
 from ..core.pyreact_bridge import get_pyreact
-from ..core.theme import palette_color, rgba_to_color
+from ..core.theme import palette_color, resolve_semantic_color, rgba_to_color
 from ..tokens.spacing import LAYERS, LAYOUT
 from ..tokens.typography import OreFont
 from ._utils import merge_style, to_text_str
 from .button import CloseButton, OreButton
-from .media import OreIcon
+from .media import BevelBox, OreIcon
 from .selection import OreSwitch
 from .typography import OreCaption, OreLabel, OreText
 
@@ -151,10 +153,14 @@ def OreSlider(value=None, minValue=0.0, maxValue=100.0, onChange=None, style=Non
             children=NativeOreSlider(
                 min=min_v, max=max_v, step=step, steps=steps, value=cur_val,
                 disabled=disabled, showTicks=show_ticks,
+                splitColumn=bool(options.get("splitColumn")),
                 sound="random.click",
                 onChange=partial(_on_slider_val, uncontrolled, set_internal_v, onChange),
                 onChangeEnd=options.get("onChangeEnd", None),
-                style=pr.Style(width="100%", height=LAYOUT["slider_thumb_height"], flexShrink=0),
+                # JsonUI floors the thumb's interpolated left edge. Offset the
+                # origin half a physical pixel to match CSS edge rounding.
+                style=pr.Style(width="100%", height=LAYOUT["slider_thumb_height"], flexShrink=0,
+                               left=0.5 / get_gui_scale()),
             ),
         )
     )
@@ -253,55 +259,134 @@ def _select_dd_item(cfg, opt_val):
 
 def _build_dd_option_btn(idx, opt, is_sel, row_h, cfg):
     opt_dis = opt["disabled"]
-    ink = palette_color("border_light" if opt_dis else "white")
+    modal = cfg.get("menu_title") is not None
+    ink = palette_color("text_dim" if opt_dis else "white")
+    skin = "btn_primary" if is_sel else "btn_neutral"
     return NativeOrePressable(
         key="dd_opt_" + str(idx),
-        skinPrefix="btn_primary" if is_sel else "btn_neutral",
+        skinPrefix="modal_option" if modal else skin,
         disabled=opt_dis,
         pressOffset=0.0,
         sound="random.click",
         onClick=partial(_select_dd_item, cfg, opt["value"]),
-        style=pr.Style(width="100%", height=row_h, marginTop=-1.0 if idx > 0 else 0.0, flexShrink=0),
+        style=pr.Style(width="100%", height=row_h, marginTop=-1.0 if idx > 0 and not modal else 0.0, flexShrink=0),
         children=pr.Panel(
             style=pr.Style(
-                width="100%", height="100%", paddingHorizontal=8.0,
+                width="100%", height="100%", paddingHorizontal=9.0 if modal else 8.0,
+                paddingTop=1.0 if modal else 0.0,
                 flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
                 justifyContent=pr.JustifyContent.space_between, gap=4.0,
             ),
             children=[
-                OreText(content=opt["label"], variant="button", color=ink, ellipsis=True),
-                OreIcon(name="checkmarkIconMedium", size=10.0, color=ink) if is_sel else None,
+                OreText(content=opt["label"], variant="button", color=ink, ellipsis=True,
+                        style=pr.Style(flexGrow=1, flexShrink=1)),
+                OreIcon(name="checkmarkIconMedium", size=12.0 if modal else 10.0, color=ink) if is_sel else None,
             ],
         ),
     )
 
 
+def _modal_menu_header(title, close):
+    return pr.Panel(
+        style=pr.Style(width="100%", height=24, flexShrink=0, justifyContent=pr.JustifyContent.center),
+        children=[
+            BevelBox(role="neutral", borderWidth=0, bevelProp="specular", style=pr.Style(
+                position=pr.Position.absolute, left=0, top=0, right=0, bottom=0,
+            )),
+            OreText(content=title, variant="row_title", align=pr.TextAlignment.center, singleLine=True,
+                    style=pr.Style(width="100%", paddingHorizontal=24)),
+            CloseButton(light=False, size=24, onClick=close, style=pr.Style(
+                position=pr.Position.absolute, right=0, top=0,
+            )),
+        ],
+    )
+
+
+def _build_modal_menu(norm_opts, selected_val, cfg):
+    # index vK -> XU uses a centered ModalMenu, even inside a scrolled page.
+    sw, sh = get_screen_size()
+    width = min(238.0, sw)
+    height = min(28.0 + 24.0 * len(norm_opts), sh)
+    close = cfg["close_fn"]
+    rows = [_build_dd_option_btn(i, opt, opt["value"] == selected_val, 24.0, cfg)
+            for i, opt in enumerate(norm_opts)]
+    rows.append(pr.Image(color=resolve_semantic_color("neutral60", "border", emphasis="dimmest"),
+                         style=pr.Style(width="100%", height=1, flexShrink=0)))
+    body = pr.Panel(style=pr.Style(width="100%", flexShrink=0), children=rows)
+    if height < 28.0 + 24.0 * len(norm_opts):
+        body = OreScrollContainer(style=pr.Style(height=max(0, height - 27)), children=body)
+    return [
+        pr.Image(color=resolve_semantic_color("neutral", "overlay"), style=pr.Style(
+            position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1,
+        )),
+        OreTouchShield(bounds=(0, 0, sw, sh), onPress=close, zIndex=2),
+        pr.Panel(
+            key="dd_modal",
+            style=pr.Style(position=pr.Position.absolute, left=(sw - width) * 0.5, top=(sh - height) * 0.5,
+                           width=width, height=height, zIndex=3),
+            children=[
+                pr.Image(color=palette_color("border_dark"), style=pr.Style(
+                    position=pr.Position.absolute, left=0, top=0, right=0, bottom=0,
+                )),
+                pr.Panel(style=pr.Style(width="100%", height="100%", padding=1), children=[
+                    _modal_menu_header(cfg["menu_title"], close),
+                    pr.Panel(style=pr.Style(height=1, flexShrink=0)),
+                    body,
+                ]),
+            ],
+        ),
+    ]
+
+
 def _build_portal_dd_menu(norm_opts, selected_val, rect, cfg):
+    if cfg["menu_title"] is not None:
+        return _build_modal_menu(norm_opts, selected_val, cfg)
     gx, gy, gw, gh = rect
-    _sw, sh = get_screen_size()
-    row_h = 22.0
-    menu_h = min(132.0, max(row_h, len(norm_opts) * row_h + 2.0))
-    menu_w = max(96.0, gw if gw > 0 else 140.0)
+    sw, sh = get_screen_size()
+    row_h = 24.0
+    content_h = len(norm_opts) * row_h + 2.0
+    desired_h = min(150.0, max(row_h, content_h))
+    menu_w = min(max(96.0, gw if gw > 0 else 140.0), max(1.0, sw - 8.0))
     if cfg.get("hosted", True):
-        left_x = gx
-        top_y = gy + gh + 1.0
-        if top_y + menu_h > sh - 4.0 and gy - menu_h - 1.0 >= 4.0:
-            top_y = gy - menu_h - 1.0
+        left_x = min(max(4.0, gx), max(4.0, sw - menu_w - 4.0))
+        below_y = gy + gh + 1.0
+        above_y = gy - 1.0
+        below_h = max(0.0, sh - 4.0 - below_y)
+        above_h = max(0.0, above_y - 4.0)
+        if below_h >= desired_h:
+            top_y, menu_h = below_y, desired_h
+        elif above_h >= desired_h:
+            top_y, menu_h = above_y - desired_h, desired_h
+        elif below_h >= above_h:
+            top_y, menu_h = below_y, min(desired_h, below_h)
+        else:
+            menu_h = min(desired_h, above_h)
+            top_y = above_y - menu_h
     else:
         left_x = 0.0
         top_y = gh + 1.0
+        menu_h = desired_h
 
     rows = [_build_dd_option_btn(idx, opt, opt["value"] == selected_val, row_h, cfg) for idx, opt in enumerate(norm_opts)]
+    if content_h > menu_h:
+        rows = OreScrollContainer(
+            style=pr.Style(width="100%", height=max(0.0, menu_h - 2.0), flexShrink=0),
+            children=pr.Panel(
+                style=pr.Style(width="100%", height=len(norm_opts) * row_h, flexDirection=pr.FlexDirection.column),
+                children=rows,
+            ),
+        )
     scrim = NativeOrePressable(
         key="dd_scrim", skins=_SCRIM_SKINS, pressOffset=0.0, sound=None, onClick=cfg["close_fn"],
         style=pr.Style(position=pr.Position.absolute, left=0, top=0, width="100%", height="100%", zIndex=1),
     )
     menu_box = pr.Panel(
         key="dd_box",
-        style=pr.Style(position=pr.Position.absolute, left=left_x, top=top_y, width=menu_w, flexDirection=pr.FlexDirection.column, zIndex=2),
+        style=pr.Style(position=pr.Position.absolute, left=left_x, top=top_y, width=menu_w, height=menu_h,
+                       flexDirection=pr.FlexDirection.column, zIndex=2),
         children=[
             skin_image("panel_elevated_dark", style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
-            pr.Panel(style=pr.Style(width="100%", padding=1.0, flexDirection=pr.FlexDirection.column), children=rows),
+            pr.Panel(style=pr.Style(width="100%", height="100%", padding=1.0, flexDirection=pr.FlexDirection.column), children=rows),
         ],
     )
     return [scrim, menu_box] if cfg.get("hosted", True) else [menu_box]
@@ -312,13 +397,13 @@ def _build_dd_trigger(trig_ref, display_text, state_flags, extra, on_toggle):
     role = extra.get("role", "secondary")
     skin_prefix = "btn_neutral" if role == "neutral" else "btn_secondary"
     ink = palette_color("border_light" if disabled else ("white" if role == "neutral" else "text_dark"))
-    lip = 0.0 if is_open else LAYOUT["button_bevel_bottom"]
+    lip = LAYOUT["button_bevel_bottom"]
     dd_h = float(extra.get("height", 25.0))
     return NativeOrePressable(
         ref=trig_ref,
         skinPrefix=skin_prefix,
         disabled=disabled,
-        visualState=extra.get("visualState", "pressed" if is_open else None),
+        visualState=extra.get("visualState"),
         pressOffset=lip,
         sound="random.click",
         onClick=on_toggle,
@@ -364,7 +449,9 @@ def OreDropdown(options=None, value=None, onChange=None, style=None, **extra):
             on_open_change(False)
 
     def _sync_esc():
-        return (lambda tok=push_dropdown_dismiss(_close_menu): pop_dropdown_dismiss(tok)) if is_open else None
+        if is_open:
+            return partial(pop_dropdown_dismiss, push_dropdown_dismiss(_close_menu))
+        return None
 
     pr.use_effect(_sync_esc, (is_open,))
 
@@ -381,7 +468,8 @@ def OreDropdown(options=None, value=None, onChange=None, style=None, **extra):
     trigger = _build_dd_trigger(trig_ref, disp, (is_open, disabled), extra, _toggle_open)
     p_children = _build_portal_dd_menu(
         norm_opts, selected_val, rect_state,
-        {"uncontrolled": uncontrolled, "set_val": set_internal_val, "close_fn": _close_menu, "on_change": onChange, "hosted": hosted},
+        {"uncontrolled": uncontrolled, "set_val": set_internal_val, "close_fn": _close_menu,
+         "on_change": onChange, "hosted": hosted, "menu_title": extra.get("menuTitle")},
     ) if is_open else None
     portal_el = OrePortal(portalId=pid_ref.current, layer=LAYERS["dropdown"], children=p_children)
     return _wrap_field_chrome(pr.Panel(style=pr.Style(width="100%"), children=[trigger, portal_el]), disabled, extra, style)
@@ -451,7 +539,8 @@ def OreTextField(value=None, onChange=None, placeholder="", style=None, **option
                 content=display_str,
                 color=ink_col,
                 fontSize=8.0,
-                lineHeight=10.0,
+                lineHeight=14.0,
+                letterSpacing=0.0,
                 fontFamily=OreFont.pixel,
                 singleLine=True,
                 ellipsis=True,
@@ -472,7 +561,8 @@ def OreTextField(value=None, onChange=None, placeholder="", style=None, **option
                 content=display_str,
                 color=ink_col,
                 fontSize=8.0,
-                lineHeight=10.0,
+                lineHeight=14.0,
+                letterSpacing=0.0,
                 fontFamily=OreFont.pixel,
                 singleLine=True,
                 ellipsis=True,

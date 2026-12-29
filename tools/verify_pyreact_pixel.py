@@ -25,7 +25,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 import numpy as np
 from PIL import Image, ImageStat
@@ -121,15 +121,14 @@ def calibrate_background_window(
 
     # Disable Win11 rounded corners (eliminates 6~8px corner shadow false positives)
     pref = ctypes.c_int(DWMWCP_DONOTROUND)
-    try:
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(
-            wintypes.HWND(hwnd),
-            ctypes.c_uint(DWMWA_WINDOW_CORNER_PREFERENCE),
-            ctypes.byref(pref),
-            ctypes.sizeof(pref),
-        )
-    except Exception:
-        pass
+    hr = ctypes.windll.dwmapi.DwmSetWindowAttribute(
+        wintypes.HWND(hwnd),
+        ctypes.c_uint(DWMWA_WINDOW_CORNER_PREFERENCE),
+        ctypes.byref(pref),
+        ctypes.sizeof(pref),
+    )
+    if hr != 0:
+        raise RuntimeError(f"Unable to disable DWM rounded corners: HRESULT {hr}")
 
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     w_rect = wintypes.RECT()
@@ -167,6 +166,8 @@ def calibrate_background_window(
     fg_after = foreground_snapshot()
     if fg_after.get("pid") == pid:
         raise RuntimeError("Owned game became foreground during background calibration!")
+    if target_client_size and (cur_cw, cur_ch) != target_client_size:
+        raise RuntimeError(f"Client size {(cur_cw, cur_ch)} != requested {target_client_size}")
 
     return {
         "hwnd": hwnd,
@@ -184,19 +185,30 @@ def check_latest_client_logs(
 ) -> Dict[str, Any]:
     """Gate 3: Verify 0 new `[UI][error]` and 0 Python `Traceback` since `since_marker`."""
     raw = run_instance_exec(session_file, owner, ["mcdk.py", "call", "get_latest_logs"])
+    return audit_logs(raw, since_marker)
+
+
+def audit_logs(raw: str, since_marker: Optional[str]) -> Dict[str, Any]:
+    # MCDK returns chronological lines as separate text blocks.
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        payload = None
+    if isinstance(payload, dict) and payload.get("isError"):
+        raise RuntimeError("MCDK log query failed")
+    if isinstance(payload, dict) and "content" in payload:
+        raw = "\n".join(item.get("text", "") for item in payload["content"])
     lines = raw.splitlines()
     if since_marker:
-        marker_idx = -1
-        for idx, ln in enumerate(lines):
-            if since_marker in ln:
-                marker_idx = idx
-        if marker_idx >= 0:
-            lines = lines[marker_idx + 1 :]
-    ui_errors = [ln for ln in lines if "[UI][error]" in ln or "[UI][Error]" in ln]
+        marker_idx = next((i for i, line in enumerate(lines) if since_marker in line), None)
+        if marker_idx is None:
+            raise RuntimeError(f"Log marker missing: {since_marker}")
+        lines = lines[marker_idx + 1 :]
+    ui_errors = [ln for ln in lines if "[ui][error]" in ln.lower()]
     tracebacks = [ln for ln in lines if "Traceback (most recent call last)" in ln]
     return {
         "since_marker": since_marker,
-        "marker_found": (not since_marker) or (len(lines) < len(raw.splitlines())),
+        "marker_found": True,
         "ui_error_count": len(ui_errors),
         "traceback_count": len(tracebacks),
         "ui_errors_sample": ui_errors[:5],
@@ -285,6 +297,88 @@ def capture_background_wgc_png(status: Dict[str, Any], out_path: Path) -> Dict[s
     }
 
 
+def validate_metrics(metrics: dict, board: str, size: tuple[int, int], scale: int = 0) -> int:
+    """Match physical and logical dimensions on both axes without rounding."""
+    if metrics.get("board_id") != board:
+        raise ValueError(f"Unexpected board: {metrics.get('board_id')!r}, expected {board!r}")
+    safe = metrics.get("safe_size")
+    logical = metrics.get("screen_size")
+    view = metrics.get("view_info")
+    if not safe or not logical or not view or len(safe) < 2 or len(logical) < 2:
+        raise ValueError(f"Missing screen metrics: {metrics}")
+    if min(*safe[:2], *logical[:2]) <= 0 or tuple(view[:2]) != size:
+        raise ValueError(f"Invalid viewport: expected {size}, got {metrics}")
+    measured = view[0] / logical[0]
+    if not measured.is_integer() or measured < 1 or view[1] != logical[1] * measured:
+        raise ValueError(f"Expected one integer scale on both axes: {view} / {logical}")
+    if scale and measured != scale:
+        raise ValueError(f"Expected {scale}x, measured {measured}x")
+    return int(measured)
+
+
+def switch_and_measure(session: str, owner: str, probe: Path, board: str,
+                       size: tuple[int, int], scale: int) -> tuple[dict, int]:
+    """Issue one reset, then query readiness without repeatedly unmounting the new scene."""
+    raw = run_instance_exec(session, owner, ["mcdk.py", "exec", str(probe)])
+    result = json.loads(raw)
+    if isinstance(result, str):
+        result = json.loads(result)
+    switch = result.get("switch") or {}
+    if not switch.get("ok") or switch.get("board_id") != board:
+        raise RuntimeError(f"Board switch failed: {result}")
+
+    query = probe.with_name("_read_metrics.py")
+    query.write_text(
+        "from oreui_showcase import client_system\n"
+        "_result = client_system.get_screen_metrics()\n",
+        encoding="ascii",
+    )
+    deadline = time.monotonic() + 20
+    while True:
+        time.sleep(0.5)
+        metrics = json.loads(run_instance_exec(session, owner, ["mcdk.py", "exec", str(query)]))
+        if metrics.get("safe_size") and tuple((metrics.get("view_info") or [])[:2]) == size:
+            return metrics, validate_metrics(metrics, board, size, scale)
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f"Timed out waiting for {board} at {size}: {metrics}")
+
+
+def harness_state(page, url: str) -> dict:
+    """Obtain the actual route from the official router, including redirects."""
+    page.wait_for_function("() => !!window.__OREUI_MOCK_ENGINE__")
+    state = page.evaluate("""async () => {
+        const {engine, state} = window.__OREUI_MOCK_ENGINE__;
+        const route = await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(Error('No router response')), 3000);
+            function changed(e) {
+                clearTimeout(timer);
+                engine.off('core:router:changed', changed);
+                const top = e.history.at(-1);
+                resolve(top.pathname + (top.search || '') + (top.hash || ''));
+            }
+            engine.on('core:router:changed', changed);
+            engine.trigger('core:router:requestState');
+        });
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return {...state.config, actualRoute:route, viewport:[innerWidth,innerHeight]};
+    }""")
+    parsed = urlsplit(url)
+    params = parse_qs(parsed.query)
+    expected = {"entry": parsed.path.split("/")[-1], "actualRoute": params["route"][0]}
+    if "locale" in params:
+        expected["locale"] = params["locale"][0]
+    if page.viewport_size:
+        expected["viewport"] = [page.viewport_size["width"], page.viewport_size["height"]]
+    for key in ("inputMethod", "guiScale", "inGame", "animations"):
+        if key in params:
+            expected[key] = int(params[key][0])
+    for key, value in expected.items():
+        if state.get(key) != value:
+            raise ValueError(f"Harness {key}: expected {value!r}, got {state.get(key)!r}")
+    return state
+
+
 def capture_harness_png(
     harness_url: str,
     width: int,
@@ -313,9 +407,10 @@ def capture_harness_png(
         if eval_js:
             page.evaluate(eval_js)
         page.wait_for_timeout(wait_ms)
+        state = harness_state(page, harness_url)
         page.screenshot(path=str(out_path))
         browser.close()
-    return {"path": str(out_path), "width": width, "height": height, "url": harness_url}
+    return {"path": str(out_path), "width": width, "height": height, "url": harness_url, "state": state}
 
 
 def _sobel_edges(gray: np.ndarray) -> np.ndarray:
@@ -337,8 +432,11 @@ def compare_strict_same_res(
     diff_out_png: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Gate 6: Strict same-resolution 3-Up diff + `exact_tol0_pct` (zero resize/mask/crop/offset)."""
-    im_a = Image.open(actual_png).convert("RGB")
-    im_b = Image.open(reference_png).convert("RGB")
+    with Image.open(actual_png) as actual, Image.open(reference_png) as reference:
+        im_a = actual.convert("RGB")
+        im_b = reference.convert("RGB")
+        alpha_a = np.asarray(actual.convert("RGBA").getchannel("A"), dtype=np.int16)
+        alpha_b = np.asarray(reference.convert("RGBA").getchannel("A"), dtype=np.int16)
     if im_a.size != im_b.size:
         raise ValueError(
             f"Strict resolution mismatch (resizing forbidden by AGENTS.md): "
@@ -348,7 +446,15 @@ def compare_strict_same_res(
     a = np.asarray(im_a, dtype=np.float32)
     b = np.asarray(im_b, dtype=np.float32)
     diff = np.abs(a - b)
-    max_ch = diff.max(axis=2)
+    alpha_diff = np.abs(alpha_a - alpha_b)
+    max_ch = np.maximum(diff.max(axis=2), alpha_diff)
+    changed = max_ch != 0
+    different_pixels = int(changed.sum())
+    bbox = None
+    if different_pixels:
+        rows = np.flatnonzero(changed.any(axis=1))
+        cols = np.flatnonzero(changed.any(axis=0))
+        bbox = [int(cols[0]), int(rows[0]), int(cols[-1])+1, int(rows[-1])+1]
     mae = float(diff.mean())
     rmse = float(math.sqrt(float(((a - b) ** 2).mean())))
     exact_tol0_pct = float((max_ch == 0.0).mean() * 100.0)
@@ -376,17 +482,21 @@ def compare_strict_same_res(
 
     if diff_out_png is not None:
         w, h = im_a.size
-        amp = np.clip(diff * 4.0, 0, 255).astype(np.uint8)
+        amp = np.clip(np.maximum(diff, alpha_diff[:, :, None]) * 4.0, 0, 255).astype(np.uint8)
         canvas = Image.new("RGB", (w * 3, h))
         canvas.paste(im_b, (0, 0))
         canvas.paste(im_a, (w, 0))
-        canvas.paste(Image.fromarray(amp, mode="RGB"), (w * 2, 0))
+        canvas.paste(Image.fromarray(amp), (w * 2, 0))
         diff_out_png.parent.mkdir(parents=True, exist_ok=True)
         canvas.save(diff_out_png, format="PNG")
 
     return {
         "width": im_a.size[0],
         "height": im_a.size[1],
+        "different_pixels": different_pixels,
+        "alpha_differences": int(np.count_nonzero(alpha_diff)),
+        "difference_bbox_xyxy": bbox,
+        "pixel_pass": different_pixels == 0,
         "mae": round(mae, 3),
         "rmse": round(rmse, 3),
         "pearson_r": round(pearson_r, 4),
@@ -400,11 +510,66 @@ def compare_strict_same_res(
             "y": my,
             "actual_rgb": [int(v) for v in a[my, mx]],
             "ref_rgb": [int(v) for v in b[my, mx]],
+            "actual_alpha": int(alpha_a[my, mx]),
+            "ref_alpha": int(alpha_b[my, mx]),
         },
         "actual_png": str(actual_png),
         "reference_png": str(reference_png),
         "diff_png": str(diff_out_png) if diff_out_png else None,
     }
+
+
+def _complete_typography(report):
+    pairs = report.get("pairs", [])
+    if report.get("passed") is not True or report.get("issues") or not pairs:
+        return False
+    if any(pair.get("errors") != [] for pair in pairs):
+        return False
+    for side in ("native", "web"):
+        indices = {pair.get(side) for pair in pairs}
+        if None in indices or len(indices) != len(pairs) or report.get(side + "_count") != len(pairs):
+            return False
+    return True
+
+
+def finish_report(result: dict, report_file: Path, *, verbose: bool = True) -> int:
+    """Persist the failure evidence before returning a nonzero exit status."""
+    failures = list(result.get("failures", []))
+    for key in ("window_calibration", "capture"):
+        if result[key].get("foreground_unchanged") is not True:
+            failures.append(key + ": foreground changed")
+    logs = result["log_audit"]
+    if logs["ui_error_count"] or logs["traceback_count"] or not logs["marker_found"]:
+        failures.append("log audit")
+    if result.get("reference_reused"):
+        failures.append("reused reference: diagnostic only")
+    if "preview_lock" in result and not result["preview_lock"]["passed"]:
+        failures.append("native preview state changed or missing")
+    if "non_text" in result:
+        if result["non_text"]["different_pixels"]:
+            failures.append("non-text pixel mismatch")
+        if result.get("base_capture", {}).get("foreground_unchanged") is not True:
+            failures.append("base capture: foreground changed or missing")
+        if result.get("origin") != {"native": [0, 0], "client": [0, 0], "web": [0, 0]}:
+            failures.append("viewport origin")
+        for axis in ("width", "height"):
+            if result["non_text"].get(axis) != result.get("diff", {}).get(axis):
+                failures.append("base capture size mismatch")
+                break
+        typography = result.get("typography", {})
+        if not _complete_typography(typography):
+            failures.append("typography mismatch or missing evidence")
+    elif "diff" in result and result["diff"]["different_pixels"]:
+        failures.append("pixel mismatch")
+    result["failures"] = failures
+    result["status"] = "failed" if failures else ("pixel_pass" if "diff" in result else "capture_only")
+    if not failures and result.get("scope") == "fixed_preview_lock" and result.get("preview_lock", {}).get("passed"):
+        result["status"] = "preview_lock_pass"
+    payload = json.dumps(result, indent=2, ensure_ascii=False)
+    report_file.write_text(payload + "\n", encoding="utf-8")
+    if verbose:
+        print(payload)
+    return int(bool(failures))
 
 
 def _parse_client_size(raw: str) -> Optional[Tuple[int, int]]:
@@ -431,7 +596,7 @@ def main() -> int:
     parser.add_argument("--in-game", type=int, default=0, choices=(0, 1))
     parser.add_argument("--solid-backdrop", default="#313233", help="Hex backdrop for non-fullscreen parity ('' to disable)")
     parser.add_argument("--harness-eval", default="", help="Optional JS snippet to trigger hover/pressed/modal in Harness")
-    parser.add_argument("--strict-logs", action="store_true", help="Fail if any [UI][error] or Traceback is present")
+    parser.add_argument("--strict-logs", action="store_true", help="Stop before capture on log errors")
     args = parser.parse_args()
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -468,42 +633,11 @@ def main() -> int:
     probe_file = args.out_dir / f"_switch_{args.board}.py"
     probe_file.write_text(py_code, encoding="ascii")
 
-    parsed_out: Dict[str, Any] = {}
-    raw_out = ""
-    deadline = time.time() + 20.0
-    while True:
-        raw_out = run_instance_exec(args.session, args.owner, ["mcdk.py", "exec", str(probe_file)])
-        try:
-            parsed_out = json.loads(json.loads(raw_out)) if raw_out.startswith('"') else json.loads(raw_out)
-        except Exception:
-            parsed_out = {}
-        metrics = parsed_out.get("metrics") or {}
-        vinfo = metrics.get("view_info")
-        size_matched = (
-            target_sz is None
-            or (vinfo is not None and int(vinfo[0]) == target_sz[0] and int(vinfo[1]) == target_sz[1])
-        )
-        if metrics.get("safe_size") is not None and size_matched:
-            break
-        if time.time() >= deadline:
-            break
-        time.sleep(0.6)
-    time.sleep(0.5)
-
-    metrics = parsed_out.get("metrics") or {}
-    screen_sz = metrics.get("screen_size") or [0.0, 0.0]
-    view_info = metrics.get("view_info") or [win_cal["client_width"], win_cal["client_height"]]
-    measured_scale = (float(view_info[0]) / float(screen_sz[0])) if screen_sz[0] > 0 else 2.0
-    locked_scale = int(round(measured_scale))
-    if abs(measured_scale - locked_scale) > 0.02:
-        raise RuntimeError(
-            f"Non-integer GUI scale ratio view={view_info} / logical={screen_sz} -> {measured_scale:.4f}! "
-            "Use a client width divisible by S (e.g. 1280x720 for 2x, 1284x720 for 3x, 1600x900 for 4x)."
-        )
-    if args.gui_scale > 0 and locked_scale != args.gui_scale:
-        raise RuntimeError(
-            f"NetEase live guiScale={locked_scale} (view={view_info}, logical={screen_sz}) != requested --gui-scale={args.gui_scale}!"
-        )
+    metrics, locked_scale = switch_and_measure(
+        args.session, args.owner, probe_file, args.board,
+        (win_cal["client_width"], win_cal["client_height"]), args.gui_scale,
+    )
+    view_info = metrics["view_info"]
 
     log_audit = check_latest_client_logs(args.session, args.owner, since_marker=marker)
     if args.strict_logs and (log_audit["ui_error_count"] > 0 or log_audit["traceback_count"] > 0):
@@ -532,7 +666,7 @@ def main() -> int:
         )
         ref_png = args.out_dir / f"{args.board}_{locked_scale}x_im{args.input_method}_harness_ref.png"
         diff_png = args.out_dir / f"{args.board}_{locked_scale}x_im{args.input_method}_diff_3up.png"
-        capture_harness_png(
+        result["harness"] = capture_harness_png(
             url,
             cap["width"],
             cap["height"],
@@ -542,8 +676,7 @@ def main() -> int:
         )
         result["diff"] = compare_strict_same_res(actual_png, ref_png, diff_png)
 
-    print(json.dumps(result, indent=2, ensure_ascii=False))
-    return 0
+    return finish_report(result, actual_png.with_suffix(".json"))
 
 
 if __name__ == "__main__":

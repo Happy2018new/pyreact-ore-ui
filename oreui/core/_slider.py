@@ -5,11 +5,11 @@ Implements Section 3.4.3 of `docs/STEP7_EXECUTION_PLAN.md`:
   - Preserves `__class__.__name__ == "SliderPrimitive"` for `PyreactMC` & `simulate.py`.
   - Suspends controlled `value` overwrite while user is actively dragging (`BF_SliderChanged`),
     unlocking and firing `onChangeEnd` + single commit sound on `BF_SliderFinished`.
-  - Places discrete step tick sprites (`/root/ore_step_tmpl`, `2x4` logical px) across the
-    inset travel `[8.0, width - 8.0]` (`thumb_w / 2 = 8.0`) without calling `SetLayer`.
+  - Divides the full rail into equal intervals. Only the thumb travels on the inset rail.
 """
 
 from ..tokens.spacing import LAYOUT
+from .metrics import get_gui_scale, snap_physical_px
 from .pyreact_bridge import get_pyreact
 from .sound import play_sound
 
@@ -17,8 +17,7 @@ _PR = get_pyreact()
 _NATIVE = _PR.native
 _BaseSliderPrimitive = _PR.primitives.SliderPrimitive
 _STEP_TEMPLATE = "/root/ore_step_tmpl"
-_STEP_TEX_ACTIVE = "textures/pyreact_ore/skin/step_active"
-_STEP_TEX_INACTIVE = "textures/pyreact_ore/skin/step_inactive"
+_STEP_TEX = "textures/pyreact_ore/skin/step_inactive"
 _STEP_TEX_DISABLED = "textures/pyreact_ore/skin/step_disabled"
 
 
@@ -48,32 +47,32 @@ def _domain_to_raw(domain_val, rec):
     return ratio
 
 
+_SLIDER_VERSION = object()
+
+
 def _install_host_slider_hooks(host):
     cls = host.__class__
-    if getattr(cls, "_ore_slider_hooked", False):
-        if not hasattr(host, "_ore_slider_records"):
-            host._ore_slider_records = {}
+    if not hasattr(host, "_ore_slider_records"):
+        host._ore_slider_records = {}
+    if getattr(cls, "_ore_slider_version", None) is _SLIDER_VERSION:
         return
-    orig_dispatch = cls._pyreact_dispatch_slider_change
-    orig_sync = cls._pyreact_sync_controlled_sliders
+    if not hasattr(cls, "_ore_original_slider_handlers"):
+        cls._ore_original_slider_handlers = (cls._pyreact_dispatch_slider_change, cls._pyreact_sync_controlled_sliders)
+    orig_dispatch, orig_sync = cls._ore_original_slider_handlers
 
     def _wrapped_dispatch(self, value=None, is_finish=False):
-        recs = getattr(self, "_ore_slider_records", {})
-        for rec in recs.values():
-            if not rec["disabled"]:
-                rec["dragging"] = not bool(is_finish)
+        # The engine shares a single binder. Pyreact only calls the change
+        # handler of sliders whose native values actually changed.
         orig_dispatch(self, value, is_finish)
         if is_finish:
-            for path, rec in list(recs.items()):
-                rec["dragging"] = False
-                if rec["disabled"]:
+            for path, rec in list(getattr(self, "_ore_slider_records", {}).items()):
+                if not rec["dragging"]:
                     continue
-                last_dom = rec.get("last_emitted_domain")
-                if last_dom is not None:
-                    if rec["sound_id"]:
-                        play_sound(rec["sound_id"])
-                    if callable(rec["on_change_end"]):
-                        rec["on_change_end"](last_dom)
+                rec["dragging"] = False
+                if rec["sound_id"]:
+                    play_sound(rec["sound_id"])
+                if callable(rec["on_change_end"]):
+                    rec["on_change_end"](rec["last_emitted_domain"])
                 if path in self._slider_controlled_values:
                     self._slider_sync_pending = True
 
@@ -83,30 +82,45 @@ def _install_host_slider_hooks(host):
         for path, rec in recs.items():
             if rec.get("dragging") and path in self._slider_controlled_values:
                 held[path] = self._slider_controlled_values.pop(path)
-        orig_sync(self)
-        if held:
+        try:
+            orig_sync(self)
+        finally:
             self._slider_controlled_values.update(held)
 
     cls._pyreact_dispatch_slider_change = _wrapped_dispatch
     cls._pyreact_sync_controlled_sliders = _wrapped_sync
-    cls._ore_slider_hooked = True
-    if not hasattr(host, "_ore_slider_records"):
-        host._ore_slider_records = {}
+    cls._ore_slider_version = _SLIDER_VERSION
+
+
+def _step_positions(span, count, scale, split_column):
+    # Blink lays out flex cells in 1/64px units. In the Settings two-column
+    # layout both the column origin and its available width lose one unit.
+    origin = -1 if split_column else 0
+    cell, remainder = divmod(int(round(span * scale * 64)) + origin, count)
+    edges = []
+    for index in range(1, count):
+        # Alternate floor/ceil until one size is exhausted.
+        extra = max(index - (count - remainder), min(index // 2, remainder))
+        edge = origin + index * cell + extra
+        edges.append(snap_physical_px(edge / (64.0 * scale), scale))
+    return edges
 
 
 def _sync_step_ticks(host, fiber, width, height, rec):
     steps = rec["steps"]
-    show_ticks = bool(rec["show_ticks"] and steps > 1 and steps <= 33 and width > 20.0)
+    show_ticks = bool(rec["show_ticks"] and 2 < steps <= 65 and width > 20.0)
     pool = fiber.primitive_state.setdefault("ore_step_pool", [])
-    needed = steps if show_ticks else 0
+    needed = steps - 2 if show_ticks else 0
     while len(pool) < needed:
         name = "stk%d" % len(pool)
         _NATIVE.clone(host, _STEP_TEMPLATE, fiber.native_path, name)
         pool.append(host.GetBaseUIControl(fiber.native_path + "/" + name))
 
-    span = max(0.0, float(width))
+    inset = LAYOUT["slider_inset"]
+    span = float(width) + 2.0 * inset
     tick_y = (float(height) - 4.0) * 0.5
-    raw_cur = _domain_to_raw(rec["domain_value"], rec)
+    scale = get_gui_scale()
+    edges = _step_positions(span, steps - 1, scale, rec["split_column"]) if needed else []
 
     for idx, ctrl in enumerate(pool):
         if ctrl is None:
@@ -115,17 +129,21 @@ def _sync_step_ticks(host, fiber, width, height, rec):
         ctrl.SetVisible(shown, False)
         if not shown:
             continue
-        tx = (span * float(idx) / float(steps - 1)) - 1.0
+        tx = edges[idx] - inset - 1.0
         ctrl.SetPosition((tx, tick_y))
-        ctrl.SetSize((2.0, 4.0))
+        ctrl.SetSize((1.0, 4.0))
         img = ctrl.asImage()
         if img is not None:
-            if rec["disabled"]:
-                img.SetSprite(_STEP_TEX_DISABLED)
-            elif float(idx) <= raw_cur + 0.01:
-                img.SetSprite(_STEP_TEX_ACTIVE)
-            else:
-                img.SetSprite(_STEP_TEX_INACTIVE)
+            img.SetSprite(_STEP_TEX_DISABLED if rec["disabled"] else _STEP_TEX)
+
+
+def _slider_steps(explicit_steps, span, step):
+    if explicit_steps is not None:
+        return max(1, int(explicit_steps))
+    if step <= 0.0 or span <= 0.0:
+        return 1
+    count = int(round(span / step)) + 1
+    return count if 2 <= count <= 65 else 1
 
 
 class _OreSliderBase(_BaseSliderPrimitive):
@@ -138,18 +156,14 @@ class _OreSliderBase(_BaseSliderPrimitive):
         mn = float(next_props.get("min", 0.0))
         mx = float(next_props.get("max", 1.0))
         step = float(next_props.get("step", 0.0) or 0.0)
-        steps = next_props.get("steps")
-        if steps is None:
-            if step > 0.0 and mx > mn:
-                cnt = int(round((mx - mn) / step)) + 1
-                steps = cnt if 2 <= cnt <= 65 else 1
-            else:
-                steps = 1
-        steps = max(1, int(steps))
+        steps = _slider_steps(next_props.get("steps"), mx - mn, step)
         disabled = bool(next_props.get("disabled", False))
         dom_val = float(next_props.get("value", mn) if next_props.get("value") is not None else mn)
 
         rec = host._ore_slider_records.setdefault(fiber.native_path, {"dragging": False})
+        previous_steps = rec.get("steps")
+        if disabled or previous_steps != steps:
+            rec["dragging"] = False
         rec.update({
             "min": mn,
             "max": mx,
@@ -158,7 +172,7 @@ class _OreSliderBase(_BaseSliderPrimitive):
             "disabled": disabled,
             "domain_value": dom_val,
             "show_ticks": bool(next_props.get("showTicks", steps > 1)),
-            "on_change": next_props.get("onChange"),
+            "split_column": bool(next_props.get("splitColumn")),
             "on_change_end": next_props.get("onChangeEnd"),
             "sound_id": next_props.get("sound"),
         })
@@ -170,6 +184,7 @@ class _OreSliderBase(_BaseSliderPrimitive):
             if rec["disabled"]:
                 return
             mapped = _raw_to_domain(raw_v, rec)
+            rec["dragging"] = True
             rec["domain_value"] = mapped
             rec["last_emitted_domain"] = mapped
             applied = fiber.primitive_state.get("_layout_applied")
@@ -178,11 +193,15 @@ class _OreSliderBase(_BaseSliderPrimitive):
             if callable(user_cb):
                 user_cb(mapped)
 
-        if rec.get("dragging"):
+        if rec["dragging"]:
+            # Keep the accepted value for release without moving the native
+            # thumb under the pointer while the drag is still in progress.
             host.pyreact_register_slider(fiber.native_path, _on_raw_change)
+            host.pyreact_set_slider_controlled_value(fiber.native_path, raw_val)
+            fiber.primitive_state["_ore_raw_val"] = raw_val
             return
 
-        mapped_prev = dict(prev_props, value=fiber.primitive_state.get("_ore_raw_val"), steps=steps) if prev_props else None
+        mapped_prev = dict(prev_props, value=fiber.primitive_state.get("_ore_raw_val"), steps=previous_steps) if prev_props else None
         mapped_next = dict(next_props, value=raw_val, steps=steps, onChange=_on_raw_change)
         fiber.primitive_state["_ore_raw_val"] = raw_val
         _BaseSliderPrimitive.apply_props(self, host, fiber, control, mapped_prev, mapped_next)

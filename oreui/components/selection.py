@@ -13,13 +13,15 @@ Implements Section 3.2 of `docs/STEP7_EXECUTION_PLAN.md`:
 from functools import partial
 
 from ..core._button import NativeOrePressable
+from ..core._image import OreImage
 from ..core._joined import NativeOreJoinedRow
+from ..core.metrics import get_gui_scale
 from ..core._skins import skin_image
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import palette_color
 from ..tokens.spacing import LAYOUT
 from ._utils import merge_style, to_text_str
-from .media import OreImage
+from .button import inline_label_width
 from .typography import OreCaption, OreLabel, OreText
 
 pr = get_pyreact()
@@ -45,6 +47,9 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
     hardcore = bool(options.get("hardcore", False))
     base = "hardcore_switch" if hardcore else "switch"
     prefix = "%s_%s" % (base, "on" if is_on else "off")
+    scale = max(2, min(4, int(round(get_gui_scale()))))
+    if hardcore or (is_on and scale == 4):
+        prefix += "_%dx" % scale
     if hardcore:
         snd = "ui.hardcore_disable" if is_on else "ui.hardcore_enable"
     else:
@@ -61,6 +66,10 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
             pr.Style(
                 width=LAYOUT["switch_width"],
                 height=LAYOUT["switch_height"],
+                # The 14px track participates in flex layout. Its 16px thumb
+                # protrudes above it and the whole painting stays clickable.
+                marginTop=LAYOUT["switch_track_height"] - LAYOUT["switch_height"],
+                left=LAYOUT["switch_track_left"],
                 flexShrink=0,
             ),
             style,
@@ -86,7 +95,6 @@ def HardcoreSwitch(checked=False, onChange=None, disabled=False, style=None, **o
     if not title and not description:
         return sw
 
-    heart_tex = "hbui/hardcore-heart" if is_on else "hbui/hardcore-heart-engraved"
     copy_col = []
     if title:
         copy_col.append(OreLabel(content=title, disabled=disabled))
@@ -117,7 +125,6 @@ def HardcoreSwitch(checked=False, onChange=None, disabled=False, style=None, **o
                     gap=6.0,
                 ),
                 children=[
-                    OreImage(textureId=heart_tex, style=pr.Style(width=12.0, height=12.0, flexShrink=0)),
                     pr.Panel(
                         style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column),
                         children=copy_col,
@@ -193,6 +200,19 @@ def OreRadio(selected=False, onSelect=None, label=None, style=None, **options):
     is_dis = bool(options.get("disabled", False))
     vstate = options.get("visualState", None)
     prefix = "radio_on" if is_sel else "radio_off"
+    if label and options.get("settingsRow"):
+        scale = max(2, min(4, int(round(get_gui_scale()))))
+        return NativeOrePressable(
+            skinPrefix="settings_%s_%dx" % (prefix, scale), indicatorSize=16.0,
+            disabled=is_dis, visualState=vstate, pressOffset=0.0, sound="random.click",
+            onClick=partial(_select_cb, sel_cb), style=merge_style(pr.Style(flexShrink=0), style),
+            children=pr.Panel(
+                style=pr.Style(width="100%", height="100%", paddingLeft=18.0,
+                               flexDirection=pr.FlexDirection.column, justifyContent=pr.JustifyContent.center),
+                children=OreText(content=label, variant="row_title", singleLine=True,
+                                 color=palette_color("secondary_grey" if is_dis else "white")),
+            ),
+        )
 
     box_btn = NativeOrePressable(
         skinPrefix=prefix,
@@ -291,12 +311,24 @@ def _build_segment_btn(idx, raw_opt, value, cfg):
     base_h = cfg["height"]
     seg_h = max(16.0, base_h - 2.0) if is_sel else base_h
     lip = 0.0 if is_sel else 2.0
-    ink = palette_color("border_light" if is_dis else ("white" if is_sel else "text_dark"))
+    ink = palette_color("bg_surface_elevated" if is_dis else ("white" if is_sel else "text_dark"))
     vstate = raw_opt.get("visualState", cfg["vstate"]) if isinstance(raw_opt, dict) else cfg["vstate"]
 
-    face_children = [
-        OreText(content=opt_label, variant="button", color=ink, align=pr.TextAlignment.center, singleLine=True),
-    ]
+    icon = raw_opt.get("icon") if isinstance(raw_opt, dict) else None
+    label_width = inline_label_width(opt_label, "button") if icon else None
+    label = OreText(content=opt_label, variant="button", color=ink, align=pr.TextAlignment.center,
+                    singleLine=True, style=pr.Style(width=label_width, marginRight=1.0))
+    if icon:
+        half_pixel = 0.5 / get_gui_scale()
+        label = pr.Panel(
+            style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=4.0),
+            children=[
+                OreImage(src=icon, width=12.0, height=raw_opt.get("iconHeight", 12.0), color=ink,
+                         style=pr.Style(left=half_pixel, top=half_pixel)),
+                label,
+            ],
+        )
+    face_children = [label]
     if is_sel:
         face_children.append(
             pr.Panel(
@@ -308,7 +340,7 @@ def _build_segment_btn(idx, raw_opt, value, cfg):
                     height=1.0,
                     alignItems=pr.AlignItems.center,
                 ),
-                children=pr.Image(color=palette_color("white"), style=pr.Style(width=24.0, height=1.0)),
+                children=pr.Image(color=ink, style=pr.Style(width=24.0, height=1.0)),
             )
         )
 
@@ -323,7 +355,7 @@ def _build_segment_btn(idx, raw_opt, value, cfg):
         style=pr.Style(
             flexGrow=1, flexShrink=0, flexBasis=0, height=seg_h,
             marginTop=2.0 if is_sel else 0.0,
-            marginLeft=-1.0 if idx > 0 else 0.0,
+            marginLeft=-1.0,
             zIndex=2 if is_sel else 1,
         ),
         children=pr.Panel(

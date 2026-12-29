@@ -6,6 +6,7 @@ from functools import partial
 
 from ..core._button import NativeOrePressable
 from ..core._clip import NativeOreClipPanel
+from ..core._protocol_visuals import OreAssetImage
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import has_texture, palette_color, rgba_to_color
 from ._utils import coerce_color, merge_style, to_text_str
@@ -75,6 +76,44 @@ def _format_mb(size_mb):
     return "%.1f MB" % val
 
 
+# HBUI controller.inputGroup assets and logical extents.
+_PAD_BINDINGS = {
+    "right_trigger": ("gameplay-rt_36x48", 12, 16),
+    "left_trigger": ("gameplay-lt_36x48", 12, 16),
+    "face_button_down": ("a_36x36_105ad7f8", 12, 12),
+    "face_button_right": ("b_36x36_b09c3342", 12, 12),
+    "face_button_up": ("gameplay-y", 12, 12),
+    "face_button_left": ("gameplay-x", 12, 12),
+    "bumper_right": ("gameplay-rb_48x36", 16, 12),
+    "bumper_left": ("gameplay-lb_48x36", 16, 12),
+    "dpad_down": ("down", 16, 16),
+    "dpad_right": ("gameplay-right", 16, 16),
+    "dpad_up": ("gameplay-up", 16, 16),
+    "start_button": ("gameplay-menu", 10, 10),
+}
+
+
+def _binding_button(binding, capturing, disabled, on_rebind):
+    icon = _PAD_BINDINGS.get(binding)
+    if icon:
+        asset, width, height = icon
+        content = OreAssetImage(src="hbui/" + asset, width=width, height=height, smooth=True)
+    else:
+        content = OreText(content="" if capturing else binding, variant="button", singleLine=True)
+    return NativeOrePressable(
+        skins={"default": "field_default", "hover": "field_hover", "pressed": "field_focused",
+               "disabled": "field_disabled"},
+        visualState="pressed" if capturing else None,
+        disabled=disabled, pressOffset=0.0, onClick=on_rebind,
+        style=pr.Style(width=120.0, height=24.0),
+        children=pr.Panel(
+            style=pr.Style(width="100%", height="100%", alignItems=pr.AlignItems.center,
+                           justifyContent=pr.JustifyContent.center),
+            children=content,
+        ),
+    )
+
+
 @pr.Component
 def KeybindRow(label="", binding="", onRebind=None, onReset=None, style=None, **options):
     """Settings -> Keyboard & Mouse continuous keybind row with keycap button & Reset button."""
@@ -86,16 +125,19 @@ def KeybindRow(label="", binding="", onRebind=None, onReset=None, style=None, **
     is_default = options.get("isDefault", default_val is not None and eff_binding == default_val)
 
     cap_text = "> _ <" if capturing else (to_text_str(eff_binding) if eff_binding else "未绑定")
-    controls = [
-        OreButton(
+    if options.get("recessed"):
+        disabled = disabled or bool(options.get("controller"))
+        controls = [_binding_button(eff_binding, capturing, disabled, onRebind)]
+        style = merge_style(pr.Style(height=36.0), style)
+    else:
+        controls = [OreButton(
             label=cap_text,
             role="primary" if capturing else "secondary",
             size="compact",
             disabled=disabled,
             onClick=onRebind,
             style=pr.Style(minWidth=64.0),
-        ),
-    ]
+        )]
     if bool(options.get("showReset", onReset is not None)):
         controls.append(
             OreButton(
@@ -267,15 +309,29 @@ def BuildInfoRow(label="", value="", onCopy=None, style=None, **options):
     if bool(options.get("showCopy", True)):
         btn = OreButton(
             label=options.get("copiedLabel", "已复制") if is_copied else options.get("copyLabel", "复制"),
-            icon="checkmarkIconMedium" if is_copied else "copyIcon",
+            icon="checkmarkIconMedium" if is_copied else None,
+            style=pr.Style(minWidth=70.0),
+            skinPrefix=options.get("skinPrefix") if not is_copied else None,
             role="primary" if is_copied else "secondary",
             disabled=bool(options.get("disabled", False)),
             onClick=partial(_copy_val, value, set_copied, onCopy),
         )
+    if label:
+        return OreOptionPanel(
+            title=label, description=to_text_str(value), control=btn,
+            showDivider=bool(options.get("showDivider", True)), style=style,
+        )
+    container = NativeOreClipPanel if options.get("clipValue", True) else pr.Panel
+    version = container(
+        style=pr.Style(width="50%" if btn else "100%", height=26.0, justifyContent=pr.JustifyContent.center),
+        children=OreCaption(content=to_text_str(value), singleLine=True),
+    )
     return OreOptionPanel(
-        title=label,
-        description=to_text_str(value),
-        control=btn,
+        children=pr.Panel(
+            style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+                           justifyContent=pr.JustifyContent.space_between),
+            children=[version, btn],
+        ),
         showDivider=bool(options.get("showDivider", True)),
         style=style,
     )

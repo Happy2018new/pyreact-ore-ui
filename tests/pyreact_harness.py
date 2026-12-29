@@ -138,6 +138,7 @@ class MockControl(object):
         self.touch_up_cb: Optional[Callable] = None
         self.touch_down_cb: Optional[Callable] = None
         self.touch_cancel_cb: Optional[Callable] = None
+        self.touch_move_cb: Optional[Callable] = None
         self.touch_move_in_cb: Optional[Callable] = None
         self.touch_move_out_cb: Optional[Callable] = None
         self.touch_enabled: bool = True
@@ -333,6 +334,9 @@ class MockControl(object):
     def SetButtonTouchCancelCallback(self, cb):
         self.touch_cancel_cb = cb
 
+    def SetButtonTouchMoveCallback(self, cb):
+        self.touch_move_cb = cb
+
     def SetButtonTouchMoveInCallback(self, cb):
         self.touch_move_in_cb = cb
 
@@ -408,6 +412,7 @@ class _MockBaseScreenNode(object):
             self._register_ctrl(target_path, "label")
         elif template_path.endswith((
             "/image_tmpl",
+            "/ore_smooth_image_tmpl",
             "/ore_glyph_tmpl",
             "/ore_pixel_glyph_tmpl",
             "/ore_smooth_glyph_tmpl",
@@ -434,6 +439,10 @@ class _MockBaseScreenNode(object):
             self._register_ctrl(target_path, "button")
             for st in ("default", "hover", "pressed"):
                 self._register_ctrl(target_path + "/" + st, "panel")
+                for part in ("top_bevel", "mid_fill", "bot_bevel"):
+                    if st == "default" and template_path.endswith("/ore_nav_unsel_tmpl") and part != "mid_fill":
+                        continue
+                    self._register_ctrl(target_path + "/" + st + "/" + part, "image")
             self._register_ctrl(target_path + "/content", "panel")
         elif template_path.endswith((
             "/input_tmpl",
@@ -471,7 +480,7 @@ class _MockBaseScreenNode(object):
         elif template_path.endswith("/paper_doll_tmpl"):
             self._register_ctrl(target_path, "paper_doll")
         elif template_path.endswith(("/scroll_tmpl", "/ore_scroll_tmpl", "/ore_scroll_mouse_tmpl", "/ore_scroll_touch_tmpl")):
-            self._register_ctrl(target_path, "panel")
+            self._register_ctrl(target_path, "scroll_view")
             if template_path.endswith("/ore_scroll_mouse_tmpl"):
                 branches = (("scroll_mouse", "stack_panel"),)
             elif template_path.endswith("/ore_scroll_touch_tmpl"):
@@ -491,7 +500,7 @@ class _MockBaseScreenNode(object):
                 if branch == "scroll_mouse":
                     trk = self._register_ctrl(m + "/bar_and_track/scroll_track", "image")
                     trk.sprite = "textures/pyreact_ore/skin/scroll_track"
-                    thb = self._register_ctrl(m + "/bar_and_track/scroll_box", "image")
+                    thb = self._register_ctrl(m + "/bar_and_track/stack_panel/panel/centered_panel/scroll_box/box/mouse_box", "image")
                     thb.sprite = "textures/pyreact_ore/skin/scroll_thumb_default"
                 self._register_ctrl(bg, "panel")
                 self._register_ctrl(vp, "panel")
@@ -516,7 +525,7 @@ class _MockBaseScreenNode(object):
 _INSTALLED = False
 
 
-def install_mock_modsdk(screen_size: Tuple[float, float] = (427.0, 240.0)):
+def install_mock_modsdk(screen_size: Tuple[float, float] = (427.0, 240.0), gui_scale: int = 3):
     """Install mock `mod.client.extraClientApi` and bind real `PyreactMC`."""
     global _INSTALLED
     if not _INSTALLED:
@@ -547,10 +556,11 @@ def install_mock_modsdk(screen_size: Tuple[float, float] = (427.0, 240.0)):
 
         class _MockGameComp(object):
             def GetScreenSize(self):
-                return screen_size
+                return extra_api.screen_size
 
             def GetScreenViewInfo(self):
-                return (int(screen_size[0] * 3), int(screen_size[1] * 3), 0, 0)
+                w, h = extra_api.screen_size
+                return (int(w * extra_api.gui_scale), int(h * extra_api.gui_scale), 0, 0)
 
             def IsTouchWithMouse(self):
                 return False
@@ -585,6 +595,8 @@ def install_mock_modsdk(screen_size: Tuple[float, float] = (427.0, 240.0)):
         sys.modules["mod"] = mod_pkg
         sys.modules["mod.client"] = client_pkg
         sys.modules["mod.client.extraClientApi"] = extra_api
+        extra_api.screen_size = screen_size
+        extra_api.gui_scale = gui_scale
 
         if str(PYREACT_ROOT) not in sys.path:
             sys.path.insert(0, str(PYREACT_ROOT))
@@ -596,6 +608,10 @@ def install_mock_modsdk(screen_size: Tuple[float, float] = (427.0, 240.0)):
         import oreui
         oreui.configure_pyreact(pyreact)
         _INSTALLED = True
+    else:
+        extra_api = sys.modules["mod.client.extraClientApi"]
+        extra_api.screen_size = screen_size
+        extra_api.gui_scale = gui_scale
 
     import pyreact
     return pyreact
@@ -604,8 +620,8 @@ def install_mock_modsdk(screen_size: Tuple[float, float] = (427.0, 240.0)):
 class OfflineRenderSession(object):
     """Mounts any Ore UI component on real PyreactMC reconciler + layout engine offline."""
 
-    def __init__(self, width: float = 427.0, height: float = 240.0):
-        self.pyreact = install_mock_modsdk((width, height))
+    def __init__(self, width: float = 427.0, height: float = 240.0, gui_scale: int = 3):
+        self.pyreact = install_mock_modsdk((width, height), gui_scale)
         self.width = float(width)
         self.height = float(height)
         self.host = self.pyreact.ScreenNode("test_ns", "test_screen", {})
@@ -669,6 +685,10 @@ class OfflineRenderSession(object):
         return [c for c in self.all_controls() if c.kind == "image"]
 
     def click_button(self, btn_control: MockControl) -> None:
+        if not btn_control.touch_enabled:
+            return
+        if btn_control.touch_down_cb is not None:
+            btn_control.touch_down_cb({"ButtonPath": btn_control.path})
         if btn_control.touch_up_cb is not None:
             btn_control.touch_up_cb({"ButtonPath": btn_control.path})
         else:

@@ -47,6 +47,14 @@ def is_runtime_event_ready():
     """Return `True` when host PyreactMC `runtime_init(system)` has initialized event hooks."""
     pr = get_pyreact()
     host_mod = getattr(pr, "host", None)
+    # PyreactMC stores the active client system in this slot.  The older
+    # `_RUNTIME_SYSTEM` name was never present in the shipped host module,
+    # which silently replaced every event hook with a no-op effect.
+    sys_slot = getattr(host_mod, "_RUNTIME_CLIENT_SYSTEM", None)
+    if sys_slot and sys_slot[0] is not None:
+        return True
+    # Some PyreactMC builds expose the active system only through the
+    # module-level slot.  Keep event hooks live across both host revisions.
     sys_slot = getattr(host_mod, "_RUNTIME_SYSTEM", None)
     return bool(sys_slot and sys_slot[0] is not None)
 

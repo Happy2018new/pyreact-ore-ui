@@ -20,6 +20,9 @@ from .metrics import are_animations_enabled
 from .pyreact_bridge import get_pyreact
 
 _PR = get_pyreact()
+_SmoothImage = type("ImagePrimitive", (_PR.primitives.ImagePrimitive,), {
+    "template_path": "/root/ore_smooth_image_tmpl",
+})()
 
 
 def resolve_asset_meta(src_or_id):
@@ -86,7 +89,8 @@ def OreImage(src, **props):
     loop = props.get("loop", True)
     style = props.get("style")
     meta = resolve_asset_meta(src)
-    nat_w, nat_h = meta["width"], meta["height"]
+    nat_w, nat_h = props.get("naturalSize") or (meta["width"], meta["height"])
+    image = _SmoothImage if props.get("smooth") else _PR.Image
     eff_w = width if width is not None else (style.get("width") if style else None)
     eff_h = height if height is not None else (style.get("height") if style else None)
     base_style = _PR.Style(
@@ -121,11 +125,11 @@ def OreImage(src, **props):
 
     if fit in ("contain", "cover") and isinstance(eff_w, (int, float)) and isinstance(eff_h, (int, float)) and nat_w and nat_h:
         ix, iy, iw, ih = compute_fit_box(eff_w, eff_h, nat_w, nat_h, fit=fit)
-        inner = _PR.Image(
+        inner = image(
             style=_PR.Style(position=_PR.Position.absolute, left=ix, top=iy, width=iw, height=ih),
             **img_kwargs
         )
         wrapper = NativeOreClipPanel if fit == "cover" else _PR.Panel
         return wrapper(style=base_style, children=inner)
 
-    return _PR.Image(style=base_style, **img_kwargs)
+    return image(style=base_style, **img_kwargs)

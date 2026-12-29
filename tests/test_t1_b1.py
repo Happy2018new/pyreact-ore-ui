@@ -16,6 +16,14 @@ def test_movable_type_chinese_and_punctuation():
     sess = OfflineRenderSession(427.0, 240.0)
     pr = sess.pyreact
     from oreui.components import OreCaption, OreHeading, OreLabel, OreText
+    from oreui.tokens.typography import layout_text
+
+    # Identical width at measurement and paint must retain the final glyph.
+    opts = dict(spacing=0.2, gui_scale=4, single_line=True, ellipsis=True)
+    full, widths = layout_text("4 个区块", 8, **opts)
+    assert layout_text("4 个区块", 8, width=widths[0], **opts) == (full, widths)
+    short, short_widths = layout_text("4 个区块", 8, width=widths[0] - 3, **opts)
+    assert short[-1][0] != full[-1][0] and short_widths[0] <= widths[0] - 3
 
     @pr.Component
     def TypographyDemo():

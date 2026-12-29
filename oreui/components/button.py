@@ -10,10 +10,14 @@ Implements Section 3.2 & 3.4.2 of `docs/STEP7_EXECUTION_PLAN.md`:
 """
 
 from ..core._button import NativeOrePressable
+from ..core._clip import NativeOreClipPanel
+from ..core._image import OreImage
 from ..core._skins import skin_image
+from ..core.metrics import get_gui_scale, snap_physical_px
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import palette_color, rgba_to_color
 from ..tokens.spacing import LAYOUT
+from ..tokens.typography import get_typography_spec, layout_text
 from ._utils import coerce_color, merge_style, normalize_children_list, split_container_style
 from .media import OreIcon
 from .typography import OreText
@@ -90,6 +94,23 @@ def _integer_icon_for_box(box_size):
     return 8.0
 
 
+def inline_label_width(label, variant):
+    spec = get_typography_spec(variant)
+    spacing = spec["letter_spacing"]
+    _, widths = layout_text(
+        label, spec["font_size"], spacing=spacing, font_family=spec["font_family"],
+        bold=spec["bold"], single_line=True, gui_scale=get_gui_scale(),
+    )
+    # Inline CSS boxes include the final letter spacing, unlike the ink run.
+    return widths[0] + spacing if label and widths else 0.0
+
+
+def _label_box(label, variant):
+    spec = get_typography_spec(variant)
+    width = inline_label_width(label, variant)
+    return pr.Style(width=snap_physical_px(width), height=spec["line_height"], flexShrink=1)
+
+
 def _build_button_inner(label, preset, ink_col, role, options):
     children = options.get("children", None)
     if children is not None:
@@ -105,20 +126,18 @@ def _build_button_inner(label, preset, ink_col, role, options):
     items = []
     icon = options.get("icon", None)
     trailing_icon = options.get("trailingIcon", None)
+    icon_style = options.get("iconStyle", None)
     icon_sz = float(int(round(float(options.get("iconSize", preset["icon_size"])))))
     if icon:
-        items.append(OreIcon(name=icon, size=icon_sz, color=ink_col))
+        items.append(OreIcon(name=icon, size=icon_sz, color=ink_col, style=icon_style))
     if label is not None and label != "":
-        items.append(
-            OreText(
-                content=label,
-                variant=variant,
-                color=ink_col,
-                align=pr.TextAlignment.center,
-                shadow=use_shadow,
-                singleLine=True,
-            )
+        text = OreText(
+            content=label, variant=variant, color=ink_col, align=pr.TextAlignment.center,
+            shadow=use_shadow, singleLine=True,
         )
+        if use_shadow:
+            text = NativeOreClipPanel(style=_label_box(label, variant), children=text)
+        items.append(text)
     if trailing_icon:
         items.append(OreIcon(name=trailing_icon, size=icon_sz, color=ink_col))
     return items
@@ -197,6 +216,7 @@ def SquareIconButton(icon=None, onClick=None, role="secondary", style=None, **op
         label="",
         onClick=onClick,
         role=effective_role,
+        skinPrefix=options.get("skinPrefix"),
         disabled=bool(options.get("disabled", False)),
         visualState=options.get("visualState", None),
         icon=icon,
@@ -214,6 +234,14 @@ def _header_icon_button(icon_name, on_click, style, options):
         palette_color("text_muted") if disabled
         else palette_color("text_dark" if light else "white")
     )
+    if icon_name == "ChevronLeft" and light and not disabled:
+        # The 8x16 asset includes a transparent row pair below the arrow.
+        icon = OreImage(src="hbui/arrowback", width=4.0, height=8.0, style=pr.Style(
+            position=pr.Position.absolute, left=(size - 4.0) / 2.0,
+            top=snap_physical_px((size - 7.0) / 2.0),
+        ))
+    else:
+        icon = OreIcon(name=icon_name, size=12.0, color=icon_col)
     skins = (
         {"default": "btn_header_default", "hover": "btn_header_hover", "pressed": "btn_header_pressed", "disabled": "btn_header_disabled"}
         if light else _TRANSPARENT_SKINS
@@ -233,7 +261,7 @@ def _header_icon_button(icon_name, on_click, style, options):
                 alignItems=pr.AlignItems.center,
                 justifyContent=pr.JustifyContent.center,
             ),
-            children=OreIcon(name=icon_name, size=12.0, color=icon_col),
+            children=icon,
         ),
     )
 
@@ -267,15 +295,16 @@ def HeaderActionButton(label="社交 (2)", icon="Friends", onClick=None, style=N
         children=pr.Panel(
             style=pr.Style(
                 height="100%",
-                paddingHorizontal=9.0,
+                paddingHorizontal=10.0,
                 flexDirection=pr.FlexDirection.row,
                 alignItems=pr.AlignItems.center,
                 justifyContent=pr.JustifyContent.center,
-                gap=3.0,
+                gap=2.0,
             ),
             children=[
                 OreIcon(name=icon, size=12.0, color=ink) if icon else None,
-                OreText(content=label, variant="button", color=ink, singleLine=True),
+                OreText(content=label, variant="button", color=ink, singleLine=True,
+                        style=_label_box(label, "button")),
             ],
         ),
     )

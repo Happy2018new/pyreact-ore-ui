@@ -48,6 +48,7 @@ LAYOUT = {
     "switch_width": 30.0,            # 6.0rem switch total width
     "switch_height": 16.0,           # 3.2rem switch total height (with protruding thumb)
     "switch_track_height": 14.0,     # 2.8rem switch recessed track height (y=2..16)
+    "switch_track_left": 1.0,        # 0.2rem margin inside the track's layout box
     "switch_thumb": 16.0,            # 3.2rem protruding 3D switch thumb (16x16)
     "checkbox_size": 12.0,           # 2.4rem checkbox square
     "radio_size": 12.0,              # 2.4rem diamond radio indicator

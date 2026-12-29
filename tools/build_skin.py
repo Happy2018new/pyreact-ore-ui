@@ -10,7 +10,10 @@ Verified directly against `http://127.0.0.1:4173/harness/` live DOM & 4x/2x pixe
 """
 from __future__ import annotations
 
+import base64
+import io
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -113,6 +116,15 @@ def _save_skin(
     }
 
 
+def _premul_over(dst, src):
+    """Quantize the source and destination contributions separately in RGBA8."""
+    alpha = int(src[3] * 255 + 0.5)
+    return tuple(
+        (c * alpha + 127) // 255 + (d * (255 - alpha) + 127) // 255
+        for c, d in zip(src[:3], dst[:3])
+    ) + (255,)
+
+
 def _make_3d_button_skin(
     fill_rgb: Tuple[int, int, int],
     spec_top_rgba: Tuple[int, int, int, float],
@@ -152,10 +164,10 @@ def _make_3d_button_skin(
     bot_border_y = h - 1
     face_bot_y = bot_border_y - lip_h - 1
 
-    top_col = _blend_over(fill_rgb, spec_top_rgba[:3], spec_top_rgba[3])
-    bot_col = _blend_over(fill_rgb, spec_bot_rgba[:3], spec_bot_rgba[3])
+    top_col = _premul_over(fill_rgb, spec_top_rgba)
+    bot_col = _premul_over(fill_rgb, spec_bot_rgba)
     # Exact Cohtml double-border corner intersection: top/left + right/bottom half-alpha overlap
-    corner_col = _blend_over(top_col[:3], spec_bot_rgba[:3], spec_bot_rgba[3])
+    corner_col = _premul_over(top_col, spec_bot_rgba)
 
     # Outer border box
     draw.rectangle((0, top_y, w - 1, bot_border_y), fill=(*border_rgb, 255))
@@ -217,7 +229,30 @@ def _draw_thumb_16x16(
         draw.rectangle((ox + 1, face_bot + 1, ox + 14, bot_y - 1), fill=(*lip_rgb, 255))
 
 
-def _make_switch_30x16(checked: bool, state: str, hardcore: bool = False) -> Image.Image:
+@lru_cache(maxsize=2)
+def _fractional_heart(path: Path, fill: str) -> Image.Image:
+    """Rasterize the source icon in its 3x thumb, retaining the CSS bevel's antialiasing."""
+    from playwright.sync_api import sync_playwright
+
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        # The fractional 20 -> 30 texel mapping depends on tile coordinates
+        # and on the two-tone border in the same raster pass. Use the General
+        # tab's 3x source geometry, with no game or reference frames as input.
+        page = browser.new_page(viewport={"width": 1500, "height": 840})
+        page.set_content(f"""<!DOCTYPE html><style>
+            body{{position:absolute;left:1377px;top:639px;margin:0;box-sizing:border-box;
+                  width:48px;height:48px;background:{fill};border:3px solid #58585a;
+                  border-bottom:9px solid #8c8d90}}
+            img{{position:absolute;left:6px;top:3px;width:30px;height:30px;image-rendering:pixelated}}</style>
+            <img src="data:image/png;base64,{data}">""")
+        png = page.screenshot()
+        browser.close()
+    return Image.open(io.BytesIO(png)).crop((1386, 645, 1416, 675)).convert("RGBA")
+
+
+def _make_switch_30x16(checked: bool, state: str, hardcore: bool = False, scale: int = 1) -> Image.Image:
     """Build exact 30x16 Bedrock 1.26.71 OreSwitch sprite (14px track at y=2..15 + 16x16 protruding thumb)."""
     im = Image.new("RGBA", (30, 16), (72, 73, 74, 0))
     draw = ImageDraw.Draw(im)
@@ -228,32 +263,31 @@ def _make_switch_30x16(checked: bool, state: str, hardcore: bool = False) -> Ima
         on_rgb = (145, 72, 72) if disabled else (202, 54, 54)
     else:
         # Verified 1:1 on Official 1.26.71: ON hover/pressed keeps bright (60,133,39) track; only thumb darkens!
-        on_rgb = (98, 128, 90) if disabled else (60, 133, 39)
+        on_rgb = (177, 178, 181) if disabled else (60, 133, 39)
     # Verified 1:1 on Official 1.26.71: disabled OFF right track is light grey (177,178,181); hover keeps (140,141,144)!
     off_rgb = (177, 178, 181) if disabled else (140, 141, 144)
 
+    # Chromium quantizes the 10% white highlight to 8-bit alpha before
+    # compositing, including the second pass at the two bevel corners.
+    lower_alpha = 26 / 255
     # Outer 30x14 track border at y = 2..15
     draw.rectangle((0, 2, 29, 15), fill=(*border_rgb, 255))
     # Left half (x = 1..14, y = 3..14): active green / hardcore red
     draw.rectangle((1, 3, 14, 14), fill=(*on_rgb, 255))
     if not disabled:
         on_top = _blend_over(on_rgb, (255, 255, 255), 0.2)
-        on_bot = _blend_over(on_rgb, (255, 255, 255), 0.1)
-        on_cor = _blend_over(on_top[:3], (255, 255, 255), 0.1)
+        on_bot = _blend_over(on_rgb, (255, 255, 255), lower_alpha)
+        on_cor = _blend_over(on_top[:3], (255, 255, 255), lower_alpha)
         draw.line((1, 3, 14, 3), fill=on_top)
         draw.line((1, 3, 1, 14), fill=on_top)
         draw.line((1, 14, 14, 14), fill=on_bot)
         draw.point((1, 14), fill=on_cor)
-    # Crisp 1x6 white 'I' glyph centered in left half (x=7, y=6..11)
-    i_col = (220, 222, 226, 255) if disabled else (255, 255, 255, 255)
-    draw.line((7, 6, 7, 11), fill=i_col)
-
     # Right half (x = 15..28, y = 3..14): off grey
     draw.rectangle((15, 3, 28, 14), fill=(*off_rgb, 255))
     if not disabled:
         off_top = _blend_over(off_rgb, (255, 255, 255), 0.2)
-        off_bot = _blend_over(off_rgb, (255, 255, 255), 0.1)
-        off_cor = _blend_over(off_top[:3], (255, 255, 255), 0.1)
+        off_bot = _blend_over(off_rgb, (255, 255, 255), lower_alpha)
+        off_cor = _blend_over(off_top[:3], (255, 255, 255), lower_alpha)
         draw.line((15, 3, 28, 3), fill=off_top)
         draw.line((28, 3, 28, 14), fill=off_bot)
         draw.line((15, 14, 28, 14), fill=off_bot)
@@ -267,17 +301,134 @@ def _make_switch_30x16(checked: bool, state: str, hardcore: bool = False) -> Ima
 
     # Protruding 16x16 3D thumb at x=14 (ON) or x=0 (OFF), y=0..15 (does NOT sink on press in 1.26.71)
     _draw_thumb_16x16(im, 14 if checked else 0, 0, state, sink_on_press=False)
+    if scale > 1:
+        im = im.resize((30 * scale, 16 * scale), Image.Resampling.NEAREST)
+    assets = SKIN_DIR.parent / "hbui"
+    if checked:
+        # onImage is 8x42. Its last scanline includes partial alpha at 4x.
+        with Image.open(assets / "gameplay-onimage.png") as src:
+            mark = src.convert("RGBA").resize((scale, 6 * scale), Image.Resampling.NEAREST)
+        if disabled:
+            alpha = np.asarray(mark.getchannel("A"), dtype=np.int32)[:, :, None]
+            shade = (102 * alpha + 127) // 255 + (177 * (255 - alpha) + 127) // 255
+            mark = Image.fromarray(np.repeat(shade, 3, axis=2).astype(np.uint8)).convert("RGBA")
+        im.alpha_composite(mark, (7 * scale, 6 * scale))
+    if hardcore:
+        heart = "hardcore-heart.png" if checked else "hardcore-heart-engraved.png"
+        if scale == 3:
+            mark = _fractional_heart(assets / heart, "#d0d1d4" if state == "default" else "#b1b2b5")
+        else:
+            with Image.open(assets / heart) as src:
+                mark = src.convert("RGBA").resize((10 * scale, 10 * scale), Image.Resampling.NEAREST)
+        im.alpha_composite(mark, ((17 if checked else 3) * scale, 2 * scale))
     return im
+
+
+def generate_modal_menu_skins() -> None:
+    # ModalMenu uses neutral60 interactive colors, shared 1px horizontal borders.
+    for state, rgb in (
+        ("default", (88, 88, 90)), ("hover", (72, 73, 74)),
+        ("pressed", (49, 50, 51)), ("disabled", (72, 73, 74)),
+    ):
+        image = Image.new("RGBA", (4, 4), (*rgb, 255))
+        draw = ImageDraw.Draw(image)
+        draw.line([(0, 3), (0, 0), (3, 0), (3, 3)], fill=(140, 141, 144, 255))
+        _save_skin("modal_option_" + state, image, slices=(1, 1, 1, 1))
+
+
+def _navigation_gradient(fill: Tuple[int, int, int]) -> Image.Image:
+    """Bake the ordered rounding of the neutral80 CSS gradient in physical texels.
+
+    Use two periods separated by a raster tile edge. The two-pixel overlap
+    advances the phase by six modulo eight. The second half stores the bevels
+    at the same physical resolution, including the half-pixel split at 3x.
+    """
+    pattern = Image.new("RGBA", (1024, 512), (*fill, 255))
+    dim = tuple(c - 1 for c in fill)
+    draw = ImageDraw.Draw(pattern)
+    for start, stop in ((0, 126), (134, 246)):
+        for y in range(start, stop, 8):
+            draw.point([(x, y) for x in range(0, pattern.width, 4)], fill=(*dim, 255))
+    for bottom, colors in enumerate((((29, 30, 31), (43, 44, 44)), ((91, 92, 92), (70, 71, 72)))):
+        for split in (1, 2):
+            for dim_row in range(-1, 4):
+                y = 256 + 64 * bottom + 32 * (split - 1) + 4 * (dim_row + 1)
+                draw.rectangle((0, y, pattern.width - 1, y + 3), fill=(*colors[1], 255))
+                draw.rectangle((0, y, pattern.width - 1, y + split - 1), fill=(*colors[0], 255))
+                if dim_row >= 0 and (dim_row < split) == bool(bottom):
+                    shade = (90, 91, 92) if bottom else (43, 43, 44)
+                    draw.point([(x, y + dim_row) for x in range(0, pattern.width, 4)], fill=(*shade, 255))
+    return pattern
+
+
+def _radio_markup(scale: int, selected: bool, state: str):
+    face = "#3c8527" if selected else "#8c8d90"
+    border = "#1e1e1f"
+    if state == "hover":
+        face = "#2a641c" if selected else "#b1b2b5"
+    elif state == "pressed":
+        face = "#1d4d13" if selected else "#58585a"
+    elif state == "disabled":
+        face = "#b1b2b5"
+        border = "#58585a" if selected else "#8c8d90"
+    marker = "<span><i></i><i></i></span>" if selected else ""
+    return f"""<!DOCTYPE html><style>
+        html{{font-size:{scale}px}}
+        *{{box-sizing:border-box;margin:0}}
+        body{{display:grid;place-items:center;width:100vw;height:100vh;background:#48494a}}
+        main{{position:relative;display:grid;place-items:center;
+              width:10rem;height:10rem;background:{face};border:1rem solid {border};transform:rotate(45deg)}}
+        div{{position:absolute;inset:0;border-style:solid;
+             border-color:rgba(255,255,255,.2) rgba(255,255,255,.1) rgba(255,255,255,.1) rgba(255,255,255,.2)}}
+        div:first-child{{border-width:1rem 0 0 1rem}}
+        div:nth-child(2){{border-width:0 1rem 1rem 0}}
+        span{{display:flex;position:relative;background:white}}
+        i{{width:2rem;height:4rem;border-top:2rem solid white;border-bottom:2rem solid #e6e8eb}}
+        i+i{{border-color:#e6e8eb transparent #d0d1d4}}
+    </style><main><div></div><div></div>{marker}</main>"""
+
+
+def _settings_radio_skins():
+    """Rasterize the transformed radio and its bevels on the Settings surface."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        page = browser.new_page()
+        for scale in (2, 3, 4):
+            page.set_viewport_size(dict(width=16 * scale, height=16 * scale))
+            for checked, suffix in ((True, "on"), (False, "off")):
+                for state in ("default", "hover", "pressed", "disabled"):
+                    page.set_content(_radio_markup(scale, checked, state))
+                    sprite = Image.open(io.BytesIO(page.screenshot())).convert("RGBA")
+                    _save_skin(f"settings_radio_{suffix}_{scale}x_{state}", sprite, slices=None)
+        browser.close()
 
 
 def generate_all_skins() -> Dict[str, Dict[str, object]]:
     SKIN_SLICES_MANIFEST.clear()
+    _settings_radio_skins()
+    # Chromium rounds the premultiplied foreground and background separately.
+    for mode in ("crosshair", "joystick", "dpad"):
+        with Image.open(SKIN_DIR.parent / "hbui" / f"control_mode_{mode}.png") as preview:
+            pixels = np.asarray(preview.convert("RGBA"), dtype=np.int32)
+        alpha = pixels[:, :, 3:]
+        foreground = (pixels[:, :, :3] * alpha + 127) // 255
+        background = (np.array([72, 73, 74]) * (255 - alpha) + 127) // 255
+        image = Image.fromarray((foreground + background).astype(np.uint8)).convert("RGBA")
+        _save_skin(f"settings_preview_{mode}", image)
 
     # 0. Transparent utility sprite
     _save_skin("transparent", Image.new("RGBA", (4, 4), (255, 255, 255, 0)), slices=(1, 1, 1, 1))
 
     # 1. Semantic 3D Buttons (16x16, unpressed slices=(2,2,2,4), pressed slices=(2,2,4,2))
     button_palettes = {
+        "btn_settings": {
+            "default": ((208, 209, 212), (255, 255, 255, 0.4), (255, 255, 255, 0.4), (88, 88, 90), (0, 0, 0), False),
+            "hover": ((177, 178, 181), (255, 255, 255, 0.8), (255, 255, 255, 0.6), (88, 88, 90), (0, 0, 0), False),
+            "pressed": ((177, 178, 181), (255, 255, 255, 0.8), (255, 255, 255, 0.6), (88, 88, 90), (0, 0, 0), True),
+            "disabled": ((177, 178, 181), (255, 255, 255, 0), (255, 255, 255, 0), (140, 141, 144), (88, 88, 90), False),
+        },
         "btn_primary": {
             "default": ((60, 133, 39), (255, 255, 255, 0.2), (255, 255, 255, 0.1), (29, 77, 19), (30, 30, 31), False),
             "hover": ((42, 100, 28), (255, 255, 255, 0.4), (255, 255, 255, 0.3), (29, 77, 19), (30, 30, 31), False),
@@ -315,6 +466,22 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
             sl = (2, 2, 4, 2) if is_pressed else (2, 2, 2, 4)
             _save_skin(f"{prefix}_{st_name}", im, slices=sl)
 
+    for state, (fill, _, _, lip, border, _) in button_palettes["btn_neutral"].items():
+        im = _make_3d_button_skin(
+            fill, (255, 255, 255, 0.10), (0, 0, 0, 0.30), lip, border,
+            pressed=True, sink_top_px=0,
+        )
+        _save_skin("btn_flat_neutral_" + state, im, slices=(2, 2, 2, 2))
+
+    # Flat pack accordion headers use the neutral-80 face and neutral-100 edge.
+    for name, rgb in (("default", (49, 50, 51)), ("hover", (72, 73, 74)), ("pressed", (36, 36, 37))):
+        im = Image.new("RGBA", (8, 8), (30, 30, 31, 255))
+        draw = ImageDraw.Draw(im)
+        draw.rectangle((1, 1, 6, 6), fill=(*rgb, 255))
+        draw.line((1, 1, 6, 1), fill=_blend_over(rgb, (255, 255, 255), 0.10))
+        draw.line((1, 6, 6, 6), fill=_blend_over(rgb, (0, 0, 0), 0.30))
+        _save_skin("btn_dark_" + name, im, slices=(2, 2, 2, 2))
+
     # Header flat feedback buttons (Back `<` & Social `社交 (2)` on `#e6e8eb` bar)
     for st_name, rgba in (
         ("default", (230, 232, 235, 0)),
@@ -329,28 +496,24 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         ("default", (208, 209, 212), 0.6, 0.4, False),
         ("hover", (177, 178, 181), 0.8, 0.6, False),
         ("pressed", (177, 178, 181), 0.8, 0.6, True),
-        ("disabled", (177, 178, 181), 0.35, 0.2, False),
+        ("disabled", (177, 178, 181), 0.0, 0.0, False),
     ):
         brd = (88, 88, 90) if st_name == "disabled" else (30, 30, 31)
-        im = _make_3d_button_skin(fill_c, (255, 255, 255, st_a), (255, 255, 255, sb_a), (88, 88, 90), brd, pressed=is_pressed)
+        lip = (140, 141, 144) if st_name == "disabled" else (88, 88, 90)
+        im = _make_3d_button_skin(fill_c, (255, 255, 255, st_a), (255, 255, 255, sb_a), lip, brd, pressed=is_pressed)
         _save_skin(f"segment_{st_name}", im, slices=(2, 2, 4, 2) if is_pressed else (2, 2, 2, 4))
 
     for st_name, fill_c, st_a, sb_a, brd_c in (
         ("default", (60, 133, 39), 0.20, 0.10, (30, 30, 31)),
         ("hover", (42, 100, 28), 0.40, 0.30, (30, 30, 31)),
         ("pressed", (29, 77, 19), 0.30, 0.20, (30, 30, 31)),
-        ("disabled", (177, 178, 181), 0.35, 0.20, (88, 88, 90)),
+        ("disabled", (177, 178, 181), 0.0, 0.0, (88, 88, 90)),
     ):
         # Selected segment sits at marginTop=2.0 (h=28px) with flat green face & 1px dark border
-        im = Image.new("RGBA", (16, 16), (*brd_c, 255))
-        d = ImageDraw.Draw(im)
-        d.rectangle((1, 1, 14, 14), fill=(*fill_c, 255))
-        top_bev = _blend_over(fill_c, (255, 255, 255), st_a)
-        bot_bev = _blend_over(fill_c, (255, 255, 255), sb_a)
-        d.line((1, 1, 14, 1), fill=top_bev)
-        d.line((1, 1, 1, 14), fill=top_bev)
-        d.line((1, 14, 14, 14), fill=bot_bev)
-        d.line((14, 2, 14, 14), fill=bot_bev)
+        im = _make_3d_button_skin(
+            fill_c, (255, 255, 255, st_a), (255, 255, 255, sb_a), fill_c, brd_c,
+            pressed=True, sink_top_px=0,
+        )
         _save_skin(f"segment_selected_{st_name}", im, slices=(2, 2, 2, 2))
 
     # Top-level TabBar (Play screen `世界 (6)` / `Realms` / `服务器`)
@@ -380,16 +543,15 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         d.line((1, 1, 14, 1), fill=_blend_over(fill_c, (0, 0, 0), 0.35))
         _save_skin(f"tab_{st_name}", im, slices=(2, 2, 2, 2))
 
-    # 3. SideMenu Renoir Half-Border Centerline Strips (1x2 texels mapped to 1.0 logical px height = 2x0.5 logical px!)
+    # 3. A center sample belongs to the first half of the bevel. An odd source
+    # height keeps this rule at 3x and splits evenly at 2x and 4x.
     parent_dark = (49, 50, 51)     # #313233 sidebar background
     sel_fill = (72, 73, 74)        # #48494a selected/hovered row background
     prs_fill = (36, 36, 37)        # #242425 pressed row background
 
     def _save_2row_strip(name: str, row0: Tuple[int, int, int, int], row1: Tuple[int, int, int, int]) -> None:
-        im = Image.new("RGBA", (4, 2))
-        d = ImageDraw.Draw(im)
-        d.line((0, 0, 3, 0), fill=row0)
-        d.line((0, 1, 3, 1), fill=row1)
+        im = Image.new("RGBA", (4, 9), row1)
+        ImageDraw.Draw(im).rectangle((0, 0, 3, 4), fill=row0)
         _save_skin(name, im, slices=None)
 
     # Selected & Hovered on SideMenu: top bevel = rgba(0,0,0,0.4) (outer on #313233, inner on #48494a)
@@ -401,8 +563,8 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     )
     _save_2row_strip(
         "nav_selected_bottom",
-        _blend_over(sel_fill, (255, 255, 255), 0.1),
-        _blend_over(parent_dark, (255, 255, 255), 0.1),
+        (91, 92, 92, 255),
+        (70, 71, 72, 255),
     )
     _save_2row_strip(
         "nav_hover_top",
@@ -426,6 +588,7 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     )
     _save_skin("nav_fill_default", Image.new("RGBA", (4, 4), (*parent_dark, 0)), slices=None)
     _save_skin("nav_fill_selected", Image.new("RGBA", (4, 4), (*sel_fill, 255)), slices=None)
+    _save_skin("nav_gradient", _navigation_gradient(sel_fill), slices=None)
     _save_skin("nav_fill_hover", Image.new("RGBA", (4, 4), (*sel_fill, 255)), slices=None)
     _save_skin("nav_fill_pressed", Image.new("RGBA", (4, 4), (*prs_fill, 255)), slices=None)
 
@@ -433,8 +596,11 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     for st in ("default", "hover", "pressed", "disabled"):
         _save_skin(f"switch_on_{st}", _make_switch_30x16(True, st, hardcore=False), slices=None)
         _save_skin(f"switch_off_{st}", _make_switch_30x16(False, st, hardcore=False), slices=None)
-        _save_skin(f"hardcore_switch_on_{st}", _make_switch_30x16(True, st, hardcore=True), slices=None)
-        _save_skin(f"hardcore_switch_off_{st}", _make_switch_30x16(False, st, hardcore=True), slices=None)
+        _save_skin(f"switch_on_4x_{st}", _make_switch_30x16(True, st, scale=4), slices=None)
+        for scale in (2, 3, 4):
+            for checked, suffix in ((True, "on"), (False, "off")):
+                skin = _make_switch_30x16(checked, st, hardcore=True, scale=scale)
+                _save_skin(f"hardcore_switch_{suffix}_{scale}x_{st}", skin, slices=None)
 
     # 5. Checkbox (12x12) & Diamond Radio (12x12)
     for checked in (False, True):
@@ -474,38 +640,41 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
             _save_skin(f"radio_{'on' if checked else 'off'}_{st}", rim, slices=None)
 
     # 6. OreSlider skins (6px tall track & progress + 16x16 protruding 3D thumb + ticks)
-    for suffix, fill_c, brd_c, inset_dark in (
-        ("", (72, 73, 74), (30, 30, 31), 0.35),
-        ("_hover", (88, 88, 90), (30, 30, 31), 0.30),
-        ("_disabled", (88, 88, 90), (88, 88, 90), 0.15),
-    ):
-        trk = Image.new("RGBA", (12, 6), (*brd_c, 255))
-        td = ImageDraw.Draw(trk)
-        td.rectangle((1, 1, 10, 4), fill=(*fill_c, 255))
-        td.line((1, 1, 10, 1), fill=_blend_over(fill_c, (0, 0, 0), inset_dark))
-        _save_skin(f"track{suffix}", trk, slices=(2, 2, 2, 2))
+    # The neutral and progress layers keep their original fills while the
+    # handle is hovered. Two independent highlights overlap at opposite corners.
+    for name, fill in (("track", (140, 141, 144)), ("progress", (60, 133, 39))):
+        bar = Image.new("RGBA", (12, 6), (30, 30, 31, 255))
+        draw = ImageDraw.Draw(bar)
+        top = _blend_over(fill, (255, 255, 255), 0.2)
+        bottom = _blend_over(fill, (255, 255, 255), 26 / 255)
+        corner = _blend_over(top[:3], (255, 255, 255), 26 / 255)
+        draw.rectangle((1, 1, 10, 4), fill=(*fill, 255))
+        draw.line((1, 1, 10, 1), fill=top)
+        draw.line((1, 1, 1, 4), fill=top)
+        draw.line((1, 4, 10, 4), fill=bottom)
+        draw.line((10, 1, 10, 4), fill=bottom)
+        draw.point((1, 4), fill=corner)
+        draw.point((10, 1), fill=corner)
+        for suffix in ("", "_hover"):
+            _save_skin(name + suffix, bar, slices=(2, 2, 2, 2))
 
-    for suffix, fill_c, brd_c in (
-        ("", (60, 133, 39), (30, 30, 31)),
-        ("_hover", (42, 100, 28), (30, 30, 31)),
-        ("_disabled", (98, 128, 90), (88, 88, 90)),
-    ):
-        prg = Image.new("RGBA", (12, 6), (*brd_c, 255))
-        pd = ImageDraw.Draw(prg)
-        pd.rectangle((1, 1, 10, 4), fill=(*fill_c, 255))
-        pd.line((1, 1, 10, 1), fill=_blend_over(fill_c, (255, 255, 255), 0.2))
-        pd.line((1, 1, 1, 4), fill=_blend_over(fill_c, (255, 255, 255), 0.2))
-        pd.line((1, 4, 10, 4), fill=_blend_over(fill_c, (255, 255, 255), 0.1))
-        pd.line((10, 1, 10, 4), fill=_blend_over(fill_c, (255, 255, 255), 0.1))
-        _save_skin(f"progress{suffix}", prg, slices=(2, 2, 2, 2))
-
+    disabled = Image.new("RGBA", (12, 6), (88, 88, 90, 255))
+    ImageDraw.Draw(disabled).line((1, 1, 10, 1), fill=_blend_over((88, 88, 90), (0, 0, 0), 0.15))
+    _save_skin("track_disabled", disabled, slices=(2, 2, 2, 2))
+    fill = (98, 128, 90)
+    progress = Image.new("RGBA", (12, 6), (88, 88, 90, 255))
+    draw = ImageDraw.Draw(progress)
+    draw.rectangle((1, 1, 10, 4), fill=(*fill, 255))
+    draw.line((1, 4, 1, 1, 10, 1), fill=_blend_over(fill, (255, 255, 255), 0.2))
+    draw.line((1, 4, 10, 4, 10, 1), fill=_blend_over(fill, (255, 255, 255), 0.1))
+    _save_skin("progress_disabled", progress, slices=(2, 2, 2, 2))
     for st in ("default", "hover", "pressed", "disabled"):
         tim = Image.new("RGBA", (16, 16), (208, 209, 212, 0))
         _draw_thumb_16x16(tim, 0, 0, st)
         _save_skin(f"thumb_{st}", tim, slices=(2, 2, 4, 2) if st == "pressed" else (2, 2, 2, 4))
 
     _save_skin("step_active", Image.new("RGBA", (2, 4), (29, 77, 19, 255)), slices=None)
-    _save_skin("step_inactive", Image.new("RGBA", (2, 4), (49, 50, 51, 255)), slices=None)
+    _save_skin("step_inactive", Image.new("RGBA", (1, 4), (30, 30, 31, 255)), slices=None)
     _save_skin("step_disabled", Image.new("RGBA", (2, 4), (114, 115, 118, 255)), slices=None)
 
     # 7. Recessed Input / SearchBar skins (`baseTextField` 2px top recessed inner shadow; 1.26.71 hover keeps #313233!)
@@ -533,8 +702,9 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     _save_skin("header_bar", hdr, slices=(1, 1, 1, 3))
 
     # Header right divider (1px dark #a1a2a4 + 1px white #ffffff — verified 1:1 on Official 1.26.71!)
-    hdiv = Image.new("RGBA", (2, 8), (255, 255, 255, 255))
-    ImageDraw.Draw(hdiv).line((0, 0, 0, 7), fill=(161, 162, 164, 255))
+    hdiv = Image.new("RGBA", (2, 22), (255, 255, 255, 255))
+    ImageDraw.Draw(hdiv).line((0, 0, 0, 20), fill=(161, 162, 164, 255))
+    hdiv.putpixel((0, 21), (180, 181, 182, 255))
     _save_skin("header_divider", hdiv, slices=None)
 
     # OptionPanel 2px groove divider (top #333334 dark, bottom #5a5b5c light)
@@ -546,9 +716,9 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     # Right-pane fixed top 12.5% black shadow strip
     _save_skin("content_top_shadow", Image.new("RGBA", (4, 2), (0, 0, 0, 32)), slices=None)
 
-    # Scrollbar track (6px wide column with centered 2px rgba(255,255,255,22) rail -> #58585a over #48494a)
+    # qp uses an opaque neutral60 rail over either column.
     strk = Image.new("RGBA", (6, 12), (255, 255, 255, 0))
-    ImageDraw.Draw(strk).rectangle((2, 0, 3, 11), fill=(255, 255, 255, 22))
+    ImageDraw.Draw(strk).rectangle((2, 0, 3, 11), fill=(88, 88, 90, 255))
     _save_skin("scroll_track", strk, slices=(2, 2, 2, 2))
 
     for st_name, fill_c in (
@@ -565,10 +735,14 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         sd.line((1, 1, 4, 1), fill=top_spec)
         sd.line((1, 1, 1, 9), fill=top_spec)
         sd.line((4, 2, 4, 9), fill=right_spec)
-        sd.rectangle((1, 10, 4, 11), fill=(140, 141, 144, 255))
+        sd.line((1, 9, 4, 9), fill=right_spec)
+        corner = _blend_over(top_spec[:3], (255, 255, 255), 0.40)
+        sd.point((4, 1), fill=corner)
+        sd.point((1, 9), fill=corner)
+        sd.rectangle((1, 10, 4, 11), fill=(88, 88, 90, 255))
         # Full-width 20% black drop shadow below thumb
         sd.line((0, 13, 5, 13), fill=(0, 0, 0, 51))
-        _save_skin(f"scroll_thumb_{st_name}", sth, slices=(2, 2, 2, 4))
+        _save_skin(f"scroll_thumb_{st_name}", sth, slices=(2, 2, 2, 5))
 
     # 9. Cards, Modal, Dropdown Menu & Gameplay / DDUI / Editor Containers
     # Raised Dark Card / Option Card / Dropdown Menu (1px #1e1e1f border + #48494a fill + subtle top highlight)
@@ -667,6 +841,7 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     ImageDraw.Draw(ep).rectangle((1, 1, 10, 10), fill=(49, 50, 51, 255))
     _save_skin("editor_panel_dark", ep, slices=(2, 2, 2, 2))
 
+    generate_modal_menu_skins()
     return dict(SKIN_SLICES_MANIFEST)
 
 
@@ -717,6 +892,9 @@ def _build_scroll_branch(is_touch: bool) -> dict:
     return {
         "size": "$scrolling_pane_size",
         "offset": "$scrolling_pane_offset",
+        "$scroll_size": [6, "100%"],
+        "$scroll_bar_left_padding_size": [0, 0],
+        "$scroll_bar_right_padding_size": [0, 0],
         "$scroll_track_image_control": f"{NS}.scroll_track",
         "$scroll_box_mouse_image_control": f"{NS}.scroll_thumb_default",
         "controls": [
@@ -964,6 +1142,7 @@ def build_oreui_json() -> dict:
             "uv_size": [1, 1],
         },
         "glyph@OreUI.smooth_glyph": {},
+        "smooth_image@PyreactBase.image": {"bilinear": True},
         "field_text": {
             "type": "panel",
             "anchor_from": "top_left",
@@ -1048,8 +1227,11 @@ def build_oreui_json() -> dict:
                 },
             ],
         },
-        "scroll_track": _patch_img("scroll_track", slices=(2, 2, 2, 2)),
-        "scroll_thumb_default": _patch_img("scroll_thumb_default", slices=(2, 2, 2, 4)),
+        "scroll_track": _patch_img("scroll_track", size=("100%", "100% - 8px"), slices=(2, 2, 2, 2)),
+        "scroll_thumb_default": dict(
+            _patch_img("scroll_thumb_default", size=("100%", "100% - 7px"), slices=(2, 2, 2, 5)),
+            anchor_from="top_left", anchor_to="top_left", offset=[0, 4],
+        ),
         "scroll@PyreactBase.scrollBase": {
             "controls": [
                 {"scroll_touch@common.scrolling_panel_base": auto_touch},
@@ -1146,22 +1328,24 @@ def build_oreui_json() -> dict:
                 {"slider_bar_hover@OreUI.slider_bar_hover": {}},
             ],
         },
+        # 3.11 common.text_edit_box hardcodes focus_enabled. A $focus_enabled
+        # variable alone leaves the first offscreen edit box auto-focused.
         "input@PyreactBase.input": {
-            "$focus_enabled": False,
+            "focus_enabled": False,
             "$place_holder_text": "",
             "max_length": 512,
             "enabled_newline": False,
             "controls": _build_input_controls(search=False, multiline=False, readonly=False),
         },
         "search_input@PyreactBase.input": {
-            "$focus_enabled": False,
+            "focus_enabled": False,
             "$place_holder_text": "",
             "max_length": 512,
             "enabled_newline": False,
             "controls": _build_input_controls(search=True, multiline=False, readonly=False),
         },
         "multiline_input@PyreactBase.input": {
-            "$focus_enabled": False,
+            "focus_enabled": False,
             "$place_holder_text": "",
             "max_length": 4096,
             "enabled_newline": True,
@@ -1184,6 +1368,7 @@ ROOT_TEMPLATE_ENTRIES: Tuple[str, ...] = (
     "ore_glyph_tmpl@OreUI.glyph",
     "ore_pixel_glyph_tmpl@OreUI.pixel_glyph",
     "ore_smooth_glyph_tmpl@OreUI.smooth_glyph",
+    "ore_smooth_image_tmpl@OreUI.smooth_image",
     "ore_field_text_tmpl@OreUI.field_text",
     "ore_clip_panel_tmpl@OreUI.clip_panel",
     "ore_pressable_tmpl@OreUI.pressable",

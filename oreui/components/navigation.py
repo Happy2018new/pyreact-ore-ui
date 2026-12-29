@@ -6,8 +6,7 @@ Implements Sections 3.2, 3.4.2, 3.6.2 of `docs/STEP7_EXECUTION_PLAN.md`:
   - `OreNavigationBar`: `24.0`px `header_bar` (`22px` `#e6e8eb` face + `2px` `#b1b2b5` lip),
     `20x20` `<` BackButton at `(1, 1)`, centered `10px` `Minecraft Ten v2` title at `y=5`,
     and optional right `HeaderActionButton` (`社交 (2)` + `2px` `header_divider`).
-  - `OreSideMenu`: ZERO green left stripe and ZERO indented dividers! Uses `NativeOreNavSelected`
-    / `NativeOreNavUnselected` Renoir centerline 2-row bevel skins, `24px` row height, `8px`
+  - `OreSideMenu`: Uses a stable native button with switchable 2-row bevel skins, `24px` row height, `8px`
     horizontal padding, `12x12` integer icon + `4px` gap, and full-width `2px` `section_divider`
     directly BELOW each `24px` section header!
   - `OreTabBar`: `NativeOreJoinedRow` with `-1px` shared-border overlap, `tab_selected` (`h=22px`,
@@ -19,7 +18,6 @@ from functools import partial
 
 from ..core._button import (
     NativeOreNavSelected,
-    NativeOreNavUnselected,
     NativeOrePressable,
 )
 from ..core._joined import NativeOreJoinedRow
@@ -28,11 +26,11 @@ from ..core.input_mode import is_touch_mode, use_input_mode
 from ..core.metrics import use_viewport
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import palette_color
-from ..tokens.spacing import LAYOUT
+from ..tokens.spacing import BREAKPOINTS, LAYOUT
 from ._utils import coerce_color, merge_style, normalize_children_list, to_text_str
 from .button import BackButton, CloseButton, HeaderActionButton, SquareIconButton
 from .containers import OreScrollView
-from .feedback import OreBadge, OreDivider
+from .feedback import OreBadge
 from .media import BevelBox, OreHighlightIcon, OreIcon, OreImage
 from .typography import OreCaption, OreEllipsisText, OreText
 
@@ -151,6 +149,7 @@ def OreTabBar(tabs=None, activeKey=None, onChange=None, style=None, **options):
         tab_els.append(_build_single_tab(norm, norm["key"] == activeKey, idx, onChange, options))
 
     joined = NativeOreJoinedRow(
+        seamRemainder=options.get("seamRemainder", 0.0),
         style=pr.Style(
             flexGrow=1,
             flexShrink=1,
@@ -162,6 +161,17 @@ def OreTabBar(tabs=None, activeKey=None, onChange=None, style=None, **options):
     )
 
     show_brackets = bool(options.get("showKeyHints", False)) and not is_touch_mode(options.get("inputMode", None))
+    if show_brackets and options.get("overlayHints"):
+        return pr.Panel(
+            style=merge_style(pr.Style(width="100%", flexDirection=pr.FlexDirection.row, flexShrink=0), style),
+            children=[
+                joined,
+                OreImage(textureId="hbui/bracketopen", style=pr.Style(
+                    position=pr.Position.absolute, left=-5.0, top=6.0, width=12.0, height=12.0, zIndex=3)),
+                OreImage(textureId="hbui/bracketclose", style=pr.Style(
+                    position=pr.Position.absolute, right=-5.0, top=6.0, width=12.0, height=12.0, zIndex=3)),
+            ],
+        )
     if not show_brackets:
         return pr.Panel(
             style=merge_style(pr.Style(width="100%", flexDirection=pr.FlexDirection.row, flexShrink=0), style),
@@ -249,7 +259,8 @@ def _normalize_sidemenu_sections(sections, items):
     return []
 
 
-def _build_sidemenu_item(item, is_active, on_select, key_id):
+@pr.Component
+def _SideMenuItem(item, is_active, on_select, key_id, icon_size, subpixel_y):
     item_key = item.get("key", item.get("id", key_id))
     label = to_text_str(item.get("label", item_key))
     icon_name = item.get("icon", None)
@@ -260,7 +271,7 @@ def _build_sidemenu_item(item, is_active, on_select, key_id):
 
     row_items = []
     if icon_name or icon_src:
-        row_items.append(OreHighlightIcon(name=icon_name, src=icon_src, size=12.0, selected=is_active))
+        row_items.append(OreHighlightIcon(name=icon_name, src=icon_src, size=icon_size, selected=is_active))
     row_items.append(
         OreEllipsisText(
             content=label,
@@ -272,9 +283,10 @@ def _build_sidemenu_item(item, is_active, on_select, key_id):
     if badge_count is not None and int(badge_count) > 0:
         row_items.append(OreBadge(count=badge_count, role="primary"))
 
-    prim = NativeOreNavSelected if is_active else NativeOreNavUnselected
-    return prim(
+    return NativeOreNavSelected(
         key=key_id,
+        selected=is_active,
+        subpixelY=subpixel_y,
         disabled=disabled,
         visualState=vstate,
         pressOffset=0.0,
@@ -295,12 +307,14 @@ def _build_sidemenu_item(item, is_active, on_select, key_id):
     )
 
 
-def _build_sidemenu_rows(sec_list, active_key, on_select):
+def _build_sidemenu_rows(sec_list, active_key, on_select, gui_scale, subpixel_y):
+    # Official .e17f6a4a953c3cf5fe2b uses 24 * --base1Scale in physical pixels.
+    icon_size = 24.0 * max(gui_scale // 2, 0.5) / gui_scale
     rows = []
     for s_idx, sec in enumerate(sec_list):
         sec_title = sec.get("title", None)
         if sec_title:
-            # Verified on `settings_acc_4x_pc.png`: 24px header (`7.0px` `#d0d1d4`) + full-width `2px` groove divider BELOW!
+            # The 40% black edge overlaps the last pixel of the heading.
             rows.append(
                 pr.Panel(
                     key="sm_hdr_" + str(s_idx),
@@ -320,17 +334,25 @@ def _build_sidemenu_rows(sec_list, active_key, on_select):
                     ),
                 )
             )
-            rows.append(OreDivider(key="sm_div_" + str(s_idx)))
-        for i_idx, item in enumerate(sec.get("items") or ()):
-            item_key = item.get("key", item.get("id", "i_%d_%d" % (s_idx, i_idx)))
             rows.append(
-                _build_sidemenu_item(
-                    item,
-                    item_key == active_key,
-                    on_select,
-                    "sm_item_%d_%d" % (s_idx, i_idx),
+                pr.Panel(
+                    key="sm_div_" + str(s_idx),
+                    style=pr.Style(width="100%", height=2.0, flexShrink=0),
+                    children=[
+                        pr.Image(color=pr.Color(29 / 255.0, 30 / 255.0, 31 / 255.0),
+                                 style=pr.Style(width="100%", height=1.0)),
+                        pr.Image(color=pr.Color(70 / 255.0, 71 / 255.0, 72 / 255.0),
+                                 style=pr.Style(width="100%", height=1.0)),
+                    ],
                 )
             )
+        for i_idx, item in enumerate(sec.get("items") or ()):
+            item_key = item.get("key", item.get("id", "i_%d_%d" % (s_idx, i_idx)))
+            key_id = "sm_item_%d_%d" % (s_idx, i_idx)
+            rows.append(_SideMenuItem(
+                key=key_id, key_id=key_id, item=item, is_active=item_key == active_key,
+                on_select=on_select, icon_size=icon_size, subpixel_y=subpixel_y,
+            ))
     return rows
 
 
@@ -350,7 +372,6 @@ def _build_sidemenu_card(inner_parts, min_h=None, margin_top=0.0, margin_right=0
         width="100%",
         minHeight=min_h,
         marginTop=margin_top,
-        padding=1.0,
         flexDirection=pr.FlexDirection.column,
         flexShrink=0,
     )
@@ -359,7 +380,7 @@ def _build_sidemenu_card(inner_parts, min_h=None, margin_top=0.0, margin_right=0
         children=[
             pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
             pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, zIndex=1)),
-            pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, zIndex=2), children=inner_parts),
+            pr.Panel(style=pr.Style(width="100%", padding=1.0, flexDirection=pr.FlexDirection.column, zIndex=2), children=inner_parts),
         ],
     )
     if margin_right > 0.0:
@@ -373,14 +394,15 @@ def OreSideMenu(sections=None, items=None, activeKey=None, onSelect=None, style=
     vp = use_viewport()
     live_mode = use_input_mode()
     touch = is_touch_mode(options.get("inputMode", live_mode))
-    wide_card = bool(options.get("wideCard", float(vp["safe_w"]) >= 500.0))
+    wide_card = bool(options.get("wideCard", vp["safe_w"] >= BREAKPOINTS["desktop"]))
 
     sec_list = _normalize_sidemenu_sections(sections, items)
     width = options.get("width", "100%")
     top_pad = float(options.get("paddingTop", 8.0 if options.get("header") is None else 4.0))
     list_panel = pr.Panel(
         style=pr.Style(width="100%", paddingTop=top_pad, paddingBottom=8.0, flexDirection=pr.FlexDirection.column, flexShrink=0),
-        children=_build_sidemenu_rows(sec_list, activeKey, onSelect),
+        children=_build_sidemenu_rows(sec_list, activeKey, onSelect, vp["gui_scale"],
+                                      options.get("subpixelY", 0.0)),
     )
     inner_parts = [options["header"]] if options.get("header") is not None else []
     inner_parts.append(list_panel)
@@ -400,16 +422,11 @@ def OreSideMenu(sections=None, items=None, activeKey=None, onSelect=None, style=
             ),
         )
 
+    # The border belongs to the scrolling card. The scrollbar spans the whole column.
+    card = _build_sidemenu_card(inner_parts, min_h=vp["safe_h"] - LAYOUT["header_height"])
     return pr.Panel(
         style=merge_style(pr.Style(width=width, height="100%", flexShrink=0), style),
-        children=[
-            pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
-            pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, zIndex=1)),
-            pr.Panel(
-                style=pr.Style(width="100%", height="100%", padding=1.0, flexDirection=pr.FlexDirection.column, zIndex=2),
-                children=_wrap_sidemenu_scroll(inner_parts, options),
-            ),
-        ],
+        children=_wrap_sidemenu_scroll(card, options),
     )
 
 

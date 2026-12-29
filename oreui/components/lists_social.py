@@ -21,7 +21,7 @@ from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import has_texture, palette_color, rgba_to_color
 from ..tokens.spacing import LAYOUT
 from ._utils import coerce_color, merge_style, normalize_children_list, to_text_str
-from .button import OreButton, SquareIconButton
+from .button import LinkButton, OreButton, SquareIconButton
 from .feedback import OreBadge, OreTag
 from .media import BevelBox, NineSlicePanel, OreGradient, OreIcon, OreImage
 from .typography import OreCaption, OreEllipsisText, OreHeading, OreText
@@ -35,6 +35,7 @@ __all__ = [
     "HeroMediaCard",
     "EmptyStateMessage",
     "ResourcePackRow",
+    "OreDragAndDrop",
     "FriendRow",
     "MarketplaceTile",
 ]
@@ -405,9 +406,198 @@ def EmptyStateMessage(title="", description="", ctaLabel=None, onCta=None, style
 # 5. ResourcePackRow, FriendRow & MarketplaceTile
 # =============================================================================
 
+def _drop_target(row_controls, args):
+    if "TouchPosX" not in args or "TouchPosY" not in args:
+        return None
+    x, y = args["TouchPosX"], args["TouchPosY"]
+    for item_id, control in row_controls.items():
+        if control is None or not control.GetVisible():
+            continue
+        left, top = control.GetGlobalPosition()
+        width, height = control.GetSize()
+        if left <= x < left + width and top <= y < top + height:
+            return item_id
+    return None
+
+
+def _bind_drop_row(controls, item_id, control):
+    if control is None:
+        controls.pop(item_id, None)
+    else:
+        controls[item_id] = control
+
+
+def _drag_handle(index, on_drag):
+    return NativeOrePressable(
+        key="drag_handle",
+        skinPrefix="tab_unselected", sound=None, pressOffset=0.0, onDrag=on_drag,
+        style=pr.Style(width=19.0, height=36.0, marginRight=-1.0, flexShrink=0),
+        children=pr.Panel(
+            style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.row,
+                           alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, gap=2.0),
+            children=[
+                OreImage(textureId="hbui/draggable-icon", style=pr.Style(width=3.0, height=5.0)),
+                OreText(content=str(index + 1), variant="body", singleLine=True),
+            ],
+        ),
+    )
+
+
+def _drop_indicator(source, target, ids, index):
+    if not source or source[0] not in ids or target != ids[index] or source[0] == target:
+        return None
+    before = ids.index(source[0]) > index
+    return pr.Image(
+        color=palette_color("white"),
+        style=pr.Style(position=pr.Position.absolute, left=0, right=0, height=1.0, zIndex=10,
+                       top=0 if before else None, bottom=None if before else 0),
+    )
+
+
+@pr.Component
+def OreDragAndDrop(items=None, renderItem=None, onDrop=None, **options):
+    """A vertical sortable list. Only the handle captures a drag, leaving the row interactive."""
+    items = list(items or ())
+    local_order, set_local_order = pr.use_state([])
+    if not callable(onDrop) and local_order:
+        by_id = dict((item["id"], item) for item in items)
+        items = [by_id[pid] for pid in local_order if pid in by_id] + [
+            item for item in items if item["id"] not in local_order
+        ]
+    ids = [item["id"] for item in items]
+    controls = pr.use_ref({}).current
+    source = pr.use_ref(None)
+    hovered, set_hovered = pr.use_state(None)
+
+    def _drag(item_id, phase, args):
+        if phase == "start":
+            source.current = (item_id, ids)
+            return
+        if source.current != (item_id, ids):
+            source.current = None
+            set_hovered(None)
+            return
+        target = _drop_target(controls, args)
+        if phase == "move":
+            if target != hovered:
+                set_hovered(target)
+            return
+        source.current = None
+        set_hovered(None)
+        if phase == "cancel" or target == item_id or target not in ids:
+            return
+        if callable(onDrop):
+            onDrop(item_id, target)
+        else:
+            order = list(ids)
+            order.remove(item_id)
+            order.insert(ids.index(target), item_id)
+            set_local_order(order)
+
+    rows = []
+    for index, item in enumerate(items):
+        item_id = item["id"]
+        handle = _drag_handle(index, partial(_drag, item_id)) if len(items) > 1 else None
+        if callable(renderItem):
+            row = renderItem(item, handle)
+        else:
+            row = pr.Panel(
+                style=pr.Style(width="100%", height=36.0, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center),
+                children=[handle, OreText(content=item["name"], variant="row_title")],
+            )
+        indicator = _drop_indicator(source.current, hovered, ids, index)
+        rows.append(pr.Panel(
+            key="drop_" + str(item_id), ref=partial(_bind_drop_row, controls, item_id),
+            style=pr.Style(width="100%", flexShrink=0, marginTop=-1.0 if index else 0.0),
+            children=[row, indicator],
+        ))
+    return pr.Panel(style=merge_style(pr.Style(width="100%", flexShrink=0), options.get("style")), children=rows)
+
+
+def _pack_action(active, on_toggle):
+    return NativeOrePressable(
+        key="pack_action",
+        skinPrefix="tab_unselected", pressOffset=0.0, onClick=on_toggle,
+        style=pr.Style(width=36.0, height=36.0, marginLeft=-1.0, flexShrink=0),
+        children=pr.Panel(
+            style=pr.Style(width="100%", height="100%", alignItems=pr.AlignItems.center,
+                           justifyContent=pr.JustifyContent.center, gap=1.0),
+            children=[
+                OreImage(textureId="hbui/remove-icon" if active else "hbui/add-icon",
+                         style=pr.Style(width=11.0, height=11.0 if active else 12.0)),
+                OreText(content="移除" if active else "激活", variant="pack_action", singleLine=True),
+            ],
+        ),
+    )
+
+
+def _pack_details(description, options):
+    rows = [
+        pr.Panel(
+            style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=4.0),
+            children=[
+                OreText(content=description, style=pr.Style(flexGrow=1.0, flexShrink=1.0)),
+                OreCaption(content=options["sizeText"]) if options.get("marketplace") else None,
+            ],
+        )
+    ]
+    if options.get("onMarketplace"):
+        rows.append(LinkButton(label="更多详情", icon=None, color=palette_color("white"), onClick=options["onMarketplace"]))
+    if options.get("onDetails"):
+        rows.append(LinkButton(label="技术详细信息", icon=None, color=palette_color("white"), onClick=options["onDetails"]))
+    return pr.Panel(
+        style=pr.Style(width="100%", flexShrink=0),
+        children=[
+            pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+            pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1, top=0, right=1, bottom=1)),
+            pr.Panel(style=pr.Style(width="100%", padding=7.0, gap=4.0, alignItems=pr.AlignItems.flex_start), children=rows),
+        ],
+    )
+
+
+@pr.Component
+def _ExpandablePackRow(name, description, active, onToggle, options):
+    expanded, set_expanded = pr.use_state(False)
+    disabled = bool(options.get("disabled"))
+    thumb = pr.Panel(
+        style=pr.Style(width=26.0, height=26.0, flexShrink=0),
+        children=[
+            pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0)),
+            OreAssetImage(src=options.get("src") or _DEFAULT_PACK_ICON, width=24.0, height=24.0, smooth=True,
+                          style=pr.Style(position=pr.Position.absolute, left=1, top=1, zIndex=2)),
+        ],
+    )
+    header = NativeOrePressable(
+        key="pack_header",
+        skinPrefix="tab_unselected", pressOffset=0.0, disabled=disabled, onClick=partial(set_expanded, not expanded),
+        style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height=36.0),
+        children=pr.Panel(
+            style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.row, paddingLeft=5.0,
+                           paddingRight=12.0, alignItems=pr.AlignItems.center, gap=4.0),
+            children=[
+                thumb,
+                OreText(content=name, variant="row_title", ellipsis=True, style=pr.Style(flexGrow=1, flexShrink=1)),
+                OreImage(textureId="hbui/arrowupwhite" if expanded else "hbui/arrow-down_14x8",
+                         style=pr.Style(width=7.0, height=4.0)) if not disabled else None,
+            ],
+        ),
+    )
+    top = NativeOreJoinedRow(
+        style=pr.Style(width="100%", height=36.0, flexDirection=pr.FlexDirection.row, flexShrink=0),
+        children=[options.get("handle"), header, _pack_action(active, onToggle) if onToggle and not disabled else None],
+    )
+    return pr.Panel(
+        style=merge_style(pr.Style(width="100%", flexShrink=0), options.get("style")),
+        children=[top, _pack_details(description, options) if expanded and not disabled else None],
+    )
+
+
 @pr.Component
 def ResourcePackRow(name="", description="", active=False, onToggle=None, style=None, **options):
     """Bedrock Resource/Behavior Pack row with pack icon, move arrows & Activate/Deactivate CTA."""
+    if options.get("expandable"):
+        return _ExpandablePackRow(name=name, description=description, active=active, onToggle=onToggle,
+                                  options=dict(options, style=style))
     disabled = bool(options.get("disabled", False))
     size_text = options.get("sizeText", options.get("version", ""))
     meta = _join_meta((options.get("author", ""), size_text))

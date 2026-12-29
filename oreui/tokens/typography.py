@@ -15,6 +15,8 @@ Aligns 1:1 with Bedrock 1.26.71 Official Harness (`1.0 rem == 5.0` logical px):
 from __future__ import unicode_literals
 
 from ._font_atlas import ATLAS_BUNDLE
+from ._seven_kerning import KERN
+from ._ten_kerning import KERN as TEN_KERN
 
 
 class OreFont(object):
@@ -156,7 +158,7 @@ TYPOGRAPHY = {
         "font_size": 7.0,
         "line_padding": 1.5,
         "line_height": 10.0,
-        "letter_spacing": 0.175,
+        "letter_spacing": 0.2,
         "bold": False,
         "shadow": False,
         "rem": 1.4,
@@ -180,6 +182,15 @@ TYPOGRAPHY = {
         "bold": True,
         "shadow": False,
         "rem": 1.6,
+        "font_family": OreFont.pixel,
+    },
+    "pack_action": {
+        "font_size": 5.0,
+        "line_height": 6.0,
+        "letter_spacing": 0.2,
+        "bold": False,
+        "shadow": False,
+        "rem": 1.0,
         "font_family": OreFont.pixel,
     },
     "caption": {
@@ -375,10 +386,15 @@ def lookup_glyph(char, font_family=OreFont.pixel, bold=False, physical_px=24.0):
         if em is not None:
             return em
 
-    # 2. ASCII printable (`32..126`) -> selected Latin font family
-    if 32 <= code < 0x7F:
+    # 2. Prefer the selected face for its extended Latin and punctuation too.
+    if code >= 32:
         tbl = _select_latin_table(font_family, bold)
         entry = tbl.get(char)
+        if entry is not None:
+            return entry
+
+    if 0xAC00 <= code <= 0xD7A3:
+        entry = (latin.get("kr") or {}).get(char)
         if entry is not None:
             return entry
 
@@ -438,9 +454,13 @@ def _truncate_single_line_ellipsis(row0, widths, max_w, cfg):
     while row0 and cur_w + ell_step > max_w + 0.05:
         removed = row0.pop()
         cur_w = max(0.0, cur_w - removed[3])
+        if row0:
+            prev_ch, prev_data, prev_color, prev_step = row0[-1]
+            kern = _pair_adjustment(cfg["kerning"], prev_ch, removed[0], cfg["font_f"])
+            row0[-1] = (prev_ch, prev_data, prev_color, prev_step - kern)
+            cur_w -= kern
     last_col = row0[-1][2] if row0 else None
-    row0.append(("\u2026", ell_data, last_col, ell_step))
-    widths[0] = cur_w + ell_step
+    row0.append(("\u2026", ell_data, last_col, ell_step + cfg["trailing_spacing"]))
 
 
 def _emit_line_pieces(lines, spacing):
@@ -458,12 +478,34 @@ def _emit_line_pieces(lines, spacing):
     return pieces, trimmed_widths
 
 
-def layout_text(value, font, width=None, **opts):
-    """Lay out `value` at `font` logical px into `(pieces, line_widths)`.
+def _glyph_and_advance(ch, family, bold, physical_px, font, spacing):
+    if ch == "\u3000":
+        return None, font + spacing
+    if ch in (" ", "\t"):
+        space = lookup_glyph(" ", family, bold, physical_px)
+        return None, _glyph_step(space, font, spacing) * (4.0 if ch == "\t" else 1.0)
+    glyph = lookup_glyph(ch, family, bold, physical_px)
+    return glyph, _glyph_step(glyph, font, spacing)
 
-    Keyword options in `opts`: `spacing`, `font_family`, `bold`, `gui_scale`,
-    `single_line`, `ellipsis`. Whitespace advances `x` without emitting quads.
-    """
+
+def _pair_adjustment(kerning, left, right, font):
+    # Blink applies contextual half-width spacing between consecutive
+    # full-width closing punctuation in horizontal CJK text.
+    if left in "\uff09\u3011\u300d\u300f" and right in "\u3002\u3001\uff0c":
+        return -0.5 * font
+    return kerning.get(left + right, 0.0) * font if kerning else 0.0
+
+
+def _line_kerning(family, bold):
+    if family == OreFont.pixel and not bold:
+        return KERN
+    if family == OreFont.ten:
+        return TEN_KERN
+    return None
+
+
+def layout_lines(value, font, width=None, **opts):
+    """Resolve wrapping and truncation before dropping whitespace and glyph characters."""
     u_val = text_value(value)
     font_f = float(font)
     family, is_bold, gscale, is_single, use_ellipsis, spacing = _resolve_layout_opts(
@@ -471,10 +513,14 @@ def layout_text(value, font, width=None, **opts):
     )
     physical_px = font_f * gscale
     tokens = parse_formatted_tokens(u_val, base_bold=is_bold)
+    # _emit_line_pieces removes the trailing letter spacing. Use that same
+    # width for wrapping and ellipsis decisions.
+    trailing_spacing = max(0.0, spacing)
 
     lines = [[]]
     widths = [0.0]
     wrap_limit = None if is_single else width
+    kerning = _line_kerning(family, is_bold)
 
     for ch, col_ovr, tok_bold in tokens:
         if ch == "\n":
@@ -483,34 +529,45 @@ def layout_text(value, font, width=None, **opts):
                 widths.append(0.0)
                 continue
             ch = " "
-        if ch == "\u3000":
-            step, data = font_f + spacing, None
-        elif ch in (" ", "\t"):
-            sp_data = lookup_glyph(" ", family, tok_bold, physical_px)
-            step = _glyph_step(sp_data, font_f, spacing) * (4.0 if ch == "\t" else 1.0)
-            data = None
-        else:
-            data = lookup_glyph(ch, family, tok_bold, physical_px)
-            step = _glyph_step(data, font_f, spacing)
-
-        if wrap_limit and lines[-1] and widths[-1] + step > wrap_limit + max(0.001, wrap_limit * 0.0001):
-            carry = []
-            if ch in CLOSING or lines[-1][-1][0] in OPENING:
-                popped = lines[-1].pop()
-                widths[-1] = max(0.0, widths[-1] - popped[3])
-                carry = [popped]
-            lines.append(carry)
-            widths.append(sum(item[3] for item in carry))
+        data, step = _glyph_and_advance(ch, family, tok_bold, physical_px, font_f, spacing)
+        if lines[-1]:
+            prev_ch, prev_data, prev_color, prev_step = lines[-1][-1]
+            kern = _pair_adjustment(kerning, prev_ch, ch, font_f)
+            projected = widths[-1] + kern + step - trailing_spacing
+            if wrap_limit and projected > wrap_limit + max(0.001, wrap_limit * 0.0001):
+                carry = []
+                carry_width = 0.0
+                if len(lines[-1]) > 1 and (ch in CLOSING or prev_ch in OPENING):
+                    lines[-1].pop()
+                    widths[-1] -= prev_step
+                    left, glyph, color, advance = lines[-1][-1]
+                    trailing_kern = _pair_adjustment(kerning, left, prev_ch, font_f)
+                    lines[-1][-1] = (left, glyph, color, advance - trailing_kern)
+                    widths[-1] -= trailing_kern
+                    carry = [(prev_ch, prev_data, prev_color, prev_step + kern)]
+                    carry_width = prev_step + kern
+                lines.append(carry)
+                widths.append(carry_width)
+            elif kern:
+                lines[-1][-1] = (prev_ch, prev_data, prev_color, prev_step + kern)
+                widths[-1] += kern
 
         lines[-1].append((ch, data, col_ovr, step))
         widths[-1] += step
 
-    if is_single and use_ellipsis and width and width > 0.0 and lines and widths[0] > width + 0.05:
+    if is_single and use_ellipsis and width and width > 0.0 and widths[0] - trailing_spacing > width + 0.05:
         _truncate_single_line_ellipsis(
             lines[0],
             widths,
             width,
-            {"family": family, "bold": is_bold, "physical_px": physical_px, "font_f": font_f},
+            {"family": family, "bold": is_bold, "physical_px": physical_px,
+             "font_f": font_f, "trailing_spacing": trailing_spacing, "kerning": kerning},
         )
 
+    return lines, spacing
+
+
+def layout_text(value, font, width=None, **opts):
+    """Return glyph pieces and logical line widths for measurement and painting."""
+    lines, spacing = layout_lines(value, font, width, **opts)
     return _emit_line_pieces(lines, spacing)

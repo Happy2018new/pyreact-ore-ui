@@ -9,41 +9,51 @@ against `:4173/harness/index.html?route=/edit-world/world-2/<tab>`.
 """
 
 from functools import partial
+from math import floor
+
+from ..core.metrics import get_gui_scale, snap_physical_px
 
 from ..components import (
     FriendRow,
     HardcoreSwitch,
-    OreBanner,
+    OreAccordion,
     OreButton,
     OreCaption,
     OreConfirmModal,
+    OreDragAndDrop,
     OreDrawer,
     OreDropdown,
-    OreHeading,
     OreModal,
     OreNavigationBar,
     OreOptionPanel,
-    OreSectionHeader,
+    OreScrollView,
     OreSegmentedControl,
     OreSideMenu,
     OreSlider,
     OreSwitch,
+    OreTabBar,
+    OreText,
     OreTextField,
     OreTextFieldWithButton,
     OreToast,
     OreTwoColumnLayout,
     ResourcePackRow,
+    SemanticListItem,
     SquareIconButton,
 )
 from ..core import (
-    NativeOreClipPanel,
     OreAssetImage,
     OrePageCache,
     get_pyreact,
+    is_touch_mode,
+    palette_color,
+    use_input_mode,
     use_navigation_stack,
     use_viewport,
 )
 from ..tokens.harness_fixtures import get_fixture
+from ..tokens.spacing import BREAKPOINTS, rem_to_px
+from ..tokens.typography import OreFont
 
 pr = get_pyreact()
 
@@ -65,16 +75,16 @@ _EDIT_WORLD_TABS = (
 )
 
 _MODE_DESCS = {
-    0: "探索世界、收集资源、合成道具、提高等级、补充体力和生命值。",
+    0: "探索自己建造、收集、制作的神秘世界，与怪物战斗。",
     1: "没有限制地创建、建造和探索。您可以飞行，拥有无穷的材料，并且不会被怪物伤害。",
-    2: "在自定义地图中按创建者设定的规则游玩，方块仅能使用指定工具破坏。",
+    2: "通过游戏内命令设置自己的规则，以便和其他人与游戏进行交互。",
 }
 
 _DIFF_DESCS = {
     0: "没有敌对生物，只会生成一些中立生物。饥饿条不会消耗，且生命值会随时间回复。",
-    1: "敌对生物会生成，但造成的伤害较低。饥饿条耗尽不会导致死亡。",
-    2: "敌对生物按标准频率生成并造成标准伤害。饥饿条耗尽会使生命值降至半颗心。",
-    3: "敌对生物造成更高伤害，僵尸可破门，饥饿耗尽会导致死亡。",
+    1: "会生成敌对生物，但其造成的伤害较少。饥饿条会消耗，且生命值降低至 5 颗心。",
+    2: "会生成敌对生物，造成正常伤害。饥饿条会消耗，且生命值降低至一半颗心。",
+    3: "会生成敌对生物，且其造成的伤害增加。饥饿条会消耗，且生命值降低为零。",
 }
 
 _ADV_TOGGLE_ROWS = (
@@ -89,8 +99,6 @@ _ADV_TOGGLE_ROWS = (
     ("naturalRegeneration", "自然生命恢复", "根据饥饿程度增加或减少生命值", False),
     ("tileDrops", "方块掉落", "方块被破坏时会掉落战利品", False),
     ("sleepSkipNight", "通过睡觉跳过夜晚", "晚上在床上睡觉会跳到早上", False),
-    ("respawnBlocksExplode", "重生方块爆炸", "床和重生锚在错误的维度中使用时会爆炸", False),
-    ("immediateRespawn", "立即重生", "死亡后跳过确认界面立即重生", False),
 )
 
 _CHEAT_TOGGLE_ROWS = (
@@ -133,6 +141,7 @@ def _load_initial_world_state(world_id):
         "mp": mp,
         "cheats": ch,
         "sharedPacks": False,
+        "packTabs": {"resource": None, "behavior": None},
         "activeRp": [p["id"] for p in (packs.get("activeTexturePacks") or ())],
         "activeBp": [p["id"] for p in (packs.get("activeBehaviorPacks") or ())],
         "exp": dict((b["id"], bool(b.get("isEnabled", False))) for b in (w_data.get("betaFeatures") or ())),
@@ -143,67 +152,86 @@ def _set_nested(mut, group_name, field_key, val):
     mut((group_name, field_key), val)
 
 
-def _build_sidebar_preview_header(state, vp_w, actions):
-    wide = float(vp_w) >= 500.0
-    col_w = (min(616.0, float(vp_w) - 24.0) / 3.0 - 16.0) if wide else (float(vp_w) / 3.0)
-    thumb_w = max(72.0, round(col_w - 18.0, 2))
-    thumb_h = round(thumb_w * 9.0 / 16.0, 2)
-    return pr.Panel(
+def _build_sidebar_preview_header(state, vp_w, actions, touch):
+    col_w = vp_w * 0.3333333
+    if vp_w >= BREAKPOINTS["desktop"]:
+        grid_w = min(BREAKPOINTS["desktop"], vp_w - 24.0)
+        col_w = grid_w / 3.0 - 8.0 - (0.0 if touch else 8.0)
+    # Blink stores the column and percentage height in 1/64 physical pixels.
+    units = get_gui_scale() * 64.0
+    thumb_w = max(72.0, floor(col_w * units) / units - 18.0)
+    css_height = floor(thumb_w * units * 9.0 / 16.0) / units
+    thumb_h = snap_physical_px(css_height)
+    thumb_w = snap_physical_px(thumb_w)
+    header = pr.Panel(
         style=pr.Style(width="100%", paddingHorizontal=8.0, paddingTop=8.0, flexDirection=pr.FlexDirection.column, flexShrink=0),
         children=[
             pr.Panel(
-                style=pr.Style(width=thumb_w, height=thumb_h, flexShrink=0),
+                style=pr.Style(width=thumb_w, height=thumb_h + 2.0, flexShrink=0),
                 children=[
-                    NativeOreClipPanel(
-                        style=pr.Style(width=thumb_w, height=thumb_h),
-                        children=OreAssetImage(src=state["preview"], width=thumb_w, height=thumb_h, fit="cover"),
+                    pr.Image(
+                        color=palette_color("border_dark"),
+                        style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0),
+                    ),
+                    OreAssetImage(
+                        src=state["preview"], width=thumb_w - 2.0, height=thumb_h, fit="cover", smooth=True,
+                        style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, zIndex=2),
                     ),
                     SquareIconButton(
-                        icon="EditImage", role="neutral", size=20.0, iconSize=12.0,
+                        icon="EditImage", role="neutral", size=22.0, iconSize=12.0, bottomLip=0.0,
+                        skinPrefix="btn_flat_neutral",
                         onClick=actions["open_thumb_modal"],
                         style=pr.Style(position=pr.Position.absolute, left=4.0, bottom=4.0, zIndex=4),
                     ),
                 ],
             ),
-            pr.Panel(style=pr.Style(height=6.0)),
+            pr.Panel(style=pr.Style(height=4.0)),
             OreButton(label="游戏", role="primary", size="lg", fullWidth=True, onClick=actions["on_play"]),
             pr.Panel(style=pr.Style(height=2.0)),
-            OreButton(label="在 Realms 上开始游戏", role="realms", size="md", fullWidth=True, onClick=actions["on_realms"]),
+            OreButton(label="在 Realms 上开始游戏", role="realms", size="md", fullWidth=True, onClick=actions["on_realms"],
+                      style=pr.Style(top=1.0 / units)),
         ],
     )
+    return header, (css_height - thumb_h) * get_gui_scale()
+
+
+def _world_choice(vp_w, title, options, value, on_change):
+    # hbui index IK/Os: Toggles need 15rem per option in the 66.66666% pane.
+    pane_width = min(float(vp_w), BREAKPOINTS["desktop"]) * 0.6666666
+    if pane_width < rem_to_px(15 * len(options)):
+        return OreDropdown(menuTitle=title, options=options, value=value, onChange=on_change)
+    return OreSegmentedControl(options=options, value=value, onChange=on_change)
 
 
 def _render_general_tab(state, mut, vp_w):
     diff_opts = [("和平", 0), ("简单", 1), ("一般", 2), ("困难", 3)]
-    diff_ctrl = (
-        OreDropdown(options=diff_opts, value=state["difficulty"], onChange=partial(mut, "difficulty"))
-        if float(vp_w) < 420.0 else OreSegmentedControl(options=diff_opts, value=state["difficulty"], onChange=partial(mut, "difficulty"))
-    )
+    diff_ctrl = _world_choice(vp_w, "难度", diff_opts, state["difficulty"], partial(mut, "difficulty"))
     return pr.Panel(
         style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column),
         children=[
-            OreOptionPanel(children=OreTextField(label="世界名称", value=state["worldName"], onChange=partial(mut, "worldName"))),
+            OreOptionPanel(
+                style=pr.Style(paddingBottom=8.0),
+                children=OreTextField(label="世界名称", value=state["worldName"], onChange=partial(mut, "worldName")),
+            ),
             OreOptionPanel(
                 title="游戏模式",
                 description=_MODE_DESCS.get(state["gameMode"], _MODE_DESCS[0]),
-                children=OreSegmentedControl(
-                    options=[("生存", 0), ("创造", 1), ("冒险", 2)],
-                    value=state["gameMode"],
-                    onChange=partial(mut, "gameMode"),
+                children=_world_choice(
+                    vp_w, "游戏模式", [("生存", 0), ("创造", 1), ("冒险", 2)],
+                    state["gameMode"], partial(mut, "gameMode"),
                 ),
             ),
             OreOptionPanel(title="难度", description=_DIFF_DESCS.get(state["difficulty"], _DIFF_DESCS[0]), children=diff_ctrl),
             OreOptionPanel(
-                showDivider=True,
-                style=pr.Style(paddingLeft=0.0, paddingRight=0.0, paddingTop=0.0, paddingBottom=0.0),
-                children=HardcoreSwitch(title="极限", description="如果死了，就不能重生。祝你好运！你会需要它。", checked=state["isHardcore"], disabled=True),
+                title="极限", description="如果死了，就不能重生。祝你好运！你会需要它。", disabled=True,
+                control=HardcoreSwitch(checked=state["isHardcore"], disabled=True),
             ),
             OreOptionPanel(
                 title="文件管理",
-                description="大小：%s - 上次保存时间：今天" % state["fileSize"],
+                description="大小：%s - 上次保存时间：-" % state["fileSize"],
                 showDivider=False,
                 children=pr.Panel(
-                    style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, gap=4.0),
+                    style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, gap=2.0),
                     children=[
                         pr.Panel(
                             style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=4.0),
@@ -220,7 +248,55 @@ def _render_general_tab(state, mut, vp_w):
     )
 
 
-def _render_advanced_tab(state, mut):
+def _advanced_switch(adv, mut, row, last=False):
+    key, title, description, locked = row
+    return OreOptionPanel(
+        key="adv_" + key, title=title, description=description, disabled=locked,
+        showDivider=not last,
+        control=OreSwitch(
+            checked=bool(adv.get(key, False)), disabled=locked,
+            onChange=partial(_set_nested, mut, "adv", key),
+        ),
+    )
+
+
+def _sleep_percent_text(value):
+    if value > 100:
+        return "已禁用"
+    if value == 0:
+        return "一"
+    label = "所有" if value == 100 else "大部分"
+    if value <= 50:
+        label = "半数" if value == 50 else "部分"
+    return "%s(%d%%)" % (label, value)
+
+
+def _sleep_percent_panel(adv, mut):
+    percent = int(adv.get("sleepSkipNightPercent", 100))
+    return OreOptionPanel(
+        key="adv_sleep_percent",
+        children=OreSlider(
+            title="需要睡觉的玩家", value=min(percent, 100),
+            minValue=0, maxValue=100, step=1, showSteps=False,
+            disabled=not adv.get("sleepSkipNight", False),
+            valueText=_sleep_percent_text(percent),
+            description="必须有多少名玩家躺在床上才能跳过夜晚？",
+            onChange=partial(_set_nested, mut, "adv", "sleepSkipNightPercent"),
+        ),
+    )
+
+
+def _simulation_distance_panel(adv, mut, vp_w):
+    distance = int(adv.get("simulationDistance", 8))
+    options = [("%d 个区块" % count, count) for count in (4, 6, 8, 10, 12)]
+    return OreOptionPanel(
+        key="adv_sim_dist", title="模拟距离",
+        description="游戏加载并应用玩家 %dx%d 方块范围内的更改" % (distance * 16, distance * 16),
+        children=_world_choice(vp_w, "模拟距离", options, distance, partial(_set_nested, mut, "adv", "simulationDistance")),
+    )
+
+
+def _render_advanced_tab(state, mut, vp_w):
     adv = state["adv"]
     rows = [
         OreOptionPanel(
@@ -236,117 +312,117 @@ def _render_advanced_tab(state, mut):
             ),
         ),
     ]
-    for f_key, title, desc, locked in _ADV_TOGGLE_ROWS:
-        cur_v = bool(adv.get(f_key, False))
-        rows.append(
-            OreOptionPanel(
-                key="adv_" + f_key,
-                title=title,
-                description=desc,
-                disabled=locked,
-                control=OreSwitch(
-                    checked=cur_v,
-                    disabled=locked,
-                    onChange=partial(_set_nested, mut, "adv", f_key),
-                ),
-            )
-        )
+    for row in _ADV_TOGGLE_ROWS:
+        rows.append(_advanced_switch(adv, mut, row))
+    rows.append(_sleep_percent_panel(adv, mut))
+    rows.append(_advanced_switch(adv, mut, ("immediateRespawn", "立即重生", "跳过“你死了！”菜单并立即重生", False)))
+    rows.append(_advanced_switch(adv, mut, ("respawnBlocksExplode", "重生方块爆炸", "重生锚和床会爆炸", False)))
     rows.append(
         OreOptionPanel(
             key="adv_respawn_radius",
             children=OreTextField(
                 label="重生半径",
                 value=str(adv.get("respawnRadius", 10)),
-                helperText="玩家将在世界重生点周围的此距离内随机重生",
+                maxLength=8, placeholder="5",
+                helperText="当您死亡且未设置自定义生成点时，在此方块的半径范围内重生（最大值为 128）",
                 onChange=partial(_set_nested, mut, "adv", "respawnRadius"),
             ),
         )
     )
-    rows.append(
-        OreOptionPanel(
-            key="adv_sim_dist",
-            showDivider=False,
-            children=OreSlider(
-                title="模拟距离",
-                value=float(adv.get("simulationDistance", 8)),
-                minValue=4.0,
-                maxValue=12.0,
-                step=2.0,
-                unit=" 个区块",
-                description="世界将在玩家周围的此距离内更新",
-                onChange=partial(_set_nested, mut, "adv", "simulationDistance"),
-            ),
-        )
-    )
+    rows.append(_simulation_distance_panel(adv, mut, vp_w))
+    rows.append(_advanced_switch(adv, mut, ("startWithMap", "初始地图", "用空地图生成以探索您的世界", True)))
+    rows.append(_advanced_switch(adv, mut, ("bonusChest", "奖励箱子", "在包含物品的箱子附近生成以开始冒险", True), last=True))
     return pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=rows)
+
+
+def _world_section(title, caption=None):
+    return pr.Panel(
+        style=pr.Style(width="100%", paddingLeft=12.0, paddingTop=12.0, paddingBottom=2.0, flexShrink=0),
+        children=[
+            OreText(content=title, variant="row_title", fontFamily=OreFont.ten,
+                    style=pr.Style(height=12.0)),
+            OreCaption(content=caption) if caption else None,
+        ],
+    )
+
+
+_ACCESS_OPTIONS = [("受邀玩家", 1), ("好友", 2), ("好友的好友", 3)]
+_ACCESS_HINTS = {
+    1: "任何您发送直接邀请的人都可以加入",
+    2: "你已添加为 Minecraft 好友的任何人都可以加入",
+    3: "你的 Minecraft 好友的好友可以加入",
+}
+_PERMISSION_OPTIONS = (
+    {"label": "游客", "value": 0, "icon": "hbui/visitor_0_5x_icon-e83f3b367fe53cc2a9c67e87ab59d883", "iconHeight": 11.0},
+    {"label": "成员", "value": 1, "icon": "hbui/member_0_5x_icon-a358584e5d61dc44c0d36068d8011e95"},
+    {"label": "操作员", "value": 2, "icon": "hbui/operator_0_5x_icon-1ecc8a75ac3bcdea5c214cb190b9a2da"},
+)
+_PERMISSION_HINTS = {
+    0: "游客只能观察您的世界，无法进行互动",
+    1: "成员可以建造、挖掘、攻击玩家和生物，并与物品和实体进行互动",
+    2: "除成员拥有的权利之外，操作员还可以传送和使用命令",
+}
 
 
 def _render_multiplayer_tab(state, mut):
     mp = state["mp"]
-    mp_on = bool(mp.get("multiplayerGame", True))
-    return pr.Panel(
-        style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column),
-        children=[
-            OreOptionPanel(
-                title="多人游戏",
-                description="开启后，其他玩家可通过邀请或局域网加入您的世界",
-                control=OreSwitch(checked=mp_on, onChange=partial(_set_nested, mut, "mp", "multiplayerGame")),
-            ),
-            OreOptionPanel(
-                title="Microsoft 账户设置",
-                description="选择谁可以加入此世界",
-                disabled=not mp_on,
-                children=OreSegmentedControl(
-                    options=[("仅限受邀者", 1), ("仅限好友", 2), ("好友的好友", 3)],
-                    value=int(mp.get("playerAccess", 3)),
-                    disabled=not mp_on,
-                    onChange=partial(_set_nested, mut, "mp", "playerAccess"),
-                ),
-            ),
-            OreOptionPanel(
-                title="对局域网玩家可见",
-                description="同一网络中的玩家可在局域网世界列表看到此世界",
-                disabled=not mp_on,
-                control=OreSwitch(checked=bool(mp.get("lanBroadcast", True)), disabled=not mp_on, onChange=partial(_set_nested, mut, "mp", "lanBroadcast")),
-            ),
-            OreOptionPanel(
-                title="玩家权限",
-                description="从邀请加入的新玩家的默认权限等级",
-                disabled=not mp_on,
-                children=OreSegmentedControl(
-                    options=[("游客", 0), ("成员", 1), ("操作员", 2)],
-                    value=int(mp.get("playerPermissions", 1)),
-                    disabled=not mp_on,
-                    onChange=partial(_set_nested, mut, "mp", "playerPermissions"),
-                ),
-            ),
-            OreOptionPanel(
-                title="友军伤害",
-                description="允许玩家在联机时相互造成伤害",
-                disabled=not mp_on,
-                showDivider=False,
-                control=OreSwitch(checked=bool(mp.get("friendlyFire", True)), disabled=not mp_on, onChange=partial(_set_nested, mut, "mp", "friendlyFire")),
-            ),
-        ],
-    )
+    enabled = bool(mp.get("multiplayerGame", True)) and mp.get("multiplayerSupported", True)
+    access = mp.get("playerAccess")
+    permission = mp.get("playerPermissions")
+
+    def toggle(field, title, caption, disabled):
+        return OreOptionPanel(
+            title=title, description=caption, disabled=disabled,
+            control=OreSwitch(checked=bool(mp.get(field)), disabled=disabled,
+                              onChange=partial(_set_nested, mut, "mp", field)),
+        )
+
+    def choice(field, title, choices, caption=None, above=False):
+        disabled = not enabled or (field == "platformPlayerAccess" and not mp.get("platformPlayerAccessEnabled"))
+        return OreOptionPanel(
+            title=title, description=caption, descriptionAbove=above, disabled=disabled,
+            children=OreSegmentedControl(options=choices, value=mp.get(field), disabled=disabled,
+                                         onChange=partial(_set_nested, mut, "mp", field)),
+        )
+
+    rows = [
+        toggle("multiplayerGame", "多人游戏", "其他玩家可以加入你的世界", not mp.get("multiplayerSupported", True)),
+        _world_section("设置"),
+    ]
+    if mp.get("platformPlayerAccessSupported"):
+        choices = _ACCESS_OPTIONS if mp.get("platformPlayerInviteAccessSupported") else _ACCESS_OPTIONS[1:]
+        rows.append(choice("platformPlayerAccess", "玩家访问", choices))
+    rows.extend([
+        choice("playerAccess", "Microsoft 玩家访问权限", _ACCESS_OPTIONS, _ACCESS_HINTS.get(access)),
+        choice("playerPermissions", "默认玩家权限", _PERMISSION_OPTIONS,
+               _PERMISSION_HINTS.get(permission)),
+        toggle("visibleToLanPlayers", "对局域网内玩家可见", "本地网络上的玩家可以加入您的世界", not enabled),
+        toggle("friendlyFire", "误伤", "玩家可以互相伤害", not enabled),
+        choice("playerWaypointsMode", "玩家航点", [("关", 0), ("所有人", 1)],
+               "选择在定位栏上显示为航点的玩家", True),
+    ])
+    return pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=rows)
 
 
 def _render_cheats_tab(state, mut):
     ch = state["cheats"]
     enabled = bool(ch.get("cheatsEnabled", False))
+    daylight = int(ch.get("daylightCycle", 0))
+    hints = {0: "游戏内以正常时间流逝，从白天到晚上", 1: "游戏内时间锁定为中午", 2: "游戏内时间锁定为当前时间"}
     rows = [
         OreOptionPanel(
-            title="作弊",
-            description="开启后将永久禁用此世界的成就解锁",
+            title="无敌模式",
+            description="使用作弊设置自定义游戏",
             control=OreSwitch(checked=enabled, onChange=partial(_set_nested, mut, "cheats", "cheatsEnabled")),
         ),
+        _world_section("作弊设置"),
         OreOptionPanel(
-            title="昼夜更替",
-            description="选择世界的时间流逝规则",
+            title="日照时长",
+            description=hints.get(daylight),
             disabled=not enabled,
             children=OreSegmentedControl(
-                options=[("正常", 0), ("始终白昼", 1), ("暂停", 2)],
-                value=int(ch.get("daylightCycle", 0)),
+                options=[("普通", 0), ("终为白日", 1), ("锁定时间", 2)],
+                value=daylight,
                 disabled=not enabled,
                 onChange=partial(_set_nested, mut, "cheats", "daylightCycle"),
             ),
@@ -365,14 +441,14 @@ def _render_cheats_tab(state, mut):
     rows.append(
         OreOptionPanel(
             key="ch_tick",
-            showDivider=False,
             disabled=not enabled,
             children=OreTextFieldWithButton(
                 label="随机刻速度",
                 value=str(ch.get("randomTickSpeed", ch.get("tickSpeed", 1))),
                 disabled=not enabled,
                 buttonLabel="重置",
-                buttonWidth=56.0,
+                buttonWidth=80.0,
+                helperText="影响某些方块的行为，如植被生长和腐烂的速度（最多 4096）",
                 onChange=partial(_set_nested, mut, "cheats", "randomTickSpeed"),
                 onButtonClick=partial(_set_nested, mut, "cheats", "randomTickSpeed", "1"),
             ),
@@ -388,89 +464,210 @@ def _collect_pack_pool(kind):
     return list(raw.get("activeTexturePacks") or ()) + list(raw.get("availableTexturePacks") or ())
 
 
-def _render_pack_tech_details(pack, is_active, kind, mut):
-    kind_label = "行为包 (Behavior Pack)" if kind == "behavior" else "资源包 (Resource Pack)"
+def _render_pack_tech_details(info, on_back):
+    # Match the offline manifest-validation bridge for the sample world's packs.
+    pack, kind = info
+    pid = pack.get("contentId") or pack["id"]
+    suffix = "".join(ch for ch in pid.lower() if ch in "0123456789abcdef")
+    kind_label = {"resource": "资源包（当前世界已激活）", "behavior": "行为包（当前世界已激活）", "global": "全局资源包"}
+    fields = (
+        ("内容 ID (Content ID)", pid),
+        ("包 UUID", "f47ac10b-58cc-4372-a567-" + suffix.ljust(12, "0")[:12]),
+        ("清单格式版本", "2"),
+        ("包版本", "1.26.71"),
+        ("最低引擎版本", "1.26.0"),
+        ("模块类型", "data / script" if kind == "behavior" else "resources"),
+        ("能力声明", "script_eval" if kind == "behavior" else "pbr, raytraced"),
+        ("依赖检查", "全部依赖已满足，无缺失项"),
+    )
     rows = [
-        OreOptionPanel(
-            children=pr.Panel(
-                style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=8.0),
+        SemanticListItem(title=pack["name"], subtitle=pack.get("description", ""),
+                         src=pack.get("imagePath"), thumbnailSize=32.0, meta=kind_label[kind]),
+        OreText(content="✓ 清单校验通过 · 0 错误 · 0 警告"),
+        OreCaption(content=pack.get("size", "")),
+        OreText(content="Manifest 清单元数据 (manifest.json)", variant="row_title"),
+    ]
+    for title, value in fields:
+        rows.append(pr.Panel(
+            style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row),
+            children=[
+                OreCaption(content=title, style=pr.Style(width="30%")),
+                OreText(content=value, style=pr.Style(flexGrow=1, flexShrink=1)),
+            ],
+        ))
+    rows.extend([
+        OreCaption(content="路由 /manifest-validation/%s 由原生 JSON UI 界面接管。" % pid),
+        OreButton(label="返回上一页", onClick=on_back),
+    ])
+    return pr.Panel(
+        key="pack_technical_details",
+        style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=200),
+        children=[
+            pr.Image(color=palette_color("bg_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+            OreNavigationBar(title="技术详细信息", onBack=on_back),
+            OreScrollView(
+                style=pr.Style(width="100%", flexBasis=0, flexGrow=1, flexShrink=1),
+                contentStyle=pr.Style(alignItems=pr.AlignItems.center),
+                children=pr.Panel(style=pr.Style(width="100%", maxWidth=420.0, padding=10.0, gap=4.0), children=rows),
+            ),
+        ],
+    )
+
+
+def _render_marketplace_bridge(route, on_back):
+    return pr.Panel(
+        key="marketplace_bridge",
+        style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=200),
+        children=[
+            pr.Image(color=palette_color("bg_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+            OreNavigationBar(title="原生 JSON UI 桥接页面", onBack=on_back),
+            pr.Panel(
+                style=pr.Style(width="100%", maxWidth=420.0, alignSelf=pr.AlignSelf.center, padding=10.0, gap=4.0),
                 children=[
-                    OreButton(label="返回包列表", role="secondary", size="compact", onClick=partial(mut, "_tech_pack", None)),
-                    OreHeading(content=pack.get("name", "包详情"), level=4, singleLine=True),
+                    OreText(content="此页面由原生 JSON UI 引擎接管", variant="row_title"),
+                    OreCaption(content="国际基岩版 1.26.71 在导航至路由 %s 时打开传统 JSON UI 界面。" % route),
+                    OreButton(label="返回上一页", onClick=on_back),
                 ],
             ),
-        ),
-        OreOptionPanel(title="包名称", description=pack.get("name", "")),
-        OreOptionPanel(title="内容标识 (Content ID)", description=pack.get("contentId", pack.get("id", ""))),
-        OreOptionPanel(title="包类型", description=kind_label),
-        OreOptionPanel(title="占用大小", description=pack.get("size", "未知")),
-        OreOptionPanel(title="激活状态", description="当前已在世界激活" if is_active else "尚未激活（可点击下方按钮启用）"),
-        OreOptionPanel(title="技术描述", description=pack.get("description", "无附加技术说明。")),
-        OreOptionPanel(
-            showDivider=False,
-            children=OreButton(
-                label="停用此包" if is_active else "激活此包",
-                role="destructive" if is_active else "primary",
-                fullWidth=True,
-                onClick=partial(mut, "_toggle_pack", (kind, pack["id"])),
-            ),
-        ),
-    ]
-    return pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=rows)
+        ],
+    )
 
 
-def _build_pack_section_rows(packs, is_active, kind, mut):
-    prefix = "act" if is_active else "avl"
-    out = []
-    for idx, pk in enumerate(packs):
-        out.append(
+def _pack_row(kind, active, mut, pack, handle=None, disabled=False, style=None):
+    pid = pack["id"]
+    details = active and pid != "minecraft"
+    marketplace = pack.get("isMarketplaceItem")
+    return ResourcePackRow(
+        key="pack_" + pid,
+        name=pack["name"], description=pack.get("description", ""), sizeText=pack.get("size", ""),
+        src=pack.get("imagePath"), active=active, expandable=True, handle=handle, disabled=disabled,
+        marketplace=marketplace, style=style,
+        onMarketplace=partial(mut, "_marketplace", pid) if marketplace else None,
+        onDetails=partial(mut, "_tech_pack", (pack, kind)) if details else None,
+        onToggle=partial(mut, "_toggle_pack", (kind, pid)) if kind != "global" else None,
+    )
+
+
+def _pack_empty(title, description):
+    return pr.Panel(
+        style=pr.Style(width="100%", flexShrink=0),
+        children=[
+            pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+            pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1, top=1, right=1, bottom=1)),
             pr.Panel(
-                key="%s_%s_%d" % (prefix, kind, idx),
-                style=pr.Style(width="100%", paddingHorizontal=12.0, paddingVertical=2.0),
-                children=ResourcePackRow(
-                    name=pk["name"], description=pk.get("description", ""), sizeText=pk.get("size", ""),
-                    src=pk.get("imagePath", None), active=is_active,
-                    onMoveUp=partial(mut, "_move_pack", (kind, pk["id"], -1)) if (is_active and idx > 0) else None,
-                    onMoveDown=partial(mut, "_move_pack", (kind, pk["id"], 1)) if (is_active and idx < len(packs) - 1) else None,
-                    onDetails=partial(mut, "_tech_pack", pk["id"]),
-                    onToggle=partial(mut, "_toggle_pack", (kind, pk["id"])),
-                ),
-            )
-        )
-    return out
+                style=pr.Style(width="100%", padding=9.0, alignItems=pr.AlignItems.center),
+                children=[
+                    OreText(content=title, variant="row_title", align=pr.TextAlignment.center),
+                    OreCaption(content=description, align=pr.TextAlignment.center),
+                ],
+            ),
+        ],
+    )
 
 
-def _render_packs_tab(state, kind, tech_pack_id, mut):
-    pool = _collect_pack_pool(kind)
-    active_ids = state["activeBp"] if kind == "behavior" else state["activeRp"]
-    by_id = dict((p["id"], p) for p in pool)
-    if tech_pack_id and tech_pack_id in by_id:
-        return _render_pack_tech_details(by_id[tech_pack_id], tech_pack_id in active_ids, kind, mut)
+def _pack_group_title(title, gap=0.0):
+    return pr.Panel(
+        style=pr.Style(width="100%", height=14.0, marginTop=gap, flexShrink=0),
+        children=[
+            pr.Image(color=palette_color("border_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=0, right=0, bottom=0, height=4.0)),
+            pr.Panel(
+                style=pr.Style(paddingHorizontal=4.0, paddingTop=1.0, height=11.0, alignSelf=pr.AlignSelf.flex_start),
+                children=[
+                    pr.Image(color=palette_color("border_dark"),
+                             style=pr.Style(position=pr.Position.absolute, left=-4, top=-1, right=-4, bottom=0)),
+                    pr.Image(color=palette_color("bg_surface"),
+                             style=pr.Style(position=pr.Position.absolute, left=-3, top=0, right=-3, bottom=0)),
+                    OreText(content=title, style=pr.Style(zIndex=2)),
+                ],
+            ),
+        ],
+    )
 
-    active_packs = [by_id[pid] for pid in active_ids if pid in by_id]
-    avail_packs = [p for p in pool if p["id"] not in active_ids]
+
+def _active_pack_rows(kind, packs, shared, mut):
     rows = []
     if kind == "resource":
-        rows.append(
-            OreOptionPanel(
-                title="共享包",
-                description="要求加入多人游戏的玩家下载并应用这些资源包",
-                control=OreSwitch(checked=state["sharedPacks"], onChange=partial(mut, "sharedPacks")),
-            )
-        )
-    rows.append(OreSectionHeader(title="已激活 (%d)" % len(active_packs), style=pr.Style(paddingHorizontal=12.0, paddingTop=8.0)))
-    rows.extend(_build_pack_section_rows(active_packs, True, kind, mut))
-    rows.append(OreSectionHeader(title="可用 (%d)" % len(avail_packs), style=pr.Style(paddingHorizontal=12.0, paddingTop=8.0)))
-    rows.extend(_build_pack_section_rows(avail_packs, False, kind, mut))
-    first_pk = active_packs[0] if active_packs else (avail_packs[0] if avail_packs else None)
-    if first_pk is not None:
-        rows.append(
-            OreOptionPanel(
-                showDivider=False,
-                children=OreButton(label="显示详细技术信息", role="secondary", fullWidth=True, onClick=partial(mut, "_tech_pack", first_pk["id"])),
-            )
-        )
-    return pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, paddingBottom=8.0), children=rows)
+        rows.append(_pack_group_title("本地"))
+    if packs:
+        def _move(source, target):
+            mut("_move_pack", (kind, source, target))
+
+        rows.append(OreDragAndDrop(items=packs, renderItem=partial(_pack_row, kind, True, mut), onDrop=_move))
+        if len(packs) > 1:
+            rows.append(OreCaption(content="如果多个包对同一资产进行了更改，则将应用最高排名包所做的更改。"))
+    elif kind == "behavior":
+        rows.append(_pack_empty("无活跃行为包", "改变世界中的物品和生物的行为方式。在“可用”下开始操作"))
+    else:
+        rows.append(_pack_empty("无活跃的资源包", "是否想改变世界的外观？请尝试激活“可用”下的资源包。"))
+    if kind == "resource":
+        rows.append(_pack_group_title("全局", gap=11.0))
+        global_packs = list(get_fixture("resource_packs_zh").get("globalTexturePacks", ()))
+        global_packs.append({
+            "id": "minecraft", "name": "Minecraft 材质包", "imagePath": "hbui/minecraft-texture-pack",
+            "description": "默认的《我的世界》图形，现已新增了时尚的新材质！",
+        })
+        for index, pack in enumerate(global_packs):
+            rows.append(_pack_row("global", True, mut, pack, disabled=shared and pack["id"] != "minecraft",
+                                  style=pr.Style(marginTop=-1.0 if index else 0.0)))
+        rows.append(pr.Panel(style=pr.Style(height=1.0, flexShrink=0)))
+        rows.append(OreCaption(content="全局包适用于你的所有世界。当“共享的本地包”处于打开状态时，全局包被停用。"))
+    return rows
+
+
+def _available_pack_rows(kind, packs, mut):
+    owned = [_pack_row(kind, False, mut, p) for p in packs]
+    if kind == "behavior":
+        return owned or [_pack_empty("无更多可用的行为包", "前往市场或在线查找包，以不同的方式玩您的世界！")]
+    empty = _pack_empty("无更多可用的资源包", "前往市场或在线查找包，以不同的方式玩您的世界！")
+    return [
+        OreAccordion(title="已拥有", count=len(owned), children=owned or [empty], dark=True),
+        OreAccordion(title="Marketplace Pass", count=0, children=empty, dark=True, style=pr.Style(marginTop=2.0)),
+        SemanticListItem(
+            title="获取更多包", subtitle="市场中有数百种包可用", textureId="hbui/marketplace-icon",
+            thumbnailSize=24.0, onClick=partial(mut, "_marketplace", None),
+            style=pr.Style(marginTop=2.0, height=34.0),
+        ),
+    ]
+
+
+def _render_packs_tab(state, kind, mut):
+    selected = state["packTabs"][kind]
+    active_ids = state["activeBp"] if kind == "behavior" else state["activeRp"]
+    rows = []
+    if kind == "resource":
+        rows.append(OreOptionPanel(
+            title="共享包", description="系统要求玩家下载所有本地包，才能加入游戏。",
+            control=OreSwitch(checked=state["sharedPacks"], onChange=partial(mut, "sharedPacks")),
+        ))
+    tabs = OreTabBar(
+        tabs=[("active", "活跃"), ("available", "可用")], activeKey=selected,
+        onChange=partial(_set_nested, mut, "packTabs", kind), showKeyHints=bool(selected),
+        overlayHints=True,
+        seamRemainder=-1.0 / 64.0,
+        style=pr.Style(height=24.0),
+    )
+    content = [tabs, pr.Panel(style=pr.Style(height=4.0, flexShrink=0))]
+    if selected:
+        pool = _collect_pack_pool(kind)
+        if selected == "active":
+            by_id = dict((p["id"], p) for p in pool)
+            active = [by_id[pid] for pid in active_ids if pid in by_id]
+            content.extend(_active_pack_rows(kind, active, state["sharedPacks"], mut))
+        else:
+            available = [p for p in pool if p["id"] not in active_ids]
+            content.extend(_available_pack_rows(kind, available, mut))
+    rows.append(pr.Panel(
+        style=pr.Style(width="100%", paddingHorizontal=6.0, paddingTop=4.0, paddingBottom=8.0, flexShrink=0),
+        children=content,
+    ))
+    return pr.Panel(style=pr.Style(width="100%", flexShrink=0), children=rows)
+
+
+def _experiment_category(feature):
+    return feature.get("category", 0)
 
 
 def _render_experimental_tab(state, mut):
@@ -478,15 +675,26 @@ def _render_experimental_tab(state, mut):
     betas = (editor.get("worldData") or {}).get("betaFeatures") or []
     rows = [
         pr.Panel(
-            style=pr.Style(width="100%", paddingHorizontal=12.0, paddingTop=8.0, paddingBottom=4.0),
-            children=OreBanner(
-                role="warning",
-                title="实验性功能警告",
-                description="启用实验性功能可能会使世界在未来版本中变得不稳定，建议先备份世界。",
+            style=pr.Style(width="100%", paddingHorizontal=12.0, paddingVertical=6.0),
+            children=pr.Panel(
+                style=pr.Style(width="100%", paddingVertical=2.0, alignItems=pr.AlignItems.center),
+                children=[
+                    pr.Image(color=pr.Color(46 / 255.0, 107 / 255.0, 229 / 255.0),
+                             style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=-2.0, bottom=-2.0)),
+                    OreText(content="实验性游戏内容是潜在的新功能。可能会发生错误，请小心。",
+                            variant="row_title", align=pr.TextAlignment.center, style=pr.Style(zIndex=2)),
+                ],
             ),
         ),
     ]
-    for idx, feat in enumerate(betas):
+    sections = {0: ("游戏", "能更改您的世界的运行方式"), 1: ("图形", "更改你的世界外观")}
+    previous = None
+    for feat in sorted(betas, key=_experiment_category):
+        category = _experiment_category(feat)
+        if category != previous and category in sections:
+            title, caption = sections[category]
+            rows.append(_world_section(title, caption))
+        previous = category
         fid = feat["id"]
         locked = bool(feat.get("isTogglePermanentlyDisabled", False))
         rows.append(
@@ -495,7 +703,6 @@ def _render_experimental_tab(state, mut):
                 title=feat.get("title", fid),
                 description=feat.get("description", ""),
                 disabled=locked,
-                showDivider=(idx < len(betas) - 1),
                 control=OreSwitch(
                     checked=bool(state["exp"].get(fid, False)),
                     disabled=locked,
@@ -516,6 +723,9 @@ def _apply_world_mutation(state, key_or_tuple, val, ui_cbs):
     if key_or_tuple == "_tech_pack":
         ui_cbs["tech_pack"](val)
         return state
+    if key_or_tuple == "_marketplace":
+        ui_cbs["marketplace"](val)
+        return state
     nxt = dict(state)
     if key_or_tuple == "_toggle_pack":
         kind, pid = val
@@ -528,13 +738,13 @@ def _apply_world_mutation(state, key_or_tuple, val, ui_cbs):
         nxt[list_key] = cur
         return nxt
     if key_or_tuple == "_move_pack":
-        kind, pid, delta = val
+        kind, pid, target = val
         list_key = "activeBp" if kind == "behavior" else "activeRp"
         cur = list(nxt[list_key])
-        if pid in cur:
-            i = cur.index(pid)
-            j = max(0, min(len(cur) - 1, i + int(delta)))
-            cur[i], cur[j] = cur[j], cur[i]
+        if pid in cur and target in cur and pid != target:
+            index = cur.index(target)
+            cur.remove(pid)
+            cur.insert(index, pid)
             nxt[list_key] = cur
         return nxt
     if isinstance(key_or_tuple, tuple):
@@ -566,7 +776,7 @@ def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
         ]
         out.append(
             OreDrawer(
-                isOpen=True, title="社交 (%d)" % len(friends),
+                open=True, title="社交 (%d)" % len(friends),
                 onClose=partial(ui_cbs["social"], False),
                 children=pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, gap=4.0), children=f_rows),
             )
@@ -583,7 +793,7 @@ def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
         ]
         out.append(
             OreModal(
-                isOpen=True, title="选择世界缩略图",
+                open=True, title="选择世界缩略图",
                 onClose=partial(ui_cbs["thumb"], False),
                 children=pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, gap=6.0), children=picks),
             )
@@ -591,11 +801,11 @@ def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
     if overlays["del"]:
         out.append(
             OreConfirmModal(
-                isOpen=True,
+                open=True,
                 title="删除世界？",
-                description="确定要永久删除「%s」吗？此操作无法撤销。" % state["worldName"],
+                message="确定要永久删除「%s」吗？此操作无法撤销。" % state["worldName"],
                 confirmLabel="删除世界",
-                confirmRole="destructive",
+                destructive=True,
                 cancelLabel="取消",
                 onConfirm=ui_cbs["do_delete"],
                 onCancel=partial(ui_cbs["confirm_del"], False),
@@ -606,19 +816,19 @@ def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
     return out
 
 
-def _render_tab_body(tab_key, state, vp_w, tech_pack_id, mut):
+def _render_tab_body(tab_key, state, vp_w, mut):
     if tab_key == "general":
         return _render_general_tab(state, mut, vp_w)
     if tab_key == "advanced":
-        return _render_advanced_tab(state, mut)
+        return _render_advanced_tab(state, mut, vp_w)
     if tab_key == "multiplayer":
         return _render_multiplayer_tab(state, mut)
     if tab_key == "cheats":
         return _render_cheats_tab(state, mut)
     if tab_key == "resource_packs":
-        return _render_packs_tab(state, "resource", tech_pack_id, mut)
+        return _render_packs_tab(state, "resource", mut)
     if tab_key == "behavior_packs":
-        return _render_packs_tab(state, "behavior", tech_pack_id, mut)
+        return _render_packs_tab(state, "behavior", mut)
     return _render_experimental_tab(state, mut)
 
 
@@ -633,6 +843,7 @@ def _build_edit_world_callbacks(state, setters):
 
     ui_cbs = {
         "toast": setters["toast"], "confirm_del": setters["del"], "tech_pack": setters["tech"],
+        "marketplace": setters["marketplace"],
         "social": setters["social"], "thumb": setters["thumb"],
         "pick_thumb": _on_pick_thumb, "do_delete": _do_delete,
     }
@@ -648,25 +859,41 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     """Official Bedrock 1.26.71 `EditWorld` full-screen template (`7` tabs + Pack Tech Details)."""
     state, set_state = pr.use_state(lambda: _load_initial_world_state(worldId))
     active_tab, set_active_tab = pr.use_state(_TAB_ALIASES.get(initialTab, initialTab or "advanced"))
-    tech_pack_id, set_tech_pack_id = pr.use_state(None)
+    tech_pack, set_tech_pack = pr.use_state(None)
+    market_route, set_market_route = pr.use_state(None)
     social_open, set_social_open = pr.use_state(False)
     thumb_open, set_thumb_open = pr.use_state(False)
     del_open, set_del_open = pr.use_state(False)
     toast_msg, set_toast_msg = pr.use_state(None)
     vp = use_viewport()
 
+    def _open_marketplace(pack_id):
+        callback = options.get("onMarketplace")
+        if callable(callback):
+            callback(pack_id)
+        else:
+            set_market_route("/marketplace?packId=" + pack_id if pack_id else "/marketplace?title=&pageId=")
+
     ui_cbs, _mut = _build_edit_world_callbacks(state, {
         "state": set_state, "toast": set_toast_msg, "del": set_del_open,
-        "tech": set_tech_pack_id, "social": set_social_open, "thumb": set_thumb_open,
+        "tech": set_tech_pack, "social": set_social_open, "thumb": set_thumb_open,
+        "marketplace": _open_marketplace,
     })
 
     def _select_tab(tab_key):
-        set_tech_pack_id(None)
-        set_active_tab(_TAB_ALIASES.get(tab_key, tab_key))
+        tab_key = _TAB_ALIASES.get(tab_key, tab_key)
+        set_tech_pack(None)
+        if tab_key in ("resource_packs", "behavior_packs") and tab_key != active_tab:
+            kind = "resource" if tab_key == "resource_packs" else "behavior"
+            active = state["activeRp"] if kind == "resource" else state["activeBp"]
+            _mut(("packTabs", kind), "active" if active else "available")
+        set_active_tab(tab_key)
 
     def _handle_back():
-        if tech_pack_id is not None:
-            set_tech_pack_id(None)
+        if tech_pack is not None:
+            set_tech_pack(None)
+        elif market_route is not None:
+            set_market_route(None)
         elif callable(onBack):
             onBack()
 
@@ -676,22 +903,30 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
         "on_play": onPlay if callable(onPlay) else partial(_mut, "_toast", "正在启动世界: " + state["worldName"]),
         "on_realms": partial(_mut, "_toast", "正在连接 Realms..."),
     }
-    vp_w = float(vp.get("safe_width", vp.get("screen_width", 480.0)))
+    vp_w = float(vp["safe_w"])
+    touch = is_touch_mode(use_input_mode())
 
     def _render_page(tab_key):
-        return _render_tab_body(tab_key, state, vp_w, tech_pack_id, _mut)
+        return _render_tab_body(tab_key, state, vp_w, _mut)
 
+    preview, remainder = _build_sidebar_preview_header(state, vp_w, sidebar_actions, touch)
     overlays = _render_edit_world_overlays(state, {"social": social_open, "thumb": thumb_open, "del": del_open, "toast": toast_msg}, ui_cbs, _mut)
+    if tech_pack is not None:
+        overlays.append(_render_pack_tech_details(tech_pack, _handle_back))
+    if market_route is not None:
+        overlays.append(_render_marketplace_bridge(market_route, _handle_back))
     return pr.Panel(
         style=pr.Style(width="100%", height="100%"),
         children=[
             OreTwoColumnLayout(
+                style=pr.Style(visible=tech_pack is None and market_route is None),
                 header=OreNavigationBar(title="编辑世界", showBack=True, onBack=_handle_back, socialLabel="社交 (2)", onSocialClick=partial(set_social_open, True)),
-                sidebar=OreSideMenu(items=list(_EDIT_WORLD_TABS), activeKey=active_tab, onSelect=_select_tab, header=_build_sidebar_preview_header(state, vp_w, sidebar_actions), scrollable=True),
+                sidebar=OreSideMenu(items=list(_EDIT_WORLD_TABS), activeKey=active_tab, onSelect=_select_tab,
+                                    header=preview, subpixelY=remainder, scrollable=True),
                 content=OrePageCache(activeKey=active_tab, renderPage=_render_page, maxCached=7),
                 rightScrollable=True,
                 scrollResetKey=active_tab,
-                backdropTexture=options.get("backdropTexture", None),
+                backdropTexture=options.get("backdropTexture", "hbui/background-main"),
             ),
         ] + overlays,
     )

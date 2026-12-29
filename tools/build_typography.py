@@ -123,6 +123,8 @@ def bake_glyph_set(
 
         ch = chr(code)
         raw_adv = float(active_font.getlength(ch))
+        if prefix in ("ten", "kr") and code in cmap:
+            raw_adv = tt["hmtx"][cmap[code]][0] * font_px / tt["head"].unitsPerEm
         # Browser faux-bold slightly widens advance by ~0.5 * stroke dilation
         adv = raw_adv + (synthetic_bold_px * 0.6 if synthetic_bold_px > 0 else 0.0)
         bbox = active_font.getbbox(ch, anchor="ls", stroke_width=synthetic_bold_px)
@@ -228,6 +230,35 @@ def _load_tier1_codes(cjk_cmap: dict, fb_cmap: dict) -> Tuple[Set[int], Set[int]
     return tier1_non_ascii, tier2_rare
 
 
+def write_kerning(font_path: Path, tokens_dir: Path, family: str) -> None:
+    """Extract printable Latin pair positioning in em units."""
+    pairs = {}
+    with TTFont(font_path) as font:
+        cmap = font.getBestCmap()
+        chars = {cmap[i]: chr(i) for i in range(32, 127) if i in cmap}
+        gpos = font["GPOS"].table
+        indices = {i for rec in gpos.FeatureList.FeatureRecord if rec.FeatureTag == "kern"
+                   for i in rec.Feature.LookupListIndex}
+        for idx in sorted(indices):
+            lookup = gpos.LookupList.Lookup[idx]
+            for table in lookup.SubTable:
+                if lookup.LookupType != 2 or table.ValueFormat1 != 4 or table.ValueFormat2:
+                    raise ValueError(f"Unexpected {family} GPOS pair format")
+                for n, left in enumerate(table.Coverage.glyphs):
+                    if left not in chars:
+                        continue
+                    if table.Format == 1:
+                        records = [(r.SecondGlyph, r.Value1) for r in table.PairSet[n].PairValueRecord]
+                    else:
+                        row = table.Class1Record[table.ClassDef1.classDefs.get(left, 0)]
+                        records = [(right, row.Class2Record[table.ClassDef2.classDefs.get(right, 0)].Value1)
+                                   for right in chars]
+                    for right, value in records:
+                        if right in chars and value.XAdvance:
+                            pairs[chars[left] + chars[right]] = value.XAdvance / font["head"].unitsPerEm
+    _write_py27_glyph_module(tokens_dir / f"_{family}_kerning.py", f"{family.title()} GPOS kern, in em.", "KERN", pairs)
+
+
 def build_all_typography(mc_root: Path = DEFAULT_MC_ROOT) -> Dict[str, dict]:
     fonts_dir = mc_root / "data" / "gui" / "dist" / "hbui" / "fonts"
     out_tex_dir = REPO_ROOT / "resource_pack" / "textures" / "pyreact_ore" / "type"
@@ -243,10 +274,12 @@ def build_all_typography(mc_root: Path = DEFAULT_MC_ROOT) -> Dict[str, dict]:
     noto_merged_path = _find_font(fonts_dir, "NotoSansMerged-Regular-*.ttf")
     noto_bold_path = _find_font(fonts_dir, "NotoSans-Bold-*.ttf")
     seven_v2_path = _find_font(fonts_dir, "Minecraft-Seven-663*.otf")
+    write_kerning(seven_v2_path, tokens_dir, "seven")
     seven_v4_path = _find_font(fonts_dir, "Minecraft-Seven-v4-*.ttf")
     seven_pp_path = _find_font(fonts_dir, "Minecraft-Seven-Pixel-Perfect-c4a*.ttf")
     seven_pp_bold_path = _find_font(fonts_dir, "Minecraft-Seven-Pixel-Perfect-Bold-*.ttf")
     ten_path = _find_font(fonts_dir, "Minecraft-Ten-*.otf")
+    write_kerning(ten_path, tokens_dir, "ten")
     five_v3_path = _find_font(fonts_dir, "MinecraftFiveV3-*.ttf")
     five_bold_path = _find_font(fonts_dir, "Minecraft-Five-Bold-*.otf")
     emoji_path = _find_font(fonts_dir, "MinecraftLegacyEmoji-*.ttf")
@@ -276,6 +309,9 @@ def build_all_typography(mc_root: Path = DEFAULT_MC_ROOT) -> Dict[str, dict]:
         ("emoji", emoji_path, emoji_codes, 64, 80, 60, True, 0, False),
     ]
     for name, fpath, codes, fpx, ch_h, base_px, is_px, sbold, up_fb in latin_specs:
+        if name in ("seven_v2", "ten"):
+            with TTFont(fpath) as face:
+                codes = sorted(set(codes).union(face.getBestCmap()))
         gmap, pages = bake_glyph_set(
             font_path=fpath,
             fallback_path=noto_merged_path,
@@ -292,6 +328,18 @@ def build_all_typography(mc_root: Path = DEFAULT_MC_ROOT) -> Dict[str, dict]:
         )
         latin_families[name] = gmap
         summary[name] = {"glyphs": len(gmap), "pages": pages, "font_px": fpx, "pixel": is_px}
+
+    # Language names can require Hangul even under zh_CN. SC has no syllabic
+    # Hangul coverage, so resolve the menu's characters through Noto Sans KR.
+    import runpy
+    fixtures = runpy.run_path(str(tokens_dir / "harness_fixtures.py"))
+    languages = fixtures["get_fixture"]("settings_main_zh")["options"]["language.options"]["options"]
+    hangul = {ord(ch) for opt in languages for ch in opt["label"] if 0xAC00 <= ord(ch) <= 0xD7A3}
+    latin_families["kr"], pages = bake_glyph_set(
+        _find_font(fonts_dir, "NotoSansKR-Regular-*.otf"), noto_merged_path, hangul, "kr", out_tex_dir,
+        font_px=32, cell_h=46, baseline_px=35, is_pixel=False, synthetic_bold_px=0, page_size=PAGE_SIZE_SMALL,
+    )
+    summary["kr"] = {"glyphs": len(latin_families["kr"]), "pages": pages, "font_px": 32, "pixel": False}
 
     # 2. Tier-1 Smooth CJK & UI Symbols: 32px (Regular + Bold) & 64px (Regular + Bold)
     cjk32_reg, p_32r = bake_glyph_set(

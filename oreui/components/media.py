@@ -258,7 +258,7 @@ def OreHighlightIcon(name=None, size=12.0, selected=False, style=None, **options
         src=options.get("src", None),
         color=options.get("color", None),
     )
-    if not selected or not are_animations_enabled():
+    if not are_animations_enabled():
         return pr.Panel(
             style=merge_style(pr.Style(width=box_sz, height=box_sz, flexShrink=0), style),
             children=icon_el,
@@ -268,7 +268,7 @@ def OreHighlightIcon(name=None, size=12.0, selected=False, style=None, **options
         style=pr.Style(
             position=pr.Position.absolute,
             left=0.0, top=0.0, width=box_sz, height=box_sz,
-            opacity=0.22, zIndex=2,
+            opacity=0.22, zIndex=2, visible=selected,
         ),
     )
     return NativeOreClipPanel(

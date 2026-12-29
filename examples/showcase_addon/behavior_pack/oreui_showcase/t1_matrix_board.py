@@ -20,6 +20,7 @@ from oreui.components import (
 )
 from oreui.components.media import OreHighlightIcon
 from oreui.components.typography import OreEllipsisText
+from oreui.tokens.spacing import LAYOUT
 from oreui.core import (
     NativeOreNavSelected,
     NativeOreNavUnselected,
@@ -109,10 +110,11 @@ def _build_switches_7state_strip():
     for idx, (is_on, is_dis, vst) in enumerate(specs):
         items.append(
             _abs_box(
-                idx * 35.25,
-                0.0,
-                30.0,
-                16.0,
+                # Cells are anchored at the painted bounds, including the thumb.
+                idx * 35.25 - LAYOUT["switch_track_left"],
+                LAYOUT["switch_height"] - LAYOUT["switch_track_height"],
+                LAYOUT["switch_width"],
+                LAYOUT["switch_track_height"],
                 OreSwitch(key="m_sw_" + str(idx), checked=is_on, disabled=is_dis, visualState=vst),
             )
         )
@@ -139,6 +141,16 @@ def _build_secondary_3state_strip():
             )
         )
     return pr.Panel(style=pr.Style(width=242.75, height=24.0), children=btns)
+
+
+def _build_slider_strip():
+    return pr.Panel(
+        style=pr.Style(width=296.0, height=16.0, paddingHorizontal=8.0),
+        children=NativeOreSlider(
+            min=0.0, max=100.0, value=100.0, showTicks=False,
+            style=pr.Style(width="100%", height=16.0),
+        ),
+    )
 
 
 def _build_right_5state_pane():
@@ -195,22 +207,7 @@ def _build_right_5state_pane():
             ),
             _abs_box(12.0, 130.0, 242.75, 16.0, _build_switches_7state_strip()),
             _abs_box(12.0, 152.0, 242.75, 24.0, _build_secondary_3state_strip()),
-            _abs_box(
-                12.0,
-                184.0,
-                296.0,
-                16.0,
-                pr.Panel(
-                    style=pr.Style(width=296.0, height=16.0, paddingHorizontal=8.0),
-                    children=NativeOreSlider(
-                        min=0.0,
-                        max=100.0,
-                        value=100.0,
-                        showTicks=False,
-                        style=pr.Style(width="100%", height=16.0),
-                    ),
-                ),
-            ),
+            _abs_box(12.0, 184.0, 296.0, 16.0, _build_slider_strip()),
         ],
     )
 

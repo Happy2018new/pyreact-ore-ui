@@ -3,9 +3,7 @@
 """Ore UI v2 Containers, Continuous OptionPanel, 1/3-2/3 Split Layout & Native ScrollView (Python 2.7).
 
 Implements Sections 3.2, 3.4.5, 3.6 of `docs/STEP7_EXECUTION_PLAN.md`:
-  - `OreOptionPanel`: continuous seamless `#48494a` row (`minHeight=30px` + `2px`
-    `section_divider` = `32px` total step, `paddingHorizontal=12px`), ZERO extra black
-    `BevelBox` around each row and ZERO parent group-opacity bleed!
+  - `OreOptionPanel`: 32px minimum row with inset top and bottom bevels.
   - `OreScrollView`: delegates directly to `OreScrollContainer` (`NativeOreMouseScrollView`
     with `6px` 3D thumb inset `2px` over centered `2px` `#58585a` rail, or `NativeOreTouchScrollView`).
   - `OreTwoColumnLayout`: exact `33.333%` (`#313233` + `1px` `#1e1e1f` border) / `66.667%`
@@ -16,14 +14,15 @@ from functools import partial
 
 from ..core._button import NativeOrePressable
 from ..core._clip import NativeOreClipPanel
+from ..core._page_cache import OrePageCache
 from ..core._portal import OrePortalHost
+from ..core._protocol_visuals import OreAssetImage, cover_texture
 from ..core._scroll import OreScrollContainer, get_scrollbar_gutter
-from ..core._skins import skin_image
 from ..core.input_mode import is_touch_mode, use_input_mode
 from ..core.metrics import get_oracle_backdrop, is_oracle_mode, use_viewport
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import palette_color, resolve_semantic_color
-from ..tokens.spacing import LAYERS, LAYOUT
+from ..tokens.spacing import BREAKPOINTS, LAYERS, LAYOUT
 from ._utils import coerce_color, merge_style, normalize_children_list, split_container_style
 from .button import OreButton
 from .feedback import OreDivider
@@ -143,13 +142,16 @@ def _build_option_top_row(title, description, control, disabled, show_lock):
             )
         )
     if control is not None:
+        # Preserve the 20px content strut in a measured scroll child even when
+        # only the 14px switch track and a single line of copy are present.
         right_slot = []
         if disabled and show_lock:
             right_slot.append(OreIcon(name="lockIcon", size=10.0, color=palette_color("secondary_grey")))
         right_slot.append(control)
         top_items.append(
             pr.Panel(
-                style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, flexShrink=0, gap=4.0),
+                style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, flexShrink=0,
+                               height=20.0 if not description else None, gap=4.0),
                 children=right_slot,
             )
         )
@@ -167,9 +169,21 @@ def _build_option_top_row(title, description, control, disabled, show_lock):
     )
 
 
+def _surface_edge(top):
+    # Harness f6d6aa66f29a3c: white 10% / black 30% composited on #48494a.
+    # The upper border is painted after the fixed shadow when the row meets the header.
+    color = palette_color("white", 26.0 / 255.0) if top else pr.Color(50 / 255.0, 51 / 255.0, 52 / 255.0)
+    return pr.Image(
+        color=color,
+        style=pr.Style(position=pr.Position.absolute, left=0, right=0, height=1.0,
+                       top=0 if top else None, bottom=None if top else 0,
+                       zIndex=LAYERS["top_shadow"] + 1 if top else 1),
+    )
+
+
 @pr.Component
 def OreOptionPanel(title="", control=None, style=None, children=None, **options):
-    """Continuous `#48494a` Bedrock OptionPanel row (`30px` row + `2px` groove divider = `32px`)."""
+    """Place both bevels inside the row, including at group boundaries."""
     disabled = bool(options.get("disabled", False))
     show_divider = bool(options.get("showDivider", options.get("bottomDivider", True)))
     description = options.get("description", options.get("caption", None))
@@ -178,10 +192,11 @@ def OreOptionPanel(title="", control=None, style=None, children=None, **options)
 
     child_list = normalize_children_list(children)
     has_stacked = bool(child_list)
+    caption_below = has_stacked and not options.get("descriptionAbove", False)
     body_rows = []
     top_row = _build_option_top_row(
         title,
-        None if has_stacked else description,
+        None if caption_below else description,
         control,
         disabled,
         bool(options.get("showLockIcon", False)),
@@ -189,18 +204,18 @@ def OreOptionPanel(title="", control=None, style=None, children=None, **options)
     if top_row is not None:
         body_rows.append(top_row)
     body_rows.extend(child_list)
-    if has_stacked and description:
+    if caption_below and description:
         body_rows.append(OreCaption(content=description))
 
-    row_box = pr.Panel(
+    row = pr.Panel(
         style=merge_style(
             pr.Style(
                 width="100%",
-                minHeight=30.0,
+                minHeight=32.0,
                 paddingLeft=pad_left,
                 paddingRight=pad_right,
                 paddingTop=6.0,
-                paddingBottom=4.0,
+                paddingBottom=6.0,
                 flexDirection=pr.FlexDirection.column,
                 justifyContent=pr.JustifyContent.center,
                 flexShrink=0,
@@ -211,10 +226,11 @@ def OreOptionPanel(title="", control=None, style=None, children=None, **options)
         children=body_rows,
     )
     if not show_divider:
-        return row_box
+        return row
+    # Pyreact positions absolute children relative to the parent's padded content.
     return pr.Panel(
-        style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, flexShrink=0),
-        children=[row_box, OreDivider()],
+        style=pr.Style(width="100%", flexShrink=0),
+        children=[_surface_edge(True), _surface_edge(False), row],
     )
 
 
@@ -335,16 +351,17 @@ def OreAccordion(title="", children=None, style=None, **options):
     ctrl_open = options.get("expanded", None)
     is_open = internal_open if ctrl_open is None else bool(ctrl_open)
     disabled = bool(options.get("disabled", False))
+    dark = bool(options.get("dark", False))
     hdr_h = float(options.get("headerHeight", LAYOUT["button_height_lg"]))
     ink = palette_color("secondary_grey" if disabled else "white")
 
     left_items = [OreIcon(name=options["icon"], size=12.0, color=ink)] if options.get("icon") else []
     left_items.append(OreText(content=title, variant="row_title", color=ink, singleLine=True))
     if options.get("count", None) is not None:
-        left_items.append(OreCaption(content="(%s)" % str(options["count"])))
+        left_items.append(OreCaption(content="(%s)" % str(options["count"]), variant="row_title"))
 
     header = NativeOrePressable(
-        skinPrefix="btn_neutral", disabled=disabled, pressOffset=2.0, sound="random.click",
+        skinPrefix="btn_dark" if dark else "btn_neutral", disabled=disabled, pressOffset=0.0 if dark else 2.0, sound="random.click",
         onClick=partial(_toggle_acc, is_open, set_internal_open, options.get("onChange", options.get("onToggle", None))),
         style=pr.Style(width="100%", height=hdr_h, flexShrink=0),
         children=pr.Panel(
@@ -382,22 +399,22 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
     input_mode = options.get("inputMode", None)
 
     if not wide:
-        inner = (
-            OreScrollView(
-                style=pr.Style(width="100%", height="100%"),
-                scrollResetKey=reset_key,
-                inputMode=input_mode,
-                children=content,
-            )
-            if scrollable else pr.Panel(style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column), children=content)
-        )
-        return pr.Panel(
-            style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height="100%", flexDirection=pr.FlexDirection.column),
+        # The card ends with its content. Short tabs expose the screen backdrop.
+        card = pr.Panel(
+            style=pr.Style(width="100%", flexShrink=0, height=None if scrollable else "100%"),
             children=[
                 pr.Image(color=palette_color("bg_surface"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
-                pr.Panel(style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column, zIndex=2), children=inner),
-                skin_image("content_top_shadow", style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, height=2.0, zIndex=LAYERS["top_shadow"])),
+                pr.Panel(style=pr.Style(width="100%", flexShrink=0, height=None if scrollable else "100%", zIndex=2), children=content),
             ],
+        )
+        inner = OreScrollView(
+            style=pr.Style(width="100%", height="100%"),
+            contentStyle=pr.Style(paddingBottom=options.get("scrollBottomGap", 0.0)),
+            scrollResetKey=reset_key, inputMode=input_mode, scrollRef=options.get("scrollRef"), children=card,
+        ) if scrollable else card
+        return pr.Panel(
+            style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height="100%"),
+            children=inner,
         )
 
     ext_gutter = 0.0 if touch else 8.0
@@ -412,7 +429,8 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
     )
     wrapped = pr.Panel(style=pr.Style(width="100%", paddingRight=ext_gutter, flexShrink=0), children=bordered_card) if ext_gutter > 0.0 else bordered_card
     body = (
-        OreScrollView(style=pr.Style(width="100%", height="100%"), scrollResetKey=reset_key, inputMode=input_mode, children=wrapped)
+        OreScrollView(style=pr.Style(width="100%", height="100%"), scrollResetKey=reset_key,
+                      inputMode=input_mode, scrollRef=options.get("scrollRef"), children=wrapped)
         if scrollable else pr.Panel(style=pr.Style(width="100%", height="100%"), children=wrapped)
     )
     return pr.Panel(
@@ -422,28 +440,71 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
 
 
 @pr.Component
+def _CachedSplitPane(page, active, wide, touch, height):
+    ref = pr.use_ref(None)
+
+    def _reset_scroll():
+        if active and ref.current is not None:
+            branch = "/scroll_touch/" if touch else "/scroll_mouse/"
+            view = ref.current.GetChildByPath(branch + "scroll_view")
+            pr.primitives.ScrollViewPrimitive.scroll_to(view, 0)
+
+    pr.use_effect(_reset_scroll, (active, touch))
+    return _build_split_right_pane(page, wide, touch, height, {
+        "rightScrollable": True, "scrollRef": ref, "scrollBottomGap": 4.0,
+    })
+
+
+def _split_body(content, wide, touch, height, options):
+    cache = options.get("pageCache")
+    if cache is None:
+        return _build_split_right_pane(content, wide, touch, height, options)
+
+    def _viewport(page, active):
+        return _CachedSplitPane(page=page, active=active, wide=wide, touch=touch, height=height)
+
+    return OrePageCache(
+        activeKey=cache["activeKey"], renderPage=cache["renderPage"], maxCached=cache["maxCached"],
+        style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height="100%", width=None),
+        renderViewport=_viewport,
+    )
+
+
+def _split_background(texture, vp):
+    style = pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)
+    flat_color = get_oracle_backdrop() if is_oracle_mode() else None
+    if texture and flat_color is None:
+        width, height = vp["safe_w"], vp["safe_h"]
+        dimmed = cover_texture(texture, width, height)
+        if dimmed:
+            return [OreAssetImage(src=dimmed, width=width, height=height, style=style)]
+        backdrop = OreAssetImage(src=texture, width=width, height=height, fit="cover", smooth=True, style=style)
+    else:
+        backdrop = pr.Image(color=coerce_color(flat_color, palette_color("bg_dark")), style=style)
+    scrim = palette_color("black", 0.5) if texture else palette_color("scrim")
+    return [backdrop, pr.Image(color=scrim, style=style.merge(pr.Style(zIndex=3)))]
+
+
+@pr.Component
 def OreTwoColumnLayout(header=None, sidebar=None, content=None, footer=None, **options):
     """Official Bedrock 1.26.71 `33.333%` / `66.667%` two-column screen shell + `OrePortalHost`."""
     vp = use_viewport()
     live_mode = use_input_mode()
     touch = is_touch_mode(options.get("inputMode", live_mode))
     collapse = bool(options.get("collapseOnMobile", False)) and vp["compact"] and touch
-    wide = (not collapse) and (float(vp["safe_w"]) >= 500.0) and bool(options.get("responsiveWide", True))
+    wide = (not collapse) and vp["safe_w"] >= BREAKPOINTS["desktop"] and bool(options.get("responsiveWide", True))
 
-    backdrop_col = palette_color("bg_dark")
-    if is_oracle_mode() and get_oracle_backdrop() is not None:
-        backdrop_col = coerce_color(get_oracle_backdrop(), backdrop_col)
-
-    sidebar_w = "100%" if collapse else options.get("sidebarWidth", "33.3333%")
+    column_width = min(vp["safe_w"] - 24.0, BREAKPOINTS["desktop"]) if wide else vp["safe_w"]
+    sidebar_w = "100%" if collapse else options.get("sidebarWidth", column_width / 3.0)
     left_style = pr.Style(width=sidebar_w, height="100%", paddingHorizontal=4.0 if wide else 0.0, flexShrink=0)
     body_children = [pr.Panel(style=left_style, children=sidebar)]
     if not collapse:
-        body_children.append(_build_split_right_pane(content, wide, touch, vp["safe_h"], options))
+        body_children.append(_split_body(content, wide, touch, vp["safe_h"], options))
 
     row_el = pr.Panel(
         style=pr.Style(
             width="100%",
-            maxWidth=616.0 if wide else None,
+            maxWidth=BREAKPOINTS["desktop"] if wide else None,
             flexGrow=1, flexShrink=1, flexBasis=0,
             flexDirection=pr.FlexDirection.row,
         ),
@@ -459,14 +520,22 @@ def OreTwoColumnLayout(header=None, sidebar=None, content=None, footer=None, **o
 
     return pr.Panel(
         style=merge_style(pr.Style(width="100%", height="100%"), options.get("style", None)),
-        children=[
-            pr.Image(color=backdrop_col, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
-            pr.Image(color=palette_color("scrim"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+        children=_split_background(options.get("backdropTexture"), vp) + [
             pr.Panel(
-                style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column, zIndex=2),
+                style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column, zIndex=4),
                 children=[
                     pr.Panel(style=pr.Style(width="100%", zIndex=LAYERS["sticky"], flexShrink=0), children=header) if header is not None else None,
-                    body_wrap,
+                    pr.Panel(
+                        style=pr.Style(width="100%", flexGrow=1, flexShrink=1, flexBasis=0),
+                        children=[
+                            body_wrap,
+                            pr.Image(
+                                color=palette_color("black", 77.0 / 255.0),
+                                style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0,
+                                               height=1.0, zIndex=LAYERS["top_shadow"]),
+                            ) if header is not None else None,
+                        ],
+                    ),
                     pr.Panel(style=pr.Style(width="100%", zIndex=LAYERS["sticky"], flexShrink=0), children=footer) if footer is not None else None,
                 ],
             ),

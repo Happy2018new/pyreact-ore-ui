@@ -62,6 +62,9 @@
     ]
   },
   "glyph@OreUI.smooth_glyph": {},
+  "smooth_image@PyreactBase.image": {
+    "bilinear": true
+  },
   "field_text": {
     "type": "panel",
     "anchor_from": "top_left",
@@ -546,7 +549,7 @@
     "texture": "textures/pyreact_ore/skin/scroll_track",
     "size": [
       "100%",
-      "100%"
+      "100% - 8px"
     ],
     "keep_ratio": false,
     "nineslice_size": [
@@ -561,13 +564,19 @@
     "texture": "textures/pyreact_ore/skin/scroll_thumb_default",
     "size": [
       "100%",
-      "100%"
+      "100% - 7px"
     ],
     "keep_ratio": false,
     "nineslice_size": [
       2,
       2,
       2,
+      5
+    ],
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "offset": [
+      0,
       4
     ]
   },
@@ -609,6 +618,18 @@
         "scroll_mouse@common.scrolling_panel_base": {
           "size": "$scrolling_pane_size",
           "offset": "$scrolling_pane_offset",
+          "$scroll_size": [
+            6,
+            "100%"
+          ],
+          "$scroll_bar_left_padding_size": [
+            0,
+            0
+          ],
+          "$scroll_bar_right_padding_size": [
+            0,
+            0
+          ],
           "$scroll_track_image_control": "OreUI.scroll_track",
           "$scroll_box_mouse_image_control": "OreUI.scroll_thumb_default",
           "controls": [
@@ -630,6 +651,18 @@
         "scroll_mouse@common.scrolling_panel_base": {
           "size": "$scrolling_pane_size",
           "offset": "$scrolling_pane_offset",
+          "$scroll_size": [
+            6,
+            "100%"
+          ],
+          "$scroll_bar_left_padding_size": [
+            0,
+            0
+          ],
+          "$scroll_bar_right_padding_size": [
+            0,
+            0
+          ],
           "$scroll_track_image_control": "OreUI.scroll_track",
           "$scroll_box_mouse_image_control": "OreUI.scroll_thumb_default",
           "controls": [
@@ -899,7 +932,7 @@
     ]
   },
   "input@PyreactBase.input": {
-    "$focus_enabled": false,
+    "focus_enabled": false,
     "$place_holder_text": "",
     "max_length": 512,
     "enabled_newline": false,
@@ -1091,7 +1124,7 @@
     ]
   },
   "search_input@PyreactBase.input": {
-    "$focus_enabled": false,
+    "focus_enabled": false,
     "$place_holder_text": "",
     "max_length": 512,
     "enabled_newline": false,
@@ -1300,7 +1333,7 @@
     ]
   },
   "multiline_input@PyreactBase.input": {
-    "$focus_enabled": false,
+    "focus_enabled": false,
     "$place_holder_text": "",
     "max_length": 4096,
     "enabled_newline": true,

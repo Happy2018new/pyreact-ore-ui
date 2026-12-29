@@ -28,8 +28,11 @@ class _OreJoinedRowBase(_BasePanelPrimitive):
             for idx, child in enumerate(flow):
                 rel_left = child.frame_x - node.frame_x
                 rel_right = rel_left + child.frame_w
-                snapped_l = snap_physical_px(rel_left, scale) if idx > 0 else rel_left
-                snapped_r = snap_physical_px(rel_right, scale) if idx + 1 < len(flow) else rel_right
+                # Flex items share a border. Blink allocates a half-pixel remainder
+                # to the later item when the parent has a fractional column width.
+                bias = node.fiber.props.get("seamRemainder", 0.0) / scale
+                snapped_l = snap_physical_px(rel_left + bias, scale) if idx > 0 else rel_left
+                snapped_r = snap_physical_px(rel_right + bias, scale) if idx + 1 < len(flow) else rel_right
                 child.frame_x = node.frame_x + snapped_l
                 child.frame_w = max(0.0, snapped_r - snapped_l)
                 child.frame_h = snap_physical_px(child.frame_h, scale)

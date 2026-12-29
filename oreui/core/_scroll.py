@@ -7,25 +7,57 @@ Implements Section 3.4.5 of `docs/STEP7_EXECUTION_PLAN.md`:
     (`NativeOreScrollView`, `NativeOreMouseScrollView`, `NativeOreTouchScrollView`) via
     `type("ScrollViewPrimitive", ...)` so `PyreactMC/pyreact/layout.py` & `simulate.py`
     work seamlessly while `reconciler._same_type` re-clones cleanly on PC <-> Touch switch!
-  - Positions PC `bar_and_track` at `(width - 8.0, 2.0)` with `(6.0, height - 4.0)` (`6px`
-    3D thumb over centered `2px` `#58585a` rail, `2px` right inset — 0-pixel Official Harness match).
+  - Keeps the PC track at full height, with 4px insets on the rail and thumb.
   - Prevents nested scroll views from inflating outer scroll `content_h` and cleans
     `_scroll_path_cache` on `unmount`.
 """
 
+import math
+
 from ..tokens.spacing import LAYERS, LAYOUT
 from ._skins import skin_image
 from .input_mode import is_touch_mode, use_input_mode
+from .metrics import get_gui_scale
 from .pyreact_bridge import get_pyreact
 
 _PR = get_pyreact()
 _NATIVE = _PR.native
 _BaseScrollViewPrimitive = _PR.primitives.ScrollViewPrimitive
+_MOUSE_THUMB = "/stack_panel/bar_and_track/stack_panel/panel/centered_panel/scroll_box/box/mouse_box"
+
+
+def _thumb_height(viewport, content, scale):
+    # Official Mp computes the minimum in physical pixels. The source texture
+    # also draws a one-logical-pixel shadow outside the handler's border box.
+    minimum = 40.0 if viewport * scale > 52.0 else 16.0
+    physical = max(minimum, (viewport * viewport / content - 8.0) * scale)
+    return math.floor(physical + 0.5) / scale + 1.0
 
 
 class _OreScrollBase(_BaseScrollViewPrimitive):
     template_path = "/root/ore_scroll_tmpl"
     branch_mode = "both"  # "both" | "mouse" | "touch"
+
+    def props_affect_layout(self, prev_props, next_props, style):
+        return prev_props is None or prev_props.get("scrollResetKey") != next_props.get("scrollResetKey")
+
+    def apply_layout(self, host, node):
+        _BaseScrollViewPrimitive.apply_layout(self, host, node)
+        fiber = node.fiber
+        state = fiber.primitive_state
+        if self.branch_mode != "touch" and node.content_h > node.frame_h:
+            view_path = self._real_scroll_view_path(fiber.native_path, host)
+            if "/scroll_mouse/" in view_path:
+                thumb = _NATIVE.get_control(host, view_path + _MOUSE_THUMB)
+                if thumb is not None:
+                    height = _thumb_height(node.frame_h, node.content_h, get_gui_scale())
+                    _NATIVE.set_size(thumb, (LAYOUT["scrollbar_width_pc"], height))
+        reset_key = fiber.props.get("scrollResetKey")
+        if state.get("ore_scroll_key", reset_key) != reset_key:
+            path = self._real_scroll_view_path(fiber.native_path, host)
+            if not self.scroll_to(_NATIVE.get_control(host, path), 0):
+                return
+        state["ore_scroll_key"] = reset_key
 
     def fill_children(self, native_path):
         items = []
@@ -104,29 +136,15 @@ class _OreScrollBase(_BaseScrollViewPrimitive):
             else:
                 bw = LAYOUT["scrollbar_width_pc"]
                 inset = LAYOUT["scrollbar_inset_pc"]
-                _NATIVE.set_size(track, (bw, max(0.0, height - 4.0)))
-                track.SetPosition((max(0.0, width - bw - inset), 2.0))
-
-    def _reset_scroll_top(self, host, native_path):
-        branches = []
-        if self.branch_mode in ("both", "touch"):
-            branches.append(_NATIVE.join_path(_NATIVE.join_path(native_path, "scroll_touch"), "scroll_view"))
-        if self.branch_mode in ("both", "mouse"):
-            branches.append(_NATIVE.join_path(_NATIVE.join_path(native_path, "scroll_mouse"), "scroll_view"))
-        for sv_path in branches:
-            ctrl = _NATIVE.get_control(host, sv_path)
-            if ctrl is not None and hasattr(ctrl, "asScrollView"):
-                sv = ctrl.asScrollView()
-                if sv is not None and hasattr(sv, "SetScrollViewPercentValue"):
-                    sv.SetScrollViewPercentValue(0)
-
-    def apply_layout(self, host, node):
-        _BaseScrollViewPrimitive.apply_layout(self, host, node)
-        if not node.fiber.primitive_state.get("_ore_scroll_top_inited"):
-            node.fiber.primitive_state["_ore_scroll_top_inited"] = True
-            self._reset_scroll_top(host, node.fiber.native_path)
+                # Official Mp: thumb height = viewport² / content - 2 * inset.
+                # Apply the vertical insets to the images, after native sizing.
+                _NATIVE.set_size(track, (bw, height))
+                track.SetPosition((max(0.0, width - bw - inset), 0.0))
+                track.SetLayer(LAYERS["scrollbar"], False)
 
     def _child_bounds(self, child, origin_x, origin_y):
+        if child.display_none:
+            return (0.0, 0.0)
         right = (child.frame_x - origin_x) + child.frame_w
         bottom = (child.frame_y - origin_y) + child.frame_h
         # Never propagate a nested ScrollView's inner content_h into the outer ScrollView!
@@ -183,11 +201,11 @@ def OreScrollContainer(**props):
     live_mode = use_input_mode()
     use_touch = is_touch_mode(live_mode if inputMode is None else inputMode)
     prim = NativeOreTouchScrollView if use_touch else NativeOreMouseScrollView
-    s_key = "sv_" + ("touch_" if use_touch else "pc_") + str(scrollResetKey or "main")
-
     inner_style = _PR.Style(width="100%", flexShrink=0).merge(contentStyle)
     scroll_el = prim(
-        key=s_key,
+        # Changing the key here would destroy the entire page cache on every tab switch.
+        key="sv_touch" if use_touch else "sv_pc",
+        scrollResetKey=scrollResetKey,
         ref=scrollRef,
         showScrollbar=showScrollbar,
         style=_PR.Style(width="100%", height="100%"),

@@ -119,6 +119,11 @@ def test_inputs_components_and_interactions():
                     value=dd_v,
                     onChange=on_dd,
                 ),
+                OreDropdown(
+                    options=[("long_%02d" % i, "长选项 %02d" % i) for i in range(12)],
+                    value="long_00",
+                    defaultOpen=True,
+                ),
                 OreTextField(
                     label="世界名称",
                     value=name_v,
@@ -181,9 +186,20 @@ def test_inputs_components_and_interactions():
 
         # Verify Dropdown open -> option list appears -> select "English" -> closes & updates
         assert len(sess.find_labels("English")) == 0
-        sess.click_button_with_label("简体中文")
+        long_options = [c for c in sess.find_buttons() if "/dd_opt_" in c.path]
+        assert len(long_options) == 12
+        assert all(c.size[1] == 24.0 for c in long_options)
+        long_scroll_views = [c for c in sess.all_controls() if c.kind == "scroll_view"]
+        assert long_scroll_views
+        assert any(0.0 < c.size[1] <= 148.0 for c in long_scroll_views)
+        trigger = sess.click_button_with_label("简体中文")
         assert len(sess.find_labels("English")) == 1
         assert len(sess.find_labels("日本語")) == 1
+
+        sess.click_button(trigger)
+        assert not sess.find_labels("English"), "An open dropdown must still accept a second click"
+        sess.click_button(trigger)
+        assert len(sess.find_labels("English")) == 1
         sess.click_button_with_label("English")
         assert ("dd", "en") in events
         assert len(sess.find_labels("日本語")) == 0

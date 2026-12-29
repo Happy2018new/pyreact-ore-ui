@@ -13,6 +13,12 @@ MODSDK_TEXTURE_PREFIX = 'textures/pyreact_ore'
 
 # Canonical static raster PNGs: canonical_id -> (modsdk_path, width, height)
 TEXTURES = {
+    'settings-profile-cover-20': ('textures/pyreact_ore/cover/settings_profile_20x20', 20, 20),
+    'settings-profile-cover-30': ('textures/pyreact_ore/cover/settings_profile_30x30', 30, 30),
+    'settings-profile-cover-40': ('textures/pyreact_ore/cover/settings_profile_40x40', 40, 40),
+    'settings-profile-edge-30': ('textures/pyreact_ore/cover/settings_profile_right_edge_1x30', 1, 30),
+    'hbui/local-save-settings-white': ('textures/pyreact_ore/hbui/local-save-settings-white', 12, 9),
+    'hbui/external-link-settings-white': ('textures/pyreact_ore/hbui/external-link-settings-white', 12, 12),
     'editor/align-vertical-bottom': ('textures/pyreact_ore/editor/align-vertical-bottom', 24, 24),
     'editor/align-vertical-center': ('textures/pyreact_ore/editor/align-vertical-center', 24, 24),
     'editor/align-vertical-top': ('textures/pyreact_ore/editor/align-vertical-top', 24, 24),

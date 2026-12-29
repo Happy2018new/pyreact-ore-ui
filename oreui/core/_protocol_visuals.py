@@ -11,10 +11,11 @@ Implements Section 3.7.2 of `docs/STEP7_EXECUTION_PLAN.md`:
     to the 75 same-source static PNGs in `oreui.tokens.protocol_fallbacks`.
 """
 
+from ..tokens.cover_variants import COVER_VARIANTS
 from ..tokens.protocol_fallbacks import PROTOCOL_FALLBACKS
 from ._image import OreImage
 from ._portal import use_paperdoll_suppressed
-from .metrics import is_oracle_mode
+from .metrics import get_gui_scale, is_oracle_mode
 from .pyreact_bridge import get_pyreact
 
 _PR = get_pyreact()
@@ -30,6 +31,11 @@ _PROTOCOL_PREFIXES = (
     "id://",
     "ui://",
 )
+
+
+def cover_texture(src, width, height):
+    scale = get_gui_scale()
+    return COVER_VARIANTS.get((src, int(round(width * scale)), int(round(height * scale))))
 
 
 def is_protocol_uri(src):
@@ -137,17 +143,23 @@ def OrePaperDollVisual(**props):
 
 
 @_PR.Component
-def OreAssetImage(src, width=None, height=None, fit="fill", color=None, style=None):
+def OreAssetImage(src, width=None, height=None, fit="fill", color=None, style=None, smooth=False):
     """Render any standard Ore UI texture OR any of the 9 custom protocol URIs seamlessly."""
     if is_protocol_uri(src):
+        if fit == "cover" and smooth and isinstance(width, (int, float)) and isinstance(height, (int, float)):
+            filtered = cover_texture(src, width, height)
+            if filtered:
+                return OreImage(src=filtered, width=width, height=height, color=color, style=style)
         fb = resolve_protocol_fallback(src)
         if fb is not None:
             return OreImage(
                 src=fb[0],
                 width=width if width is not None else fb[1],
                 height=height if height is not None else fb[2],
+                naturalSize=fb[1:3],
+                smooth=smooth,
                 fit=fit,
                 color=color,
                 style=style,
             )
-    return OreImage(src=src, width=width, height=height, fit=fit, color=color, style=style)
+    return OreImage(src=src, width=width, height=height, fit=fit, color=color, style=style, smooth=smooth)

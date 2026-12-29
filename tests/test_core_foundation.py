@@ -228,6 +228,12 @@ def test_pressable_5state_and_gesture_cancellation():
     assert b_forced.GetChildByPath("/hover").visible is False
     assert b_forced.GetChildByPath("/pressed").visible is True
     assert b_forced.GetChildByPath("/content").position == (0.0, 2.0)
+    assert not b_forced.touch_enabled, "The engine can still change the preview state"
+    for state in ("default", "hover", "pressed"):
+        child = b_forced.GetChildByPath("/" + state)
+        assert child.alpha == 1.0 and child.sprite.endswith("btn_primary_" + state)
+    b_forced.touch_up_cb({"ButtonPath": b_forced.path})
+    assert b_forced.GetChildByPath("/content").position == (0.0, 2.0)
 
     # 2. Press down -> MoveOut -> TouchUp outside MUST NOT fire click or sound!
     b_live.touch_down_cb({"ButtonPath": b_live.path})
@@ -242,6 +248,11 @@ def test_pressable_5state_and_gesture_cancellation():
     b_live.touch_up_cb({"ButtonPath": b_live.path})
     assert clicks[0] == 1 and len(sounds) == 1
     assert b_live.GetChildByPath("/content").position == (0.0, 0.0)
+    b_live.touch_up_cb({"ButtonPath": b_live.path})
+    b_live.touch_down_cb({"ButtonPath": b_live.path})
+    b_live.touch_cancel_cb({"ButtonPath": b_live.path})
+    b_live.touch_up_cb({"ButtonPath": b_live.path})
+    assert clicks[0] == 1 and len(sounds) == 1
 
     # 4. Disabled button uses pre-composited _disabled skin and never fires click/sound
     assert b_dis.GetChildByPath("/default").sprite.endswith("btn_secondary_disabled")
@@ -282,9 +293,13 @@ def test_slider_inset_ticks_and_drag_lock():
     assert len(sliders) == 1
     sl = sliders[0]
     ticks = [c for c in sl.GetChildren() if c.kind == "image" and c.visible]
-    assert len(ticks) == 4  # 4, 8, 12, 16 -> 4 ticks across inset travel [0..100] inside outer [8..108]
-    assert abs(ticks[0].position[0] - (-1.0)) < 0.01  # center at 0.0 (= outer 8.0)
-    assert abs(ticks[-1].position[0] - 99.0) < 0.01   # center at 100.0 (= outer 108.0)
+    # The two internal dividers are right borders of thirds of the full 116px rail.
+    assert len(ticks) == 2
+    from oreui.core.metrics import get_gui_scale
+    scale = get_gui_scale()
+    for index, tick in enumerate(ticks, 1):
+        assert tick.position[0] + 8 + 1 == round(scale * 116.0 * index / 3) / scale
+        assert tuple(tick.GetSize()) == (1.0, 4.0)
 
     # Simulate drag start -> external sync lock -> drag finish
     sl.SetSliderValue(2.0)  # index 2 -> value 12
@@ -297,6 +312,43 @@ def test_slider_inset_ticks_and_drag_lock():
     sess.unmount()
     assert sess.host._ore_slider_records == {}
     print("  [PASS] test_slider_inset_ticks_and_drag_lock")
+
+
+def test_slider_drag_isolation_and_single_finish():
+    sess = OfflineRenderSession()
+    pr = sess.pyreact
+    from oreui.components import OreSlider
+    from oreui.core import _slider
+
+    ended = []
+    sounds = []
+    original_sound = _slider.play_sound
+    _slider.play_sound = sounds.append
+    try:
+        sess.mount(pr.Panel(style=pr.Style(width=180), children=[
+            OreSlider(defaultValue=25, onChangeEnd=lambda value: ended.append(("first", value))),
+            OreSlider(defaultValue=50, step=25, onChangeEnd=lambda value: ended.append(("second", value))),
+        ]))
+        first, second = [c for c in sess.all_controls() if c.kind == "slider"]
+        host = sess.host
+        first.SetSliderValue(0.75)
+        host._pyreact_dispatch_slider_change(0.75, False)
+        assert host._ore_slider_records[first.path]["dragging"]
+        assert not host._ore_slider_records[second.path]["dragging"]
+        sess.flush()
+        host._pyreact_dispatch_slider_change(0.75, True)
+        host._pyreact_dispatch_slider_change(0.75, True)
+        sess.flush()
+        assert first.GetSliderValue() == 0.75
+        assert ended == [("first", 75)]
+        second.SetSliderValue(4.0)
+        host._pyreact_dispatch_slider_change(4.0, True)
+        sess.flush()
+        assert ended == [("first", 75), ("second", 100)]
+        assert sounds == ["random.click", "random.click"]
+    finally:
+        _slider.play_sound = original_sound
+        sess.unmount()
 
 
 def test_shield_hole_cutting_portal_5tier_esc_and_joined_row():
@@ -412,6 +464,7 @@ def test_jsonui_sound_and_template_contract():
     for expected_tmpl in (
         "ore_pixel_glyph_tmpl@OreUI.pixel_glyph",
         "ore_smooth_glyph_tmpl@OreUI.smooth_glyph",
+        "ore_smooth_image_tmpl@OreUI.smooth_image",
         "ore_clip_panel_tmpl@OreUI.clip_panel",
         "ore_pressable_tmpl@OreUI.pressable",
         "ore_scroll_mouse_tmpl@OreUI.scroll_mouse_only",
@@ -424,7 +477,11 @@ def test_jsonui_sound_and_template_contract():
     btn_def = pyreact_base["button@common.button"]
     assert float(btn_def.get("sound_volume", 1.0)) == 0.0
     assert btn_def.get("$focus_enabled") is False
-    print("  [PASS] test_jsonui_sound_and_template_contract (all 19 templates & $focus_enabled=false)")
+    ore = json.loads((rp / "ui" / "OreUI.json").read_text(encoding="utf-8"))
+    for name in ("input", "search_input", "multiline_input"):
+        assert ore[name + "@PyreactBase.input"].get("focus_enabled") is False
+    assert ore["smooth_image@PyreactBase.image"]["bilinear"] is True
+    print("  [PASS] test_jsonui_sound_and_template_contract")
 
 
 if __name__ == "__main__":
@@ -435,5 +492,6 @@ if __name__ == "__main__":
     test_upstream_pyreact_classname_contracts()
     test_pressable_5state_and_gesture_cancellation()
     test_slider_inset_ticks_and_drag_lock()
+    test_slider_drag_isolation_and_single_finish()
     test_shield_hole_cutting_portal_5tier_esc_and_joined_row()
-    print("=== LAYER A CORE FOUNDATION SUITE: ALL 8 GATES PASS ===")
+    print("=== LAYER A CORE FOUNDATION SUITE: ALL GATES PASS ===")

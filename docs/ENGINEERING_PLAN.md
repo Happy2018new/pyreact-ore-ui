@@ -43,7 +43,7 @@ pyreact-ore-ui/ (branch: v2)
 | **4** | 全新完整离线 Ore UI 框架 + 原版离线 Mock 渲染定标 | 已完成 | `offline/`（9 协议网关 + 原版 347 Schema 0 报错 Harness + 独立 TS/React 框架与中文工作台 + `generated/` + 步骤 7 资产管线抢跑） |
 | **5** | 集合 T1 全量基础元素离线实现与网页展台（逐像素验收） | 已完成 | `offline/src/components/`（272 / 272 全量 T1 元素，0 TS 报错，0 断图/404/原生滚动条）+ 中文交互展台 |
 | **6** | 集合 T2 全量实装界面模板离线实现与网页展台（逐像素验收） | 已完成（已冻结为只读基准） | `offline/src/templates/`（216 / 216 模板）+ 原版 Harness 双模式全量设置页 + [步骤 7 前全量质检报告](PRE_STEP7_AUDIT.md)（全门禁绿灯） |
-| **7** | 基于 MCDK + PyreactMC 重写 `pyreact-ore-ui`（逐像素验收） | 进行中（按权威执行规范推进） | 详见 **[步骤 7 逐像素一致完整实施方案](STEP7_EXECUTION_PLAN.md)**：资产打包 `resource_pack/` + `oreui/`（Py2.7 272 项 T1 + 216 项 T2 全覆盖）+ 纯后台 3-Up `tol=0` 逐像素验收 |
+| **7** | 基于 MCDK + PyreactMC 重写 `pyreact-ore-ui`（逐像素验收） | 进行中，Checkpoint A 待验 | [执行规范](STEP7_EXECUTION_PLAN.md) · [全量重新审计](STEP7_REAUDIT_PLAN.md) · [进度与证据](STEP7_PROGRESS.md) |
 
 ---
 
@@ -101,11 +101,12 @@ pyreact-ore-ui/ (branch: v2)
   - **自动化逐像素验收**：T2 所有界面模板与步骤 4 原版真值渲染图做逐页自动化像素比对，达到**逐像素一致（0 误差）**。
 
 ### 步骤 7：借助 MCDK 与 PyreactMC 迁移重写 `pyreact-ore-ui`（逐像素验收）
-- **目标**：以步骤 1、5、6 的精确规范与资产为唯一输入，利用 `mcdk-assistant`（资料查询 + JSON UI 分析 + Python2 代码审查）和 `PyreactMC`（声明式组件 + MCDK 受管实机调试），在 `pyreact-ore-ui` (`v2` 分支) 完成最终 ModSDK 库重写。
+- **目标**：以步骤 4 官方原版 Harness 为唯一视觉基准，结合官方资产、宿主逆向成果与 T1/T2 清单，在 `v2` 分支完成 ModSDK 库重写。通过 `mcdk-assistant` 查证接口并审查代码，通过 `pyreact-debugging` 完成后台实机验收。
+- **开发闭环**：编码前追踪国际版 `hbui` 组件、样式、主题、资产和依赖，将 Props、布局公式、状态、事件、焦点、动画、音效、边界条件和生命周期等价转写到 PyreactMC。日常复用离线 `tests/pyreact_harness.py` 做增量结构化回归。MCDK 实机集中裁决离线模型无法证明的网易引擎绘制、命中、焦点、输入、触屏及动态播放行为。最终实机门禁不变，静态截图通过不代替深层状态和真实交互证据。详细流程见 [STEP7_EXECUTION_PLAN.md](STEP7_EXECUTION_PLAN.md#15-源码等价移植与离线优先开发流程)。
 - **关键工程攻关**：
   1. **确定性资产转换管线（`tools/` → `resource_pack/`）**：
      - 全量纹理去重与稳定语义命名（不依赖 webpack hash）；
-     - 精确转换全部 CSS 九宫格切片（`border-image-slice` → ModSDK `nineslice_size` 左/右/上/下顺序）、多层像素边框与状态图；
+     - 精确转换全部 CSS 九宫格切片（JsonUI `nineslice_size` 左/上/右/下，`SetImageAdaptionType` 左/右/上/下）、多层像素边框与状态图；
      - 精确烘焙原版字体（`hbui/fonts/`）与中文补充字体图集，锁定字形宽度、基线与行高；
      - GIF/WebM/SVG 等 Web 专属资源按帧率与整数倍像素无损转换为 ModSDK 支持的 PNG / UV 序列帧动画。
   2. **T1 底座库（`oreui/`）**：

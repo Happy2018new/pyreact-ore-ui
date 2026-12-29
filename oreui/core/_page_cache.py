@@ -5,8 +5,8 @@
 Implements Section 3.8.2 of `docs/STEP7_EXECUTION_PLAN.md`:
   - Uses safe ASCII `'ore_cached_page_' + page_id` Fiber keys (avoiding NetEase engine
     prefix quirks on bare words like `'accessibility'`).
-  - Sets `Display.none` on inactive cached pages so `PyreactMC/pyreact/layout.py` skips
-    their entire subtree during `measure()` while keeping native controls warm!
+  - Flow pages use Display.none. A fixed viewport can keep each page's full scroll
+    geometry and switch visibility without scheduling a new Flex pass.
 """
 
 from .pyreact_bridge import get_pyreact
@@ -27,7 +27,7 @@ def _sanitize_ascii_id(raw_id):
 
 
 @_PR.Component
-def OrePageCache(activeKey, renderPage, maxCached=8, style=None):
+def OrePageCache(activeKey, renderPage, maxCached=8, style=None, renderViewport=None):
     """Render `activeKey` and retain up to `maxCached` recently visited pages in LRU cache."""
     safe_active = _sanitize_ascii_id(activeKey)
     lru_ref = _PR.use_ref([])
@@ -48,18 +48,14 @@ def OrePageCache(activeKey, renderPage, maxCached=8, style=None):
     for pid in sorted(order):
         is_current = pid == safe_active
         elem = builders_ref.current.get(pid)
-        page_nodes.append(
-            _PR.Panel(
-                key="ore_cached_page_" + pid,
-                style=_PR.Style(
-                    width="100%",
-                    flexDirection=_PR.FlexDirection.column,
-                    flexShrink=0,
-                    display=_PR.Display.flex if is_current else _PR.Display.none,
-                ),
-                children=elem,
-            )
-        )
+        if renderViewport is not None:
+            page_style = _PR.Style(position=_PR.Position.absolute, top=0, left=0,
+                                   width="100%", height="100%", visible=is_current)
+            elem = renderViewport(elem, is_current)
+        else:
+            page_style = _PR.Style(width="100%", flexDirection=_PR.FlexDirection.column, flexShrink=0,
+                                   display=_PR.Display.flex if is_current else _PR.Display.none)
+        page_nodes.append(_PR.Panel(key="ore_cached_page_" + pid, style=page_style, children=elem))
 
     return _PR.Panel(
         style=_PR.Style(width="100%", flexDirection=_PR.FlexDirection.column, flexShrink=0).merge(style),

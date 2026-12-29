@@ -23,6 +23,7 @@ from ..tokens.typography import (
     layout_text,
     text_value,
 )
+from .metrics import get_gui_scale
 from .pyreact_bridge import get_pyreact
 
 _TYPE_TEXTURE_PREFIX = "textures/pyreact_ore/type/"
@@ -39,27 +40,7 @@ def _pyreact_submodules():
 _PR, _NATIVE, _LAYOUT, _STYLE, _PRIMS = _pyreact_submodules()
 _BaseLabelPrimitive = _PRIMS.LabelPrimitive
 
-_AVAIL_WIDTH_CACHE = {}
-
-
-def _current_gui_scale(host=None):
-    if host is not None:
-        cached = getattr(host, "_ore_gui_scale", None)
-        if cached is not None and cached > 0:
-            return cached
-    if hasattr(_NATIVE, "clientApi"):
-        api = _NATIVE.clientApi
-        if hasattr(api, "GetEngineCompFactory"):
-            game = api.GetEngineCompFactory().CreateGame(api.GetLevelId())
-            if game is not None and hasattr(game, "GetScreenSize") and hasattr(game, "GetScreenViewInfo"):
-                lsz = game.GetScreenSize()
-                vsz = game.GetScreenViewInfo()
-                if lsz and vsz and lsz[0] > 0:
-                    sc = float(vsz[0]) / float(lsz[0])
-                    if host is not None:
-                        host._ore_gui_scale = sc
-                    return sc
-    return 2.0
+_METRICS_VERSION = object()
 
 
 def _extract_label_params(props, host=None):
@@ -79,7 +60,7 @@ def _extract_label_params(props, host=None):
         line_h = float(line_h)
     single_line = bool(props.get("singleLine", getattr(text, "single_line", False)))
     ellipsis = bool(props.get("ellipsis", getattr(text, "ellipsis", False)))
-    gscale = _current_gui_scale(host)
+    gscale = get_gui_scale()
     return text, font, family, bold, spacing, line_h, single_line, ellipsis, gscale
 
 
@@ -196,7 +177,7 @@ def _ore_measure_impl(original_measure, host, text, args_tuple):
         spacing = default_spacing_for(family, font)
     single_line = getattr(text, "single_line", False)
     ellipsis = getattr(text, "ellipsis", False)
-    gscale = _current_gui_scale(host)
+    gscale = get_gui_scale()
     eff_max_w = (max_width if ellipsis else None) if single_line else max_width
     _pieces, widths = layout_text(
         text, font, width=eff_max_w, spacing=spacing, font_family=family,
@@ -209,6 +190,9 @@ def _ore_measure_impl(original_measure, host, text, args_tuple):
 
 def install_text_metrics():
     """Hook PyreactMC text measurement strictly for `OreString` / `OreLabelPrimitive`."""
+    if (getattr(_NATIVE.measure_text, "_ore_v2_metrics", None) is _METRICS_VERSION and
+            getattr(_LAYOUT._resolve_label_max_width, "_ore_v2_metrics", None) is _METRICS_VERSION):
+        return
     if not hasattr(_NATIVE, "_ore_orig_measure_text"):
         _NATIVE._ore_orig_measure_text = _NATIVE.measure_text
     orig_m = _NATIVE._ore_orig_measure_text
@@ -216,7 +200,7 @@ def install_text_metrics():
     def _ore_measure(host, text, font_scale=None, line_padding=None, text_alignment=None, shadow=None, max_width=None):
         return _ore_measure_impl(orig_m, host, text, (font_scale, line_padding, text_alignment, shadow, max_width))
 
-    _ore_measure._ore_v2_metrics = True
+    _ore_measure._ore_v2_metrics = _METRICS_VERSION
     _NATIVE.measure_text = _ore_measure
 
     if not hasattr(_LAYOUT, "_ore_orig_resolve_w"):
@@ -232,6 +216,7 @@ def install_text_metrics():
             return max(1.0, _available_width(node, {}))
         return orig_w(node)
 
+    _ore_resolve_width._ore_v2_metrics = _METRICS_VERSION
     _LAYOUT._resolve_label_max_width = _ore_resolve_width
 
 
@@ -255,9 +240,16 @@ def _build_glyph_quads(pieces, widths, box_width, cfg):
         shadow_rgb = (0.0, 0.0, 0.0)
         shadow_alpha = alpha * 0.30
 
-    # CSS inline strut baseline inside `line_height`: primary `Minecraft Seven v2` (`A=800, D=100, upm=1000`)
-    # sets `half-leading + A = 0.5 * lh + 0.35 * font` -> 0.0 phys px vertical error across all 12 controls!
-    base_offset_in_line = line_height * 0.5 + font * 0.35
+    # hhea (ascent + signed descent) / (2 * unitsPerEm), including CSS half-leading.
+    center_offset = 0.37 if cfg["family"] == OreFont.ten else 0.35
+    base_offset_in_line = line_height * 0.5 + font * center_offset
+    if cfg["family"] == OreFont.pixel:
+        # Blink rounds Seven v2's hhea ascent and descent separately and
+        # puts the odd physical pixel of half-leading below the baseline.
+        scale = cfg["gscale"]
+        ascent = math.floor(font * scale * 0.8 + 0.5)
+        descent = math.floor(font * scale * 0.1 + 0.5)
+        base_offset_in_line = math.floor((line_height * scale + ascent - descent) * 0.5) / scale
 
     pixel_quads = []
     smooth_quads = []
