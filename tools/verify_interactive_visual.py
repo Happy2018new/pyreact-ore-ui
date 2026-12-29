@@ -123,8 +123,11 @@ def _hide_movable_type_glyphs(hl):
         tex = str(n.get("texture") or "")
         is_glyph = (
             ntype == "label"
+            or "textures/pyreact_ore/type/" in tex
             or "textures/pyreact_ore/glyph" in tex
             or "textures/pyreact_ore/font" in tex
+            or "/pxg" in p
+            or "/smg" in p
             or "/glyph_" in p
             or "/ot_l_" in p
         )

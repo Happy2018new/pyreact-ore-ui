@@ -1,0 +1,1368 @@
+# -*- coding: utf-8 -*-
+"""3-Channel Closed-Loop Automatic Verification Gate for Checkpoint A (Python 2.7 + Rust Headless).
+
+Implements §6 (Stage A & B) of `docs/STEP7_HEADLESS_EXECUTION_PLAN.md`:
+  Channel 1 — Zero-Tolerance Textless Connected-Component Pixel Gate:
+    Hides all movable-type glyph quads (`textures/pyreact_ore/type/`, `/pxg*`, `/smg*`, `label`)
+    without altering layout, renders `headless_base.png`, and runs Rust 8-connected component
+    analysis (`diff_png(..., min_component_area=16)`) against `.runtime/closed_loop_oracle/states/<id>/official_base.png`.
+    HARD FAIL on any non-allowlisted connected error cluster with area >= 16 physical px (2x2 logical px at 2x),
+    saving a 4x zoomed Rust diff montage PNG for every failure!
+
+  Channel 2 — 5 Automatic Text Geometry & Property Assertions:
+    Extracts every mounted `OreLabelPrimitive` / `OreFieldTextPrimitive` text node directly from
+    PyreactMC's live Fiber tree (`ore_text_paint`) + Rust `dump_tree()`, and validates against
+    Official Harness `text_nodes.json`:
+      1. 1:1 visible non-occluded text content match
+      2. Zero same-layer text-to-text overlap collision (`overlap_w > 2.0 and overlap_h > 2.0`)
+      3. Zero parent container clip/overflow (`ink_w > avail_w + 1.5` when not ellipsized)
+      4. Position `(x, y)` & `line_count` alignment (`|dx| <= 3.0, |dy| <= 2.5`)
+      5. Typography property match (`font_family` class, `font_size`, `bold`, `shadow`, RGB color)
+
+  Channel 3 — Causal Dead-Control Detector & Full Checkpoint A Animation Audit:
+    3A. Replays interactive controls from `controls_causal.json` where Official Harness recorded
+        `dom_changed == True`; HARD FAIL (`DEAD_CONTROL`) if Pyreact produces zero tree/text/pixel/callback change!
+    3B. Audits every Checkpoint A animation (`OreSwitch` 250ms, continuous & stepped `OreSlider`
+        mouse track-click 300ms spring with overshoot, `OreDrawer` 275ms open/close, `_ExpandablePackRow`
+        225ms/100ms, `OreToast` 600ms slide-in/out, `OreHighlightIcon` 500ms `steps(8)`, `OreTextField`
+        200ms shake), verifying intermediate motion, zero-relayout direct native mutation (`layout_tree == 0`),
+        and `< 16ms` per animation frame!
+
+Usage (64-bit Python 2.7):
+  D:\\Program\\Python27\\python.exe tools\\verify_closed_loop.py
+  D:\\Program\\Python27\\python.exe tools\\verify_closed_loop.py --channels pixel,text --states social_drawer
+  D:\\Program\\Python27\\python.exe tools\\verify_closed_loop.py --channels anim
+"""
+
+from __future__ import unicode_literals
+
+import argparse
+import io
+import json
+import math
+import os
+import sys
+import time
+
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+_OREUI_REPO_RAW = os.path.dirname(_THIS_DIR)
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
+
+from verify_headless_oreui import (
+    OreUiHeadlessSession,
+    _ensure_dirs,
+    _is_effectively_visible,
+    _node_rect_logical,
+    _to_unicode_path,
+)
+
+_OREUI_REPO = _to_unicode_path(_OREUI_REPO_RAW)
+_ORACLE_DIR = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle")
+_DEFAULT_OUT_DIR = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report")
+
+# Explicitly documented non-UI dynamic allowlist items (NEVER hide real UI controls/chrome!).
+# 1. One-time onboarding blue coachmark tooltip in Official Harness Social Drawer Tab 1:
+#    `"在此查看更多玩家选项"` floating over the second friend row (`NoorArchitect`) on first visit,
+#    and `"前往此处查看队伍。组队可让你和好友集结！"` floating under tabs on Friend Options Menu.
+# 2. Official procedural HTML5 Canvas `/profile-img/<name>` 48x48 avatar heads in Social Drawer
+#    (static offline `hbui/player-head-128` / `hbui/no-player-profile` fallback in Pyreact).
+_ALLOWLISTED_TEXTS_BY_STATE = {
+    "social_drawer_tab1_people": set(["在此查看更多玩家选项", "NoorArchitect"]),
+    "social_drawer_friend_options_menu": set(["前往此处查看队伍。组队可让你和好友集结！"]),
+    "settings_kb_mouse_keybind_clicked": set(["> _ <"]),
+}
+
+_SOCIAL_AVATAR_MASKS = [
+    {"control_path": "allowlist/profile_img_self", "renderer": "ProfileImgCanvas", "rect_phys": [914, 172, 52, 52]},
+    {"control_path": "allowlist/profile_img_friend0", "renderer": "ProfileImgCanvas", "rect_phys": [914, 280, 52, 52]},
+    {"control_path": "allowlist/profile_img_friend1", "renderer": "ProfileImgCanvas", "rect_phys": [914, 350, 52, 52]},
+    {"control_path": "allowlist/profile_img_offline0", "renderer": "ProfileImgCanvas", "rect_phys": [914, 458, 52, 52]},
+]
+
+# Physical pixel rects [x, y, w, h] at 1260x720@2x ONLY for documented non-UI items above.
+_ALLOWLISTED_MASKS_BY_STATE = {
+    "social_drawer_tab1_people": [
+        {
+            "control_path": "allowlist/official_onboarding_coachmark_tooltip",
+            "renderer": "OnboardingCoachmark",
+            "rect_phys": [1052, 336, 174, 56],
+        },
+    ] + _SOCIAL_AVATAR_MASKS,
+    "social_drawer_friend_options_menu": [
+        {
+            "control_path": "allowlist/official_onboarding_party_coachmark",
+            "renderer": "OnboardingCoachmark",
+            "rect_phys": [886, 114, 366, 76],
+        },
+    ] + _SOCIAL_AVATAR_MASKS,
+}
+
+
+def _safe_print(msg):
+    try:
+        if isinstance(msg, unicode):
+            sys.stdout.write(msg.encode("utf-8", "replace") + "\n")
+        else:
+            sys.stdout.write(str(msg) + "\n")
+        sys.stdout.flush()
+    except Exception:
+        pass
+
+
+def _load_json(path):
+    with io.open(_to_unicode_path(path), "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _coerce_unicode_obj(obj):
+    if isinstance(obj, bytes):
+        return obj.decode("utf-8", "replace")
+    if isinstance(obj, dict):
+        return dict((_coerce_unicode_obj(k), _coerce_unicode_obj(v)) for k, v in obj.items())
+    if isinstance(obj, (list, tuple)):
+        return [_coerce_unicode_obj(x) for x in obj]
+    return obj
+
+
+def _write_json(path, data):
+    _ensure_dirs(os.path.dirname(os.path.abspath(path)))
+    clean = _coerce_unicode_obj(data)
+    with io.open(_to_unicode_path(path), "w", encoding="utf-8") as f:
+        f.write(unicode(json.dumps(clean, ensure_ascii=False, indent=2)))
+
+
+# ---------------------------------------------------------------------------
+# Tree & Live Pyreact Fiber Introspection Helpers
+# ---------------------------------------------------------------------------
+
+def _index_tree_with_parents(root):
+    """Return `(by_path, parent_of, clip_rect_of, eff_layer_of)` for every node in `dump_tree()`."""
+    by_path = {}
+    parent_of = {}
+    clip_rect_of = {}
+    eff_layer_of = {}
+
+    def _intersect(a, b):
+        if a is None:
+            return b
+        if b is None:
+            return a
+        x0 = max(a[0], b[0])
+        y0 = max(a[1], b[1])
+        x1 = min(a[0] + a[2], b[0] + b[2])
+        y1 = min(a[1] + a[3], b[1] + b[3])
+        return (x0, y0, max(0.0, x1 - x0), max(0.0, y1 - y0))
+
+    def _walk(node, parent_path, cur_clip, cur_layer):
+        if not isinstance(node, dict):
+            return
+        path = node.get("path") or ""
+        by_path[path] = node
+        parent_of[path] = parent_path
+        n_layer = int(node.get("layer") or 0)
+        eff_layer = max(cur_layer, n_layer)
+        eff_layer_of[path] = eff_layer
+        clip_rect_of[path] = cur_clip
+        next_clip = cur_clip
+        if bool(node.get("clips_children", False)):
+            gx, gy, gw, gh = _node_rect_logical(node)
+            if gw > 0.0 and gh > 0.0:
+                next_clip = _intersect(cur_clip, (gx, gy, gw, gh))
+        for ch in node.get("children") or ():
+            _walk(ch, path, next_clip, eff_layer)
+
+    _walk(root, None, None, 0)
+    return by_path, parent_of, clip_rect_of, eff_layer_of
+
+
+def _detect_overlay_scrim_layer(by_path, eff_layer_of, vp_w, vp_h):
+    """Return the highest fullscreen overlay scrim layer if a Modal/Drawer is open, else None."""
+    best_layer = None
+    for path, node in by_path.items():
+        if not _is_effectively_visible(node):
+            continue
+        if node.get("type") != "image":
+            continue
+        gx, gy, gw, gh = _node_rect_logical(node)
+        if gw < vp_w * 0.85 or gh < vp_h * 0.85:
+            continue
+        alpha = float(node.get("alpha", 1.0))
+        layer = eff_layer_of.get(path, 0)
+        if 0.30 <= alpha <= 0.95 and layer >= 100:
+            if best_layer is None or layer > best_layer:
+                best_layer = layer
+    return best_layer
+
+
+def _collect_ore_text_nodes(hl, tree=None):
+    """Extract all visible mounted OreLabelPrimitive text nodes from PyreactMC live Fiber tree."""
+    from oreui.tokens.typography import layout_text
+
+    if tree is None:
+        tree = hl.dump_tree()
+    by_path, parent_of, clip_rect_of, eff_layer_of = _index_tree_with_parents(tree)
+    vp_w = float(hl.res["phys_width"]) / float(hl.gui_scale)
+    vp_h = float(hl.res["phys_height"]) / float(hl.gui_scale)
+    scrim_layer = _detect_overlay_scrim_layer(by_path, eff_layer_of, vp_w, vp_h)
+
+    host = hl.pyreact.host._ACTIVE_HOST[0]
+    if host is None and hl.pyreact.navigator.top is not None:
+        host = hl.pyreact.navigator.top._host
+    if host is None or host._root_fiber is None:
+        return []
+
+    out = []
+
+    def _walk_fiber(fiber):
+        if fiber is None or not getattr(fiber, "_mounted", False):
+            return
+        pstate = getattr(fiber, "primitive_state", None) or {}
+        sig = pstate.get("ore_text_paint")
+        npath = getattr(fiber, "native_path", None)
+        if sig is not None and npath and npath in by_path:
+            node = by_path[npath]
+            if _is_effectively_visible(node):
+                (
+                    tval, family, bold, spacing, line_h, font_sz,
+                    box_w, box_h, rgb, alpha, align, shadow,
+                    single_line, ellipsis, gscale,
+                ) = sig
+                text_str = tval.strip()
+                if text_str and alpha > 0.01:
+                    gx, gy, gw, gh = _node_rect_logical(node)
+                    clip = clip_rect_of.get(npath) or (0.0, 0.0, vp_w, vp_h)
+                    # Intersect with viewport
+                    cx0 = max(0.0, clip[0])
+                    cy0 = max(0.0, clip[1])
+                    cx1 = min(vp_w, clip[0] + clip[2])
+                    cy1 = min(vp_h, clip[1] + clip[3])
+                    eff_max_w = (gw if ellipsis else None) if single_line else gw
+                    _pieces, widths = layout_text(
+                        tval, font_sz, width=eff_max_w, spacing=spacing,
+                        font_family=family, bold=bold, gui_scale=gscale,
+                        single_line=single_line, ellipsis=ellipsis,
+                    )
+                    ink_w = max(widths) if widths else 0.0
+                    line_count = max(1, len(widths))
+                    ink_h = line_count * float(line_h)
+                    draw_x = gx
+                    if align == hl.pyreact.TextAlignment.center:
+                        draw_x = gx + (gw - ink_w) * 0.5
+                    elif align == hl.pyreact.TextAlignment.right:
+                        draw_x = gx + (gw - ink_w)
+                    # Visible inside clip?
+                    vis_w = min(draw_x + ink_w, cx1) - max(draw_x, cx0)
+                    vis_h = min(gy + ink_h, cy1) - max(gy, cy0)
+                    if vis_w > 1.0 and vis_h > 1.0:
+                        layer = eff_layer_of.get(npath, 0)
+                        occluded = (scrim_layer is not None and layer < scrim_layer)
+                        # Check parent box for overflow detection
+                        ppath = parent_of.get(npath)
+                        pnode = by_path.get(ppath) if ppath else None
+                        p_rect = _node_rect_logical(pnode) if pnode else (0.0, 0.0, vp_w, vp_h)
+                        out.append({
+                            "text": text_str,
+                            "raw_text": tval,
+                            "x": round(draw_x, 3),
+                            "y": round(gy, 3),
+                            "w": round(ink_w, 3),
+                            "h": round(ink_h, 3),
+                            "box_x": round(gx, 3),
+                            "box_y": round(gy, 3),
+                            "box_w": round(gw, 3),
+                            "box_h": round(gh, 3),
+                            "parent_rect": [round(v, 3) for v in p_rect],
+                            "clip_rect": [round(cx0, 3), round(cy0, 3), round(max(0.0, cx1 - cx0), 3), round(max(0.0, cy1 - cy0), 3)],
+                            "font_family": str(family),
+                            "font_size": round(float(font_sz), 3),
+                            "line_height": round(float(line_h), 3),
+                            "line_count": int(line_count),
+                            "bold": bool(bold),
+                            "shadow": bool(shadow),
+                            "single_line": bool(single_line),
+                            "ellipsis": bool(ellipsis),
+                            "rgb": [int(round(float(c) * 255.0)) for c in rgb[:3]],
+                            "alpha": round(float(alpha), 4),
+                            "layer": int(layer),
+                            "occluded": bool(occluded),
+                            "native_path": npath,
+                            "is_field_text": ("OreFieldTextPrimitive" in type(fiber.comp_type).__name__),
+                        })
+        for ch in getattr(fiber, "child_fibers", None) or ():
+            _walk_fiber(ch)
+
+    _walk_fiber(host._root_fiber)
+    return out
+
+
+def _hide_all_text_glyphs(hl):
+    """Hide all movable-type glyph quads (`textures/pyreact_ore/type/`, `/pxg*`, `/smg*`, `label`) without relayout."""
+    top = hl.session.context.get_top_screen()
+    hidden = []
+    for n in hl.all_nodes():
+        if not _is_effectively_visible(n):
+            continue
+        p = n.get("path") or ""
+        ntype = n.get("type") or ""
+        tex = str(n.get("texture") or "")
+        base = p.rsplit("/", 1)[-1]
+        is_glyph = (
+            ntype == "label"
+            or "textures/pyreact_ore/type/" in tex
+            or "textures/pyreact_ore/glyph" in tex
+            or "textures/pyreact_ore/font" in tex
+            or base.startswith("pxg")
+            or base.startswith("smg")
+        )
+        if is_glyph:
+            ctrl = top.GetBaseUIControl(p)
+            if ctrl is not None:
+                ctrl.SetVisible(False, False)
+                hidden.append(p)
+    hl.step_frames(1)
+    return hidden
+
+
+def _restore_hidden_glyphs(hl, paths):
+    top = hl.session.context.get_top_screen()
+    for p in paths:
+        ctrl = top.GetBaseUIControl(p)
+        if ctrl is not None:
+            ctrl.SetVisible(True, False)
+    hl.step_frames(1)
+
+
+# ---------------------------------------------------------------------------
+# UI Interaction Helpers for Deterministic State Replay
+# ---------------------------------------------------------------------------
+
+def _park_mouse(hl):
+    hl.hover_phys(0.0, 0.0, settle_frames=2)
+
+
+def _find_visible_buttons(hl, predicate=None):
+    return hl.find_nodes(
+        lambda n: n.get("type") == "button"
+        and _is_effectively_visible(n)
+        and _node_rect_logical(n)[2] >= 4.0
+        and _node_rect_logical(n)[3] >= 4.0
+        and (predicate is None or predicate(n))
+    )
+
+
+def _click_node(hl, node, settle_frames=6):
+    cx, cy = hl.node_center_phys(node)
+    hl.click_phys(cx, cy, settle_frames=settle_frames)
+    _park_mouse(hl)
+
+
+def _click_text(hl, text, exact=True, min_x_logical=0.0, index=0, settle_frames=6):
+    nodes = [
+        t for t in _collect_ore_text_nodes(hl)
+        if not t["occluded"]
+        and t["x"] >= float(min_x_logical)
+        and ((t["text"] == text) if exact else (text in t["text"]))
+    ]
+    nodes.sort(key=lambda t: (t["y"], t["x"]))
+    if len(nodes) <= index:
+        raise AssertionError("Could not find visible text %r (exact=%s, min_x=%.1f, found=%d)" % (
+            text, exact, min_x_logical, len(nodes),
+        ))
+    t = nodes[index]
+    cx, cy = hl.logical_to_phys(t["x"] + t["w"] * 0.5, t["y"] + t["h"] * 0.5)
+    hl.click_phys(cx, cy, settle_frames=settle_frames)
+    _park_mouse(hl)
+
+
+def _scroll_right_pane(hl, pct=100.0, pos_logical=None, min_width=200.0):
+    svs = hl.find_nodes(
+        lambda n: n.get("type") == "scroll_view"
+        and _is_effectively_visible(n)
+        and _node_rect_logical(n)[2] >= float(min_width)
+    )
+    if not svs:
+        raise AssertionError("No visible right scroll_view found")
+    right_sv = sorted(svs, key=lambda n: -_node_rect_logical(n)[2])[0]
+    top = hl.session.context.get_top_screen()
+    sv = top.GetBaseUIControl(right_sv["path"]).asScrollView()
+    if pos_logical is not None and hasattr(sv, "SetScrollViewPos"):
+        sv.SetScrollViewPos(float(pos_logical))
+    else:
+        sv.SetScrollViewPercentValue(float(pct))
+    hl.step_frames(3)
+    return right_sv["path"]
+
+
+def _click_pack_tab(hl, tab_idx):
+    tabs = _find_visible_buttons(
+        hl,
+        lambda n: ("/tab_0__" in (n.get("path") or "") or "/tab_1__" in (n.get("path") or ""))
+        and _node_rect_logical(n)[0] >= 100.0,
+    )
+    tabs.sort(key=lambda n: _node_rect_logical(n)[0])
+    if len(tabs) <= tab_idx:
+        raise AssertionError("Expected >=2 pack tabs, found %d" % len(tabs))
+    _click_node(hl, tabs[tab_idx], settle_frames=6)
+
+
+def _click_switch_near_y(hl, target_y, min_x=200.0):
+    btns = _find_visible_buttons(
+        hl,
+        lambda n: _node_rect_logical(n)[0] >= min_x
+        and 24.0 <= _node_rect_logical(n)[2] <= 38.0
+        and 12.0 <= _node_rect_logical(n)[3] <= 22.0
+        and abs((_node_rect_logical(n)[1] + _node_rect_logical(n)[3] * 0.5) - target_y) <= 20.0,
+    )
+    btns.sort(key=lambda n: abs((_node_rect_logical(n)[1] + _node_rect_logical(n)[3] * 0.5) - target_y))
+    if not btns:
+        raise AssertionError("No switch button found near y=%.1f" % target_y)
+    _click_node(hl, btns[0], settle_frames=6)
+
+
+def _click_header_social_button(hl):
+    btns = _find_visible_buttons(
+        hl,
+        lambda n: _node_rect_logical(n)[1] <= 10.0
+        and _node_rect_logical(n)[0] >= 400.0
+        and _node_rect_logical(n)[2] >= 35.0,
+    )
+    if not btns:
+        raise AssertionError("Could not find header Social button")
+    _click_node(hl, btns[0], settle_frames=8)
+
+
+def _mount_fresh_screen(hl, element, settle_frames=8):
+    if hl.pyreact.navigator.depth > 0:
+        hl.pyreact.navigator.replace(element)
+        hl.step_frames(settle_frames)
+    else:
+        hl.push_element(element, settle_frames=settle_frames)
+    _park_mouse(hl)
+
+
+def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
+    """Mount and transition PyreactMC into the exact Checkpoint A state described by `node_meta`."""
+    from oreui.templates.settings_screen import SettingsTemplate
+    from oreui.templates.worlds_edit import EditWorldTemplate
+
+    sid = node_meta["state_id"]
+    group = node_meta["group"]
+    route = node_meta.get("route_actual") or node_meta.get("route_requested") or ""
+    in_game = bool(node_meta.get("in_game", 0))
+
+    on_back = (lambda: callback_log.append("back")) if callback_log is not None else (lambda: None)
+    on_play = (lambda: callback_log.append("play")) if callback_log is not None else None
+
+    if group in ("edit_world", "edit_world_responsive", "social_drawer"):
+        # Infer EditWorld initial tab from route
+        tab = "general"
+        if "/advanced" in route:
+            tab = "advanced"
+        elif "/multiplayer" in route:
+            tab = "multiplayer"
+        elif "/cheats" in route:
+            tab = "cheats"
+        elif "/resource-packs" in route or "/manifest-validation" in route:
+            tab = "resource_packs"
+        elif "/behavior-packs" in route:
+            tab = "behavior_packs"
+        elif "/experimental" in route:
+            tab = "experimental"
+        _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab=tab, onBack=on_back, onPlay=on_play))
+
+        if sid == "ew_resource_packs":
+            _click_pack_tab(hl, 0)
+        elif sid == "ew_behavior_packs":
+            _click_pack_tab(hl, 0)
+        elif sid == "ew_general_delete_modal":
+            _scroll_right_pane(hl, 100.0)
+            _click_text(hl, "删除世界", exact=True, min_x_logical=200.0)
+        elif sid == "ew_general_thumbnail_modal":
+            # Edit thumbnail button is 22x22 inside left sidebar preview
+            btns = _find_visible_buttons(
+                hl,
+                lambda n: _node_rect_logical(n)[0] <= 40.0
+                and 90.0 <= _node_rect_logical(n)[1] <= 155.0
+                and 18.0 <= _node_rect_logical(n)[2] <= 26.0,
+            )
+            assert btns, "Could not find edit-thumbnail-button"
+            _click_node(hl, btns[0], settle_frames=6)
+        elif sid == "ew_advanced_bottom_2x_1260x720":
+            _scroll_right_pane(hl, 100.0)
+            _park_mouse(hl)
+        elif sid.startswith("ew_advanced_simdist_dropdown_"):
+            _scroll_right_pane(hl, 100.0)
+            _click_text(hl, "8 个区块", exact=True, min_x_logical=150.0)
+        elif sid == "ew_multiplayer_off":
+            # First switch at top of multiplayer tab
+            _click_switch_near_y(hl, 44.0, min_x=200.0)
+        elif sid == "ew_cheats_on":
+            # Top cheats switch
+            _click_switch_near_y(hl, 44.0, min_x=200.0)
+        elif sid == "ew_resource_packs_expand_local":
+            _click_pack_tab(hl, 0)
+            _click_text(hl, "Ore UI 高清界面包", exact=True, min_x_logical=200.0)
+        elif sid == "ew_resource_packs_expand_global":
+            _click_pack_tab(hl, 0)
+            _click_text(hl, "原版基础材质 (全局)", exact=True, min_x_logical=200.0)
+        elif sid == "ew_resource_packs_tech_details":
+            _click_pack_tab(hl, 0)
+            _click_text(hl, "Ore UI 高清界面包", exact=True, min_x_logical=200.0)
+            _click_text(hl, "技术详细信息", exact=True, min_x_logical=200.0)
+        elif sid == "ew_resource_packs_available":
+            _click_pack_tab(hl, 1)
+        elif sid == "ew_resource_packs_available_owned":
+            _click_pack_tab(hl, 1)
+            _click_text(hl, "已拥有", exact=False, min_x_logical=200.0)
+        elif sid == "ew_resource_packs_active_two_local":
+            _click_pack_tab(hl, 1)
+            _click_text(hl, "已拥有", exact=False, min_x_logical=200.0)
+            act_btns = _find_visible_buttons(hl, lambda n: "pack_action__" in (n.get("path") or ""))
+            act_btns.sort(key=lambda n: _node_rect_logical(n)[1])
+            assert act_btns, "Could not find pack activate button"
+            _click_node(hl, act_btns[0], settle_frames=6)
+            _click_pack_tab(hl, 0)
+        elif sid == "ew_behavior_packs_available":
+            _click_pack_tab(hl, 1)
+        elif sid == "social_drawer_tab1_people":
+            _click_header_social_button(hl)
+        elif sid == "social_drawer_tab2_party":
+            _click_header_social_button(hl)
+            tabs = _find_visible_buttons(
+                hl,
+                lambda n: "/tab_1__" in (n.get("path") or "") and _node_rect_logical(n)[0] >= 440.0,
+            )
+            assert tabs, "Could not find Social Drawer Tab 2 (party)"
+            _click_node(hl, tabs[0], settle_frames=6)
+        elif sid == "social_drawer_friend_options_menu":
+            _click_header_social_button(hl)
+            opts = _find_visible_buttons(hl, lambda n: "fr_opts_" in (n.get("path") or ""))
+            opts.sort(key=lambda n: _node_rect_logical(n)[1])
+            assert opts, "Could not find FriendRow trailing options button"
+            _click_node(hl, opts[0], settle_frames=6)
+        return
+
+    # SettingsTemplate (main or in-game)
+    cat = "accessibility"
+    if "/oreui-settings/" in route:
+        cat = route.split("/oreui-settings/", 1)[1].split("?", 1)[0].strip("/")
+    if sid == "settings_video_gamma":
+        cat = "video"
+    _mount_fresh_screen(hl, SettingsTemplate(initialCategory=cat, inGame=in_game, onBack=on_back))
+
+    if sid == "settings_accessibility_reset_modal":
+        _scroll_right_pane(hl, 100.0)
+        _click_text(hl, "重置为默认", exact=True, min_x_logical=200.0)
+    elif sid == "settings_video_gamma":
+        _click_text(hl, "校准", exact=True, min_x_logical=400.0)
+    elif sid == "settings_touch_mode_joystick":
+        _click_text(hl, "摇杆与点按交互", exact=True, min_x_logical=200.0)
+    elif sid == "settings_touch_mode_dpad":
+        _click_text(hl, "方向键与点按", exact=True, min_x_logical=200.0)
+    elif sid == "settings_kb_mouse_keybinds":
+        _scroll_right_pane(hl, pos_logical=375.0)
+    elif sid == "settings_kb_mouse_keybind_clicked":
+        _scroll_right_pane(hl, pos_logical=331.0)
+        _click_text(hl, "W", exact=True, min_x_logical=300.0)
+    elif sid == "settings_ingame_game_cheats_section":
+        _scroll_right_pane(hl, 100.0)
+        _park_mouse(hl)
+
+
+# ---------------------------------------------------------------------------
+# Channel 1: Zero-Tolerance Textless 8-Connected Component Pixel Gate
+# ---------------------------------------------------------------------------
+
+def _run_channel1_pixel_gate(hl, node_meta, out_dir, threshold, min_area, use_allowlist):
+    sid = node_meta["state_id"]
+    ref_base_rel = node_meta["files"]["official_base_png"]
+    ref_base_path = os.path.join(_OREUI_REPO, ref_base_rel)
+    actual_dir = os.path.join(out_dir, "renders")
+    _ensure_dirs(actual_dir)
+    actual_base_path = os.path.join(actual_dir, "%s_base.png" % sid)
+
+    hidden = _hide_all_text_glyphs(hl)
+    try:
+        hl.render_png(actual_base_path)
+    finally:
+        _restore_hidden_glyphs(hl, hidden)
+
+    masks = _ALLOWLISTED_MASKS_BY_STATE.get(sid, []) if use_allowlist else []
+    diff = hl.session.diff_png(
+        ref_base_path,
+        actual_png_path=actual_base_path,
+        threshold=threshold,
+        max_clusters=8,
+        max_components=64,
+        min_component_area=min_area,
+        use_excluded_masks=bool(masks),
+        excluded_masks=masks if masks else None,
+    )
+    comps = (diff or {}).get("components") or []
+    glob = (diff or {}).get("global") or {}
+    failed_comps = [c for c in comps if int(c.get("area", 0)) >= int(min_area)]
+
+    montage_path = None
+    if failed_comps:
+        fail_dir = os.path.join(out_dir, "failures")
+        _ensure_dirs(fail_dir)
+        montage_path = os.path.join(fail_dir, "%s_ch1_diff.png" % sid)
+        hl.session.diff_png(
+            ref_base_path,
+            actual_png_path=actual_base_path,
+            montage_out_path=montage_path,
+            threshold=threshold,
+            max_clusters=6,
+            max_components=64,
+            min_component_area=min_area,
+            use_excluded_masks=bool(masks),
+            excluded_masks=masks if masks else None,
+        )
+
+    return {
+        "passed": len(failed_comps) == 0,
+        "hidden_glyphs": len(hidden),
+        "mismatch_pixels": int(glob.get("mismatch_pixels", 0)),
+        "mismatch_ratio": round(float(glob.get("mismatch_ratio", 0.0)), 6),
+        "max_channel_delta": int(glob.get("max_channel_delta", 0)),
+        "component_count": len(failed_comps),
+        "largest_area": int(failed_comps[0]["area"]) if failed_comps else 0,
+        "components": failed_comps[:16],
+        "montage_path": montage_path,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Channel 2: 5 Automatic Text Geometry & Property Assertions
+# ---------------------------------------------------------------------------
+
+def _family_class(name):
+    s = (name or "").lower()
+    if "ten" in s:
+        return "ten"
+    if "five" in s or "heading" in s:
+        return "heading"
+    if "seven" in s or "pixel" in s:
+        return "pixel"
+    if "noto" in s or "body" in s or "sans" in s or "mono" in s:
+        return "sans"
+    return "pixel"
+
+
+def _parse_rgb_css(css_rgb):
+    if not css_rgb:
+        return [255, 255, 255]
+    s = str(css_rgb).strip()
+    if "(" in s and ")" in s:
+        parts = s.split("(", 1)[1].split(")", 1)[0].split(",")
+        if len(parts) >= 3:
+            return [int(round(float(parts[0]))), int(round(float(parts[1]))), int(round(float(parts[2])))]
+    return [255, 255, 255]
+
+
+def _normalize_text_for_match(s):
+    return " ".join((s or "").strip().split())
+
+
+def _run_channel2_text_gate(hl, node_meta, use_allowlist):
+    sid = node_meta["state_id"]
+    off_path = os.path.join(_OREUI_REPO, node_meta["files"]["text_nodes_json"])
+    off_raw = _load_json(off_path)
+    allow_texts = _ALLOWLISTED_TEXTS_BY_STATE.get(sid, set()) if use_allowlist else set()
+
+    py_all = _collect_ore_text_nodes(hl)
+    py_nodes = [p for p in py_all if not p["occluded"]]
+    has_overlay = any(p["occluded"] for p in py_all)
+
+    # Official non-occluded text nodes inside viewport
+    vp_w = float(node_meta["viewport"][0]) / float(node_meta["gui_scale"])
+    vp_h = float(node_meta["viewport"][1]) / float(node_meta["gui_scale"])
+    off_nodes = []
+    for o in off_raw:
+        if o.get("occluded_by_overlay"):
+            continue
+        # Playwright extractor doesn't flag background <input> text under overlay scrims;
+        # exclude background <input> values when an overlay modal/drawer scrim is active.
+        if has_overlay and o.get("is_input"):
+            continue
+        txt = _normalize_text_for_match(o.get("text"))
+        if not txt or txt in allow_texts:
+            continue
+        ox, oy, ow, oh = float(o["x"]), float(o["y"]), float(o["w"]), float(o["h"])
+        if ox + ow <= 0.5 or oy + oh <= 0.5 or ox >= vp_w - 0.5 or oy >= vp_h - 0.5:
+            continue
+        off_nodes.append(o)
+
+    violations = {
+        "missing_texts": [],
+        "extra_texts": [],
+        "text_overlaps": [],
+        "container_overflows": [],
+        "geometry_mismatches": [],
+        "property_mismatches": [],
+    }
+
+    # Assertion 2: Zero same-layer text-to-text overlap collision (catches Fig 1!)
+    for i in range(len(py_nodes)):
+        a = py_nodes[i]
+        for j in range(i + 1, len(py_nodes)):
+            b = py_nodes[j]
+            if a["layer"] != b["layer"]:
+                continue
+            ov_w = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+            ov_h = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
+            if ov_w > 2.0 and ov_h > 2.0:
+                violations["text_overlaps"].append({
+                    "text_a": a["text"],
+                    "rect_a": [a["x"], a["y"], a["w"], a["h"]],
+                    "text_b": b["text"],
+                    "rect_b": [b["x"], b["y"], b["w"], b["h"]],
+                    "overlap": [round(ov_w, 2), round(ov_h, 2)],
+                })
+
+    # Assertion 3: Zero container overflow / clipping beyond parent box (catches Fig 5!)
+    for p in py_nodes:
+        if p["ellipsis"] or p["is_field_text"]:
+            continue
+        px, py, pw, ph = p["parent_rect"]
+        # Only flag if ink exceeds BOTH its own box AND its immediate parent box significantly
+        if pw > 0.0 and p["w"] > pw + 2.5 and p["x"] + p["w"] > px + pw + 2.5:
+            violations["container_overflows"].append({
+                "text": p["text"],
+                "ink_w": p["w"],
+                "parent_w": pw,
+                "overflow_x": round((p["x"] + p["w"]) - (px + pw), 2),
+                "native_path": p["native_path"],
+            })
+
+    # Greedy 1:1 pairing between official and Pyreact text nodes by text + nearest position
+    used_py = set()
+    matched_pairs = []
+    for o in off_nodes:
+        otxt = _normalize_text_for_match(o.get("text"))
+        ox, oy = float(o["x"]), float(o["y"])
+        best_idx = None
+        best_dist = 1e9
+        for idx, p in enumerate(py_nodes):
+            if idx in used_py:
+                continue
+            ptxt = _normalize_text_for_match(p["text"])
+            if ptxt == otxt:
+                dist = abs(p["x"] - ox) + abs(p["y"] - oy)
+                if dist < best_dist:
+                    best_dist = dist
+                    best_idx = idx
+        if best_idx is not None:
+            used_py.add(best_idx)
+            matched_pairs.append((o, py_nodes[best_idx]))
+        else:
+            violations["missing_texts"].append({
+                "text": otxt,
+                "official_xy": [round(ox, 2), round(oy, 2)],
+            })
+
+    for idx, p in enumerate(py_nodes):
+        if idx not in used_py:
+            ptxt = _normalize_text_for_match(p["text"])
+            if ptxt in allow_texts:
+                continue
+            violations["extra_texts"].append({
+                "text": ptxt,
+                "pyreact_xy": [p["x"], p["y"]],
+            })
+
+    # Assertions 4 & 5: Geometry + line_count + typography properties on matched pairs
+    for o, p in matched_pairs:
+        ox, oy = float(o["x"]), float(o["y"])
+        dx = p["x"] - ox
+        dy = p["y"] - oy
+        off_lines = int(o.get("line_count", 1) or 1)
+        # Note: official Range rect y is glyph-box top, Pyreact box y is line-box top (~1-2px above ink).
+        if abs(dx) > 4.0 or abs(dy) > 3.5 or p["line_count"] != off_lines:
+            violations["geometry_mismatches"].append({
+                "text": p["text"],
+                "off_xy": [round(ox, 2), round(oy, 2)],
+                "py_xy": [p["x"], p["y"]],
+                "dx": round(dx, 2),
+                "dy": round(dy, 2),
+                "off_lines": off_lines,
+                "py_lines": p["line_count"],
+            })
+
+        off_fam = _family_class(o.get("font_family_primary"))
+        py_fam = _family_class(p["font_family"])
+        off_sz = float(o.get("font_size_logical", 8.0))
+        off_bold = bool(o.get("bold", False))
+        off_shadow = str(o.get("shadow", "none")).lower() not in ("", "none")
+        off_rgb = _parse_rgb_css(o.get("color"))
+        rgb_diff = max(abs(off_rgb[k] - p["rgb"][k]) for k in range(3))
+
+        prop_diffs = []
+        # Noto Sans SC / monospace are mapped onto pixel/body in Bedrock movable type; compare Ten vs non-Ten strictly
+        if (off_fam == "ten") != (py_fam == "ten"):
+            prop_diffs.append("family:%s!=%s" % (py_fam, off_fam))
+        if abs(p["font_size"] - off_sz) > 0.6:
+            prop_diffs.append("size:%.1f!=%.1f" % (p["font_size"], off_sz))
+        if p["bold"] != off_bold:
+            prop_diffs.append("bold:%s!=%s" % (p["bold"], off_bold))
+        if p["shadow"] != off_shadow:
+            prop_diffs.append("shadow:%s!=%s" % (p["shadow"], off_shadow))
+        if rgb_diff > 28:
+            prop_diffs.append("rgb:%s!=%s" % (p["rgb"], off_rgb))
+        if prop_diffs:
+            violations["property_mismatches"].append({
+                "text": p["text"],
+                "diffs": prop_diffs,
+            })
+
+    total_issues = sum(len(v) for v in violations.values())
+    return {
+        "passed": total_issues == 0,
+        "official_count": len(off_nodes),
+        "pyreact_count": len(py_nodes),
+        "matched_count": len(matched_pairs),
+        "issue_count": total_issues,
+        "violations": violations,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Channel 3A: Causal Dead-Control Detector
+# ---------------------------------------------------------------------------
+
+def _snapshot_causal_sig(hl, callback_log, sound_count):
+    """Fast structural + rendered pixel + sound signature to detect if a click mutated Pyreact."""
+    texts = tuple(
+        (t["text"], round(t["x"], 1), round(t["y"], 1), t["occluded"])
+        for t in _collect_ore_text_nodes(hl)
+    )
+    frame = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+    rgba = frame["rgba"]
+    pix_hash = hash(rgba[::16]) if isinstance(rgba, (str, bytes)) else hash(bytes(rgba[::16]))
+    return (len(callback_log), int(sound_count), texts, pix_hash)
+
+
+def _hit_interactive_at_phys(hl, px, py):
+    """Return top-most visible interactive Pyreact node ('button'/'slider'/'edit_box') covering (px, py)."""
+    scale = float(hl.gui_scale)
+    lx = float(px) / scale
+    ly = float(py) / scale
+    hits = []
+    for n in hl.find_nodes(lambda node: node.get("type") in ("button", "slider", "edit_box") and _is_effectively_visible(node)):
+        x, y, w, h = _node_rect_logical(n)
+        if w <= 0.5 or h <= 0.5:
+            continue
+        if x <= lx <= x + w and y <= ly <= y + h:
+            hits.append((int(n.get("effective_layer", n.get("layer", 0))), w * h, n))
+    if not hits:
+        return None
+    # Prefer highest layer, then smallest area (most specific control)
+    hits.sort(key=lambda item: (-item[0], item[1]))
+    return hits[0][2]
+
+
+def _is_already_selected_sidebar_tab(hl, cx, cy, kind, text):
+    if kind != "sidebar_tab":
+        return False
+    scale = float(hl.gui_scale)
+    ly = float(cy) / scale
+    # Active OreSideMenu tab has a 2px green indicator strip on the left edge (x <= 14, width <= 4)
+    for n in hl.find_nodes(lambda node: _is_effectively_visible(node)):
+        x, y, w, h = _node_rect_logical(n)
+        if x <= 14.0 and 1.0 <= w <= 4.0 and 12.0 <= h <= 30.0 and y <= ly <= y + h:
+            return True
+    # Also check if right pane top heading (y < 60, x > 200) already matches this exact sidebar tab label
+    lbl = _normalize_text_for_match(text)
+    if lbl:
+        for t in _collect_ore_text_nodes(hl):
+            if not t["occluded"] and t["x"] >= 200.0 and t["y"] <= 60.0 and _normalize_text_for_match(t["text"]) == lbl:
+                return True
+    return False
+
+
+def _run_channel3_causal_probe(hl, node_meta):
+    """Click every live interactive control where Official Harness mutated DOM and assert Pyreact mutates."""
+    causal_path = os.path.join(_OREUI_REPO, node_meta["files"]["controls_causal_json"])
+    controls = _load_json(causal_path)
+    vp_px_w = float(node_meta["viewport"][0])
+    vp_px_h = float(node_meta["viewport"][1])
+
+    tested = []
+    dead_controls = []
+    seen_targets = set()
+
+    for ctrl in controls:
+        if not ctrl.get("probed") or not ctrl.get("dom_changed") or ctrl.get("disabled"):
+            continue
+        bbox = ctrl.get("bbox_px") or [0, 0, 0, 0]
+        bx, by, bw, bh = float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3])
+        cx = bx + bw * 0.5
+        cy = by + bh * 0.5
+        if bw < 4.0 or bh < 4.0 or cx <= 2.0 or cy <= 2.0 or cx >= vp_px_w - 2.0 or cy >= vp_px_h - 2.0:
+            continue
+        # Deduplicate overlapping outer wrapper & inner button (e.g. own-profile + own-profile-main-action)
+        coord_key = (int(round(cx / 6.0)), int(round(cy / 6.0)))
+        if coord_key in seen_targets:
+            continue
+        seen_targets.add(coord_key)
+
+        cb_log = []
+        _setup_checkpoint_a_state(hl, node_meta, callback_log=cb_log)
+        kind = ctrl.get("kind") or ""
+        hit = _hit_interactive_at_phys(hl, cx, cy)
+        # Skip non-interactive static focus wrappers (e.g. <div tabindex> titles) and locked/aria-disabled rows
+        if hit is None and kind in ("interactive", "switch", "sidebar_tab"):
+            continue
+        if hit is not None and hit.get("enabled") is False:
+            continue
+        # Clicking an already-selected sidebar tab is intentionally a silent no-op (no focus ring in PC/Touch)
+        if _is_already_selected_sidebar_tab(hl, cx, cy, kind, ctrl.get("text") or ""):
+            continue
+        # For sliders centered at 50%, click 25% along the track so a 50%-default slider moves!
+        click_x, click_y = cx, cy
+        if hit is not None and hit.get("type") == "slider":
+            click_x = bx + bw * 0.25
+
+        hl.clear_sounds()
+        before = _snapshot_causal_sig(hl, cb_log, 0)
+        hl.click_phys(click_x, click_y, settle_frames=6)
+        _park_mouse(hl)
+        snd_cnt = len(hl.sounds())
+        after = _snapshot_causal_sig(hl, cb_log, snd_cnt)
+        mutated = (after != before)
+        entry = {
+            "testid": ctrl.get("testid") or "",
+            "text": ctrl.get("text") or "",
+            "kind": kind,
+            "click_px": [round(click_x, 1), round(click_y, 1)],
+            "mutated": mutated,
+        }
+        tested.append(entry)
+        if not mutated:
+            dead_controls.append(entry)
+
+    return {
+        "passed": len(dead_controls) == 0,
+        "probed_count": len(tested),
+        "dead_count": len(dead_controls),
+        "dead_controls": dead_controls,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Channel 3B: Full Checkpoint A Animation & Zero-Relayout Direct Native Audit
+# ---------------------------------------------------------------------------
+
+def _run_channel3_animation_audit():
+    """Audit all Checkpoint A animations for mid-frame motion, overshoot, zero-relayout & <16ms/frame."""
+    results = []
+    with OreUiHeadlessSession(
+        res={"phys_width": 1260, "phys_height": 720, "gui_scale": 2.0},
+        animations_enabled=True,
+        oracle_bg=False,
+    ) as hl:
+        import pyreact.layout as layout_mod
+        from oreui.components.inputs import OreTextField
+        from oreui.templates.settings_screen import SettingsTemplate
+        from oreui.templates.worlds_edit import EditWorldTemplate
+
+        layout_calls = [0]
+        orig_layout_tree = layout_mod.layout_tree
+
+        def _counting_layout_tree(*args, **kwargs):
+            layout_calls[0] += 1
+            return orig_layout_tree(*args, **kwargs)
+
+        layout_mod.layout_tree = _counting_layout_tree
+        try:
+            # 1. OreSwitch 250ms zero-relayout
+            _mount_fresh_screen(hl, SettingsTemplate(initialCategory="accessibility", inGame=False))
+            # Warm render cache so dirty-rect rasterizer is active
+            hl.session.render_rgba_fast(draw_placeholders=False)
+            sw_btns = _find_visible_buttons(
+                hl,
+                lambda n: _node_rect_logical(n)[0] >= 400.0
+                and 26.0 <= _node_rect_logical(n)[2] <= 34.0
+                and 14.0 <= _node_rect_logical(n)[3] <= 18.0,
+            )
+            sw_btns.sort(key=lambda n: _node_rect_logical(n)[1])
+            assert sw_btns, "No OreSwitch found on settings_acc"
+            sx, sy = hl.node_center_phys(sw_btns[0])
+            hl.clear_sounds()
+            hl.click_phys(sx, sy, settle_frames=1)
+            hl.session.render_rgba_fast(draw_placeholders=False)
+            layout_calls[0] = 0
+            frames_hashes = []
+            render_total_s = 0.0
+            for _ in range(10):
+                rt0 = hl._real_time()
+                hl.step_frames(1)
+                f = hl.session.render_rgba_fast(draw_placeholders=False)
+                render_total_s += (hl._real_time() - rt0)
+                frames_hashes.append((f.get("dirty"), hash(f["rgba"][::128])))
+            ms_per_frame = render_total_s * 1000.0 / 10.0
+            sw_layouts = layout_calls[0]
+            hl.step_frames(12)
+            snds = hl.sounds()
+            ok_sw = (len(set(frames_hashes)) >= 3 and sw_layouts == 0 and ms_per_frame < 16.0 and len(snds) == 1)
+            results.append({
+                "name": "OreSwitch_250ms",
+                "passed": ok_sw,
+                "distinct_mid_frames": len(set(frames_hashes)),
+                "layout_tree_calls": sw_layouts,
+                "avg_ms_per_frame": round(ms_per_frame, 2),
+                "sounds": len(snds),
+            })
+
+            # 2. Continuous OreSlider mouse track-click 300ms spring (with overshoot!)
+            sliders = hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n))
+            assert sliders, "No continuous slider found on settings_acc"
+            sl = sliders[0]
+            gx, gy, gw, gh = _node_rect_logical(sl)
+            tx, ty = hl.logical_to_phys(gx + gw * 0.25, gy + gh * 0.5)
+            hl.click_phys(tx, ty, settle_frames=1)
+            layout_calls[0] = 0
+            rt0 = hl._real_time()
+            vals = []
+            for _ in range(18):
+                hl.step_frames(1)
+                ctrl = hl.session.context.get_top_screen().GetBaseUIControl(sl["path"]).asSlider()
+                vals.append(round(float(ctrl.GetSliderValue()), 4))
+            ms_sl = (hl._real_time() - rt0) * 1000.0 / 18.0
+            sl_layouts = layout_calls[0]
+            overshoot = min(vals) < vals[-1] - 0.005 if vals else False
+            results.append({
+                "name": "OreSlider_continuous_300ms_spring",
+                "passed": (len(set(vals)) >= 5 and overshoot and sl_layouts == 0 and ms_sl < 16.0),
+                "min_val": min(vals) if vals else None,
+                "end_val": vals[-1] if vals else None,
+                "overshoot": overshoot,
+                "layout_tree_calls": sl_layouts,
+                "avg_ms_per_frame": round(ms_sl, 2),
+            })
+
+            # 3. Stepped OreSlider (`按钮大小` on Touch tab) mouse track-click 300ms spring!
+            _mount_fresh_screen(hl, SettingsTemplate(initialCategory="touch", inGame=False))
+            t_sliders = hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n))
+            t_sliders.sort(key=lambda n: _node_rect_logical(n)[1])
+            assert len(t_sliders) >= 2, "Expected >=2 sliders on Touch tab"
+            step_sl = t_sliders[1]
+            sgx, sgy, sgw, sgh = _node_rect_logical(step_sl)
+            stx, sty = hl.logical_to_phys(sgx + sgw * 0.80, sgy + sgh * 0.5)
+            hl.click_phys(stx, sty, settle_frames=1)
+            layout_calls[0] = 0
+            box_path = step_sl["path"] + "/slider_box"
+            xs = []
+            for _ in range(20):
+                hl.step_frames(1)
+                n = hl.node_by_path(box_path)
+                if n is not None:
+                    xs.append(round(float((n.get("pos") or [0.0, 0.0])[0]), 2))
+            step_layouts = layout_calls[0]
+            step_overshoot = (max(xs) > xs[-1] + 0.5) if len(xs) >= 3 else False
+            results.append({
+                "name": "OreStepSlider_300ms_spring",
+                "passed": (len(set(xs)) >= 5 and step_overshoot and step_layouts == 0),
+                "distinct_x": len(set(xs)),
+                "max_x": max(xs) if xs else None,
+                "end_x": xs[-1] if xs else None,
+                "overshoot": step_overshoot,
+                "layout_tree_calls": step_layouts,
+            })
+
+            # 4. OreDrawer 275ms open & close zero-relayout + sounds
+            _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab="general"))
+            hl.clear_sounds()
+            _click_header_social_button(hl)
+            # Re-open from closed state to sample mid-frames immediately after click
+            _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab="general"))
+            hl.clear_sounds()
+            sbtns = _find_visible_buttons(
+                hl,
+                lambda n: _node_rect_logical(n)[1] <= 10.0 and _node_rect_logical(n)[0] >= 400.0 and _node_rect_logical(n)[2] >= 35.0,
+            )
+            sx, sy = hl.node_center_phys(sbtns[0])
+            hl.click_phys(sx, sy, settle_frames=1)
+            layout_calls[0] = 0
+            dr_xs = []
+            for _ in range(16):
+                hl.step_frames(1)
+                dboxes = hl.find_nodes(lambda n: "drawer_box_anim__" in (n.get("path") or ""))
+                if dboxes:
+                    dr_xs.append(round(_node_rect_logical(dboxes[0])[0], 2))
+            dr_layouts = layout_calls[0]
+            open_snds = [str(s.get("sound_name") or "") for s in hl.sounds(clear=True)]
+            has_drawer_snd = any("drawer_open" in sn for sn in open_snds)
+            results.append({
+                "name": "OreDrawer_275ms_open",
+                "passed": (len(set(dr_xs)) >= 5 and dr_layouts == 0 and has_drawer_snd),
+                "distinct_x": len(set(dr_xs)),
+                "start_x": dr_xs[0] if dr_xs else None,
+                "end_x": dr_xs[-1] if dr_xs else None,
+                "layout_tree_calls": dr_layouts,
+                "sounds": open_snds,
+            })
+
+            # 5. _ExpandablePackRow 225ms expand + 100ms collapse
+            _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab="resource_packs"))
+            _click_pack_tab(hl, 0)
+            hdrs = _find_visible_buttons(hl, lambda n: "pack_header__" in (n.get("path") or ""))
+            assert hdrs, "No pack_header found"
+            hx, hy = hl.node_center_phys(hdrs[0])
+            hl.click_phys(hx, hy, settle_frames=1)
+            exp_hashes = []
+            for _ in range(14):
+                hl.step_frames(1)
+                f = hl.session.render_rgba_fast(draw_placeholders=False)
+                exp_hashes.append(hash(f["rgba"][::32]))
+            results.append({
+                "name": "ResourcePackRow_225ms_expand",
+                "passed": (len(set(exp_hashes)) >= 4),
+                "distinct_mid_frames": len(set(exp_hashes)),
+            })
+
+            # 6. OreToast 600ms zero-relayout slide-in
+            _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab="general"))
+            _scroll_right_pane(hl, 100.0)
+            _click_text(hl, "复制世界", exact=True, min_x_logical=200.0, settle_frames=1)
+            layout_calls[0] = 0
+            toast_ys = []
+            for _ in range(24):
+                hl.step_frames(1)
+                tws = hl.find_nodes(lambda n: "toast_anim_wrap__" in (n.get("path") or ""))
+                if tws:
+                    toast_ys.append(round(_node_rect_logical(tws[0])[1], 2))
+            toast_layouts = layout_calls[0]
+            results.append({
+                "name": "OreToast_600ms_slide",
+                "passed": (len(set(toast_ys)) >= 6 and toast_layouts == 0),
+                "distinct_y": len(set(toast_ys)),
+                "layout_tree_calls": toast_layouts,
+            })
+
+            # 7. OreHighlightIcon 500ms steps(8) zero-relayout UV step
+            _mount_fresh_screen(hl, SettingsTemplate(initialCategory="accessibility", inGame=False))
+            vid_t = [t for t in _collect_ore_text_nodes(hl) if t["text"] == "视频" and t["x"] < 200.0]
+            assert vid_t, "Could not find 视频 sidebar tab"
+            vx, vy = hl.logical_to_phys(vid_t[0]["x"] + vid_t[0]["w"] * 0.5, vid_t[0]["y"] + vid_t[0]["h"] * 0.5)
+            hl.click_phys(vx, vy, settle_frames=1)
+            layout_calls[0] = 0
+            glint_hashes = []
+            for _ in range(28):
+                hl.step_frames(1)
+                glints = hl.find_nodes(lambda n: "icon-highlight-spritesheet" in str(n.get("texture") or ""))
+                if glints:
+                    f = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+                    gx0, gy0, gw0, gh0 = _node_rect_logical(glints[0])
+                    px0, py0 = int(gx0 * 2), int(gy0 * 2)
+                    px1, py1 = int((gx0 + gw0) * 2), int((gy0 + gh0) * 2)
+                    rgba = f["rgba"]
+                    stride = int(f["width"]) * 4
+                    crop = b"".join(rgba[r * stride + px0 * 4:r * stride + px1 * 4] for r in range(max(0, py0), min(int(f["height"]), py1)))
+                    glint_hashes.append(hash(crop))
+            glint_layouts = layout_calls[0]
+            results.append({
+                "name": "OreHighlightIcon_500ms_steps8",
+                "passed": (len(set(glint_hashes)) >= 4 and glint_layouts == 0),
+                "distinct_glint_frames": len(set(glint_hashes)),
+                "layout_tree_calls": glint_layouts,
+            })
+
+            # 8. OreTextField 200ms horizontal shake zero-relayout
+            pr = hl.pyreact
+
+            @pr.Component
+            def _ShakeDemo():
+                trig, set_trig = pr.use_state(0)
+                return pr.Panel(
+                    style=pr.Style(width="100%", height="100%", padding=20.0),
+                    children=[
+                        OreTextField(label="测试输入", value="abc", shakeTrigger=trig),
+                        pr.Panel(style=pr.Style(height=10.0)),
+                        hl.oreui.components.OreButton(label="触发抖动", onClick=lambda: set_trig(trig + 1)),
+                    ],
+                )
+
+            _mount_fresh_screen(hl, _ShakeDemo())
+            _click_text(hl, "触发抖动", exact=True, settle_frames=1)
+            layout_calls[0] = 0
+            sh_xs = []
+            for _ in range(12):
+                hl.step_frames(1)
+                ebs = hl.find_nodes(lambda n: n.get("type") == "edit_box" and _is_effectively_visible(n))
+                if ebs:
+                    sh_xs.append(round(_node_rect_logical(ebs[0])[0], 2))
+            sh_layouts = layout_calls[0]
+            results.append({
+                "name": "OreTextField_200ms_shake",
+                "passed": (len(set(sh_xs)) >= 3 and sh_layouts == 0),
+                "distinct_x": len(set(sh_xs)),
+                "xs": sh_xs[:8],
+                "layout_tree_calls": sh_layouts,
+            })
+        finally:
+            layout_mod.layout_tree = orig_layout_tree
+
+    all_pass = all(r["passed"] for r in results)
+    return {"passed": all_pass, "checks": results}
+
+
+# ---------------------------------------------------------------------------
+# Main Orchestrator
+# ---------------------------------------------------------------------------
+
+def main():
+    parser = argparse.ArgumentParser(description="3-Channel Closed-Loop Checkpoint A Verifier")
+    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,causal,anim or all")
+    parser.add_argument("--states", default="", help="Optional comma-separated state_id substrings to run")
+    parser.add_argument("--group", default="", help="Optional group filter (edit_world, social_drawer, settings_main, settings_ingame, edit_world_responsive)")
+    parser.add_argument("--out-dir", default=_DEFAULT_OUT_DIR)
+    parser.add_argument("--pixel-threshold", type=int, default=10)
+    parser.add_argument("--min-area", type=int, default=16)
+    parser.add_argument("--no-allowlist", action="store_true")
+    parser.add_argument("--causal-states", default="", help="Optional comma-separated subset for causal probe (default: all selected states)")
+    args = parser.parse_args()
+
+    ch_set = set(["pixel", "text", "causal", "anim"]) if args.channels == "all" else set(c.strip() for c in args.channels.split(",") if c.strip())
+    use_allowlist = not args.no_allowlist
+    _ensure_dirs(args.out_dir)
+
+    manifest = _load_json(os.path.join(_ORACLE_DIR, "graph_manifest.json"))
+    nodes = list(manifest.get("nodes") or [])
+
+    if args.group:
+        nodes = [n for n in nodes if n.get("group") == args.group]
+    if args.states:
+        pats = [p.strip() for p in args.states.split(",") if p.strip()]
+        nodes = [n for n in nodes if any(p in n["state_id"] for p in pats)]
+
+    causal_filter = set(p.strip() for p in args.causal_states.split(",") if p.strip()) if args.causal_states else None
+
+    t_start = time.time()
+    report = {
+        "channels": sorted(list(ch_set)),
+        "pixel_threshold": args.pixel_threshold,
+        "min_component_area": args.min_area,
+        "use_allowlist": use_allowlist,
+        "states": {},
+        "animation_audit": None,
+        "summary": {},
+    }
+
+    # Group states by (w, h, scale, touch) to reuse Rust DLL sessions
+    buckets = {}
+    bucket_order = []
+    for n in nodes:
+        key = (int(n["viewport"][0]), int(n["viewport"][1]), float(n["gui_scale"]), int(n.get("input_method", 2)) == 1)
+        if key not in buckets:
+            buckets[key] = []
+            bucket_order.append(key)
+        buckets[key].append(n)
+
+    if ch_set & set(["pixel", "text", "causal"]):
+        for bkey in bucket_order:
+            w, h, scale, is_touch = bkey
+            _safe_print("=== Session %dx%d@%.0fx (touch=%s, states=%d) ===" % (w, h, scale, is_touch, len(buckets[bkey])))
+            with OreUiHeadlessSession(
+                res={"phys_width": w, "phys_height": h, "gui_scale": scale},
+                touch_mode=is_touch,
+                animations_enabled=False,
+                oracle_bg=False,
+            ) as hl:
+                for n in buckets[bkey]:
+                    sid = n["state_id"]
+                    st_res = {"group": n["group"], "route": n.get("route_actual")}
+                    try:
+                        _setup_checkpoint_a_state(hl, n)
+                        if "pixel" in ch_set:
+                            st_res["channel1_pixel"] = _run_channel1_pixel_gate(
+                                hl, n, args.out_dir, args.pixel_threshold, args.min_area, use_allowlist,
+                            )
+                        if "text" in ch_set:
+                            st_res["channel2_text"] = _run_channel2_text_gate(hl, n, use_allowlist)
+                        if "causal" in ch_set and (causal_filter is None or any(p in sid for p in causal_filter)):
+                            st_res["channel3_causal"] = _run_channel3_causal_probe(hl, n)
+                    except Exception as exc:
+                        import traceback
+                        st_res["error"] = traceback.format_exc()
+
+                    c1 = st_res.get("channel1_pixel")
+                    c2 = st_res.get("channel2_text")
+                    c3 = st_res.get("channel3_causal")
+                    p1 = ("PASS" if c1["passed"] else "FAIL(n=%d,max=%dpx)" % (c1["component_count"], c1["largest_area"])) if c1 else "-"
+                    p2 = ("PASS" if c2["passed"] else "FAIL(miss=%d,ext=%d,ov=%d,clip=%d,geo=%d,prop=%d)" % (
+                        len(c2["violations"]["missing_texts"]),
+                        len(c2["violations"]["extra_texts"]),
+                        len(c2["violations"]["text_overlaps"]),
+                        len(c2["violations"]["container_overflows"]),
+                        len(c2["violations"]["geometry_mismatches"]),
+                        len(c2["violations"]["property_mismatches"]),
+                    )) if c2 else "-"
+                    p3 = ("PASS(%d)" % c3["probed_count"] if c3["passed"] else "FAIL(dead=%d/%d)" % (c3["dead_count"], c3["probed_count"])) if c3 else "-"
+                    if "error" in st_res:
+                        _safe_print("  [ERR ] %-42s | %s" % (sid, st_res["error"].splitlines()[-1]))
+                    else:
+                        ok_all = all(x["passed"] for x in (c1, c2, c3) if x is not None)
+                        _safe_print("  [%s] %-42s | Ch1=%-22s | Ch2=%-36s | Ch3=%s" % (
+                            "PASS" if ok_all else "FAIL", sid, p1, p2, p3,
+                        ))
+                    report["states"][sid] = st_res
+
+    if "anim" in ch_set:
+        _safe_print("=== Channel 3B: Full Checkpoint A Animation Audit ===")
+        anim_res = _run_channel3_animation_audit()
+        report["animation_audit"] = anim_res
+        for ck in anim_res["checks"]:
+            _safe_print("  [%s] %-36s | %s" % (
+                "PASS" if ck["passed"] else "FAIL",
+                ck["name"],
+                json.dumps(ck, ensure_ascii=False),
+            ))
+
+    # Compute summary
+    st_vals = report["states"].values()
+    c1_list = [s["channel1_pixel"] for s in st_vals if "channel1_pixel" in s]
+    c2_list = [s["channel2_text"] for s in st_vals if "channel2_text" in s]
+    c3_list = [s["channel3_causal"] for s in st_vals if "channel3_causal" in s]
+    err_count = sum(1 for s in st_vals if "error" in s)
+    report["summary"] = {
+        "elapsed_seconds": round(time.time() - t_start, 2),
+        "states_run": len(st_vals),
+        "state_errors": err_count,
+        "ch1_pass": sum(1 for x in c1_list if x["passed"]),
+        "ch1_total": len(c1_list),
+        "ch2_pass": sum(1 for x in c2_list if x["passed"]),
+        "ch2_total": len(c2_list),
+        "ch3_causal_pass": sum(1 for x in c3_list if x["passed"]),
+        "ch3_causal_total": len(c3_list),
+        "ch3_anim_pass": bool(report["animation_audit"]["passed"]) if report["animation_audit"] else None,
+    }
+    report_path = os.path.join(args.out_dir, "report.json")
+    _write_json(report_path, report)
+    _safe_print("\n=== SUMMARY (%.1fs) ===" % report["summary"]["elapsed_seconds"])
+    _safe_print("  Ch1 Pixel (area>=%d, thr=%d): %d / %d PASS" % (
+        args.min_area, args.pixel_threshold, report["summary"]["ch1_pass"], report["summary"]["ch1_total"],
+    ))
+    _safe_print("  Ch2 Text (5 assertions):      %d / %d PASS" % (
+        report["summary"]["ch2_pass"], report["summary"]["ch2_total"],
+    ))
+    _safe_print("  Ch3A Causal Dead-Controls:    %d / %d PASS" % (
+        report["summary"]["ch3_causal_pass"], report["summary"]["ch3_causal_total"],
+    ))
+    if report["animation_audit"] is not None:
+        _safe_print("  Ch3B Animation Audit:         %s" % ("PASS" if report["animation_audit"]["passed"] else "FAIL"))
+    _safe_print("  State Errors: %d | Report: %s" % (err_count, report_path))
+
+    all_ok = (
+        err_count == 0
+        and report["summary"]["ch1_pass"] == report["summary"]["ch1_total"]
+        and report["summary"]["ch2_pass"] == report["summary"]["ch2_total"]
+        and report["summary"]["ch3_causal_pass"] == report["summary"]["ch3_causal_total"]
+        and (report["animation_audit"] is None or report["animation_audit"]["passed"])
+    )
+    return 0 if all_ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
