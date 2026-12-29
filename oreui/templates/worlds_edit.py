@@ -23,6 +23,7 @@ from ..components import (
     OreDragAndDrop,
     OreDrawer,
     OreDropdown,
+    OreImage,
     OreModal,
     OreNavigationBar,
     OreOptionPanel,
@@ -37,20 +38,24 @@ from ..components import (
     OreTextFieldWithButton,
     OreToast,
     OreTwoColumnLayout,
+    PlayerAvatar,
     ResourcePackRow,
     SemanticListItem,
     SquareIconButton,
 )
 from ..core import (
+    NativeOrePressable,
     OreAssetImage,
     OrePageCache,
     get_pyreact,
     is_touch_mode,
     palette_color,
+    rgba_to_color,
     use_input_mode,
     use_navigation_stack,
     use_viewport,
 )
+from ..tokens.assets_catalog import get_texture_path
 from ..tokens.harness_fixtures import get_fixture
 from ..tokens.spacing import BREAKPOINTS, rem_to_px
 from ..tokens.typography import OreFont
@@ -572,9 +577,11 @@ def _pack_group_title(title, gap=0.0):
         style=pr.Style(width="100%", height=14.0, marginTop=gap, flexShrink=0),
         children=[
             pr.Image(color=palette_color("border_dark"),
-                     style=pr.Style(position=pr.Position.absolute, left=0, right=0, bottom=0, height=4.0)),
+                     style=pr.Style(position=pr.Position.absolute, left=0, right=0, bottom=0, height=4.0, zIndex=1)),
+            pr.Image(color=palette_color("bg_surface"),
+                     style=pr.Style(position=pr.Position.absolute, left=1.0, right=1.0, bottom=0, height=3.0, zIndex=1)),
             pr.Panel(
-                style=pr.Style(paddingHorizontal=4.0, paddingTop=1.0, height=11.0, alignSelf=pr.AlignSelf.flex_start),
+                style=pr.Style(paddingHorizontal=4.0, paddingTop=1.0, height=11.0, alignSelf=pr.AlignSelf.flex_start, zIndex=2),
                 children=[
                     pr.Image(color=palette_color("border_dark"),
                              style=pr.Style(position=pr.Position.absolute, left=-4, top=-1, right=-4, bottom=0)),
@@ -597,7 +604,7 @@ def _active_pack_rows(kind, packs, shared, mut):
 
         rows.append(OreDragAndDrop(items=packs, renderItem=partial(_pack_row, kind, True, mut), onDrop=_move))
         if len(packs) > 1:
-            rows.append(OreCaption(content="如果多个包对同一资产进行了更改，则将应用最高排名包所做的更改。"))
+            rows.append(OreCaption(content="如果多个包对同一资产进行了更改，则将应用最高排名包所做的更改。", style=pr.Style(marginTop=2.0)))
     elif kind == "behavior":
         rows.append(_pack_empty("无活跃行为包", "改变世界中的物品和生物的行为方式。在“可用”下开始操作"))
     else:
@@ -618,18 +625,46 @@ def _active_pack_rows(kind, packs, shared, mut):
 
 
 def _available_pack_rows(kind, packs, mut):
-    owned = [_pack_row(kind, False, mut, p) for p in packs]
+    owned = [
+        _pack_row(kind, False, mut, p, style=pr.Style(marginTop=-1.0 if idx else 0.0))
+        for idx, p in enumerate(packs)
+    ]
     if kind == "behavior":
         return owned or [_pack_empty("无更多可用的行为包", "前往市场或在线查找包，以不同的方式玩您的世界！")]
     empty = _pack_empty("无更多可用的资源包", "前往市场或在线查找包，以不同的方式玩您的世界！")
+    get_more_row = pr.Panel(
+        style=pr.Style(width="100%", height=34.0, marginTop=2.0, flexShrink=0),
+        children=[
+            pr.Image(color=palette_color("border_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+            pr.Panel(
+                style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, zIndex=2),
+                children=NativeOrePressable(
+                    skinPrefix="pack_cell", pressOffset=0.0, sound="random.click",
+                    onClick=partial(mut, "_marketplace", None),
+                    style=pr.Style(width="100%", height="100%"),
+                    children=pr.Panel(
+                        style=pr.Style(width="100%", height="100%", paddingHorizontal=6.0,
+                                       flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=6.0),
+                        children=[
+                            OreImage(textureId="hbui/marketplace-icon", style=pr.Style(width=24.0, height=24.0, flexShrink=0)),
+                            pr.Panel(
+                                style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column, gap=1.0),
+                                children=[
+                                    OreText(content="获取更多包", variant="row_title", singleLine=True),
+                                    OreCaption(content="市场中有数百种包可用", singleLine=True),
+                                ],
+                            ),
+                        ],
+                    ),
+                ),
+            ),
+        ],
+    )
     return [
         OreAccordion(title="已拥有", count=len(owned), children=owned or [empty], dark=True),
         OreAccordion(title="Marketplace Pass", count=0, children=empty, dark=True, style=pr.Style(marginTop=2.0)),
-        SemanticListItem(
-            title="获取更多包", subtitle="市场中有数百种包可用", textureId="hbui/marketplace-icon",
-            thumbnailSize=24.0, onClick=partial(mut, "_marketplace", None),
-            style=pr.Style(marginTop=2.0, height=34.0),
-        ),
+        get_more_row,
     ]
 
 
@@ -757,30 +792,154 @@ def _apply_world_mutation(state, key_or_tuple, val, ui_cbs):
     return nxt
 
 
+def _build_social_player_card(p, idx, mut, is_self=False, overlap=False):
+    gtag = p.get("gamertag", "Player")
+    label = (gtag + " (你)") if is_self else gtag
+    is_online = bool(is_self or p.get("isCurrentlyPlaying"))
+    pres_txt = p.get("presenceMessage") or ("正在游玩 Minecraft" if is_online else "离线")
+    av_tid = "hbui/player-head-128" if is_online else "hbui/no-player-profile"
+    return pr.Panel(
+        key="fr_%s_%d" % ("self" if is_self else ("on" if is_online else "off"), idx),
+        style=pr.Style(width="100%", height=36.0, marginTop=-1.0 if overlap else 0.0, flexShrink=0),
+        children=[
+            pr.Image(color=palette_color("border_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+            pr.Panel(
+                style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, zIndex=2),
+                children=NativeOrePressable(
+                    skinPrefix="pack_cell", pressOffset=0.0, sound="random.click",
+                    onClick=partial(mut, "_toast", "查看玩家: " + gtag),
+                    style=pr.Style(width="100%", height="100%"),
+                    children=pr.Panel(
+                        style=pr.Style(width="100%", height="100%", paddingHorizontal=5.0,
+                                       flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=6.0),
+                        children=[
+                            PlayerAvatar(textureId=av_tid, size=24.0, showStatusDot=False),
+                            pr.Panel(
+                                style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column, gap=1.0),
+                                children=[
+                                    OreText(content=label, variant="row_title", ellipsis=True),
+                                    OreCaption(content=pres_txt, ellipsis=True),
+                                ],
+                            ),
+                        ],
+                    ),
+                ),
+            ),
+        ],
+    )
+
+
+def _build_social_sec_bar(title, bar_rgba, text_col):
+    bar_col = rgba_to_color(bar_rgba)
+    return pr.Panel(
+        style=pr.Style(width="100%", marginTop=4.0, flexDirection=pr.FlexDirection.column, flexShrink=0),
+        children=[
+            pr.Panel(
+                style=pr.Style(paddingHorizontal=4.0, paddingVertical=0.0, height=10.0, alignSelf=pr.AlignSelf.flex_start,
+                               justifyContent=pr.JustifyContent.center),
+                children=[
+                    pr.Image(color=bar_col, style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0)),
+                    OreText(content=title, variant="caption", color=text_col, singleLine=True, style=pr.Style(zIndex=2)),
+                ],
+            ),
+            pr.Image(color=palette_color("border_dark"), style=pr.Style(width="100%", height=1.0)),
+            pr.Image(color=bar_col, style=pr.Style(width="100%", height=3.0)),
+        ],
+    )
+
+
+def _build_social_header_chrome():
+    search_src = get_texture_path("hbui/magnifying-glass_0_5x_icon-941c198c21242dfff5f5885019680016")
+    people_src = get_texture_path("hbui/people-tab_0_5x_icon-e7a564b8585f3ed5da56b610d7f9f100")
+    add_src = get_texture_path("hbui/add-player_0_5x_icon-d07d9e1acbc361b91c782042dea734ea")
+    header_search = pr.Panel(
+        style=pr.Style(flexGrow=1, flexShrink=1, height=24.0),
+        children=[
+            pr.Image(color=palette_color("border_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0, zIndex=1)),
+            pr.Image(color=rgba_to_color((36.0 / 255.0, 36.0 / 255.0, 37.0 / 255.0, 1.0)),
+                     style=pr.Style(position=pr.Position.absolute, left=1.0, right=1.0, top=1.0, height=2.0, zIndex=1)),
+            pr.Image(color=palette_color("bg_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=1.0, right=1.0, top=3.0, bottom=1.0, zIndex=1)),
+            pr.Panel(
+                style=pr.Style(width="100%", height="100%", paddingHorizontal=5.0,
+                               flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=4.0, zIndex=2),
+                children=[
+                    pr.Image(src=search_src, style=pr.Style(width=9.0, height=9.0, flexShrink=0)) if search_src else None,
+                    OreCaption(content="搜索人员", singleLine=True),
+                ],
+            ),
+        ],
+    )
+    sub_tabs = OreTabBar(
+        tabs=[
+            {"key": "people", "label": "", "iconSrc": people_src},
+            {"key": "add", "label": "", "iconSrc": add_src},
+        ],
+        activeKey="people", showKeyHints=True, overlayHints=True, iconSize=11.0,
+        style=pr.Style(width="100%", height=22.0),
+    )
+    return header_search, sub_tabs
+
+
+def _build_social_drawer_parts(mut):
+    social = get_fixture("friends_social_zh") or {}
+    raw_profiles = ((social.get("playerProfile") or {}).get("playerProfiles") or [])
+    profiles = [p.get("data") or {} for p in raw_profiles if isinstance(p, dict) and p.get("data")]
+    self_prof = [p for p in profiles if not p.get("isFriend")]
+    online_friends = [p for p in profiles if p.get("isFriend") and p.get("isCurrentlyPlaying")]
+    offline_friends = [p for p in profiles if p.get("isFriend") and not p.get("isCurrentlyPlaying")]
+
+    header_search, sub_tabs = _build_social_header_chrome()
+    rows = [
+        pr.Panel(
+            style=pr.Style(width="100%", height=16.0, marginBottom=4.0,
+                           alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, flexShrink=0),
+            children=[
+                pr.Image(color=palette_color("border_dark"),
+                         style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0, zIndex=1)),
+                OreText(content="玩家", variant="row_title", align=pr.TextAlignment.center, style=pr.Style(zIndex=2)),
+            ],
+        ),
+    ]
+    for i, p in enumerate(self_prof[:1]):
+        rows.append(_build_social_player_card(p, i, mut, is_self=True, overlap=False))
+    if online_friends:
+        rows.append(_build_social_sec_bar("在线 (%d)" % len(online_friends), (160.0 / 255.0, 224.0 / 255.0, 129.0 / 255.0, 1.0), palette_color("text_dark")))
+        for i, p in enumerate(online_friends):
+            rows.append(_build_social_player_card(p, i, mut, is_self=False, overlap=(i > 0)))
+    if offline_friends:
+        rows.append(_build_social_sec_bar("离线 (%d)" % len(offline_friends), (208.0 / 255.0, 209.0 / 255.0, 212.0 / 255.0, 1.0), palette_color("text_dark")))
+        for i, p in enumerate(offline_friends):
+            rows.append(_build_social_player_card(p, i, mut, is_self=False, overlap=(i > 0)))
+    body = pr.Panel(
+        style=pr.Style(width="100%", paddingHorizontal=4.0, paddingTop=4.0, paddingBottom=8.0, flexDirection=pr.FlexDirection.column),
+        children=rows,
+    )
+    return header_search, sub_tabs, body
+
+
 def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
-    out = []
-    if overlays["social"]:
-        social = get_fixture("social_zh") or {}
-        friends = social.get("friends") or []
-        f_rows = [
-            FriendRow(
-                key="fr_%d" % i,
-                gamertag=f.get("gamertag", "Player"),
-                statusText=f.get("presenceText", "在线"),
-                status=f.get("presence", "online"),
-                fallbackAvatar="alex" if i % 2 == 0 else "steve",
-                actionLabel="邀请",
-                onAction=partial(mut, "_toast", "已向 %s 发送邀请" % f.get("gamertag", "")),
-            )
-            for i, f in enumerate(friends[:6])
-        ]
-        out.append(
-            OreDrawer(
-                open=True, title="社交 (%d)" % len(friends),
-                onClose=partial(ui_cbs["social"], False),
-                children=pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, gap=4.0), children=f_rows),
-            )
-        )
+    hdr_search, sub_tabs, social_body = _build_social_drawer_parts(mut)
+    out = [
+        OreDrawer(
+            key="edit_world_social_drawer",
+            open=bool(overlays["social"]), title="搜索人员",
+            width=188.0,
+            headerHeight=33.0,
+            headerContent=hdr_search,
+            subHeader=sub_tabs,
+            flatShell=True,
+            darkBody=True,
+            bottomStrip=True,
+            companionBarHeight=22.0,
+            scrollable=False,
+            bodyPadding=0.0,
+            onClose=partial(ui_cbs["social"], False),
+            children=social_body,
+        ),
+    ]
     if overlays["thumb"]:
         picks = [
             OreButton(
@@ -802,11 +961,12 @@ def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
         out.append(
             OreConfirmModal(
                 open=True,
-                title="删除世界？",
-                message="确定要永久删除「%s」吗？此操作无法撤销。" % state["worldName"],
+                title="你确定吗？",
+                message="如果你删除这个世界，它将会永远消失。",
                 confirmLabel="删除世界",
                 destructive=True,
-                cancelLabel="取消",
+                cancelLabel="继续编辑",
+                cancelFirst=True,
                 onConfirm=ui_cbs["do_delete"],
                 onCancel=partial(ui_cbs["confirm_del"], False),
             )

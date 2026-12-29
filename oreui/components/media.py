@@ -2,6 +2,7 @@
 """Ore UI v2 Media, Integer-Grid Pixel Icons, 9-Slice, Gradient & Protocol Media (Python 2.7)."""
 
 from ..core._clip import NativeOreClipPanel
+from ..core._motion import ICON_GLINT_DURATION_MS, use_keyframe_timeline
 from ..core._protocol_visuals import is_protocol_uri, resolve_protocol_fallback
 from ..core._skins import get_skin, skin_image
 from ..core.metrics import are_animations_enabled
@@ -250,30 +251,36 @@ def OreIcon(name=None, size=None, small=False, style=None, **options):
 
 @pr.Component
 def OreHighlightIcon(name=None, size=12.0, selected=False, style=None, **options):
-    """SideMenu / Tab icon with `zIndex=2` selection flash overlay (locked when `animations=0`)."""
+    """SideMenu / Tab icon with official 500ms `steps(8)` one-shot glint flipbook."""
     box_sz = float(int(round(float(size))))
+    is_sel = bool(selected)
+    glint_active, glint_frac = use_keyframe_timeline(is_sel, ICON_GLINT_DURATION_MS)
+    show_glint = glint_active and is_sel and are_animations_enabled()
     icon_el = OreIcon(
         name=name,
         size=box_sz,
         src=options.get("src", None),
         color=options.get("color", None),
     )
-    if not are_animations_enabled():
+    if not show_glint:
         return pr.Panel(
             style=merge_style(pr.Style(width=box_sz, height=box_sz, flexShrink=0), style),
             children=icon_el,
         )
-    shimmer = pr.Image(
-        src=get_gradient_path("menus_gold_shimmer_bar") or "textures/pyreact_ore/skin/transparent",
+    frame_idx = min(8, int(float(glint_frac) * 8.0))
+    glint_src = get_texture_path("hbui/icon-highlight-spritesheet") or "textures/pyreact_ore/hbui/icon-highlight-spritesheet"
+    glint = pr.Image(
+        src=glint_src,
+        uv=(float(frame_idx * 24), 0.0),
+        uvSize=(24.0, 24.0),
         style=pr.Style(
             position=pr.Position.absolute,
-            left=0.0, top=0.0, width=box_sz, height=box_sz,
-            opacity=0.22, zIndex=2, visible=selected,
+            left=0.0, top=0.0, width=box_sz, height=box_sz, zIndex=2,
         ),
     )
     return NativeOreClipPanel(
         style=merge_style(pr.Style(width=box_sz, height=box_sz, flexShrink=0), style),
-        children=[icon_el, shimmer],
+        children=[icon_el, glint],
     )
 
 

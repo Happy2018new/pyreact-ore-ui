@@ -1,0 +1,377 @@
+# -*- coding: utf-8 -*-
+"""Unified Bedrock 1.26.71 Cubic-Bezier & Keyframe Motion Engine (Python 2.7).
+
+Implements P4 of `docs/STEP7_EXECUTION_PLAN.md` §5:
+  - Exact CSS `cubic-bezier(x1, y1, x2, y2)` solver (Newton-Raphson + bisection) matching
+    Blink/Chromium `UnitBezier` and `.runtime/official_animation_specs.json`.
+  - Exact CSS `step-start` (`steps(1, start)`) keyframe evaluator for `OreSwitch` 250ms
+    stretch-bounce (`0% -> 25% -> 50% -> 75% -> 100%`) and `OreHighlightIcon` `500ms steps(8)`.
+  - Driven by PyreactMC's native `use_animation_frame(cb, active=...)` hook:
+    `O(0)` idle cost (unregistered when idle), automatic cleanup on unmount (`0` leaks),
+    deterministic `_vclock` in headless mode + wall clock in NetEase 3.11, and instant `0ms`
+    snap whenever `are_animations_enabled()` is `False`.
+"""
+
+import time
+
+from .metrics import are_animations_enabled
+from .pyreact_bridge import get_pyreact, is_runtime_event_ready
+
+# Official Bedrock 1.26.71 timing & easing constants (`.runtime/official_animation_specs.json`)
+LINEAR = None
+EASE_IN_OUT = (0.42, 0.0, 0.58, 1.0)
+EASE_OUT = (0.0, 0.0, 0.58, 1.0)
+SLIDER_SPRING = (0.39, 1.34, 0.66, 1.02)
+ACCORDION_SPRING = (0.34, 1.56, 0.64, 1.0)
+
+SWITCH_DURATION_MS = 250.0
+SLIDER_DURATION_MS = 300.0
+DRAWER_DURATION_MS = 275.0
+ACCORDION_EXPAND_MS = 225.0
+ACCORDION_COLLAPSE_MS = 100.0
+TOAST_DURATION_MS = 600.0
+ICON_GLINT_DURATION_MS = 500.0
+
+# Exact Bedrock 1.26.71 OreSwitch 250ms 5-stop keyframes `(offset, left_logical_px, width_logical_px)`
+SWITCH_ON_KEYFRAMES = (
+    (0.0, 0.0, 16.0),
+    (0.25, 3.0, 20.0),
+    (0.50, 14.0, 16.0),
+    (0.75, 13.0, 16.0),
+    (1.0, 14.0, 16.0),
+)
+# Mirrored for toggle OFF (`left = 30.0 - right - width`)
+SWITCH_OFF_KEYFRAMES = (
+    (0.0, 14.0, 16.0),
+    (0.25, 7.0, 20.0),
+    (0.50, 0.0, 16.0),
+    (0.75, 1.0, 16.0),
+    (1.0, 0.0, 16.0),
+)
+
+
+def _can_animate(enabled, duration_ms=1.0):
+    return bool(enabled) and are_animations_enabled() and is_runtime_event_ready() and float(duration_ms) > 0.0
+
+
+def _use_anim_frame(callback, active):
+    pr = get_pyreact()
+    fn = getattr(pr, "use_animation_frame", None)
+    if fn is None:
+        fn = getattr(getattr(pr, "hooks", None), "use_animation_frame", None)
+    if callable(fn):
+        fn(callback, active=bool(active))
+
+
+def cubic_bezier(x1, y1, x2, y2, t):
+    """Evaluate exact CSS `cubic-bezier(x1, y1, x2, y2)` at normalized time `t` in `[0, 1]`."""
+    t = max(0.0, min(1.0, float(t)))
+    if t <= 0.0:
+        return 0.0
+    if t >= 1.0:
+        return 1.0
+
+    ax = 1.0 - 3.0 * x2 + 3.0 * x1
+    bx = 3.0 * x2 - 6.0 * x1
+    cx = 3.0 * x1
+    ay = 1.0 - 3.0 * y2 + 3.0 * y1
+    by = 3.0 * y2 - 6.0 * y1
+    cy = 3.0 * y1
+
+    u = t
+    for _ in range(8):
+        x = ((ax * u + bx) * u + cx) * u - t
+        if abs(x) < 1e-6:
+            return ((ay * u + by) * u + cy) * u
+        dx = (3.0 * ax * u + 2.0 * bx) * u + cx
+        if abs(dx) < 1e-6:
+            break
+        u = max(0.0, min(1.0, u - x / dx))
+
+    lo, hi = 0.0, 1.0
+    u = t
+    for _ in range(20):
+        x = ((ax * u + bx) * u + cx) * u
+        if abs(x - t) < 1e-6:
+            break
+        if x < t:
+            lo = u
+        else:
+            hi = u
+        u = 0.5 * (lo + hi)
+    return ((ay * u + by) * u + cy) * u
+
+
+def eval_easing(t, easing=LINEAR):
+    """Evaluate easing preset (`None`/linear, 4-tuple cubic-bezier, or callable)."""
+    t = max(0.0, min(1.0, float(t)))
+    if t <= 0.0:
+        return 0.0
+    if t >= 1.0:
+        return 1.0
+    if easing is None or easing == "linear":
+        return t
+    if isinstance(easing, (tuple, list)) and len(easing) == 4:
+        return cubic_bezier(easing[0], easing[1], easing[2], easing[3], t)
+    if callable(easing):
+        return float(easing(t))
+    return t
+
+
+def step_start_keyframes(t, stops):
+    """Evaluate discrete `step-start` keyframe table `[(offset, ...), ...]` at `t` in `[0, 1]`."""
+    t = max(0.0, min(1.0, float(t)))
+    chosen = stops[0]
+    for stop in stops:
+        if t + 1e-6 >= float(stop[0]):
+            chosen = stop
+        else:
+            break
+    return chosen
+
+
+def use_keyframe_timeline(trigger_val, duration_ms, enabled=True):
+    """Run a one-shot `[0.0 -> 1.0]` linear timeline whenever `trigger_val` changes.
+
+    Returns `(active, frac)`. Stays `(False, 1.0)` on initial mount or when
+    `are_animations_enabled()` is `False`.
+    """
+    pr = get_pyreact()
+    allow_anim = _can_animate(enabled, duration_ms)
+    st_ref = pr.use_ref(None)
+    if st_ref.current is None:
+        st_ref.current = {
+            "last_trigger": trigger_val,
+            "active": False,
+            "frac": 1.0,
+            "start_time": 0.0,
+            "duration_s": max(0.0, float(duration_ms) / 1000.0),
+        }
+
+    st = st_ref.current
+    st["duration_s"] = max(0.0, float(duration_ms) / 1000.0)
+    _rev, set_rev = pr.use_state(0)
+
+    if trigger_val != st["last_trigger"]:
+        st["last_trigger"] = trigger_val
+        if allow_anim:
+            st["active"] = True
+            st["frac"] = 0.0
+            st["start_time"] = time.time()
+        else:
+            st["active"] = False
+            st["frac"] = 1.0
+    elif (not allow_anim) and st["active"]:
+        st["active"] = False
+        st["frac"] = 1.0
+
+    def _on_tick(now):
+        if not st["active"]:
+            return
+        dur = st["duration_s"]
+        frac = 1.0 if dur <= 1e-6 else max(0.0, min(1.0, (float(now) - st["start_time"]) / dur))
+        st["frac"] = frac
+        if frac >= 1.0 - 1e-6:
+            st["frac"] = 1.0
+            st["active"] = False
+        set_rev(lambda n: n + 1)
+
+    _use_anim_frame(_on_tick, st["active"])
+    return st["active"], st["frac"]
+
+
+def use_animated_value(target, duration_ms, easing=EASE_IN_OUT, enabled=True, on_complete=None):
+    """Animate a scalar float smoothly toward `target` over `duration_ms` with `easing`."""
+    pr = get_pyreact()
+    tgt = float(target)
+    allow_anim = _can_animate(enabled, duration_ms)
+
+    st_ref = pr.use_ref(None)
+    if st_ref.current is None:
+        st_ref.current = {
+            "active": False,
+            "start_val": tgt,
+            "target_val": tgt,
+            "current_val": tgt,
+            "start_time": 0.0,
+            "duration_s": max(0.0, float(duration_ms) / 1000.0),
+            "easing": easing,
+            "on_complete": on_complete,
+        }
+
+    st = st_ref.current
+    st["easing"] = easing
+    st["on_complete"] = on_complete
+    st["duration_s"] = max(0.0, float(duration_ms) / 1000.0)
+    _rev, set_rev = pr.use_state(0)
+
+    if abs(tgt - st["target_val"]) > 1e-6:
+        if not allow_anim:
+            st["active"] = False
+            st["start_val"] = tgt
+            st["target_val"] = tgt
+            st["current_val"] = tgt
+        else:
+            st["start_val"] = st["current_val"]
+            st["target_val"] = tgt
+            st["start_time"] = time.time()
+            st["active"] = True
+    elif (not allow_anim) and st["active"]:
+        st["active"] = False
+        st["start_val"] = tgt
+        st["current_val"] = tgt
+
+    def _on_tick(now):
+        if not st["active"]:
+            return
+        dur = st["duration_s"]
+        frac = 1.0 if dur <= 1e-6 else max(0.0, min(1.0, (float(now) - st["start_time"]) / dur))
+        eased = eval_easing(frac, st["easing"])
+        st["current_val"] = st["start_val"] + (st["target_val"] - st["start_val"]) * eased
+        if frac >= 1.0 - 1e-6:
+            st["current_val"] = st["target_val"]
+            st["active"] = False
+            cb = st["on_complete"]
+            set_rev(lambda n: n + 1)
+            if callable(cb):
+                cb()
+        else:
+            set_rev(lambda n: n + 1)
+
+    _use_anim_frame(_on_tick, st["active"])
+    return st["current_val"], st["active"]
+
+
+def use_presence_transition(
+    is_open,
+    enter_ms,
+    exit_ms=None,
+    enter_easing=EASE_IN_OUT,
+    exit_easing=None,
+    secondary_easing=None,
+    enabled=True,
+):
+    """Mount/unmount presence transition driving `progress` (`0.0` closed <-> `1.0` open).
+
+    Keeps the element mounted while closing until `exit_ms` finishes. Snaps instantaneously
+    when `are_animations_enabled()` is `False`.
+    Returns `(mounted, progress, secondary_progress, is_animating)`.
+    """
+    pr = get_pyreact()
+    want_open = bool(is_open)
+    out_ms = float(enter_ms if exit_ms is None else exit_ms)
+    out_easing = enter_easing if exit_easing is None else exit_easing
+    allow_anim = _can_animate(enabled, max(float(enter_ms), out_ms))
+
+    st_ref = pr.use_ref(None)
+    if st_ref.current is None:
+        init_p = 1.0 if want_open else 0.0
+        st_ref.current = {
+            "mounted": want_open,
+            "target_open": want_open,
+            "active": False,
+            "start_p": init_p,
+            "start_p2": init_p,
+            "target_p": init_p,
+            "progress": init_p,
+            "progress2": init_p,
+            "start_time": 0.0,
+            "duration_s": 0.0,
+            "easing": enter_easing,
+            "easing2": secondary_easing,
+        }
+
+    st = st_ref.current
+    st["easing2"] = secondary_easing
+    _rev, set_rev = pr.use_state(0)
+
+    if want_open != st["target_open"]:
+        st["target_open"] = want_open
+        dur_ms = float(enter_ms) if want_open else out_ms
+        if (not allow_anim) or dur_ms <= 0.0:
+            val = 1.0 if want_open else 0.0
+            st["active"] = False
+            st["mounted"] = want_open
+            st["start_p"] = val
+            st["start_p2"] = val
+            st["target_p"] = val
+            st["progress"] = val
+            st["progress2"] = val
+        else:
+            if want_open:
+                st["mounted"] = True
+            st["start_p"] = st["progress"]
+            st["start_p2"] = st["progress2"]
+            st["target_p"] = 1.0 if want_open else 0.0
+            st["start_time"] = time.time()
+            st["duration_s"] = dur_ms / 1000.0
+            st["easing"] = enter_easing if want_open else out_easing
+            st["active"] = True
+    elif (not allow_anim) and st["active"]:
+        val = 1.0 if want_open else 0.0
+        st["active"] = False
+        st["mounted"] = want_open
+        st["progress"] = val
+        st["progress2"] = val
+        st["start_p"] = val
+        st["start_p2"] = val
+
+    def _on_tick(now):
+        if not st["active"]:
+            return
+        dur = st["duration_s"]
+        frac = 1.0 if dur <= 1e-6 else max(0.0, min(1.0, (float(now) - st["start_time"]) / dur))
+        e1 = eval_easing(frac, st["easing"])
+        st["progress"] = st["start_p"] + (st["target_p"] - st["start_p"]) * e1
+        if st["easing2"] is not None:
+            e2 = eval_easing(frac, st["easing2"])
+            st["progress2"] = st["start_p2"] + (st["target_p"] - st["start_p2"]) * e2
+        else:
+            st["progress2"] = st["progress"]
+        if frac >= 1.0 - 1e-6:
+            st["progress"] = st["target_p"]
+            st["progress2"] = st["target_p"]
+            st["active"] = False
+            if not st["target_open"]:
+                st["mounted"] = False
+        set_rev(lambda n: n + 1)
+
+    _use_anim_frame(_on_tick, st["active"])
+    return st["mounted"], st["progress"], st["progress2"], st["active"]
+
+
+def use_mount_transition(duration_ms, easing=EASE_IN_OUT, enabled=True):
+    """Run a one-shot `0.0 -> 1.0` transition starting immediately on mount (e.g. `OreToast`)."""
+    pr = get_pyreact()
+    allow_anim = _can_animate(enabled, duration_ms)
+
+    st_ref = pr.use_ref(None)
+    if st_ref.current is None:
+        st_ref.current = {
+            "active": allow_anim,
+            "progress": 0.0 if allow_anim else 1.0,
+            "start_time": time.time(),
+            "duration_s": max(0.0, float(duration_ms) / 1000.0),
+            "easing": easing,
+        }
+
+    st = st_ref.current
+    _rev, set_rev = pr.use_state(0)
+
+    if (not allow_anim) and st["active"]:
+        st["active"] = False
+        st["progress"] = 1.0
+
+    def _on_tick(now):
+        if not st["active"]:
+            return
+        dur = st["duration_s"]
+        frac = 1.0 if dur <= 1e-6 else max(0.0, min(1.0, (float(now) - st["start_time"]) / dur))
+        st["progress"] = eval_easing(frac, st["easing"])
+        if frac >= 1.0 - 1e-6:
+            st["progress"] = 1.0
+            st["active"] = False
+        set_rev(lambda n: n + 1)
+
+    _use_anim_frame(_on_tick, st["active"])
+    return st["progress"], st["active"]

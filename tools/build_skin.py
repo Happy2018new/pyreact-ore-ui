@@ -252,7 +252,7 @@ def _fractional_heart(path: Path, fill: str) -> Image.Image:
     return Image.open(io.BytesIO(png)).crop((1386, 645, 1416, 675)).convert("RGBA")
 
 
-def _make_switch_30x16(checked: bool, state: str, hardcore: bool = False, scale: int = 1) -> Image.Image:
+def _make_switch_30x16(checked: bool, state: str, hardcore: bool = False, scale: int = 1, include_thumb: bool = True) -> Image.Image:
     """Build exact 30x16 Bedrock 1.26.71 OreSwitch sprite (14px track at y=2..15 + 16x16 protruding thumb)."""
     im = Image.new("RGBA", (30, 16), (72, 73, 74, 0))
     draw = ImageDraw.Draw(im)
@@ -300,11 +300,12 @@ def _make_switch_30x16(checked: bool, state: str, hardcore: bool = False, scale:
     draw.line((24, 7, 24, 10), fill=o_col)
 
     # Protruding 16x16 3D thumb at x=14 (ON) or x=0 (OFF), y=0..15 (does NOT sink on press in 1.26.71)
-    _draw_thumb_16x16(im, 14 if checked else 0, 0, state, sink_on_press=False)
+    if include_thumb:
+        _draw_thumb_16x16(im, 14 if checked else 0, 0, state, sink_on_press=False)
     if scale > 1:
         im = im.resize((30 * scale, 16 * scale), Image.Resampling.NEAREST)
     assets = SKIN_DIR.parent / "hbui"
-    if checked:
+    if checked or not include_thumb:
         # onImage is 8x42. Its last scanline includes partial alpha at 4x.
         with Image.open(assets / "gameplay-onimage.png") as src:
             mark = src.convert("RGBA").resize((scale, 6 * scale), Image.Resampling.NEAREST)
@@ -313,7 +314,7 @@ def _make_switch_30x16(checked: bool, state: str, hardcore: bool = False, scale:
             shade = (102 * alpha + 127) // 255 + (177 * (255 - alpha) + 127) // 255
             mark = Image.fromarray(np.repeat(shade, 3, axis=2).astype(np.uint8)).convert("RGBA")
         im.alpha_composite(mark, (7 * scale, 6 * scale))
-    if hardcore:
+    if hardcore and include_thumb:
         heart = "hardcore-heart.png" if checked else "hardcore-heart-engraved.png"
         if scale == 3:
             mark = _fractional_heart(assets / heart, "#d0d1d4" if state == "default" else "#b1b2b5")
@@ -540,8 +541,25 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         im = Image.new("RGBA", (16, 16), (30, 30, 31, 255))
         d = ImageDraw.Draw(im)
         d.rectangle((1, 1, 14, 14), fill=(*fill_c, 255))
-        d.line((1, 1, 14, 1), fill=_blend_over(fill_c, (0, 0, 0), 0.35))
+        top_hl = (90, 91, 92, 255) if st_name == "selected_default" else _blend_over(fill_c, (255, 255, 255), 0.15)
+        d.line((1, 1, 14, 1), fill=top_hl)
         _save_skin(f"tab_{st_name}", im, slices=(2, 2, 2, 2))
+
+    # Flat Resource/Behavior Pack row cells (borderless outer; sits inside 1px #1e1e1f row frame so
+    # adjacent handle | header | action cells form exact 1px shadow (50,51,52) | 1px highlight (91,92,92) seams).
+    for st_name, fill_c, hi_c, sh_c in (
+        ("default", (72, 73, 74), (91, 92, 92, 255), (50, 51, 52, 255)),
+        ("hover", (88, 88, 90), (112, 112, 114, 255), (62, 62, 64, 255)),
+        ("pressed", (49, 50, 51), (36, 36, 37, 255), (72, 73, 74, 255)),
+        ("disabled", (58, 59, 60), (66, 67, 68, 255), (46, 47, 48, 255)),
+    ):
+        im = Image.new("RGBA", (16, 16), (*fill_c, 255))
+        d = ImageDraw.Draw(im)
+        d.line((0, 0, 15, 0), fill=hi_c)
+        d.line((0, 0, 0, 15), fill=hi_c)
+        d.line((0, 15, 15, 15), fill=sh_c)
+        d.line((15, 0, 15, 15), fill=sh_c)
+        _save_skin(f"pack_cell_{st_name}", im, slices=(2, 2, 2, 2))
 
     # 3. A center sample belongs to the first half of the bevel. An odd source
     # height keeps this rule at 3x and splits evenly at 2x and 4x.
@@ -601,6 +619,9 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
             for checked, suffix in ((True, "on"), (False, "off")):
                 skin = _make_switch_30x16(checked, st, hardcore=True, scale=scale)
                 _save_skin(f"hardcore_switch_{suffix}_{scale}x_{st}", skin, slices=None)
+    # Track-only switch skins used solely during 250ms active thumb transition (zero static regression)
+    _save_skin("switch_track_default", _make_switch_30x16(True, "default", hardcore=False, include_thumb=False), slices=None)
+    _save_skin("hardcore_switch_track_default", _make_switch_30x16(True, "default", hardcore=True, include_thumb=False), slices=None)
 
     # 5. Checkbox (12x12) & Diamond Radio (12x12)
     for checked in (False, True):

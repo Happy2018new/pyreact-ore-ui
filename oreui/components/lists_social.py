@@ -16,6 +16,13 @@ from functools import partial
 from ..core._button import NativeOrePressable
 from ..core._clip import NativeOreClipPanel
 from ..core._joined import NativeOreJoinedRow
+from ..core._motion import (
+    ACCORDION_COLLAPSE_MS,
+    ACCORDION_EXPAND_MS,
+    ACCORDION_SPRING,
+    LINEAR,
+    use_presence_transition,
+)
 from ..core._protocol_visuals import OreAssetImage, is_protocol_uri
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import has_texture, palette_color, rgba_to_color
@@ -430,8 +437,8 @@ def _bind_drop_row(controls, item_id, control):
 def _drag_handle(index, on_drag):
     return NativeOrePressable(
         key="drag_handle",
-        skinPrefix="tab_unselected", sound=None, pressOffset=0.0, onDrag=on_drag,
-        style=pr.Style(width=19.0, height=36.0, marginRight=-1.0, flexShrink=0),
+        skinPrefix="pack_cell", sound=None, pressOffset=0.0, onDrag=on_drag,
+        style=pr.Style(width=18.0, height=34.0, flexShrink=0),
         children=pr.Panel(
             style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.row,
                            alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, gap=2.0),
@@ -517,8 +524,8 @@ def OreDragAndDrop(items=None, renderItem=None, onDrop=None, **options):
 def _pack_action(active, on_toggle):
     return NativeOrePressable(
         key="pack_action",
-        skinPrefix="tab_unselected", pressOffset=0.0, onClick=on_toggle,
-        style=pr.Style(width=36.0, height=36.0, marginLeft=-1.0, flexShrink=0),
+        skinPrefix="pack_cell", pressOffset=0.0, onClick=on_toggle,
+        style=pr.Style(width=34.0, height=34.0, flexShrink=0),
         children=pr.Panel(
             style=pr.Style(width="100%", height="100%", alignItems=pr.AlignItems.center,
                            justifyContent=pr.JustifyContent.center, gap=1.0),
@@ -532,25 +539,36 @@ def _pack_action(active, on_toggle):
 
 
 def _pack_details(description, options):
-    rows = [
-        pr.Panel(
-            style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=4.0),
-            children=[
-                OreText(content=description, style=pr.Style(flexGrow=1.0, flexShrink=1.0)),
-                OreCaption(content=options["sizeText"]) if options.get("marketplace") else None,
-            ],
-        )
-    ]
+    links = []
+    if options.get("marketplace") and options.get("sizeText"):
+        links.append(OreCaption(content=options["sizeText"], singleLine=True))
     if options.get("onMarketplace"):
-        rows.append(LinkButton(label="更多详情", icon=None, color=palette_color("white"), onClick=options["onMarketplace"]))
+        links.append(LinkButton(label="更多详情", icon=None, color=palette_color("white"), onClick=options["onMarketplace"]))
     if options.get("onDetails"):
-        rows.append(LinkButton(label="技术详细信息", icon=None, color=palette_color("white"), onClick=options["onDetails"]))
+        links.append(LinkButton(label="技术详细信息", icon=None, color=palette_color("white"), onClick=options["onDetails"]))
+    right_col = (
+        pr.Panel(
+            style=pr.Style(flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.flex_end, gap=2.0, flexShrink=0),
+            children=links,
+        )
+        if links else None
+    )
     return pr.Panel(
         style=pr.Style(width="100%", flexShrink=0),
         children=[
             pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
             pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1, top=0, right=1, bottom=1)),
-            pr.Panel(style=pr.Style(width="100%", padding=7.0, gap=4.0, alignItems=pr.AlignItems.flex_start), children=rows),
+            pr.Panel(
+                style=pr.Style(
+                    width="100%", paddingHorizontal=7.0, paddingVertical=7.0, gap=8.0,
+                    flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+                    justifyContent=pr.JustifyContent.space_between,
+                ),
+                children=[
+                    OreText(content=description, style=pr.Style(flexGrow=1.0, flexShrink=1.0)),
+                    right_col,
+                ],
+            ),
         ],
     )
 
@@ -559,6 +577,18 @@ def _pack_details(description, options):
 def _ExpandablePackRow(name, description, active, onToggle, options):
     expanded, set_expanded = pr.use_state(False)
     disabled = bool(options.get("disabled"))
+    is_open = expanded and not disabled
+    mounted, progress, _p2, is_anim = use_presence_transition(
+        is_open, ACCORDION_EXPAND_MS, ACCORDION_COLLAPSE_MS,
+        enter_easing=ACCORDION_SPRING, exit_easing=LINEAR,
+    )
+    details_ref = pr.use_ref(None)
+    measured_h_ref = pr.use_ref(0.0)
+    if details_ref.current is not None and hasattr(details_ref.current, "GetSize"):
+        sz = details_ref.current.GetSize()
+        if sz and float(sz[1]) > 1.0:
+            measured_h_ref.current = float(sz[1])
+
     thumb = pr.Panel(
         style=pr.Style(width=26.0, height=26.0, flexShrink=0),
         children=[
@@ -569,11 +599,11 @@ def _ExpandablePackRow(name, description, active, onToggle, options):
     )
     header = NativeOrePressable(
         key="pack_header",
-        skinPrefix="tab_unselected", pressOffset=0.0, disabled=disabled, onClick=partial(set_expanded, not expanded),
-        style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height=36.0),
+        skinPrefix="pack_cell", pressOffset=0.0, disabled=disabled, onClick=partial(set_expanded, not expanded),
+        style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height=34.0),
         children=pr.Panel(
-            style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.row, paddingLeft=5.0,
-                           paddingRight=12.0, alignItems=pr.AlignItems.center, gap=4.0),
+            style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.row, paddingLeft=4.0,
+                           paddingRight=11.0, alignItems=pr.AlignItems.center, gap=4.0),
             children=[
                 thumb,
                 OreText(content=name, variant="row_title", ellipsis=True, style=pr.Style(flexGrow=1, flexShrink=1)),
@@ -582,13 +612,36 @@ def _ExpandablePackRow(name, description, active, onToggle, options):
             ],
         ),
     )
-    top = NativeOreJoinedRow(
-        style=pr.Style(width="100%", height=36.0, flexDirection=pr.FlexDirection.row, flexShrink=0),
+    cells_row = NativeOreJoinedRow(
+        style=pr.Style(width="100%", height=34.0, flexDirection=pr.FlexDirection.row, flexShrink=0, zIndex=2),
         children=[options.get("handle"), header, _pack_action(active, onToggle) if onToggle and not disabled else None],
     )
+    top = pr.Panel(
+        style=pr.Style(width="100%", height=36.0, flexShrink=0),
+        children=[
+            pr.Image(color=palette_color("border_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+            pr.Panel(
+                style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, zIndex=2),
+                children=cells_row,
+            ),
+        ],
+    )
+    details_el = None
+    if mounted:
+        clip_h = max(0.5, measured_h_ref.current * max(0.0, float(progress))) if is_anim else None
+        details_el = NativeOreClipPanel(
+            key="pack_details_anim",
+            style=pr.Style(width="100%", height=clip_h, flexDirection=pr.FlexDirection.column, flexShrink=0),
+            children=pr.Panel(
+                ref=details_ref,
+                style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, flexShrink=0),
+                children=_pack_details(description, options),
+            ),
+        )
     return pr.Panel(
         style=merge_style(pr.Style(width="100%", flexShrink=0), options.get("style")),
-        children=[top, _pack_details(description, options) if expanded and not disabled else None],
+        children=[top, details_el],
     )
 
 

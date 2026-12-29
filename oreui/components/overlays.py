@@ -14,6 +14,14 @@ Implements Section 3.5 of `docs/STEP7_EXECUTION_PLAN.md`:
 
 from functools import partial
 
+from ..core._motion import (
+    DRAWER_DURATION_MS,
+    EASE_IN_OUT,
+    EASE_OUT,
+    TOAST_DURATION_MS,
+    use_mount_transition,
+    use_presence_transition,
+)
 from ..core._portal import (
     OrePortal,
     get_modal_depth,
@@ -38,11 +46,12 @@ pr = get_pyreact()
 _OVERLAY_SEQ = [0]
 
 _MODAL_HEADER_PALETTES = {
-    "neutral": ("header_bar", "text_dark", True),
-    "destructive": ("btn_destructive_default", "white", False),
-    "primary": ("btn_primary_default", "white", False),
-    "informative": ("header_bar", "text_dark", True),
-    "notice": ("header_bar", "text_dark", True),
+    "neutral": (None, "white", False),
+    "destructive": (None, "white", False),
+    "primary": (None, "white", False),
+    "informative": (None, "white", False),
+    "notice": (None, "white", False),
+    "light": ("header_bar", "text_dark", True),
 }
 
 _TOAST_ROLES = {
@@ -67,27 +76,27 @@ def _build_modal_header(title, role, on_close, hide_close):
     ink_col = palette_color(ink_name)
     right_el = []
     if not hide_close and callable(on_close):
-        right_el.append(CloseButton(onClick=on_close, light=is_light, size=18.0))
+        right_el.append(CloseButton(onClick=on_close, light=is_light, size=20.0))
 
+    bg_el = (
+        [skin_image(skin_name, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1))]
+        if skin_name else []
+    )
     return pr.Panel(
         style=pr.Style(width="100%", height=24.0, flexShrink=0),
-        children=[
-            skin_image(
-                skin_name,
-                style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1),
-            ),
+        children=bg_el + [
             pr.Panel(
                 style=pr.Style(
                     width="100%",
-                    height=22.0,
-                    paddingHorizontal=6.0,
+                    height=24.0,
+                    paddingHorizontal=4.0,
                     flexDirection=pr.FlexDirection.row,
                     alignItems=pr.AlignItems.center,
                     justifyContent=pr.JustifyContent.space_between,
                     zIndex=2,
                 ),
                 children=[
-                    pr.Panel(style=pr.Style(width=18.0, height=18.0)),
+                    pr.Panel(style=pr.Style(width=20.0, height=20.0)),
                     OreText(
                         content=title,
                         variant="title",
@@ -97,7 +106,7 @@ def _build_modal_header(title, role, on_close, hide_close):
                         style=pr.Style(flexGrow=1, flexShrink=1),
                     ),
                     pr.Panel(
-                        style=pr.Style(width=18.0, height=18.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
+                        style=pr.Style(width=20.0, height=20.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
                         children=right_el,
                     ),
                 ],
@@ -108,35 +117,54 @@ def _build_modal_header(title, role, on_close, hide_close):
 
 def _build_modal_body(children, scrollable, body_height):
     body_children = normalize_children_list(children)
-    inner_style = pr.Style(padding=10.0, flexDirection=pr.FlexDirection.column, gap=6.0)
-    if scrollable:
-        return OreScrollView(
+    inner_style = pr.Style(
+        paddingHorizontal=8.0,
+        paddingTop=8.0,
+        paddingBottom=9.0,
+        flexDirection=pr.FlexDirection.column,
+        justifyContent=pr.JustifyContent.center,
+        gap=6.0,
+    )
+    content = (
+        OreScrollView(
             style=pr.Style(width="100%", height=float(body_height)),
             contentStyle=inner_style,
             children=body_children,
         )
-    return pr.Panel(style=merge_style(pr.Style(width="100%"), inner_style), children=body_children)
+        if scrollable else pr.Panel(style=merge_style(pr.Style(width="100%"), inner_style), children=body_children)
+    )
+    return pr.Panel(
+        style=pr.Style(width="100%", paddingHorizontal=2.0, flexShrink=0),
+        children=pr.Panel(
+            style=pr.Style(width="100%", flexShrink=0),
+            children=[
+                pr.Image(color=rgba_to_color((91.0 / 255.0, 92.0 / 255.0, 92.0 / 255.0, 1.0)),
+                         style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, height=1.0, zIndex=1)),
+                pr.Image(color=palette_color("bg_dark"),
+                         style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=1.0, bottom=1.0, zIndex=1)),
+                pr.Image(color=rgba_to_color((91.0 / 255.0, 92.0 / 255.0, 92.0 / 255.0, 1.0)),
+                         style=pr.Style(position=pr.Position.absolute, left=0, right=0, bottom=0, height=1.0, zIndex=1)),
+                pr.Panel(style=pr.Style(width="100%", paddingVertical=1.0, zIndex=2), children=content),
+            ],
+        ),
+    )
 
 
 def _build_modal_footer(footer_items, horizontal):
     direction = pr.FlexDirection.row if horizontal else pr.FlexDirection.column
     return pr.Panel(
-        style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, flexShrink=0),
-        children=[
-            OreDivider(),
-            pr.Panel(
-                style=pr.Style(
-                    width="100%",
-                    paddingHorizontal=10.0,
-                    paddingVertical=8.0,
-                    flexDirection=direction,
-                    alignItems=pr.AlignItems.center,
-                    justifyContent=pr.JustifyContent.flex_end,
-                    gap=6.0,
-                ),
-                children=footer_items,
-            ),
-        ],
+        style=pr.Style(
+            width="100%",
+            paddingHorizontal=7.0,
+            paddingTop=7.0,
+            paddingBottom=9.0,
+            flexDirection=direction,
+            alignItems=pr.AlignItems.stretch if not horizontal else pr.AlignItems.center,
+            justifyContent=pr.JustifyContent.flex_end,
+            gap=4.0 if horizontal else 2.0,
+            flexShrink=0,
+        ),
+        children=footer_items,
     )
 
 
@@ -148,7 +176,7 @@ def _build_modal_overlay_tree(dialog, modal_layer, close_on_scrim, on_close, inp
             alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, zIndex=modal_layer,
         ),
         children=[
-            pr.Image(color=palette_color("scrim"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+            pr.Image(color=palette_color("black", 0.70), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
             OreTouchShield(bounds=(0.0, 0.0, sw, sh), holes=input_holes, onPress=on_close if close_on_scrim else None, zIndex=2),
             dialog,
         ],
@@ -172,7 +200,7 @@ def OreModal(open=True, title="", onClose=None, children=None, style=None, **opt
     if not is_open:
         return None if options.get("inline", False) else OrePortal(portalId=pid_ref.current, layer=LAYERS["modal_base"], children=None)
 
-    dialog_w = float(options.get("width", min(LAYOUT["modal_max_width"], 240.0)))
+    dialog_w = float(options.get("width", min(LAYOUT["modal_max_width"], 238.0)))
     sections = [
         _build_modal_header(title, options.get("role", "neutral"), onClose, bool(options.get("hideCloseButton", False))),
         _build_modal_body(children, bool(options.get("scrollable", False)), options.get("bodyHeight", 100.0)),
@@ -181,10 +209,23 @@ def OreModal(open=True, title="", onClose=None, children=None, style=None, **opt
     if footer_items:
         sections.append(_build_modal_footer(footer_items, bool(options.get("horizontalFooter", True))))
 
-    dialog = NineSlicePanel(
-        textureId="modal_dialog_dark",
+    dialog = pr.Panel(
         style=merge_style(pr.Style(width=dialog_w, flexDirection=pr.FlexDirection.column, zIndex=4), style),
-        children=sections,
+        children=[
+            pr.Image(color=palette_color("border_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+            pr.Image(color=rgba_to_color((109.0 / 255.0, 109.0 / 255.0, 110.0 / 255.0, 1.0)),
+                     style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, height=1.0, zIndex=1)),
+            pr.Image(color=rgba_to_color((109.0 / 255.0, 109.0 / 255.0, 110.0 / 255.0, 1.0)),
+                     style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, bottom=1.0, width=1.0, zIndex=1)),
+            pr.Image(color=rgba_to_color((50.0 / 255.0, 51.0 / 255.0, 52.0 / 255.0, 1.0)),
+                     style=pr.Style(position=pr.Position.absolute, left=1.0, right=1.0, bottom=1.0, height=1.0, zIndex=1)),
+            pr.Image(color=rgba_to_color((50.0 / 255.0, 51.0 / 255.0, 52.0 / 255.0, 1.0)),
+                     style=pr.Style(position=pr.Position.absolute, top=2.0, right=1.0, bottom=1.0, width=1.0, zIndex=1)),
+            pr.Image(color=palette_color("bg_surface"),
+                     style=pr.Style(position=pr.Position.absolute, left=2.0, top=2.0, right=2.0, bottom=2.0, zIndex=1)),
+            pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, zIndex=2), children=sections),
+        ],
     )
     modal_layer = int(options.get("zIndex", LAYERS["modal_base"] + max(0, get_modal_depth() - 1) * LAYERS["modal_step"]))
     overlay_tree = _build_modal_overlay_tree(dialog, modal_layer, bool(options.get("closeOnScrim", True)), onClose, options.get("inputHoles", None))
@@ -195,40 +236,44 @@ def OreModal(open=True, title="", onClose=None, children=None, style=None, **opt
 
 @pr.Component
 def OreConfirmModal(open=True, title="", message="", onConfirm=None, onCancel=None, **options):
-    """Pre-wired confirmation dialog with primary/destructive confirm & secondary cancel."""
+    """Pre-wired official vertical-stack confirmation dialog (`248px` dark modal)."""
     destructive = bool(options.get("destructive", False))
     confirm_role = "destructive" if destructive else "primary"
-    header_role = options.get("role", "destructive" if destructive else "neutral")
+    header_role = options.get("role", "neutral")
+    horizontal_footer = bool(options.get("horizontalFooter", False))
+    cancel_first = bool(options.get("cancelFirst", destructive))
 
     body_items = []
     if message:
         body_items.append(OreText(content=message, variant="body"))
     body_items.extend(normalize_children_list(options.get("children", None)))
 
-    footer_btns = [
-        OreButton(
-            label=options.get("cancelLabel", "取消"),
-            role="secondary",
-            onClick=onCancel,
-            style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0),
-        ),
-        OreButton(
-            label=options.get("confirmLabel", "确认"),
-            role=confirm_role,
-            disabled=bool(options.get("confirmDisabled", False)),
-            onClick=onConfirm,
-            style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0),
-        ),
-    ]
+    btn_style = pr.Style(flexGrow=1, flexShrink=0, flexBasis=0) if horizontal_footer else pr.Style(width="100%")
+    cancel_btn = OreButton(
+        label=options.get("cancelLabel", "取消"),
+        role="secondary",
+        fullWidth=not horizontal_footer,
+        onClick=onCancel,
+        style=btn_style,
+    )
+    confirm_btn = OreButton(
+        label=options.get("confirmLabel", "确认"),
+        role=confirm_role,
+        fullWidth=not horizontal_footer,
+        disabled=bool(options.get("confirmDisabled", False)),
+        onClick=onConfirm,
+        style=btn_style,
+    )
+    footer_btns = [cancel_btn, confirm_btn] if (cancel_first or horizontal_footer) else [confirm_btn, cancel_btn]
     return OreModal(
         open=open,
         title=title,
         role=header_role,
         onClose=onCancel,
         closeOnScrim=bool(options.get("closeOnScrim", True)),
-        width=options.get("width", 224.0),
+        width=options.get("width", 238.0),
         footer=footer_btns,
-        horizontalFooter=True,
+        horizontalFooter=horizontal_footer,
         inline=options.get("inline", True),
         usePortal=options.get("usePortal", False),
         inputHoles=options.get("inputHoles", None),
@@ -244,41 +289,98 @@ def _close_drawer_cb(on_close, disable_sound=False):
         on_close()
 
 
-def _build_drawer_box(title, close_cb, children, style, options):
+def _build_drawer_box(title, close_cb, children, style, options, slide_progress=1.0):
     anchor = options.get("anchor", "right")
     drawer_w = float(options.get("width", LAYOUT["drawer_width"]))
-    header_items = [OreText(content=title, variant="title", color=palette_color("white"), singleLine=True, style=pr.Style(flexGrow=1, flexShrink=1))]
-    if close_cb is not None and not bool(options.get("hideCloseButton", False)):
-        header_items.append(CloseButton(onClick=close_cb, light=False, size=18.0))
+    custom_hdr = options.get("headerContent", None)
+    if custom_hdr is not None:
+        header_row = pr.Panel(
+            style=pr.Style(
+                width="100%", height=float(options.get("headerHeight", 32.0)), paddingHorizontal=4.0,
+                flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+                justifyContent=pr.JustifyContent.space_between, gap=4.0, flexShrink=0,
+            ),
+            children=[custom_hdr, CloseButton(onClick=close_cb, light=False, size=20.0) if (close_cb is not None and not bool(options.get("hideCloseButton", False))) else None],
+        )
+    else:
+        header_items = [OreText(content=title, variant="title", color=palette_color("white"), singleLine=True, style=pr.Style(flexGrow=1, flexShrink=1))]
+        if close_cb is not None and not bool(options.get("hideCloseButton", False)):
+            header_items.append(CloseButton(onClick=close_cb, light=False, size=18.0))
+        header_row = pr.Panel(
+            style=pr.Style(
+                width="100%", height=24.0, paddingHorizontal=8.0,
+                flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+                justifyContent=pr.JustifyContent.space_between, flexShrink=0,
+            ),
+            children=header_items,
+        )
 
+    body_pad = float(options.get("bodyPadding", 8.0))
     body_children = normalize_children_list(children)
     body_el = (
-        OreScrollView(style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, width="100%"), contentStyle=pr.Style(padding=8.0, flexDirection=pr.FlexDirection.column, gap=4.0), children=body_children)
-        if bool(options.get("scrollable", True)) else pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, width="100%", padding=8.0, flexDirection=pr.FlexDirection.column, gap=4.0), children=body_children)
+        OreScrollView(style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, width="100%"), contentStyle=pr.Style(padding=body_pad, flexDirection=pr.FlexDirection.column, gap=4.0), children=body_children)
+        if bool(options.get("scrollable", True)) else pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, width="100%", padding=body_pad, flexDirection=pr.FlexDirection.column, gap=4.0), children=body_children)
     )
-    panel_parts = [
-        pr.Panel(style=pr.Style(width="100%", height=24.0, paddingHorizontal=8.0, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.space_between, flexShrink=0), children=header_items),
-        OreDivider(),
-        body_el,
-    ]
+    if options.get("darkBody", False):
+        body_el = pr.Panel(
+            style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, width="100%", paddingHorizontal=4.0),
+            children=pr.Panel(
+                style=pr.Style(width="100%", height="100%"),
+                children=[
+                    pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+                    pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1.0, top=0.0, right=1.0, bottom=0.0, zIndex=1)),
+                    pr.Panel(style=pr.Style(position=pr.Position.absolute, left=1.0, top=0.0, right=1.0, bottom=0.0, zIndex=2), children=body_el),
+                ],
+            ),
+        )
+    panel_parts = [header_row]
+    if options.get("subHeader", None) is not None:
+        panel_parts.append(pr.Image(color=palette_color("border_dark"), style=pr.Style(width="100%", height=1.0, flexShrink=0)))
+        panel_parts.append(options["subHeader"])
+    else:
+        panel_parts.append(OreDivider())
+    panel_parts.append(body_el)
     footer_items = normalize_children_list(options.get("footer", None))
     if footer_items:
         panel_parts.append(_build_modal_footer(footer_items, True))
+    elif options.get("bottomStrip", False):
+        panel_parts.append(pr.Image(color=palette_color("border_dark"), style=pr.Style(width="100%", height=1.0, flexShrink=0)))
+        panel_parts.append(pr.Image(color=palette_color("bg_surface"), style=pr.Style(width="100%", height=4.0, flexShrink=0)))
 
+    slide_off = -drawer_w * (1.0 - max(0.0, min(1.0, float(slide_progress))))
     pos_kwargs = {"position": pr.Position.absolute, "top": 0.0, "bottom": 0.0, "width": drawer_w, "flexDirection": pr.FlexDirection.column, "zIndex": 4}
-    pos_kwargs["left" if anchor == "left" else "right"] = 0.0
-    return anchor, drawer_w, NineSlicePanel(textureId="modal_dialog_dark", style=merge_style(pr.Style(**pos_kwargs), style), children=panel_parts)
+    pos_kwargs["left" if anchor == "left" else "right"] = slide_off
+    if options.get("flatShell", False):
+        shell = pr.Panel(
+            key="drawer_box_anim",
+            style=merge_style(pr.Style(**pos_kwargs), style),
+            children=[
+                pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+                pr.Image(color=palette_color("bg_surface"), style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, zIndex=1)),
+                pr.Panel(style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, flexDirection=pr.FlexDirection.column, zIndex=2), children=panel_parts),
+            ],
+        )
+        return anchor, drawer_w, shell
+    return anchor, drawer_w, pr.Panel(
+        key="drawer_box_anim",
+        style=merge_style(pr.Style(**pos_kwargs), style),
+        children=NineSlicePanel(textureId="modal_dialog_dark", style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column), children=panel_parts),
+    )
 
 
 @pr.Component
 def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **options):
-    """Slide-over Ore UI side drawer (`layer=800`) with `ui.drawer_open/close` audio."""
+    """Slide-over Ore UI side drawer (`layer=800`) with 275ms official motion & audio."""
     pid_ref = pr.use_ref(None)
     if pid_ref.current is None:
         pid_ref.current = _next_overlay_id("drawer")
     is_open = bool(open)
     disable_sound = bool(options.get("disableSound", False))
     close_cb = partial(_close_drawer_cb, onClose, disable_sound) if callable(onClose) else None
+    mounted, slide_p, scrim_p, _is_anim = use_presence_transition(
+        is_open, DRAWER_DURATION_MS, DRAWER_DURATION_MS,
+        enter_easing=EASE_IN_OUT, exit_easing=EASE_IN_OUT, secondary_easing=EASE_OUT,
+    )
 
     def _sync_drawer():
         if not is_open:
@@ -288,20 +390,36 @@ def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **op
         return partial(pop_modal_dismiss, push_modal_dismiss(close_cb))
 
     pr.use_effect(_sync_drawer, (is_open, disable_sound))
-    if not is_open:
+    if not mounted:
         if options.get("inline", True) and not options.get("usePortal", False):
             return None
         return OrePortal(portalId=pid_ref.current, layer=LAYERS["drawer"], children=None)
 
     sw, sh = get_screen_size()
-    anchor, drawer_w, drawer_box = _build_drawer_box(title, close_cb, children, style, options)
+    anchor, drawer_w, drawer_box = _build_drawer_box(title, close_cb, children, style, options, slide_progress=slide_p)
     scrim_bounds = (drawer_w, 0.0, max(0.0, sw - drawer_w), sh) if anchor == "left" else (0.0, 0.0, max(0.0, sw - drawer_w), sh)
     drawer_layer = int(options.get("zIndex", LAYERS["drawer"]))
+    comp_h = float(options.get("companionBarHeight", 0.0) or 0.0)
+    comp_bar = None
+    if comp_h > 0.0:
+        comp_kwargs = {"position": pr.Position.absolute, "bottom": 0.0, "height": comp_h, "zIndex": 3, "opacity": max(0.0, min(1.0, float(scrim_p)))}
+        if anchor == "left":
+            comp_kwargs["left"] = drawer_w
+            comp_kwargs["right"] = 0.0
+        else:
+            comp_kwargs["left"] = 0.0
+            comp_kwargs["right"] = drawer_w
+        comp_bar = pr.Image(color=palette_color("border_dark"), style=pr.Style(**comp_kwargs))
     tree = pr.Panel(
         style=pr.Style(position=pr.Position.absolute, left=0, top=0, width="100%", height="100%", zIndex=drawer_layer),
         children=[
-            pr.Image(color=palette_color("scrim"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
-            OreTouchShield(bounds=scrim_bounds, onPress=close_cb if bool(options.get("closeOnScrim", True)) else None, zIndex=2),
+            pr.Image(
+                key="drawer_scrim_anim",
+                color=palette_color("black", 0.70 * max(0.0, min(1.0, float(scrim_p)))),
+                style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1),
+            ),
+            OreTouchShield(bounds=scrim_bounds, onPress=close_cb if (is_open and bool(options.get("closeOnScrim", True))) else None, zIndex=2),
+            comp_bar,
             drawer_box,
         ],
     )
@@ -339,7 +457,11 @@ def OreTooltip(text="", visible=True, style=None, **options):
 
 @pr.Component
 def OreToast(message="", visible=True, role="informative", style=None, **options):
-    """Top/bottom floating Ore UI status notification toast (`layer=2000`)."""
+    """Top/bottom floating Ore UI status notification toast (`layer=2000`) with 600ms slide-in."""
+    is_inline = bool(options.get("inline", False))
+    enter_p, _is_anim = use_mount_transition(
+        TOAST_DURATION_MS, EASE_IN_OUT, enabled=(bool(visible) and not is_inline),
+    )
     if not visible:
         return None
     default_icon, accent_rgba = _TOAST_ROLES.get(role, _TOAST_ROLES["informative"])
@@ -384,9 +506,12 @@ def OreToast(message="", visible=True, role="informative", style=None, **options
         ),
         children=row_items,
     )
-    if bool(options.get("inline", False)):
+    if is_inline:
         return card
 
+    target_off = float(options.get("offset", 10.0))
+    start_off = -32.0
+    cur_off = start_off + (target_off - start_off) * float(enter_p)
     anchor_kwargs = {
         "position": pr.Position.absolute,
         "left": 0.0,
@@ -395,5 +520,5 @@ def OreToast(message="", visible=True, role="informative", style=None, **options
         "zIndex": int(options.get("zIndex", LAYERS["toast"])),
     }
     pos_key = "bottom" if options.get("position", "top") == "bottom" else "top"
-    anchor_kwargs[pos_key] = float(options.get("offset", 10.0))
-    return pr.Panel(style=pr.Style(**anchor_kwargs), children=card)
+    anchor_kwargs[pos_key] = cur_off
+    return pr.Panel(key="toast_anim_wrap", style=pr.Style(**anchor_kwargs), children=card)

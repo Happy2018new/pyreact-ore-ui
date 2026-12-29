@@ -41,11 +41,12 @@ from ..core import (
     use_navigation_stack,
 )
 from ..core._image import OreImage
-from ..core._protocol_visuals import OreAssetImage
+from ..core._protocol_visuals import OreAssetImage, cover_texture
 from ..core._skins import skin_image
-from ..core.metrics import get_gui_scale, get_viewport_size, snap_physical_px
+from ..core.metrics import get_gui_scale, get_oracle_backdrop, get_viewport_size, is_oracle_mode, snap_physical_px
 from ..core.theme import palette_color
 from ..core.pyreact_bridge import safe_use_event
+from ..tokens.assets_catalog import get_texture_path
 from ..tokens.harness_fixtures import get_fixture
 from ..tokens.icons import SETTINGS_TAB_ICONS
 from ..tokens.typography import OreFont
@@ -544,29 +545,101 @@ def _render_group_entries(gid, data, ctx, is_top_tab=False):
     return pr.Panel(key="grp_" + gid, style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=nodes)
 
 
-def _render_gamma_subpage(gamma_val, set_gamma, on_back):
+def _build_gamma_backdrop_layers(vp, backdrop_texture):
+    bg_style = pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0, zIndex=1)
+    tex = backdrop_texture or "hbui/background-main"
+    flat_color = get_oracle_backdrop() if is_oracle_mode() else None
+    if flat_color is not None:
+        return [pr.Image(color=palette_color("bg_dark"), style=bg_style)]
+    dimmed = cover_texture(tex, vp[0], vp[1])
+    if dimmed:
+        return [OreAssetImage(src=dimmed, width=vp[0], height=vp[1], style=bg_style)]
+    return [
+        OreAssetImage(src=tex, width=vp[0], height=vp[1], fit="cover", smooth=True, style=bg_style),
+        pr.Image(color=palette_color("black", 0.5), style=bg_style.merge(pr.Style(zIndex=2))),
+    ]
+
+
+def _build_gamma_footer(set_gamma, on_back):
     return pr.Panel(
-        style=pr.Style(width="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=8.0),
+        style=pr.Style(width="100%", paddingHorizontal=8.0, paddingVertical=4.0),
         children=[
+            pr.Image(color=palette_color("bg_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0, zIndex=1)),
             pr.Panel(
-                style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=8.0),
+                style=pr.Style(
+                    width="100%", flexDirection=pr.FlexDirection.row,
+                    alignItems=pr.AlignItems.center, gap=4.0, zIndex=2,
+                ),
                 children=[
-                    OreButton(label="返回视频设置", role="secondary", size="compact", onClick=on_back),
-                    OreHeading(content="亮度校准", level=3),
+                    OreButton(label="重置", role="secondary", onClick=partial(set_gamma, 50),
+                              style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
+                    OreButton(label="确认", role="primary", onClick=on_back,
+                              style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
                 ],
-            ),
-            GammaCalibrationBar(
-                value=gamma_val, minValue=0, maxValue=100, step=1,
-                onChange=set_gamma, onReset=partial(set_gamma, 50),
             ),
         ],
     )
 
 
+def _render_gamma_fullscreen(gamma_val, set_gamma, on_back, backdrop_texture):
+    vp = get_viewport_size()
+    norm = max(0.0, min(1.0, float(gamma_val) / 100.0))
+    creeper_brightness = max(0.15, min(1.0, 0.20 + 0.70 * norm))
+    creeper_src = get_texture_path("hbui/creeper_gamma") or "textures/pyreact_ore/hbui/creeper_gamma"
+    card = pr.Panel(
+        style=pr.Style(width=303.0, flexDirection=pr.FlexDirection.column, zIndex=4),
+        children=[
+            pr.Image(color=palette_color("border_dark"),
+                     style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0, zIndex=1)),
+            pr.Panel(
+                style=pr.Style(width="100%", padding=1.0, flexDirection=pr.FlexDirection.column, zIndex=2),
+                children=[
+                    pr.Panel(
+                        style=pr.Style(width="100%", height=80.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
+                        children=[
+                            pr.Image(color=palette_color("black"),
+                                     style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0, zIndex=1)),
+                            pr.Image(src=creeper_src, color=pr.Color(creeper_brightness, creeper_brightness, creeper_brightness),
+                                     style=pr.Style(width=224.0, height=64.0, zIndex=2)),
+                        ],
+                    ),
+                    pr.Image(color=pr.Color(70.0 / 255.0, 71.0 / 255.0, 72.0 / 255.0), style=pr.Style(width="100%", height=1.0)),
+                    pr.Panel(
+                        style=pr.Style(width="100%", height=50.0, paddingHorizontal=8.0, paddingTop=5.0, paddingBottom=4.0),
+                        children=[
+                            pr.Image(color=palette_color("bg_dark"),
+                                     style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0, zIndex=1)),
+                            pr.Panel(
+                                style=pr.Style(width="100%", zIndex=2),
+                                children=OreSlider(
+                                    title="调整亮度", description="使用滑块调整亮度，直到图像清晰可见。",
+                                    value=gamma_val, minValue=0, maxValue=100, step=1, showSteps=False,
+                                    valueText="%d%%" % int(round(gamma_val)), onChange=set_gamma,
+                                ),
+                            ),
+                        ],
+                    ),
+                    pr.Image(color=palette_color("border_dark"), style=pr.Style(width="100%", height=1.0)),
+                    pr.Image(color=pr.Color(90.0 / 255.0, 91.0 / 255.0, 92.0 / 255.0), style=pr.Style(width="100%", height=1.0)),
+                    _build_gamma_footer(set_gamma, on_back),
+                ],
+            ),
+        ],
+    )
+    return pr.Panel(
+        key="gamma_fullscreen",
+        style=pr.Style(
+            position=pr.Position.absolute, left=0, right=0, top=0, bottom=0,
+            alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, zIndex=200,
+        ),
+        children=_build_gamma_backdrop_layers(vp, backdrop_texture) + [card],
+    )
+
+
 @pr.Component
 def _SettingsPage(tab_id, data, subpage, gamma_state, ctx):
-    if subpage == "gamma" and tab_id == "video":
-        return _render_gamma_subpage(gamma_state[0], gamma_state[1], ctx["close_subpage"])
+    _ = (subpage, gamma_state)
     info = data["groupInfo"].get(tab_id) or {}
     head = pr.Panel(
         style=pr.Style(
@@ -766,14 +839,18 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
         return _SettingsPage(tab_id=tid, data=data, subpage=subpage, gamma_state=(gamma_val, set_gamma_val), ctx=ctx)
 
     overlays = _render_settings_overlays(pending_confirm, set_pending_confirm, toast_msg)
+    backdrop_tex = options.get("backdropTexture", "hbui/background-main")
+    if subpage == "gamma":
+        overlays.append(_render_gamma_fullscreen(gamma_val, set_gamma_val, ctx["close_subpage"], backdrop_tex))
     return pr.Panel(
         style=pr.Style(width="100%", height="100%"),
         children=[
             OreTwoColumnLayout(
+                style=pr.Style(visible=subpage != "gamma"),
                 header=OreNavigationBar(title="设置", showBack=True, onBack=back),
                 sidebar=OreSideMenu(sections=sections, activeKey=active_tab, onSelect=select_tab, scrollable=True),
                 pageCache={"activeKey": active_tab, "renderPage": _render_page, "maxCached": 8},
-                backdropTexture=options.get("backdropTexture", "hbui/background-main"),
+                backdropTexture=backdrop_tex,
             ),
         ] + overlays,
     )

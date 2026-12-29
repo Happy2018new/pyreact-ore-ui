@@ -9,10 +9,12 @@ Implements Section 3.4.3 of `docs/STEP7_EXECUTION_PLAN.md`:
 """
 
 import struct
+import time
 
 from ..tokens.spacing import LAYOUT
-from .metrics import get_gui_scale, snap_physical_px
-from .pyreact_bridge import get_pyreact
+from ._motion import SLIDER_DURATION_MS, SLIDER_SPRING, eval_easing
+from .metrics import are_animations_enabled, get_gui_scale, snap_physical_px
+from .pyreact_bridge import get_pyreact, is_runtime_event_ready
 from .sound import play_sound
 
 _PR = get_pyreact()
@@ -153,6 +155,60 @@ def _slider_steps(explicit_steps, span, step):
     return count if 2 <= count <= 65 else 1
 
 
+def _stop_slider_anim(host, rec):
+    slot = rec.pop("anim_slot", None)
+    if slot is not None:
+        slot["active"] = False
+        if hasattr(host, "pyreact_unregister_animation_frame"):
+            host.pyreact_unregister_animation_frame(slot)
+    rec["anim"] = None
+
+
+def _start_slider_anim(host, fiber, control, rec, start_raw, target_raw):
+    _stop_slider_anim(host, rec)
+    anim = {
+        "start": float(start_raw),
+        "target": float(target_raw),
+        "start_time": time.time(),
+        "duration_s": SLIDER_DURATION_MS / 1000.0,
+    }
+    rec["anim"] = anim
+    path = fiber.native_path
+    max_raw = float(rec["steps"] - 1) if rec["steps"] > 1 else 1.0
+
+    def _tick(now):
+        cur_anim = rec.get("anim")
+        if cur_anim is None or rec.get("dragging") or not fiber._mounted:
+            _stop_slider_anim(host, rec)
+            return
+        dur = cur_anim["duration_s"]
+        frac = 1.0 if dur <= 1e-6 else max(0.0, min(1.0, (float(now) - cur_anim["start_time"]) / dur))
+        eased = eval_easing(frac, SLIDER_SPRING)
+        val = cur_anim["start"] + (cur_anim["target"] - cur_anim["start"]) * eased
+        val = max(0.0, min(max_raw, val))
+        qval = _quantize_f32(val)
+        fiber.primitive_state["_ore_raw_val"] = qval
+        if hasattr(host, "pyreact_set_slider_controlled_value"):
+            host.pyreact_set_slider_controlled_value(path, qval)
+        slider_ctrl = control.asSlider() if control is not None else None
+        if slider_ctrl is not None:
+            slider_ctrl.SetSliderValue(qval)
+        host._commit_native_dirty = True
+        if frac >= 1.0 - 1e-6:
+            final_q = _quantize_f32(cur_anim["target"])
+            fiber.primitive_state["_ore_raw_val"] = final_q
+            if hasattr(host, "pyreact_set_slider_controlled_value"):
+                host.pyreact_set_slider_controlled_value(path, final_q)
+            if slider_ctrl is not None:
+                slider_ctrl.SetSliderValue(final_q)
+            _stop_slider_anim(host, rec)
+
+    slot = {"type": "animation_frame", "fiber": fiber, "active": True, "callback": _tick}
+    rec["anim_slot"] = slot
+    if hasattr(host, "pyreact_register_animation_frame"):
+        host.pyreact_register_animation_frame(slot)
+
+
 class _OreSliderBase(_BaseSliderPrimitive):
     template_path = "/root/ore_slider_tmpl"
 
@@ -200,6 +256,7 @@ class _OreSliderBase(_BaseSliderPrimitive):
                 if abs(raw_f - float(prev_raw)) < 1e-5 or abs(mapped - rec["domain_value"]) < 1e-4:
                     fiber.primitive_state["_ore_raw_val"] = raw_f
                     return
+            _stop_slider_anim(host, rec)
             rec["dragging"] = True
             rec["domain_value"] = mapped
             rec["last_emitted_domain"] = mapped
@@ -218,7 +275,25 @@ class _OreSliderBase(_BaseSliderPrimitive):
             fiber.primitive_state["_ore_raw_val"] = raw_val
             return
 
-        mapped_prev = dict(prev_props, value=fiber.primitive_state.get("_ore_raw_val"), steps=previous_steps) if prev_props else None
+        prev_raw = fiber.primitive_state.get("_ore_raw_val")
+        can_spring = (
+            are_animations_enabled()
+            and is_runtime_event_ready()
+            and not disabled
+            and prev_props is not None
+            and prev_raw is not None
+            and previous_steps == steps
+            and abs(float(raw_val) - float(prev_raw)) > 1e-4
+        )
+        if can_spring:
+            host.pyreact_register_slider(fiber.native_path, _on_raw_change)
+            _start_slider_anim(host, fiber, control, rec, prev_raw, raw_val)
+            if hasattr(control, "SetTouchEnable"):
+                control.SetTouchEnable(not disabled)
+            return
+
+        _stop_slider_anim(host, rec)
+        mapped_prev = dict(prev_props, value=prev_raw, steps=previous_steps) if prev_props else None
         mapped_next = dict(next_props, value=raw_val, steps=steps, onChange=_on_raw_change)
         fiber.primitive_state["_ore_raw_val"] = raw_val
         _BaseSliderPrimitive.apply_props(self, host, fiber, control, mapped_prev, mapped_next)
@@ -232,7 +307,9 @@ class _OreSliderBase(_BaseSliderPrimitive):
 
     def unmount(self, host, fiber):
         if hasattr(host, "_ore_slider_records"):
-            host._ore_slider_records.pop(fiber.native_path, None)
+            rec = host._ore_slider_records.pop(fiber.native_path, None)
+            if rec is not None:
+                _stop_slider_anim(host, rec)
         _BaseSliderPrimitive.unmount(self, host, fiber)
 
 

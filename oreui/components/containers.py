@@ -14,6 +14,13 @@ from functools import partial
 
 from ..core._button import NativeOrePressable
 from ..core._clip import NativeOreClipPanel
+from ..core._motion import (
+    ACCORDION_COLLAPSE_MS,
+    ACCORDION_EXPAND_MS,
+    ACCORDION_SPRING,
+    LINEAR,
+    use_presence_transition,
+)
 from ..core._page_cache import OrePageCache
 from ..core._portal import OrePortalHost
 from ..core._protocol_visuals import OreAssetImage, cover_texture
@@ -346,7 +353,7 @@ def _toggle_acc(is_open, set_open, on_change):
 
 @pr.Component
 def OreAccordion(title="", children=None, style=None, **options):
-    """Collapsible Bedrock Ore UI accordion backed by `NativeOrePressable` (`btn_neutral`)."""
+    """Collapsible Bedrock Ore UI accordion with 225ms overshoot expand & 100ms linear collapse."""
     internal_open, set_internal_open = pr.use_state(bool(options.get("defaultExpanded", False)))
     ctrl_open = options.get("expanded", None)
     is_open = internal_open if ctrl_open is None else bool(ctrl_open)
@@ -354,6 +361,17 @@ def OreAccordion(title="", children=None, style=None, **options):
     dark = bool(options.get("dark", False))
     hdr_h = float(options.get("headerHeight", LAYOUT["button_height_lg"]))
     ink = palette_color("secondary_grey" if disabled else "white")
+
+    mounted, progress, _p2, is_anim = use_presence_transition(
+        is_open, ACCORDION_EXPAND_MS, ACCORDION_COLLAPSE_MS,
+        enter_easing=ACCORDION_SPRING, exit_easing=LINEAR,
+    )
+    content_ref = pr.use_ref(None)
+    measured_h_ref = pr.use_ref(0.0)
+    if content_ref.current is not None and hasattr(content_ref.current, "GetSize"):
+        sz = content_ref.current.GetSize()
+        if sz and float(sz[1]) > 1.0:
+            measured_h_ref.current = float(sz[1])
 
     left_items = [OreIcon(name=options["icon"], size=12.0, color=ink)] if options.get("icon") else []
     left_items.append(OreText(content=title, variant="row_title", color=ink, singleLine=True))
@@ -373,8 +391,19 @@ def OreAccordion(title="", children=None, style=None, **options):
         ),
     )
     parts = [header]
-    if is_open:
-        parts.append(NativeOreClipPanel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, flexShrink=0), children=normalize_children_list(children)))
+    if mounted:
+        body_pb = float(options.get("bodyPaddingBottom", 5.0 if dark else 0.0))
+        target_h = measured_h_ref.current
+        clip_h = max(0.5, target_h * max(0.0, float(progress))) if is_anim else None
+        parts.append(NativeOreClipPanel(
+            key="acc_body_anim",
+            style=pr.Style(width="100%", height=clip_h, flexDirection=pr.FlexDirection.column, flexShrink=0),
+            children=pr.Panel(
+                ref=content_ref,
+                style=pr.Style(width="100%", paddingBottom=body_pb, flexDirection=pr.FlexDirection.column, flexShrink=0),
+                children=normalize_children_list(children),
+            ),
+        ))
     return pr.Panel(style=merge_style(pr.Style(width="100%", flexDirection=pr.FlexDirection.column, flexShrink=0), style), children=parts)
 
 

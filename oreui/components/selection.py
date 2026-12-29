@@ -15,6 +15,14 @@ from functools import partial
 from ..core._button import NativeOrePressable
 from ..core._image import OreImage
 from ..core._joined import NativeOreJoinedRow
+from ..core._motion import (
+    SWITCH_DURATION_MS,
+    SWITCH_OFF_KEYFRAMES,
+    SWITCH_ON_KEYFRAMES,
+    step_start_keyframes,
+    use_keyframe_timeline,
+)
+from ..core._skins import skin_image
 from ..core.metrics import get_gui_scale
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import palette_color
@@ -37,11 +45,35 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
     is_on = bool(checked)
     is_dis = bool(disabled)
     hardcore = bool(options.get("hardcore", False))
-    base = "hardcore_switch" if hardcore else "switch"
-    prefix = "%s_%s" % (base, "on" if is_on else "off")
-    scale = max(2, min(4, int(round(get_gui_scale()))))
-    if hardcore or (is_on and scale == 4):
-        prefix += "_%dx" % scale
+    vstate = options.get("visualState", None)
+    anim_active, anim_frac = use_keyframe_timeline(
+        is_on, SWITCH_DURATION_MS, enabled=(not is_dis and vstate is None),
+    )
+
+    if anim_active:
+        prefix = "hardcore_switch_track" if hardcore else "switch_track"
+        stops = SWITCH_ON_KEYFRAMES if is_on else SWITCH_OFF_KEYFRAMES
+        _, kf_x, kf_w = step_start_keyframes(anim_frac, stops)
+        anim_children = skin_image(
+            "thumb_default",
+            key="sw_anim_thumb",
+            style=pr.Style(
+                position=pr.Position.absolute,
+                left=kf_x,
+                top=0.0,
+                width=kf_w,
+                height=LAYOUT["switch_thumb"],
+                zIndex=2,
+            ),
+        )
+    else:
+        base = "hardcore_switch" if hardcore else "switch"
+        prefix = "%s_%s" % (base, "on" if is_on else "off")
+        scale = max(2, min(4, int(round(get_gui_scale()))))
+        if hardcore or (is_on and scale == 4):
+            prefix += "_%dx" % scale
+        anim_children = None
+
     if hardcore:
         snd = "ui.hardcore_disable" if is_on else "ui.hardcore_enable"
     elif "soundEffectPressed" in options:
@@ -53,7 +85,7 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
     return NativeOrePressable(
         skinPrefix=prefix,
         disabled=is_dis,
-        visualState=options.get("visualState", None),
+        visualState=vstate,
         pressOffset=0.0,
         sound=snd,
         hoverSound=hover_snd,
@@ -70,6 +102,7 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
             ),
             style,
         ),
+        children=anim_children,
     )
 
 

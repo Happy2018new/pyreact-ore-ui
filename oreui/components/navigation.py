@@ -83,8 +83,9 @@ def _emit_key(key_val, on_change):
 def _build_tab_inner(tab, is_active, ink, ind_col, options):
     label_row = []
     if tab["icon"] or tab["iconSrc"]:
-        label_row.append(OreIcon(name=tab["icon"], src=tab["iconSrc"], size=10.0))
-    label_row.append(OreText(content=tab["label"], variant="button", color=ink, align=pr.TextAlignment.center, singleLine=True))
+        label_row.append(OreIcon(name=tab["icon"], src=tab["iconSrc"], size=float(options.get("iconSize", 10.0)), color=ink))
+    if tab["label"]:
+        label_row.append(OreText(content=tab["label"], variant="button", color=ink, align=pr.TextAlignment.center, singleLine=True))
     if tab["count"] is not None:
         label_row.append(OreBadge(count=tab["count"], role=options.get("badgeRole", "primary")))
 
@@ -102,10 +103,10 @@ def _build_tab_inner(tab, is_active, ink, ind_col, options):
                     left=0.0,
                     right=0.0,
                     bottom=1.0,
-                    height=2.0,
+                    height=1.0,
                     alignItems=pr.AlignItems.center,
                 ),
-                children=pr.Image(color=ind_col, style=pr.Style(width=26.0, height=2.0)),
+                children=pr.Image(color=ind_col, style=pr.Style(width=24.0, height=1.0)),
             )
         )
     return inner_children
