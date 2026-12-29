@@ -28,22 +28,31 @@ from ..components import (
     OreSegmentedControl,
     OreSideMenu,
     OreSlider,
+    OreSnackbarHost,
     OreSwitch,
     OreText,
     OreTextField,
     OreTextFieldWithButton,
-    OreToast,
     OreTwoColumnLayout,
 )
 from ..components.button import inline_label_width
 from ..core import (
+    OreSubpageSlideOverlay,
     get_pyreact,
+    use_local_snackbar_queue,
     use_navigation_stack,
 )
 from ..core._image import OreImage
 from ..core._protocol_visuals import OreAssetImage, cover_texture
 from ..core._skins import skin_image
-from ..core.metrics import get_gui_scale, get_oracle_backdrop, get_viewport_size, is_oracle_mode, snap_physical_px
+from ..core.metrics import (
+    get_gui_scale,
+    get_oracle_backdrop,
+    get_viewport_size,
+    is_oracle_mode,
+    set_animations_enabled,
+    snap_physical_px,
+)
 from ..core.theme import palette_color
 from ..core.pyreact_bridge import safe_use_event
 from ..tokens.assets_catalog import get_texture_path
@@ -668,12 +677,22 @@ def _SettingsPage(tab_id, data, subpage, gamma_state, ctx):
 
 
 def _commit_setting_val(set_data, bucket, item_id, next_val):
+    is_anim_toggle = (bucket == "booleans" and item_id in ("acc-screen-anim", "vid-screen-anim"))
+    if is_anim_toggle:
+        set_animations_enabled(bool(next_val))
+
     def _upd(prev):
         nxt = dict(prev)
         b = dict(prev[bucket])
         item = dict(b[item_id])
         item["value"] = next_val
         b[item_id] = item
+        if is_anim_toggle:
+            mirror_id = "vid-screen-anim" if item_id == "acc-screen-anim" else "acc-screen-anim"
+            if mirror_id in b:
+                m_item = dict(b[mirror_id])
+                m_item["value"] = bool(next_val)
+                b[mirror_id] = m_item
         nxt[bucket] = b
         return nxt
     set_data(_upd)
@@ -781,7 +800,7 @@ def _build_settings_ctx(is_ingame, capturing_kb, setters):
     }
 
 
-def _render_settings_overlays(pending_confirm, set_pending_confirm, toast_msg):
+def _render_settings_overlays(pending_confirm, set_pending_confirm, snackbar_item, dismiss_snackbar):
     overlays = []
     if pending_confirm is not None:
         def _confirm_now():
@@ -796,8 +815,7 @@ def _render_settings_overlays(pending_confirm, set_pending_confirm, toast_msg):
                 onConfirm=_confirm_now, onCancel=partial(set_pending_confirm, None),
             )
         )
-    if toast_msg:
-        overlays.append(OreToast(message=toast_msg, visible=True))
+    overlays.append(OreSnackbarHost(item=snackbar_item, onDismiss=dismiss_snackbar))
     return overlays
 
 
@@ -819,11 +837,12 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
     capturing_kb, set_capturing_kb = pr.use_state(None)
     safe_use_event("OnKeyPressInGame", partial(_capture_binding, capturing_kb, set_data, set_capturing_kb))
     pending_confirm, set_pending_confirm = pr.use_state(None)
-    toast_msg, set_toast_msg = pr.use_state(None)
+    active_snackbar, push_snackbar, dismiss_snackbar = use_local_snackbar_queue()
+    main_shell_ref = pr.use_ref(None)
 
     setters = {
         "data": set_data, "subpage": set_subpage, "cap": set_capturing_kb,
-        "confirm": set_pending_confirm, "toast": set_toast_msg,
+        "confirm": set_pending_confirm, "toast": push_snackbar,
     }
     ctx = pr.use_memo(partial(_build_settings_ctx, is_ingame, capturing_kb, setters), (is_ingame, capturing_kb))
 
@@ -847,19 +866,29 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
     def _render_page(tid):
         return _SettingsPage(tab_id=tid, data=data, subpage=subpage, gamma_state=(gamma_val, set_gamma_val), ctx=ctx)
 
-    overlays = _render_settings_overlays(pending_confirm, set_pending_confirm, toast_msg)
+    overlays = _render_settings_overlays(pending_confirm, set_pending_confirm, active_snackbar, dismiss_snackbar)
     backdrop_tex = options.get("backdropTexture", "hbui/background-main")
-    if subpage == "gamma":
-        overlays.append(_render_gamma_fullscreen(gamma_val, set_gamma_val, ctx["close_subpage"], backdrop_tex))
+    gamma_slide = OreSubpageSlideOverlay(
+        open=(subpage == "gamma"),
+        renderContent=partial(_render_gamma_fullscreen, gamma_val, set_gamma_val, ctx["close_subpage"], backdrop_tex),
+        parentRef=main_shell_ref,
+        zIndex=550,
+        keyPrefix="gamma_slide",
+    )
     return pr.Panel(
         style=pr.Style(width="100%", height="100%"),
         children=[
-            OreTwoColumnLayout(
-                style=pr.Style(visible=subpage != "gamma"),
-                header=OreNavigationBar(title="设置", showBack=True, onBack=back),
-                sidebar=OreSideMenu(sections=sections, activeKey=active_tab, onSelect=select_tab, scrollable=True),
-                pageCache={"activeKey": active_tab, "renderPage": _render_page, "maxCached": 8},
-                backdropTexture=backdrop_tex,
+            pr.Panel(
+                key="settings_main_shell",
+                ref=main_shell_ref,
+                style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, width="100%", height="100%"),
+                children=OreTwoColumnLayout(
+                    header=OreNavigationBar(title="设置", showBack=True, onBack=back),
+                    sidebar=OreSideMenu(sections=sections, activeKey=active_tab, onSelect=select_tab, scrollable=True),
+                    pageCache={"activeKey": active_tab, "renderPage": _render_page, "maxCached": 8},
+                    backdropTexture=backdrop_tex,
+                ),
             ),
+            gamma_slide,
         ] + overlays,
     )

@@ -31,12 +31,12 @@ from ..components import (
     OreSegmentedControl,
     OreSideMenu,
     OreSlider,
+    OreSnackbarHost,
     OreSwitch,
     OreTabBar,
     OreText,
     OreTextField,
     OreTextFieldWithButton,
-    OreToast,
     OreTwoColumnLayout,
     PlayerAvatar,
     ResourcePackRow,
@@ -47,11 +47,13 @@ from ..core import (
     NativeOrePressable,
     OreAssetImage,
     OrePageCache,
+    OreSubpageSlideOverlay,
     get_pyreact,
     is_touch_mode,
     palette_color,
     rgba_to_color,
     use_input_mode,
+    use_local_snackbar_queue,
     use_navigation_stack,
     use_viewport,
 )
@@ -1222,8 +1224,7 @@ def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
                 onCancel=partial(ui_cbs["confirm_del"], False),
             )
         )
-    if overlays["toast"]:
-        out.append(OreToast(message=overlays["toast"], visible=True))
+    out.append(OreSnackbarHost(item=overlays["snackbar"], onDismiss=ui_cbs["dismiss_snackbar"]))
     return out
 
 
@@ -1257,7 +1258,8 @@ def _build_edit_world_callbacks(state, setters):
         setters["toast"]("已删除世界: " + state["worldName"])
 
     ui_cbs = {
-        "toast": setters["toast"], "confirm_del": setters["del"], "tech_pack": setters["tech"],
+        "toast": setters["toast"], "dismiss_snackbar": setters["dismiss_snackbar"],
+        "confirm_del": setters["del"], "tech_pack": setters["tech"],
         "marketplace": setters["marketplace"],
         "social": setters["social"], "social_tab": setters["social_tab"],
         "friend_menu": setters["friend_menu"], "friend_action": _on_friend_action,
@@ -1283,7 +1285,8 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     friend_menu, set_friend_menu = pr.use_state(None)
     thumb_open, set_thumb_open = pr.use_state(False)
     del_open, set_del_open = pr.use_state(False)
-    toast_msg, set_toast_msg = pr.use_state(None)
+    active_snackbar, push_snackbar, dismiss_snackbar = use_local_snackbar_queue()
+    main_shell_ref = pr.use_ref(None)
     vp = use_viewport()
 
     def _open_marketplace(pack_id):
@@ -1294,7 +1297,8 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
             set_market_route("/marketplace?packId=" + pack_id if pack_id else "/marketplace?title=&pageId=")
 
     ui_cbs, _mut = _build_edit_world_callbacks(state, {
-        "state": set_state, "toast": set_toast_msg, "del": set_del_open,
+        "state": set_state, "toast": push_snackbar, "dismiss_snackbar": dismiss_snackbar,
+        "del": set_del_open,
         "tech": set_tech_pack, "social": set_social_open, "social_tab": set_social_tab,
         "friend_menu": set_friend_menu, "thumb": set_thumb_open,
         "marketplace": _open_marketplace,
@@ -1338,27 +1342,44 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
             "friend_menu": friend_menu,
             "thumb": thumb_open,
             "del": del_open,
-            "toast": toast_msg,
+            "snackbar": active_snackbar,
         },
         ui_cbs,
         _mut,
     )
-    if tech_pack is not None:
-        overlays.append(_render_pack_tech_details(tech_pack, _handle_back))
-    if market_route is not None:
-        overlays.append(_render_marketplace_bridge(market_route, _handle_back))
+    subpage_open = (tech_pack is not None) or (market_route is not None)
+
+    def _render_ew_subpage():
+        if tech_pack is not None:
+            return _render_pack_tech_details(tech_pack, _handle_back)
+        if market_route is not None:
+            return _render_marketplace_bridge(market_route, _handle_back)
+        return None
+
+    ew_subpage_slide = OreSubpageSlideOverlay(
+        open=subpage_open,
+        renderContent=_render_ew_subpage,
+        parentRef=main_shell_ref,
+        zIndex=550,
+        keyPrefix="ew_subpage_slide",
+    )
     return pr.Panel(
         style=pr.Style(width="100%", height="100%"),
         children=[
-            OreTwoColumnLayout(
-                style=pr.Style(visible=tech_pack is None and market_route is None),
-                header=OreNavigationBar(title="编辑世界", showBack=True, onBack=_handle_back, socialLabel="社交 (2)", onSocialClick=partial(set_social_open, True)),
-                sidebar=OreSideMenu(items=list(_EDIT_WORLD_TABS), activeKey=active_tab, onSelect=_select_tab,
-                                    header=preview, subpixelY=remainder, scrollable=True),
-                content=OrePageCache(activeKey=active_tab, renderPage=_render_page, maxCached=7),
-                rightScrollable=True,
-                scrollResetKey=active_tab,
-                backdropTexture=options.get("backdropTexture", "hbui/background-main"),
+            pr.Panel(
+                key="ew_main_shell",
+                ref=main_shell_ref,
+                style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, width="100%", height="100%"),
+                children=OreTwoColumnLayout(
+                    header=OreNavigationBar(title="编辑世界", showBack=True, onBack=_handle_back, socialLabel="社交 (2)", onSocialClick=partial(set_social_open, True)),
+                    sidebar=OreSideMenu(items=list(_EDIT_WORLD_TABS), activeKey=active_tab, onSelect=_select_tab,
+                                        header=preview, subpixelY=remainder, scrollable=True),
+                    content=OrePageCache(activeKey=active_tab, renderPage=_render_page, maxCached=7),
+                    rightScrollable=True,
+                    scrollResetKey=active_tab,
+                    backdropTexture=options.get("backdropTexture", "hbui/background-main"),
+                ),
             ),
+            ew_subpage_slide,
         ] + overlays,
     )

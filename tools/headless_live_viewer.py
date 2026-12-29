@@ -199,15 +199,44 @@ class HeadlessViewerController(object):
         )
         self._sound_history = []
         self._last_sound_count = 0
-        hl.push_board(self.board_id, settle_frames=8)
+        self._set_viewer_board = None
+        self._mount_viewer_host()
         hl.clear_sounds()
 
-    def _switch_board_fast(self, board_id):
+    def _mount_viewer_host(self):
+        hl = self._hl
+        pr = hl.pyreact
+        from oreui.core._transitions import OreScreenTransition
+        from oreui_showcase import boards
+        ctrl = self
+
+        @pr.Component
+        def _ViewerRoot():
+            st, set_st = pr.use_state((ctrl.board_id, "forward"))
+            ctrl._set_viewer_board = set_st
+            bid, direction = st
+            return OreScreenTransition(
+                activeKey=bid,
+                renderScreen=boards.build_board,
+                mode="slide",
+                direction=direction,
+            )
+
+        hl.push_element(_ViewerRoot(), settle_frames=8)
+
+    def _switch_board_fast(self, board_id, direction="forward"):
         self.board_id = str(board_id)
         if self._hl is None:
             self._start_session()
             return
         try:
+            if callable(self._set_viewer_board):
+                self._set_viewer_board((self.board_id, direction))
+                self._hl.step_frames(1 if self.animations else 6)
+                self._hl.clear_sounds()
+                self._sound_history = []
+                self._last_sound_count = 0
+                return
             from oreui_showcase import boards
             el = boards.build_board(self.board_id)
             ok = self._hl.pyreact.navigator.reset(el)
@@ -375,7 +404,7 @@ class HeadlessViewerController(object):
             if need_restart:
                 self._start_session()
             else:
-                self._switch_board_fast(new_board)
+                self._switch_board_fast(new_board, direction=str(req.get("direction") or "forward"))
             fmt, dirty, rect, rgba = self._render_frame(force_full=True)
             return self._meta_payload(fmt=fmt, dirty=dirty, rect=rect), rgba
 
@@ -404,8 +433,9 @@ class HeadlessViewerController(object):
         if action == "move":
             px = float(req.get("x", 0.0))
             py = float(req.get("y", 0.0))
-            hl.session.move_mouse(px, py)
-            hl.step_frames(1)
+            evs = hl.session.move_mouse(px, py)
+            if evs or self._is_animating():
+                hl.step_frames(1)
             new_snd = self._collect_new_sounds()
             fmt, dirty, rect, rgba = self._render_frame(force_full=force_full)
             return self._meta_payload(fmt=fmt, dirty=dirty, rect=rect, new_sounds=new_snd), rgba
@@ -843,11 +873,11 @@ INDEX_HTML = r"""<!DOCTYPE html>
       .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
-  function drawRgbaRect(bytes, rx, ry, rw, rh) {
+  function drawRgbaRect(buf, byteOffset, rx, ry, rw, rh) {
     var need = rw * rh * 4;
-    if (rw > 0 && rh > 0 && bytes.byteLength >= need) {
-      var view = new Uint8ClampedArray(bytes.buffer, bytes.byteOffset, need);
-      var imgData = new ImageData(new Uint8ClampedArray(view), rw, rh);
+    if (rw > 0 && rh > 0 && buf.byteLength >= byteOffset + need) {
+      var view = new Uint8ClampedArray(buf, byteOffset, need);
+      var imgData = new ImageData(view, rw, rh);
       ctx.putImageData(imgData, rx, ry);
     }
   }
@@ -873,14 +903,11 @@ INDEX_HTML = r"""<!DOCTYPE html>
       var compressedSlice = new Uint8Array(buf, jsonEnd);
       var ds = new DecompressionStream("deflate");
       new Response(new Blob([compressedSlice]).stream().pipeThrough(ds)).arrayBuffer().then(function(rawBuf) {
-        drawRgbaRect(new Uint8Array(rawBuf), rx, ry, rw, rh);
+        drawRgbaRect(rawBuf, 0, rx, ry, rw, rh);
       });
       return;
     }
-    var need = rw * rh * 4;
-    if (rw > 0 && rh > 0 && buf.byteLength >= jsonEnd + need) {
-      drawRgbaRect(new Uint8Array(buf, jsonEnd, need), rx, ry, rw, rh);
-    }
+    drawRgbaRect(buf, jsonEnd, rx, ry, rw, rh);
   }
 
   function syncToolbar(data) {
@@ -1017,7 +1044,6 @@ INDEX_HTML = r"""<!DOCTYPE html>
       pendingMove = null;
     }
     if (!next) return;
-    if (supportsDeflate) next.accept_deflate = true;
 
     inFlight = true;
     fetch("/api/ev", {
@@ -1075,17 +1101,22 @@ INDEX_HTML = r"""<!DOCTYPE html>
   function animStep(ts) {
     animRafId = 0;
     if (!state.animations || !state.animating) return;
-    if (!inFlight && actionQueue.length === 0 && pendingWheel === null && pendingMove === null && (ts - lastTickAt) >= 15) {
-      var dtSec = Math.min(0.05, Math.max(0.016, (ts - (lastTickAt || ts)) / 1000.0));
-      lastTickAt = ts;
-      enqueue({ action: "tick", frames: 1, dt: dtSec });
+    if (!inFlight && actionQueue.length === 0 && pendingWheel === null && pendingMove === null) {
+      var elapsed = ts - lastTickAt;
+      if (elapsed >= 13) {
+        var dtSec = Math.min(0.05, Math.max(0.016, elapsed / 1000.0));
+        lastTickAt = ts;
+        enqueue({ action: "tick", frames: 1, dt: dtSec });
+      }
     }
     animRafId = requestAnimationFrame(animStep);
   }
 
   function ensureAnimLoop() {
     if (state.animations && state.animating && !animRafId) {
-      lastTickAt = performance.now();
+      if (lastTickAt <= 0 || (performance.now() - lastTickAt) > 120) {
+        lastTickAt = performance.now() - 16;
+      }
       animRafId = requestAnimationFrame(animStep);
     } else if ((!state.animations || !state.animating) && animRafId) {
       cancelAnimationFrame(animRafId);
@@ -1193,7 +1224,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
       if (state.boards[i].id === state.board) { idx = i; break; }
     }
     var nextIdx = (idx + delta + state.boards.length) % state.boards.length;
-    enqueue({ action: "switch", board: state.boards[nextIdx].id });
+    enqueue({ action: "switch", board: state.boards[nextIdx].id, direction: delta < 0 ? "back" : "forward" });
   }
 
   btnPrev.addEventListener("click", function() { btnPrev.blur(); ensureAudio(); switchBoardDelta(-1); });

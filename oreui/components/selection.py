@@ -16,6 +16,8 @@ from ..core._button import NativeOrePressable
 from ..core._image import OreImage
 from ..core._joined import NativeOreJoinedRow
 from ..core._motion import (
+    HARDCORE_BORDER_KEYFRAMES,
+    HARDCORE_PULSE_MS,
     SWITCH_DURATION_MS,
     SWITCH_OFF_KEYFRAMES,
     SWITCH_ON_KEYFRAMES,
@@ -128,10 +130,28 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
 
 @pr.Component
 def HardcoreSwitch(checked=False, onChange=None, disabled=False, style=None, **options):
-    """Bedrock HardcoreModeSwitch (`30x16` red track + hardcore audio, or full option row)."""
+    """Bedrock HardcoreModeSwitch (`30x16` red track + 800ms crimson border pulse + hardcore audio)."""
     is_on = bool(checked)
     title = options.get("title", "")
     description = options.get("description", "")
+    pulse_refs = pr.use_ref([None, None, None, None])
+
+    def _apply_pulse_frame(frac):
+        _, rgb = step_start_keyframes(frac, HARDCORE_BORDER_KEYFRAMES)
+        for ctrl in pulse_refs.current:
+            if ctrl is not None and hasattr(ctrl, "asImage"):
+                img = ctrl.asImage()
+                if img is not None:
+                    img.SetSpriteColor(rgb)
+        mark_native_dirty()
+
+    pulse_active, pulse_frac = use_keyframe_timeline(
+        is_on,
+        HARDCORE_PULSE_MS,
+        enabled=(is_on and (not bool(disabled)) and options.get("visualState", None) is None),
+        on_frame=_apply_pulse_frame,
+        rerender_on_end=True,
+    )
 
     sw = OreSwitch(
         checked=is_on,
@@ -142,13 +162,39 @@ def HardcoreSwitch(checked=False, onChange=None, disabled=False, style=None, **o
         style=None if (title or description) else style,
     )
     if not title and not description:
-        return sw
+        if not pulse_active:
+            return sw
+        _, init_rgb = step_start_keyframes(pulse_frac, HARDCORE_BORDER_KEYFRAMES)
+        pcol = pr.Color(init_rgb[0], init_rgb[1], init_rgb[2])
+        def _bind_edge(idx, ctrl):
+            pulse_refs.current[idx] = ctrl
+        return pr.Panel(
+            style=pr.Style(flexShrink=0),
+            children=[
+                sw,
+                pr.Image(key="hc_pulse_t", ref=partial(_bind_edge, 0), color=pcol, style=pr.Style(position=pr.Position.absolute, left=-1.0, right=-1.0, top=-1.0, height=1.0, zIndex=6)),
+                pr.Image(key="hc_pulse_b", ref=partial(_bind_edge, 1), color=pcol, style=pr.Style(position=pr.Position.absolute, left=-1.0, right=-1.0, bottom=-1.0, height=1.0, zIndex=6)),
+                pr.Image(key="hc_pulse_l", ref=partial(_bind_edge, 2), color=pcol, style=pr.Style(position=pr.Position.absolute, left=-1.0, top=-1.0, bottom=-1.0, width=1.0, zIndex=6)),
+                pr.Image(key="hc_pulse_r", ref=partial(_bind_edge, 3), color=pcol, style=pr.Style(position=pr.Position.absolute, right=-1.0, top=-1.0, bottom=-1.0, width=1.0, zIndex=6)),
+            ],
+        )
 
     copy_col = []
     if title:
         copy_col.append(OreLabel(content=title, disabled=disabled))
     if description:
         copy_col.append(OreCaption(content=description))
+
+    pulse_edges = []
+    if pulse_active:
+        _, init_rgb = step_start_keyframes(pulse_frac, HARDCORE_BORDER_KEYFRAMES)
+        pcol = pr.Color(init_rgb[0], init_rgb[1], init_rgb[2])
+        def _bind_row_edge(idx, ctrl):
+            pulse_refs.current[idx] = ctrl
+        pulse_edges = [
+            pr.Image(key="hc_pulse_t", ref=partial(_bind_row_edge, 0), color=pcol, style=pr.Style(position=pr.Position.absolute, left=0.0, right=0.0, top=0.0, height=1.0, zIndex=6)),
+            pr.Image(key="hc_pulse_b", ref=partial(_bind_row_edge, 1), color=pcol, style=pr.Style(position=pr.Position.absolute, left=0.0, right=0.0, bottom=0.0, height=1.0, zIndex=6)),
+        ]
 
     return pr.Panel(
         style=merge_style(
@@ -181,7 +227,7 @@ def HardcoreSwitch(checked=False, onChange=None, disabled=False, style=None, **o
                 ],
             ),
             sw,
-        ],
+        ] + pulse_edges,
     )
 
 
