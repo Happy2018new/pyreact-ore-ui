@@ -511,15 +511,39 @@ def _sanitize_ascii_id(raw_id):
     return "".join(chars) or "default"
 
 
+def _resolve_cache_limit(cfg):
+    limit = max(1, int(cfg["max_cached"]))
+    preload_keys = cfg["preload_keys"]
+    if (cfg["eager"] or cfg["incremental"]) and preload_keys and (not cfg.get("strict_max_cached")):
+        limit = max(limit, len(preload_keys))
+    return limit
+
+
+def _is_key_visited(refs, sk, raw_k, cfg):
+    if sk in refs["visited"].current:
+        return True
+    ext_visited = cfg.get("visited_keys")
+    if ext_visited is not None and (raw_k in ext_visited or sk in ext_visited):
+        return True
+    return False
+
+
 def _sync_lru_pages(refs, active_key, safe_active, cfg):
+    mount_fade = refs["mount_fade"].current
+    if safe_active not in mount_fade:
+        mount_fade[safe_active] = not _is_key_visited(refs, safe_active, active_key, cfg)
+    refs["visited"].current.add(safe_active)
+    ext_visited = cfg.get("visited_keys")
+    if ext_visited is not None:
+        ext_visited.add(active_key)
+
     order = list(refs["lru"].current)
     if safe_active in order:
         order.remove(safe_active)
     order.append(safe_active)
-    limit = max(1, int(cfg["max_cached"]))
+    limit = _resolve_cache_limit(cfg)
     preload_keys = cfg["preload_keys"]
     if cfg["eager"] and preload_keys:
-        limit = max(limit, len(preload_keys))
         for raw_k in preload_keys:
             if len(order) >= limit:
                 break
@@ -528,13 +552,14 @@ def _sync_lru_pages(refs, active_key, safe_active, cfg):
                 order.insert(0, sk)
                 refs["builders"].current[sk] = cfg["render_page"](raw_k)
                 refs["builder_fns"].current[sk] = cfg["render_page"]
-    elif cfg["incremental"] and preload_keys:
-        limit = max(limit, len(preload_keys))
+                if sk not in mount_fade:
+                    mount_fade[sk] = not _is_key_visited(refs, sk, raw_k, cfg)
     while len(order) > limit:
         evicted = order.pop(0)
         refs["builders"].current.pop(evicted, None)
         refs["builder_fns"].current.pop(evicted, None)
         refs["vp_cache"].current.pop(evicted, None)
+        mount_fade.pop(evicted, None)
     refs["lru"].current = order
     same_builder = (
         safe_active in refs["builders"].current
@@ -571,13 +596,24 @@ def _build_cached_page_nodes(order, safe_active, refs, cfg):
                 position=_PR.Position.absolute, top=0, left=0,
                 width="100%", height="100%", visible=is_current,
             )
+            fade_on_mount = bool(refs["mount_fade"].current.get(pid, True))
             cached = refs["vp_cache"].current.get(pid)
-            if vp_key is not None and cached is not None and cached[0] is elem and cached[1] == is_current and cached[2] == vp_key:
-                vp_elem = cached[3]
+            if (
+                vp_key is not None
+                and cached is not None
+                and cached[0] is elem
+                and cached[1] == is_current
+                and cached[2] == vp_key
+                and cached[3] == fade_on_mount
+            ):
+                vp_elem = cached[4]
             else:
-                vp_elem = render_viewport(elem, is_current)
+                if getattr(render_viewport, "_ore_accepts_fade", False):
+                    vp_elem = render_viewport(elem, is_current, fade_on_mount)
+                else:
+                    vp_elem = render_viewport(elem, is_current)
                 if vp_key is not None:
-                    refs["vp_cache"].current[pid] = (elem, is_current, vp_key, vp_elem)
+                    refs["vp_cache"].current[pid] = (elem, is_current, vp_key, fade_on_mount, vp_elem)
             page_nodes.append(
                 _PR.Panel(
                     key="ore_cached_page_" + pid,
@@ -604,6 +640,8 @@ def _use_incremental_prewarm(inc_active, refs, set_warm_rev):
             if not c or not c["preload_keys"]:
                 return False
             order = refs["lru"].current
+            if len(order) >= _resolve_cache_limit(c):
+                return False
             for raw_k in c["preload_keys"]:
                 if _sanitize_ascii_id(raw_k) not in order:
                     return True
@@ -614,7 +652,8 @@ def _use_incremental_prewarm(inc_active, refs, set_warm_rev):
             if budget <= 0 or not c or not c["preload_keys"]:
                 return []
             order = list(refs["lru"].current)
-            limit = max(max(1, int(c["max_cached"])), len(c["preload_keys"]))
+            limit = _resolve_cache_limit(c)
+            mount_fade = refs["mount_fade"].current
             added = []
             for raw_k in c["preload_keys"]:
                 if len(added) >= budget or len(order) >= limit:
@@ -624,6 +663,8 @@ def _use_incremental_prewarm(inc_active, refs, set_warm_rev):
                     order.insert(0, sk)
                     refs["builders"].current[sk] = c["render_page"](raw_k)
                     refs["builder_fns"].current[sk] = c["render_page"]
+                    if sk not in mount_fade:
+                        mount_fade[sk] = not _is_key_visited(refs, sk, raw_k, c)
                     added.append("ore_cached_page_" + sk)
             if added:
                 refs["lru"].current = order
@@ -637,7 +678,15 @@ def _use_incremental_prewarm(inc_active, refs, set_warm_rev):
 
 @_PR.Component
 def OrePageCache(activeKey, renderPage, maxCached=8, style=None, **options):
-    """Render `activeKey` and retain up to `maxCached` recently visited pages in LRU cache."""
+    """Render `activeKey` and retain up to `maxCached` recently visited pages in LRU cache.
+
+    Visited-page tracking (`refs["visited"]` plus optional caller-owned `visitedKeys` set) is
+    decoupled from LRU eviction: evicting an older page unmounts its subtree, while remounting
+    a previously visited page passes `fade_on_mount=False` to `renderViewport` so first-visit
+    fade-in never replays within the same screen session. When `eager` or `incremental` preload
+    is enabled, `preloadKeys` expands the LRU cap to hold prewarmed tabs unless
+    `strictMaxCached=True` is passed explicitly.
+    """
     install_subtree_layout_cache()
     render_viewport = options.get("renderViewport", None)
     preload_keys = options.get("preloadKeys", None)
@@ -648,6 +697,8 @@ def OrePageCache(activeKey, renderPage, maxCached=8, style=None, **options):
     warm_rev, set_warm_rev = _PR.use_state(0)
     refs = {
         "lru": _PR.use_ref([]),
+        "visited": _PR.use_ref(set()),
+        "mount_fade": _PR.use_ref({}),
         "builders": _PR.use_ref({}),
         "builder_fns": _PR.use_ref({}),
         "vp_cache": _PR.use_ref({}),
@@ -681,6 +732,8 @@ def OrePageCache(activeKey, renderPage, maxCached=8, style=None, **options):
         "warm_glyphs": warm_glyphs, "preload_keys": preload_keys, "render_page": renderPage,
         "render_viewport": render_viewport, "vp_key": options.get("viewportKey", None),
         "skip_active_rebuild": skip_active,
+        "visited_keys": options.get("visitedKeys", None),
+        "strict_max_cached": bool(options.get("strictMaxCached", False)),
     }
     refs["cfg"].current = cfg
     order = _sync_lru_pages(refs, activeKey, safe_active, cfg)

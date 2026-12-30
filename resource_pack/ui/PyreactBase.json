@@ -102,6 +102,9 @@
         "ore_field_text_tmpl@OreUI.field_text": {}
       },
       {
+        "ore_sel_rect_tmpl@OreUI.input_sel_rect": {}
+      },
+      {
         "ore_clip_panel_tmpl@OreUI.clip_panel": {}
       },
       {

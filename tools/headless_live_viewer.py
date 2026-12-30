@@ -178,10 +178,12 @@ class HeadlessViewerController(object):
     """Controller owning one live `OreUiHeadlessSession` with Binary DisplayList + RGBA fallback."""
 
     def __init__(self, initial_board="settings_acc", initial_res="auto",
-                 touch_mode=False, animations=True, oracle_bg=False, scale_override="auto"):
+                 touch_mode=False, animations=True, oracle_bg=False, scale_override="auto",
+                 incremental_preload=True):
         self.board_id = str(initial_board)
         self.res_preset = str(initial_res)
         self.scale_override = str(scale_override)
+        self.incremental_preload = bool(incremental_preload)
         self.phys_w = 1920
         self.phys_h = 1080
         self.req_scale = 4.0
@@ -337,15 +339,16 @@ class HeadlessViewerController(object):
                 hl.session.prewarm_textures(PREWARM_TEXTURE_DIRS)
             except Exception:
                 pass
-        # Enable O(1) incremental idle prewarm (1 active tab on frame 0; hidden tabs warm 1/idle-tick)
-        # so top-level board switches avoid 19-tab sync freezes while warm tab switches remain < 5ms!
+        # Enable O(1) incremental idle prewarm when `self.incremental_preload` is True (default for
+        # 200+ FPS live preview responsiveness; pass `--no-incremental-preload` to match NetEase 3.11
+        # strict `maxCached=8` LRU eviction behavior without hiding eviction regressions).
         try:
             from oreui.core._page_cache import (
                 set_page_cache_eager_preload,
                 set_page_cache_incremental_preload,
             )
             set_page_cache_eager_preload(False)
-            set_page_cache_incremental_preload(True)
+            set_page_cache_incremental_preload(bool(self.incremental_preload))
         except Exception:
             pass
         self._hl = hl
@@ -1105,7 +1108,7 @@ class HeadlessViewerController(object):
         """Process one UI event and return `(meta_dict, raw_binary_payload)` in a single RTT."""
         t_step0 = time.clock()
         self._last_activity_wall = t_step0
-        action = str(req.get("action") or "")
+        action = str(req.get("action") or req.get("type") or "")
         if action != "tick":
             self._last_user_wall = t_step0
         try:
@@ -1304,12 +1307,33 @@ class HeadlessViewerController(object):
             return self._meta_payload(fmt=fmt, dirty=dirty, rect=rect, new_sounds=new_snd), payload
 
         if action == "key":
-            code = int(req.get("key_code", 0))
-            is_down = bool(req.get("is_down", True))
+            code = int(req.get("vk") if "vk" in req else req.get("key_code", 0))
+            is_down = bool(req.get("down") if "down" in req else req.get("is_down", True))
             txt = req.get("text")
             if isinstance(txt, unicode):
                 txt = txt.encode("utf-8")
             hl.session.key_press(code, is_down, text=txt)
+            hl.step_frames(1)
+            self._last_anim_wall = time.clock() if self._is_animating() else 0.0
+            new_snd = self._collect_new_sounds()
+            if req.get("sync_clipboard") and hasattr(hl.session, "get_clipboard"):
+                extra["clipboard"] = hl.session.get_clipboard()
+            self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
+            fmt, dirty, rect, payload = self._render_frame(force_full=force_full, prefer_dl=use_dl)
+            return self._meta_payload(
+                fmt=fmt, dirty=dirty, rect=rect, new_sounds=new_snd, extra=extra or None
+            ), payload
+
+        if action == "paste":
+            txt = req.get("text")
+            if txt is None:
+                txt = ""
+            if isinstance(txt, unicode):
+                txt = txt.encode("utf-8")
+            if hasattr(hl.session, "set_clipboard"):
+                hl.session.set_clipboard(txt)
+            if txt:
+                hl.session.key_press(0, True, text=txt)
             hl.step_frames(1)
             self._last_anim_wall = time.clock() if self._is_animating() else 0.0
             new_snd = self._collect_new_sounds()
@@ -2310,6 +2334,9 @@ INDEX_HTML = r"""<!DOCTYPE html>
     if (data.sounds) {
       renderSounds(data.sounds, (data.new_sounds || []).length);
     }
+    if (typeof data.clipboard === "string" && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(data.clipboard).catch(function() {});
+    }
     if (typeof data.animating === "boolean") state.animating = data.animating;
     if (data.explain) renderExplain(data.explain);
     ensureAnimLoop();
@@ -2564,44 +2591,172 @@ INDEX_HTML = r"""<!DOCTYPE html>
 
   canvas.addEventListener("contextmenu", function(e) { e.preventDefault(); });
 
-  imeProxy.addEventListener("compositionstart", function() { isComposing = true; });
+  var VK_KEY_MAP = {
+    "Backspace": 8,
+    "Tab": 9,
+    "Enter": 13,
+    "Shift": 16,
+    "Control": 17,
+    "Alt": 18,
+    "Escape": 27,
+    "Esc": 27,
+    " ": 32,
+    "Spacebar": 32,
+    "PageUp": 33,
+    "PageDown": 34,
+    "End": 35,
+    "Home": 36,
+    "ArrowLeft": 37,
+    "Left": 37,
+    "ArrowUp": 38,
+    "Up": 38,
+    "ArrowRight": 39,
+    "Right": 39,
+    "ArrowDown": 40,
+    "Down": 40,
+    "Delete": 46,
+    "Del": 46
+  };
+  var NAV_CONTROL_VKS = {
+    8: 1, 9: 1, 13: 1, 27: 1, 33: 1, 34: 1, 35: 1, 36: 1,
+    37: 1, 38: 1, 39: 1, 40: 1, 46: 1
+  };
+  var heldModifiers = { 16: false, 17: false, 18: false };
+  var lastPrintableVk = 0;
+
+  function isToolbarInput(el) {
+    if (!el || el === imeProxy || el === canvas || el === document.body || el === document.documentElement) {
+      return false;
+    }
+    var tag = (el.tagName || "").toUpperCase();
+    return tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA";
+  }
+
+  function mapEventToVk(e) {
+    if (e.key && VK_KEY_MAP[e.key]) return VK_KEY_MAP[e.key];
+    if (e.key && e.key.length === 1) {
+      var up = e.key.toUpperCase().charCodeAt(0);
+      if ((up >= 65 && up <= 90) || (up >= 48 && up <= 57)) return up;
+    }
+    return e.keyCode || 0;
+  }
+
+  function enqueueKey(vk, down, text, syncClipboard) {
+    var msg = { action: "key", type: "key", vk: vk, key_code: vk, down: !!down, is_down: !!down };
+    if (typeof text === "string" && text.length > 0) msg.text = text;
+    if (syncClipboard) msg.sync_clipboard = true;
+    enqueue(msg);
+  }
+
+  imeProxy.addEventListener("compositionstart", function() {
+    isComposing = true;
+    lastPrintableVk = 0;
+  });
   imeProxy.addEventListener("compositionend", function(e) {
     isComposing = false;
     var txt = e.data || imeProxy.value || "";
     imeProxy.value = "";
-    if (txt) enqueue({ action: "key", key_code: 0, is_down: true, text: txt });
+    lastPrintableVk = 0;
+    if (txt) enqueueKey(0, true, txt, false);
   });
   imeProxy.addEventListener("input", function() {
     if (isComposing) return;
     var txt = imeProxy.value || "";
     imeProxy.value = "";
-    if (txt) enqueue({ action: "key", key_code: 0, is_down: true, text: txt });
+    var vk = lastPrintableVk;
+    lastPrintableVk = 0;
+    if (txt) enqueueKey(vk, true, txt, false);
+  });
+
+  window.addEventListener("paste", function(e) {
+    if (isToolbarInput(document.activeElement)) return;
+    var cd = e.clipboardData || window.clipboardData;
+    var txt = cd ? cd.getData("text/plain") : "";
+    e.preventDefault();
+    imeProxy.value = "";
+    lastPrintableVk = 0;
+    if (txt) {
+      enqueue({ action: "paste", type: "paste", text: txt });
+    }
+  });
+
+  window.addEventListener("blur", function() {
+    isComposing = false;
+    lastPrintableVk = 0;
+    for (var mk in heldModifiers) {
+      if (heldModifiers[mk]) {
+        heldModifiers[mk] = false;
+        enqueueKey(parseInt(mk, 10), false, null, false);
+      }
+    }
   });
 
   window.addEventListener("keydown", function(e) {
-    if (isComposing) return;
+    if (isComposing || e.keyCode === 229 || e.key === "Process") return;
     var ae = document.activeElement;
-    if (ae && ae !== imeProxy && ae !== canvas && ae !== document.body) {
-      var tag = (ae.tagName || "").toUpperCase();
-      if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return;
-    }
-    var code = e.keyCode || 0;
-    if (code === 27 || code === 8 || code === 13 || code === 9 || (code >= 37 && code <= 40)) {
-      e.preventDefault();
-      enqueue({ action: "key", key_code: code, is_down: true });
+    if (isToolbarInput(ae)) return;
+    var vk = mapEventToVk(e);
+
+    if (vk === 16 || vk === 17 || vk === 18) {
+      if (!e.repeat && !heldModifiers[vk]) {
+        heldModifiers[vk] = true;
+        enqueueKey(vk, true, null, false);
+      }
       return;
     }
-    if (ae !== imeProxy && !e.ctrlKey && !e.altKey && !e.metaKey && e.key && e.key.length === 1) {
+
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      if (!heldModifiers[17]) {
+        heldModifiers[17] = true;
+        enqueueKey(17, true, null, false);
+      }
+      if (e.shiftKey && !heldModifiers[16]) {
+        heldModifiers[16] = true;
+        enqueueKey(16, true, null, false);
+      }
+      if (vk === 86) {
+        // Allow native browser `paste` event to fire and forward clipboard text cleanly.
+        return;
+      }
+      if (vk > 0) {
+        e.preventDefault();
+        enqueueKey(vk, true, null, (vk === 67 || vk === 88));
+      }
+      return;
+    }
+
+    if (NAV_CONTROL_VKS[vk]) {
+      if (e.shiftKey && !heldModifiers[16]) {
+        heldModifiers[16] = true;
+        enqueueKey(16, true, null, false);
+      }
       e.preventDefault();
-      enqueue({ action: "key", key_code: code, is_down: true, text: e.key });
+      enqueueKey(vk, true, null, false);
+      return;
+    }
+
+    if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key && e.key.length === 1) {
+      if (ae === imeProxy) {
+        lastPrintableVk = vk;
+        return;
+      }
+      e.preventDefault();
+      enqueueKey(vk, true, e.key, false);
     }
   });
 
   window.addEventListener("keyup", function(e) {
     if (isComposing) return;
-    var code = e.keyCode || 0;
-    if (code === 27 || code === 8 || code === 13) {
-      enqueue({ action: "key", key_code: code, is_down: false });
+    var ae = document.activeElement;
+    if (isToolbarInput(ae)) return;
+    var vk = mapEventToVk(e);
+    if (vk === 16 || vk === 17 || vk === 18) {
+      heldModifiers[vk] = false;
+      enqueueKey(vk, false, null, false);
+      return;
+    }
+    if (vk > 0) {
+      enqueueKey(vk, false, null, false);
     }
   });
 
@@ -2914,6 +3069,13 @@ def main():
     parser.add_argument("--touch", action="store_true")
     parser.add_argument("--no-animations", action="store_true")
     parser.add_argument("--oracle-bg", action="store_true")
+    parser.add_argument(
+        "--no-incremental-preload",
+        dest="incremental_preload",
+        action="store_false",
+        default=True,
+        help="Disable idle incremental OrePageCache preload (reproduce strict maxCached=8 LRU eviction)",
+    )
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
 
@@ -2923,6 +3085,7 @@ def main():
         touch_mode=args.touch,
         animations=not args.no_animations,
         oracle_bg=args.oracle_bg,
+        incremental_preload=args.incremental_preload,
     )
     server = ReusableHTTPServer((args.host, int(args.port)), make_handler(controller, verbose=args.verbose))
     sys.stdout.write(

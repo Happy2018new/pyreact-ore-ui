@@ -5,8 +5,9 @@ Implements Section 11 (P2, P3, P6):
   - Preserves `__class__.__name__ == "SliderPrimitive"` for `PyreactMC` & `simulate.py`.
   - Full-width `[0, W] x [0, 16]` hitbox matching the visual track with ZERO 8px dead zones;
     internal thumb travel maps `[8, W - 8]` cleanly to `[0.0, 1.0]` and clamps outside ends.
-  - Transparent `ore_drag_sensor` button (`layer: 8`, `isSwallow: True`) drives exact official
-    Bedrock 1.26.71 `Cme` dynamics on both PC and Touch:
+  - Dual transparent button sensors drive exact official Bedrock 1.26.71 `Cme` dynamics:
+      * `ore_drag_sensor` (`layer: 8`, full-width): track click & drag ONLY (no track hover).
+      * `ore_thumb_sensor` (`layer: 9`, `16x16`, synced to `(tx, 0)`): thumb-only hover & drag!
       * PC Track Click (`not hit_thumb`): immediately updates domain value + starts 300ms
         `cubic-bezier(0.39, 1.34, 0.66, 1.02)` spring with zero teleport and zero rewind.
       * PC Thumb Drag: `0ms` linear continuous tracking (even for stepped sliders!) with zero
@@ -20,6 +21,7 @@ import struct
 import time
 
 from ..tokens.spacing import LAYOUT
+from . import _portal as _portal_mod
 from ._motion import SLIDER_DURATION_MS, SLIDER_SPRING, eval_easing
 from .input_mode import is_touch_mode
 from .metrics import are_animations_enabled, get_gui_scale, snap_physical_px
@@ -222,6 +224,10 @@ def _apply_slider_visual(host, path, rec, norm, width_override=None):
             img = hov_thumb.asImage()
             if img is not None:
                 img.SetSprite(h_tex)
+
+    thumb_sensor = host.GetBaseUIControl(path + "/ore_thumb_sensor")
+    if thumb_sensor is not None:
+        thumb_sensor.SetPosition((tx, 0.0))
 
 
 def _stop_slider_anim(host, rec):
@@ -492,16 +498,20 @@ def _ore_slider_touch_down(screen, args):
     path, rec = _resolve_sensor_rec(screen, args)
     if rec is None or rec.get("disabled"):
         return
+    blur_fn = getattr(_portal_mod, "blur_focused_input", None)
+    if callable(blur_fn):
+        blur_fn()
     gx, gw = _measure_slider_span(rec.get("control"), rec.get("fiber"))
     if gw <= 0.0:
         return
+    btn_path = args.get("ButtonPath") if isinstance(args, dict) else None
     touch_x = float(args.get("TouchPosX", gx))
     touch_y = float(args.get("TouchPosY", 0.0))
     inset = float(LAYOUT["slider_inset"])
     travel = max(1.0, gw - 2.0 * inset)
     cur_vis = float(rec.get("vis_norm", rec.get("target_norm", 0.0)))
     thumb_center_x = gx + inset + cur_vis * travel
-    hit_thumb = abs(touch_x - thumb_center_x) <= 9.0
+    hit_thumb = (btn_path == path + "/ore_thumb_sensor") or (abs(touch_x - thumb_center_x) <= 9.0)
 
     rec["dragging"] = True
     rec["drag_start_x"] = touch_x
@@ -775,33 +785,49 @@ def _make_slider_raw_change_handler(host, path, rec):
     return _on_raw_change
 
 
+def _bind_sensor_touch_events(host, sensor_btn):
+    sensor_btn.AddTouchEventParams({"isSwallow": True})
+    if hasattr(sensor_btn, "SetButtonTouchDownCallback"):
+        sensor_btn.SetButtonTouchDownCallback(host._ore_slider_touch_down)
+    if hasattr(sensor_btn, "SetButtonTouchMoveCallback"):
+        sensor_btn.SetButtonTouchMoveCallback(host._ore_slider_touch_move)
+    if hasattr(sensor_btn, "SetButtonTouchUpCallback"):
+        sensor_btn.SetButtonTouchUpCallback(host._ore_slider_touch_up)
+    if hasattr(sensor_btn, "SetButtonTouchCancelCallback"):
+        sensor_btn.SetButtonTouchCancelCallback(host._ore_slider_touch_cancel)
+
+
 def _bind_drag_sensor(host, fiber, rec, disabled):
-    sensor_path = fiber.native_path + "/ore_drag_sensor"
-    sensor_ctrl = host.GetBaseUIControl(sensor_path)
-    sensor_btn = sensor_ctrl.asButton() if sensor_ctrl is not None else None
-    if sensor_btn is None:
+    drag_path = fiber.native_path + "/ore_drag_sensor"
+    drag_ctrl = host.GetBaseUIControl(drag_path)
+    drag_btn = drag_ctrl.asButton() if drag_ctrl is not None else None
+    if drag_btn is not None:
+        host._ore_slider_sensors[drag_path] = fiber.native_path
+        if not fiber.primitive_state.get("_ore_sensor_bound"):
+            _bind_sensor_touch_events(host, drag_btn)
+            fiber.primitive_state["_ore_sensor_bound"] = True
+        if rec.get("_drag_sensor_disabled") != disabled:
+            rec["_drag_sensor_disabled"] = disabled
+            drag_btn.SetTouchEnable(not disabled)
+
+    thumb_path = fiber.native_path + "/ore_thumb_sensor"
+    thumb_ctrl = host.GetBaseUIControl(thumb_path)
+    thumb_btn = thumb_ctrl.asButton() if thumb_ctrl is not None else None
+    if thumb_btn is None:
         return
-    host._ore_slider_sensors[sensor_path] = fiber.native_path
-    if not fiber.primitive_state.get("_ore_sensor_bound"):
-        sensor_btn.AddTouchEventParams({"isSwallow": True})
-        if hasattr(sensor_btn, "SetButtonTouchDownCallback"):
-            sensor_btn.SetButtonTouchDownCallback(host._ore_slider_touch_down)
-        if hasattr(sensor_btn, "SetButtonTouchMoveCallback"):
-            sensor_btn.SetButtonTouchMoveCallback(host._ore_slider_touch_move)
-        if hasattr(sensor_btn, "SetButtonTouchUpCallback"):
-            sensor_btn.SetButtonTouchUpCallback(host._ore_slider_touch_up)
-        if hasattr(sensor_btn, "SetButtonTouchCancelCallback"):
-            sensor_btn.SetButtonTouchCancelCallback(host._ore_slider_touch_cancel)
-        if hasattr(sensor_btn, "AddHoverEventParams"):
-            sensor_btn.AddHoverEventParams()
-        if hasattr(sensor_btn, "SetButtonHoverInCallback"):
-            sensor_btn.SetButtonHoverInCallback(host._ore_slider_hover_in)
-        if hasattr(sensor_btn, "SetButtonHoverOutCallback"):
-            sensor_btn.SetButtonHoverOutCallback(host._ore_slider_hover_out)
-        fiber.primitive_state["_ore_sensor_bound"] = True
-    if rec.get("_sensor_disabled") != disabled:
-        rec["_sensor_disabled"] = disabled
-        sensor_btn.SetTouchEnable(not disabled)
+    host._ore_slider_sensors[thumb_path] = fiber.native_path
+    if not fiber.primitive_state.get("_ore_thumb_sensor_bound"):
+        _bind_sensor_touch_events(host, thumb_btn)
+        if hasattr(thumb_btn, "AddHoverEventParams"):
+            thumb_btn.AddHoverEventParams()
+        if hasattr(thumb_btn, "SetButtonHoverInCallback"):
+            thumb_btn.SetButtonHoverInCallback(host._ore_slider_hover_in)
+        if hasattr(thumb_btn, "SetButtonHoverOutCallback"):
+            thumb_btn.SetButtonHoverOutCallback(host._ore_slider_hover_out)
+        fiber.primitive_state["_ore_thumb_sensor_bound"] = True
+    if rec.get("_thumb_sensor_disabled") != disabled:
+        rec["_thumb_sensor_disabled"] = disabled
+        thumb_btn.SetTouchEnable(not disabled)
 
 
 class _OreSliderBase(_BaseSliderPrimitive):
@@ -893,6 +919,7 @@ class _OreSliderBase(_BaseSliderPrimitive):
         path = fiber.native_path
         if hasattr(host, "_ore_slider_sensors"):
             host._ore_slider_sensors.pop(path + "/ore_drag_sensor", None)
+            host._ore_slider_sensors.pop(path + "/ore_thumb_sensor", None)
         if hasattr(host, "_ore_slider_records"):
             rec = host._ore_slider_records.pop(path, None)
             if rec is not None:

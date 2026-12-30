@@ -38,6 +38,25 @@ def register_focused_input(native_path, blur_fn):
     _FOCUSED_INPUT[0] = (str(native_path), blur_fn)
 
 
+def get_focused_input_path():
+    """Return native path of the currently focused Ore input, or None."""
+    cur = _FOCUSED_INPUT[0]
+    return cur[0] if cur is not None else None
+
+
+def blur_focused_input(except_path=None):
+    """Blur the currently focused Ore input unless its path matches `except_path`."""
+    cur = _FOCUSED_INPUT[0]
+    if cur is None:
+        return False
+    if except_path is not None and cur[0] == str(except_path):
+        return False
+    _FOCUSED_INPUT[0] = None
+    if callable(cur[1]):
+        cur[1]()
+    return True
+
+
 def clear_focused_input(native_path=None):
     cur = _FOCUSED_INPUT[0]
     if cur is None:

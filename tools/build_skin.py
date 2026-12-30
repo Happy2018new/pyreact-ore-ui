@@ -802,11 +802,11 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     _save_skin("step_disabled_active", Image.new("RGBA", (1, 4), (88, 88, 90, 255)), slices=None)
 
     # 7. Recessed Input / SearchBar skins (`baseTextField` 2px top recessed inner shadow;
-    # Official Bedrock 1.26.71 PC mouse maps default/hover/pressed/focused identically with 0px border diff!)
+    # default/hover/disabled are 12x12 (`slices=(2,2,3,2)`), focused is 14x14 (`slices=(2,2,4,2)`)
+    # matching official Bedrock 1.26.71 `hbui/basetextfield_focused.png` 1px outer white ring!)
     for st_name, fill_c, brd_c, shadow_c in (
         ("default", (49, 50, 51), (30, 30, 31), (36, 36, 37)),
         ("hover", (49, 50, 51), (30, 30, 31), (36, 36, 37)),
-        ("focused", (49, 50, 51), (30, 30, 31), (36, 36, 37)),
         ("disabled", (177, 178, 181), (88, 88, 90), (140, 141, 144)),
     ):
         fim = Image.new("RGBA", (12, 12), (*brd_c, 255))
@@ -815,6 +815,15 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         # Top 2px recessed inner shadow matching baseTextField_recessed_default
         fd.rectangle((1, 1, 10, 2), fill=(*shadow_c, 255))
         _save_skin(f"field_{st_name}", fim, slices=(2, 2, 3, 2))
+
+    # Official `baseTextField_focused`: 1px white outer focus ring (`outset: 0.2rem = 1px`)
+    # wrapping the exact 1px `#1e1e1f` border, 2px `#242425` recessed shadow, and `#313233` fill.
+    ff = Image.new("RGBA", (14, 14), (255, 255, 255, 255))
+    ffd = ImageDraw.Draw(ff)
+    ffd.rectangle((1, 1, 12, 12), fill=(30, 30, 31, 255))
+    ffd.rectangle((2, 2, 11, 11), fill=(49, 50, 51, 255))
+    ffd.rectangle((2, 2, 11, 3), fill=(36, 36, 37, 255))
+    _save_skin("field_focused", ff, slices=(2, 2, 4, 2))
 
     # 8. Header, Dividers, Scrollbar & Shadows
     # Header surface (21px #e6e8eb + 1px #ebedef subtle edge + 2px #b1b2b5 bottom lip -> slices=(1,1,1,3) on 8x8)
@@ -1032,89 +1041,76 @@ def _build_scroll_branch(is_touch: bool) -> dict:
     }
 
 
-def _build_input_controls(search: bool = False, multiline: bool = False, readonly: bool = False) -> list:
-    anchor = "top_left" if multiline else "right_middle"
-    geometry = (
-        {
-            "size": ["100% - 6px", "100% - 6px"],
-            "offset": [3, 3],
-            "anchor_from": "top_left",
-            "anchor_to": "top_left",
-        }
-        if multiline
-        else {
-            "size": ["default", "default"],
-            "min_size": ["100% - 8px", 0],
-            "offset": [-4, 0],
-            "anchor_from": anchor,
-            "anchor_to": anchor,
-        }
-    )
-
-    clipper_controls = []
-    if not readonly:
-        display = dict(
-            geometry,
-            alpha=0.0,
-            locked_alpha=1.0,
-            locked_color=[1.0, 1.0, 1.0, 1.0],
-            bindings=[
-                {
-                    "binding_type": "$text_edit_box_content_binding_type",
-                    "binding_condition": "$text_edit_box_binding_condition",
-                    "binding_collection_name": "$text_edit_box_grid_collection_name",
-                    "binding_name": "$text_edit_box_content_binding_name",
-                    "binding_name_override": "#item_name",
-                },
-                {"binding_name": "#newline_refresh"},
-                {
-                    "binding_type": "view",
-                    "source_property_name": "(not #text_edit_selected)",
-                    "target_property_name": "#enabled",
-                },
-            ],
-        )
-        display["$text_alpha"] = 0.0
-        display["$locked_text_alpha"] = 1.0
-        display["$disabled_alpha"] = 1.0
-        clipper_controls.extend(
-            [
-                {"display_text@common.text_edit_box_label": display},
-                {
-                    "visibility_panel": {
-                        "type": "panel",
-                        "controls": [
-                            {"place_holder_control@common.text_edit_box_place_holder_label": dict(geometry)}
-                        ],
-                        "bindings": [
-                            {
-                                "binding_type": "view",
-                                "source_control_name": "display_text",
-                                "source_property_name": "(#item_name = '')",
-                                "target_property_name": "#visible",
-                                "resolve_sibling_scope": True,
+def _build_receiver_def(multiline: bool = False) -> dict:
+    """Offscreen native `text_edit_box` Post-IME receiver (`visible: False` while idle)."""
+    disp = {
+        "alpha": 0.0,
+        "locked_alpha": 0.0,
+        "$text_alpha": 0.0,
+        "$locked_text_alpha": 0.0,
+        "$disabled_alpha": 0.0,
+        "size": [1, 1],
+        "anchor_from": "top_left",
+        "anchor_to": "top_left",
+        "offset": [0, 0],
+    }
+    return {
+        "$focus_enabled": True,
+        "focus_enabled": True,
+        "hover_enabled": True,
+        "default_focus_precedence": 0,
+        "$text_box_name": f"%{NS}.ore_input_receiver",
+        "$text_edit_box_content_binding_name": f"#{NS}.ore_input_receiver_content",
+        "$place_holder_text": "",
+        "$text_background_default": f"{NS}.empty_image",
+        "$text_background_hover": f"{NS}.empty_image",
+        "anchor_from": "top_left",
+        "anchor_to": "top_left",
+        "offset": [-10000, -10000],
+        "size": [1, 1],
+        "layer": 0,
+        "visible": False,
+        "max_length": 32767,
+        "enabled_newline": bool(multiline),
+        "controls": [
+            {"default@OreUI.empty_image": {}},
+            {"hover@OreUI.empty_image": {}},
+            {"pressed@OreUI.empty_image": {}},
+            {"locked@OreUI.empty_image": {}},
+            {
+                "centering_panel": {
+                    "type": "panel",
+                    "anchor_from": "top_left",
+                    "anchor_to": "top_left",
+                    "size": [1, 1],
+                    "controls": [
+                        {
+                            "clipper_panel": {
+                                "type": "panel",
+                                "anchor_from": "top_left",
+                                "anchor_to": "top_left",
+                                "size": [1, 1],
+                                "clips_children": True,
+                                "controls": [
+                                    {"display_text@common.text_edit_box_label": disp},
+                                    {
+                                        "place_holder_control@common.text_edit_box_place_holder_label": {
+                                            "visible": False,
+                                            "alpha": 0.0,
+                                            "size": [1, 1],
+                                        }
+                                    },
+                                ],
                             }
-                        ],
-                    }
-                },
-            ]
-        )
+                        }
+                    ],
+                }
+            },
+        ],
+    }
 
-    center_controls = []
-    center_controls.append(
-        {
-            "clipper_panel": {
-                "type": "panel",
-                "anchor_from": "top_left",
-                "anchor_to": "top_left",
-                "size": ["100% - 26px" if search else "100% - 14px", "100%"],
-                "offset": [7, 0],
-                "clips_children": True,
-                "controls": clipper_controls,
-            }
-        }
-    )
 
+def _build_input_controls(search: bool = False, multiline: bool = False, readonly: bool = False) -> list:
     if readonly:
         return [
             {"background": _patch_img("field_disabled", slices=(2, 2, 3, 2))},
@@ -1125,12 +1121,50 @@ def _build_input_controls(search: bool = False, multiline: bool = False, readonl
                     "anchor_to": "top_left",
                     "layer": 2,
                     "size": ["100%", "100%"],
-                    "controls": center_controls,
+                    "controls": [
+                        {
+                            "clipper_panel": {
+                                "type": "panel",
+                                "anchor_from": "top_left",
+                                "anchor_to": "top_left",
+                                "size": ["100% - 26px" if search else "100% - 14px", "100%"],
+                                "offset": [7, 0],
+                                "clips_children": True,
+                                "controls": [],
+                            }
+                        }
+                    ],
                 }
             },
         ]
 
+    recv_tmpl = f"{NS}.multiline_input_receiver" if multiline else f"{NS}.input_receiver"
+    default_img = dict(
+        _patch_img("field_default", slices=(2, 2, 3, 2), visible=True),
+        anchor_from="top_left",
+        anchor_to="top_left",
+        offset=[0, 0],
+        layer=1,
+    )
+    focused_img = dict(
+        _patch_img("field_focused", size=("100% + 2px", "100% + 2px"), slices=(2, 2, 4, 2), visible=False),
+        anchor_from="top_left",
+        anchor_to="top_left",
+        offset=[-1, -1],
+        layer=2,
+    )
+    locked_img = dict(
+        _patch_img("field_disabled", slices=(2, 2, 3, 2), visible=False),
+        anchor_from="top_left",
+        anchor_to="top_left",
+        offset=[0, 0],
+        layer=1,
+    )
+
     return [
+        {"default": default_img},
+        {"focused": focused_img},
+        {"locked": locked_img},
         {
             "centering_panel": {
                 "type": "panel",
@@ -1138,13 +1172,58 @@ def _build_input_controls(search: bool = False, multiline: bool = False, readonl
                 "anchor_to": "top_left",
                 "layer": 3,
                 "size": ["100%", "100%"],
-                "controls": center_controls,
+                "controls": [
+                    {
+                        "clipper_panel": {
+                            "type": "panel",
+                            "anchor_from": "top_left",
+                            "anchor_to": "top_left",
+                            "size": ["100% - 26px" if search else "100% - 14px", "100%"],
+                            "offset": [7, 0],
+                            "clips_children": True,
+                            "controls": [
+                                {
+                                    "selection_layer": {
+                                        "type": "panel",
+                                        "anchor_from": "top_left",
+                                        "anchor_to": "top_left",
+                                        "offset": [0, 0],
+                                        "size": ["100%", "100%"],
+                                        "layer": 1,
+                                    }
+                                },
+                                {
+                                    "text_layer": {
+                                        "type": "panel",
+                                        "anchor_from": "top_left",
+                                        "anchor_to": "top_left",
+                                        "offset": [0, 0],
+                                        "size": ["100%", "100%"],
+                                        "layer": 2,
+                                    }
+                                },
+                                {
+                                    "caret": {
+                                        "type": "image",
+                                        "anchor_from": "top_left",
+                                        "anchor_to": "top_left",
+                                        "offset": [0, 0],
+                                        "size": [1, 10],
+                                        "layer": 4,
+                                        "visible": False,
+                                        "keep_ratio": False,
+                                        "texture": "textures/ui/white_bg",
+                                        "color": [108.0 / 255.0, 195.0 / 255.0, 73.0 / 255.0],
+                                    }
+                                },
+                            ],
+                        }
+                    }
+                ],
             }
         },
-        {"default": _patch_img("field_default", slices=(2, 2, 3, 2), visible=True)},
-        {"hover": _patch_img("field_hover", slices=(2, 2, 3, 2), visible=False)},
-        {"pressed": _patch_img("field_focused", slices=(2, 2, 3, 2), visible=False)},
-        {"locked": _patch_img("field_disabled", slices=(2, 2, 3, 2), visible=False)},
+        {"ore_input_sensor@OreUI.input_sensor": {}},
+        {f"ore_native_receiver@{recv_tmpl}": {}},
     ]
 
 
@@ -1260,17 +1339,41 @@ def build_oreui_json() -> dict:
             "offset": [0, 0],
             "size": [0, 0],
             "layer": 2,
+            "visible": True,
+        },
+        "input_sel_rect": {
+            "type": "image",
+            "anchor_from": "top_left",
+            "anchor_to": "top_left",
+            "offset": [0, 0],
+            "size": [0, 0],
+            "layer": 1,
             "visible": False,
-            "bindings": [
-                {
-                    "binding_type": "view",
-                    "source_control_name": "display_text",
-                    "source_property_name": "(not #text_edit_selected)",
-                    "target_property_name": "#visible",
-                    "resolve_sibling_scope": True,
-                }
+            "keep_ratio": False,
+            "texture": "textures/ui/white_bg",
+            "color": [0.16, 0.45, 0.92],
+            "alpha": 0.65,
+        },
+        "input_sensor@PyreactBase.button": {
+            "$focus_enabled": False,
+            "focus_enabled": False,
+            "is_handle_button_move_event": True,
+            "visible": True,
+            "anchor_from": "top_left",
+            "anchor_to": "top_left",
+            "offset": [0, 0],
+            "size": ["100%", "100%"],
+            "layer": 6,
+            "sound_name": "random.click",
+            "sound_volume": 0.0,
+            "controls": [
+                {"default@OreUI.empty_image": {}},
+                {"hover@OreUI.empty_image": {}},
+                {"pressed@OreUI.empty_image": {}},
             ],
         },
+        "input_receiver@PyreactBase.input": _build_receiver_def(multiline=False),
+        "multiline_input_receiver@PyreactBase.input": _build_receiver_def(multiline=True),
         "clip_panel@PyreactBase.panel": {
             "clips_children": True,
         },
@@ -1453,6 +1556,24 @@ def build_oreui_json() -> dict:
                 {"pressed@OreUI.empty_image": {}},
             ],
         },
+        "slider_thumb_sensor@PyreactBase.button": {
+            "$focus_enabled": False,
+            "focus_enabled": False,
+            "is_handle_button_move_event": True,
+            "visible": True,
+            "anchor_from": "top_left",
+            "anchor_to": "top_left",
+            "offset": [0, 0],
+            "size": [16, 16],
+            "layer": 9,
+            "sound_name": "random.click",
+            "sound_volume": 0.0,
+            "controls": [
+                {"default@OreUI.empty_image": {}},
+                {"hover@OreUI.empty_image": {}},
+                {"pressed@OreUI.empty_image": {}},
+            ],
+        },
         "slider_thumb_default": _patch_img("thumb_default", size=(16, 16), slices=(2, 2, 2, 4)),
         "slider_thumb_hover": _patch_img("thumb_hover", size=(16, 16), slices=(2, 2, 2, 4)),
         "slider_thumb_pressed": _patch_img("thumb_pressed", size=(16, 16), slices=(2, 2, 4, 2)),
@@ -1483,36 +1604,26 @@ def build_oreui_json() -> dict:
                         "$slider_box_layout": "$slider_box_layout",
                         "$slider_box_size": "$slider_box_size",
                         "$slider_track_button": "$slider_name",
-                        "hover_enabled": False,
+                        "layer": 0,
                         "consume_hover_events": False,
                     }
                 },
                 {"slider_bar_default@OreUI.slider_bar_default": {}},
                 {"slider_bar_hover@OreUI.slider_bar_hover": {"visible": False}},
                 {"ore_drag_sensor@OreUI.slider_sensor": {}},
+                {"ore_thumb_sensor@OreUI.slider_thumb_sensor": {}},
             ],
         },
-        # 3.11 common.text_edit_box hardcodes focus_enabled. A $focus_enabled
-        # variable alone leaves the first offscreen edit box auto-focused.
-        "input@PyreactBase.input": {
-            "focus_enabled": False,
-            "$place_holder_text": "",
-            "max_length": 512,
-            "enabled_newline": False,
+        # Three-layer decoupled Ore inputs: host is a Panel containing visual layers,
+        # transparent `ore_input_sensor`, and offscreen `ore_native_receiver` (`visible: False`
+        # on idle so Bedrock FocusManager never auto-focuses it on screen open).
+        "input@PyreactBase.panel": {
             "controls": _build_input_controls(search=False, multiline=False, readonly=False),
         },
-        "search_input@PyreactBase.input": {
-            "focus_enabled": False,
-            "$place_holder_text": "",
-            "max_length": 512,
-            "enabled_newline": False,
+        "search_input@PyreactBase.panel": {
             "controls": _build_input_controls(search=True, multiline=False, readonly=False),
         },
-        "multiline_input@PyreactBase.input": {
-            "focus_enabled": False,
-            "$place_holder_text": "",
-            "max_length": 4096,
-            "enabled_newline": True,
+        "multiline_input@PyreactBase.panel": {
             "controls": _build_input_controls(search=False, multiline=True, readonly=False),
         },
         "readonly_input@PyreactBase.panel": {
@@ -1534,6 +1645,7 @@ ROOT_TEMPLATE_ENTRIES: Tuple[str, ...] = (
     "ore_smooth_glyph_tmpl@OreUI.smooth_glyph",
     "ore_smooth_image_tmpl@OreUI.smooth_image",
     "ore_field_text_tmpl@OreUI.field_text",
+    "ore_sel_rect_tmpl@OreUI.input_sel_rect",
     "ore_clip_panel_tmpl@OreUI.clip_panel",
     "ore_pressable_tmpl@OreUI.pressable",
     "ore_nav_unsel_tmpl@OreUI.navigation_unselected",

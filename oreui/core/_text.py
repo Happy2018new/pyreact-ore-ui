@@ -349,6 +349,7 @@ def _commit_dual_glyph_pools(host, fiber, pixel_quads, smooth_quads):
 def _build_paint_config(host, fiber, width, height):
     state = fiber.primitive_state
     props = fiber.props
+    ovr = state.get("ore_field_override")
     vscale = abs(state.get("_visual_scale", (1.0, 1.0))[1])
     text, base_font, family, bold, base_spacing, base_lh, single_line, ellipsis, gscale = (
         _extract_label_params(props, host)
@@ -357,6 +358,19 @@ def _build_paint_config(host, fiber, width, height):
     line_height = base_lh * vscale
     spacing = base_spacing * vscale
     color = props.get("color") or _PR.Color(1.0, 1.0, 1.0, 1.0)
+    tval = text_value(text)
+    wrap_width = width
+    if isinstance(ovr, dict):
+        if ovr.get("text") is not None:
+            tval = text_value(ovr["text"])
+        if ovr.get("ellipsis") is not None:
+            ellipsis = bool(ovr["ellipsis"])
+        if ovr.get("single_line") is not None:
+            single_line = bool(ovr["single_line"])
+        if ovr.get("color") is not None:
+            color = ovr["color"]
+        if "wrap_width" in ovr:
+            wrap_width = ovr["wrap_width"]
     rgb = color.to_rgb_tuple()
     alpha = state.get("_inherited_opacity", 1.0) * color.a
     align = props.get("textAlign")
@@ -365,11 +379,11 @@ def _build_paint_config(host, fiber, width, height):
     if shadow_color is not None and hasattr(shadow_color, "to_rgb_tuple"):
         shadow_color = shadow_color.to_rgb_tuple()
 
-    tval = text_value(text)
+    wrap_sig = None if wrap_width is None else round(float(wrap_width), 3)
     signature = (
         tval, family, bold, spacing, line_height, font,
         round(width, 3), round(height, 3), rgb, round(alpha, 4),
-        align, shadow, single_line, ellipsis, round(gscale, 2),
+        align, shadow, single_line, ellipsis, round(gscale, 2), wrap_sig,
     )
     return signature, {
         "text": tval,
@@ -387,6 +401,7 @@ def _build_paint_config(host, fiber, width, height):
         "ellipsis": ellipsis,
         "gscale": gscale,
         "vscale": vscale,
+        "wrap_width": wrap_width,
     }
 
 
@@ -447,7 +462,8 @@ class OreLabelPrimitive(_BaseLabelPrimitive):
             return
         state["ore_text_paint"] = signature
 
-        eff_max_w = (width if cfg["ellipsis"] else None) if cfg["single_line"] else width
+        wrap_w = cfg.get("wrap_width", width)
+        eff_max_w = (wrap_w if cfg["ellipsis"] else None) if cfg["single_line"] else wrap_w
         pieces, widths = layout_text(
             cfg["text"],
             cfg["font"],
@@ -463,12 +479,25 @@ class OreLabelPrimitive(_BaseLabelPrimitive):
         _commit_dual_glyph_pools(host, fiber, px_quads, sm_quads)
 
 
+def set_field_text_override(host, fiber, override):
+    """Repaint a mounted `OreFieldTextPrimitive` fiber directly with zero `layout_tree()`."""
+    if fiber is None or (not getattr(fiber, "_mounted", False)):
+        return
+    if override is None:
+        fiber.primitive_state.pop("ore_field_override", None)
+    else:
+        fiber.primitive_state["ore_field_override"] = override
+    comp = getattr(fiber, "comp_type", None)
+    if comp is not None and hasattr(comp, "paint"):
+        comp.paint(host, fiber)
+
+
 # Preserve upstream PyreactMC class-name contract (`layout.py` checks `== "LabelPrimitive"`)
 OreLabelPrimitive.__name__ = "LabelPrimitive"
 
 
 class OreFieldTextPrimitive(OreLabelPrimitive):
-    """Movable-type text overlay inside `NativeOreInput` (`visible` when `(not #text_edit_selected)`)."""
+    """Permanently visible movable-type text layer inside `NativeOreInput`."""
 
     template_path = _FIELD_TEXT_TEMPLATE
 

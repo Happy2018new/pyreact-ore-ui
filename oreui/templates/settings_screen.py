@@ -848,6 +848,7 @@ class _SettingsStore(object):
         if "acc-notif-duration" in options:
             options["acc-notif-duration"]["value"] = get_notification_duration_preset()
         self.capturing_kb = None
+        self.visited_tabs = set()
         self.gamertag = get_fixture("friends_social_zh")["playerProfile"]["playerProfiles"][0]["data"]["gamertag"]
         self.toast = queue_snackbar
         self._subs = {}
@@ -1113,8 +1114,10 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
                     pageCache={
                         "activeKey": active_tab,
                         "renderPage": render_page,
-                        "maxCached": 8,
+                        "maxCached": int(options.get("maxCached", 8)),
                         "preloadKeys": tab_order,
+                        "visitedKeys": store.visited_tabs,
+                        "strictMaxCached": bool(options.get("strictMaxCached", False)),
                     },
                     backdropTexture=backdrop_tex,
                 ),

@@ -10,6 +10,7 @@ Implements Section 3.4.2 of `docs/STEP7_EXECUTION_PLAN.md`:
     `/default`, `/hover`, `/pressed` visibility + `_move_content` without fake bypasses.
 """
 
+from . import _portal as _portal_mod
 from ._skins import apply_skin_to_image_control, get_skin, resolve_state_skins
 from .input_mode import is_touch_mode
 from .metrics import get_gui_scale, get_screen_size
@@ -51,6 +52,9 @@ def _ore_dispatch_touch_down(screen, args):
     rec = getattr(screen, "_ore_press_states", {}).get(path)
     if not rec or rec["disabled"] or rec["visual_state"] is not None or rec["pressed"]:
         return
+    blur_fn = getattr(_portal_mod, "blur_focused_input", None)
+    if callable(blur_fn):
+        blur_fn()
     rec["pressed"] = True
     rec["inside"] = True
     rec["sunk"] = True

@@ -499,7 +499,7 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
 
 
 @pr.Component
-def _CachedSplitPane(page, active, wide, touch, height, scrollBottomGap=4.0):
+def _CachedSplitPane(page, active, wide, touch, height, scrollBottomGap=4.0, fadeOnMount=True):
     ref = pr.use_ref(None)
 
     def _reset_scroll():
@@ -511,7 +511,7 @@ def _CachedSplitPane(page, active, wide, touch, height, scrollBottomGap=4.0):
     pr.use_effect(_reset_scroll, (active, touch))
     return _build_split_right_pane(page, wide, touch, height, {
         "rightScrollable": True, "scrollRef": ref, "scrollBottomGap": float(scrollBottomGap),
-        "fadeOnMount": True, "fadeActive": bool(active),
+        "fadeOnMount": bool(fadeOnMount), "fadeActive": bool(active),
     })
 
 
@@ -521,12 +521,19 @@ def _split_body(content, wide, touch, height, options):
         return _build_split_right_pane(content, wide, touch, height, options)
     bottom_gap = float(cache.get("scrollBottomGap", 4.0))
 
-    def _viewport(page, active):
-        return _CachedSplitPane(page=page, active=active, wide=wide, touch=touch, height=height, scrollBottomGap=bottom_gap)
+    def _viewport(page, active, fade_on_mount=True):
+        return _CachedSplitPane(
+            page=page, active=active, wide=wide, touch=touch, height=height,
+            scrollBottomGap=bottom_gap, fadeOnMount=fade_on_mount,
+        )
+
+    _viewport._ore_accepts_fade = True
 
     return OrePageCache(
         activeKey=cache["activeKey"], renderPage=cache["renderPage"], maxCached=cache["maxCached"],
         preloadKeys=cache.get("preloadKeys"),
+        visitedKeys=cache.get("visitedKeys"),
+        strictMaxCached=bool(cache.get("strictMaxCached", False)),
         viewportKey=(wide, touch, height, bottom_gap),
         style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height="100%", width=None),
         renderViewport=_viewport,

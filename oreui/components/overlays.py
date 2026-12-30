@@ -58,6 +58,13 @@ from .typography import OreText
 pr = get_pyreact()
 _OVERLAY_SEQ = [0]
 
+_TRANSPARENT_SHIELD_SKINS = {
+    "default": "transparent",
+    "hover": "transparent",
+    "pressed": "transparent",
+    "disabled": "transparent",
+}
+
 _MODAL_HEADER_PALETTES = {
     "neutral": (None, "white", False),
     "destructive": (None, "white", False),
@@ -467,19 +474,31 @@ def _build_drawer_box(title, close_cb, children, style, options, **geom):
         pos_kwargs["left" if anchor == "left" else "right"] = 0.0
     else:
         pos_kwargs["left" if anchor == "left" else "right"] = -drawer_w * (1.0 - max(0.0, min(1.0, slide_progress)))
+    box_shield = NativeOrePressable(
+        key="shield_shard_drawer_box",
+        skins=_TRANSPARENT_SHIELD_SKINS,
+        pressOffset=0.0,
+        sound=None,
+        onClick=None,
+        style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1),
+    )
     if options.get("flatShell", False):
         shell = pr.Panel(
             key="drawer_box_anim", ref=box_ref, style=merge_style(pr.Style(**pos_kwargs), style),
             children=[
                 pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
                 pr.Image(color=palette_color("bg_surface"), style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, zIndex=1)),
+                box_shield,
                 pr.Panel(style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, flexDirection=pr.FlexDirection.column, zIndex=2), children=panel_parts),
             ],
         )
         return anchor, drawer_w, shell
     return anchor, drawer_w, pr.Panel(
         key="drawer_box_anim", ref=box_ref, style=merge_style(pr.Style(**pos_kwargs), style),
-        children=NineSlicePanel(textureId="modal_dialog_dark", style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column), children=panel_parts),
+        children=[
+            box_shield,
+            NineSlicePanel(textureId="modal_dialog_dark", style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column, zIndex=2), children=panel_parts),
+        ],
     )
 
 
@@ -541,7 +560,7 @@ def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **op
         return OrePortal(portalId=pid_ref.current, layer=LAYERS["drawer"], children=None)
 
     anchor, drawer_w, drawer_box = _build_drawer_box(title, close_cb, children, style, options, slide_progress=slide_p, box_ref=box_ref)
-    scrim_bounds = (drawer_w, 0.0, max(0.0, sw - drawer_w), sh) if anchor == "left" else (0.0, 0.0, max(0.0, sw - drawer_w), sh)
+    scrim_bounds = (0.0, 0.0, sw, sh)
     drawer_layer = int(options.get("zIndex", LAYERS["drawer"]))
     comp_h = float(options.get("companionBarHeight", 0.0) or 0.0)
     comp_bar = None
