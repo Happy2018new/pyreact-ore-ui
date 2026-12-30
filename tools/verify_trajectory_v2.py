@@ -143,7 +143,7 @@ def _ctrl_alpha(hl, path):
     return float(ctrl.GetAlpha()) if (ctrl is not None and hasattr(ctrl, "GetAlpha")) else None
 
 
-def _render_no_text_rgba(hl):
+def _render_no_text_rgba(hl, bg_rgba=None):
     """Render full frame with all text glyphs hidden WITHOUT advancing `_vclock` (zero `step_frames`)."""
     top = hl.session.context.get_top_screen()
     hidden = []
@@ -168,6 +168,8 @@ def _render_no_text_rgba(hl):
                 hidden.append(p)
     top.UpdateScreen(False)
     try:
+        if bg_rgba is not None:
+            return hl.session.render_rgba_fast(draw_placeholders=False, bg_rgba=bg_rgba, force_full=True)
         return hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
     finally:
         for p in hidden:
@@ -209,17 +211,37 @@ def _audit_all_186_keyframe_pngs():
     }
 
 
-def _compare_roi_keyframes_against_ref(traj_dict, py_frames_by_ms, max_mae=28.0):
-    """Compare captured Pyreact no-text frames against official Chromium `keyframes_png` ROIs."""
-    roi = traj_dict.get("roi_phys")
-    kfs = traj_dict.get("keyframes_png") or []
+def _compare_roi_keyframes_against_ref(
+    traj_dict,
+    py_frames_by_ms,
+    max_mae=28.0,
+    max_mismatch_ratio=None,
+    phase_window_ms=34.0,
+    thr=12,
+    phases_allowed=("anim", "post_settle"),
+    keyframes_override=None,
+    roi_override=None,
+):
+    """Compare captured Pyreact no-text frames against official Chromium ROI PNGs with +-1..2 frame phase search."""
+    roi = roi_override if roi_override is not None else (traj_dict.get("roi_phys") if traj_dict else None)
+    kfs = keyframes_override if keyframes_override is not None else ((traj_dict.get("keyframes_png") or []) if traj_dict else [])
     if not roi or not kfs or not py_frames_by_ms:
-        return {"checked": 0, "passed": True, "max_mae": 0.0}
+        return {
+            "checked": 0,
+            "passed": False,
+            "max_mae": 255.0,
+            "mean_mae": 255.0,
+            "max_mismatch_ratio": 1.0,
+            "mean_mismatch_ratio": 1.0,
+            "bound_max_mae": float(max_mae),
+            "frames": [],
+        }
     rx, ry, rw, rh = [int(v) for v in roi]
-    maes = []
     avail_ts = sorted(py_frames_by_ms.keys())
+    per_kf = []
     for kf in kfs:
-        if kf.get("phase") not in ("anim", "post_settle"):
+        ph = kf.get("phase")
+        if phases_allowed is not None and ph not in phases_allowed:
             continue
         at_ms = kf.get("anim_t_ms")
         if at_ms is None:
@@ -229,84 +251,242 @@ def _compare_roi_keyframes_against_ref(traj_dict, py_frames_by_ms, max_mae=28.0)
         if not os.path.isfile(_to_unicode_path(full)):
             continue
         ref_w, ref_h, ref_rgba = decode_png_rgba(_to_unicode_path(full))
-        # Find nearest sampled Pyreact frame (within +-34ms)
-        nearest_t = min(avail_ts, key=lambda t: abs(float(t) - float(at_ms)))
-        pf = py_frames_by_ms[nearest_t]
-        cw, ch, py_crop = crop_rgba(pf["rgba"], int(pf["width"]), int(pf["height"]), rx, ry, min(rw, ref_w), min(rh, ref_h))
-        if cw == ref_w and ch == ref_h:
-            mae, _mis_r, _mis_c, _tot = compare_rgba_stats(py_crop, ref_rgba, thr=12)
-            maes.append(mae)
-    worst = max(maes) if maes else 0.0
+        sample_pf = py_frames_by_ms[avail_ts[0]]
+        pf_w, pf_h = int(sample_pf["width"]), int(sample_pf["height"])
+        # Support full-screen official frames (e.g. anim_masks samples) by cropping ref to ROI as well
+        if ref_w == pf_w and ref_h == pf_h and (rw < ref_w or rh < ref_h):
+            ref_w, ref_h, ref_rgba = crop_rgba(ref_rgba, ref_w, ref_h, rx, ry, rw, rh)
+        # Allow +-1..2 frame phase search (+-phase_window_ms) around Chromium's animation sample timestamp
+        cands = [t for t in avail_ts if abs(float(t) - float(at_ms)) <= float(phase_window_ms)]
+        if not cands:
+            cands = [min(avail_ts, key=lambda t: abs(float(t) - float(at_ms)))]
+        best = None
+        for t in cands:
+            pf = py_frames_by_ms[t]
+            cw, ch, py_crop = crop_rgba(pf["rgba"], int(pf["width"]), int(pf["height"]), rx, ry, min(rw, ref_w), min(rh, ref_h))
+            if cw != ref_w or ch != ref_h:
+                continue
+            mae, mis_r, _mis_c, _tot = compare_rgba_stats(py_crop, ref_rgba, thr=thr)
+            key = (mae, mis_r, abs(float(t) - float(at_ms)))
+            if best is None or key < best[0]:
+                best = (key, {
+                    "t_ref": round(float(at_ms), 2),
+                    "t_pyr": round(float(t), 1),
+                    "phase": str(ph or ""),
+                    "mae": round(mae, 3),
+                    "mis_r": round(mis_r, 5),
+                })
+        if best is not None:
+            per_kf.append(best[1])
+    if not per_kf:
+        return {
+            "checked": 0,
+            "passed": False,
+            "max_mae": 255.0,
+            "mean_mae": 255.0,
+            "max_mismatch_ratio": 1.0,
+            "mean_mismatch_ratio": 1.0,
+            "bound_max_mae": float(max_mae),
+            "frames": [],
+        }
+    worst_mae = max(x["mae"] for x in per_kf)
+    mean_mae = sum(x["mae"] for x in per_kf) / float(len(per_kf))
+    worst_mis = max(x["mis_r"] for x in per_kf)
+    mean_mis = sum(x["mis_r"] for x in per_kf) / float(len(per_kf))
+    ok = (
+        len(per_kf) > 0
+        and worst_mae <= float(max_mae)
+        and (max_mismatch_ratio is None or worst_mis <= float(max_mismatch_ratio))
+    )
     return {
-        "checked": len(maes),
-        "max_mae": round(worst, 2),
-        "mean_mae": round(sum(maes) / len(maes), 2) if maes else 0.0,
-        "passed": (len(maes) > 0 and worst <= max_mae),
+        "checked": len(per_kf),
+        "max_mae": round(worst_mae, 2),
+        "mean_mae": round(mean_mae, 2),
+        "max_mismatch_ratio": round(worst_mis, 4),
+        "mean_mismatch_ratio": round(mean_mis, 4),
+        "bound_max_mae": float(max_mae),
+        "passed": bool(ok),
+        "frames": [[x["t_ref"], x["t_pyr"], x["mae"], x["mis_r"]] for x in per_kf],
+    }
+
+
+def _merge_roi_audits(parts, max_mae=28.0, max_mismatch_ratio=None):
+    """Merge multi-leg (e.g. enter+exit or leg1+leg2) ROI pixel audits into one summary."""
+    frames = []
+    for p in parts:
+        if p and p.get("frames"):
+            frames.extend(p["frames"])
+    if not frames:
+        return {
+            "checked": 0,
+            "passed": False,
+            "max_mae": 255.0,
+            "mean_mae": 255.0,
+            "max_mismatch_ratio": 1.0,
+            "mean_mismatch_ratio": 1.0,
+            "bound_max_mae": float(max_mae),
+            "frames": [],
+        }
+    worst_mae = max(f[2] for f in frames)
+    mean_mae = sum(f[2] for f in frames) / float(len(frames))
+    worst_mis = max(f[3] for f in frames)
+    mean_mis = sum(f[3] for f in frames) / float(len(frames))
+    ok = (
+        worst_mae <= float(max_mae)
+        and (max_mismatch_ratio is None or worst_mis <= float(max_mismatch_ratio))
+    )
+    return {
+        "checked": len(frames),
+        "max_mae": round(worst_mae, 2),
+        "mean_mae": round(mean_mae, 2),
+        "max_mismatch_ratio": round(worst_mis, 4),
+        "mean_mismatch_ratio": round(mean_mis, 4),
+        "bound_max_mae": float(max_mae),
+        "passed": bool(ok),
+        "frames": frames,
     }
 
 
 def _run_convergence_equivalence_gate():
-    """Blind Spot 2: Verify `render(anim=True, settled T+100ms) == render(anim=False)` with 0 pixel diff!"""
-    def _capture_scenario(anim_flag, kind):
+    """Blind Spot 2 / G2: Verify `render(anim=True, settled T+100ms) == render(anim=False)` with 0 pixel diff across 9 scenarios!"""
+    scenarios_order = (
+        "settings_acc_to_video",
+        "ore_drawer_open",
+        "ore_drawer_close",
+        "ore_switch_on",
+        "ore_switch_off",
+        "resource_pack_expand",
+        "resource_pack_collapse",
+        "subpage_gamma_back",
+        "snackbar_exit",
+    )
+
+    def _capture_all(anim_flag):
+        captured = {}
         with OreUiHeadlessSession(
             res={"phys_width": 1260, "phys_height": 720, "gui_scale": 2.0},
             touch_mode=False,
             animations_enabled=anim_flag,
             oracle_bg=True,
         ) as hl:
+            from oreui.core._notifications import queue_snackbar, reset_notification_queues
             from oreui.templates.settings_screen import SettingsTemplate
             from oreui.templates.worlds_edit import EditWorldTemplate
+            from verify_closed_loop import _click_pack_tab
+
             settle_init = 38 if anim_flag else 4
-            if kind == "settings_acc_to_video":
-                _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=settle_init)
-                vid = _find_text(hl, "视频", max_x=200.0)[0]
-                vx, vy = hl.logical_to_phys(vid["x"] + vid["w"] * 0.5, vid["y"] + vid["h"] * 0.5)
-                hl.click_phys(vx, vy, settle_frames=42 if anim_flag else 4)
-                hl.session.move_mouse(630.0, 2.0)
-                hl.step_frames(2)
-            elif kind == "ore_switch_toggle":
-                _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=settle_init)
-                sws = sorted(
-                    hl.find_nodes(
-                        lambda n: n.get("type") == "button"
-                        and _is_effectively_visible(n)
-                        and _node_rect_logical(n)[0] >= 400.0
-                        and 26.0 <= _node_rect_logical(n)[2] <= 34.0
-                        and 14.0 <= _node_rect_logical(n)[3] <= 18.0
-                    ),
-                    key=lambda n: _node_rect_logical(n)[1],
-                )
-                hl.click_phys(*hl.node_center_phys(sws[0]), settle_frames=24 if anim_flag else 4)
-                hl.session.move_mouse(630.0, 2.0)
-                hl.step_frames(2)
-            elif kind == "ore_drawer_open":
-                _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="general"), settle_frames=settle_init)
-                sbtns = hl.find_nodes(
+
+            # 1. settings_acc_to_video
+            _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=settle_init)
+            vid = _find_text(hl, "视频", max_x=200.0)[0]
+            vx, vy = hl.logical_to_phys(vid["x"] + vid["w"] * 0.5, vid["y"] + vid["h"] * 0.5)
+            hl.click_phys(vx, vy, settle_frames=42 if anim_flag else 4)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(2)
+            captured["settings_acc_to_video"] = _render_no_text_rgba(hl)
+
+            # 2 & 3. ore_switch_on & ore_switch_off
+            _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=settle_init)
+            sws = sorted(
+                hl.find_nodes(
                     lambda n: n.get("type") == "button"
                     and _is_effectively_visible(n)
-                    and _node_rect_logical(n)[1] <= 10.0
                     and _node_rect_logical(n)[0] >= 400.0
-                    and _node_rect_logical(n)[2] >= 35.0
-                )
-                hl.click_phys(*hl.node_center_phys(sbtns[0]), settle_frames=26 if anim_flag else 4)
-                hl.session.move_mouse(630.0, 2.0)
-                hl.step_frames(2)
-            return _render_no_text_rgba(hl)
+                    and 26.0 <= _node_rect_logical(n)[2] <= 34.0
+                    and 14.0 <= _node_rect_logical(n)[3] <= 18.0
+                ),
+                key=lambda n: _node_rect_logical(n)[1],
+            )
+            sx, sy = hl.node_center_phys(sws[0])
+            hl.click_phys(sx, sy, settle_frames=24 if anim_flag else 4)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(2)
+            captured["ore_switch_on"] = _render_no_text_rgba(hl)
 
+            hl.click_phys(sx, sy, settle_frames=24 if anim_flag else 4)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(2)
+            captured["ore_switch_off"] = _render_no_text_rgba(hl)
+
+            # 4 & 5. ore_drawer_open & ore_drawer_close
+            _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="general"), settle_frames=settle_init)
+            sbtns = hl.find_nodes(
+                lambda n: n.get("type") == "button"
+                and _is_effectively_visible(n)
+                and _node_rect_logical(n)[1] <= 10.0
+                and _node_rect_logical(n)[0] >= 400.0
+                and _node_rect_logical(n)[2] >= 35.0
+            )
+            hl.click_phys(*hl.node_center_phys(sbtns[0]), settle_frames=40 if anim_flag else 4)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(2)
+            captured["ore_drawer_open"] = _render_no_text_rgba(hl)
+
+            hl.click_phys(220.0, 360.0, settle_frames=26 if anim_flag else 4)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(2)
+            captured["ore_drawer_close"] = _render_no_text_rgba(hl)
+
+            # 6 & 7. resource_pack_expand & resource_pack_collapse
+            _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="resource_packs"), settle_frames=settle_init)
+            _click_pack_tab(hl, 0)
+            hl.step_frames(38 if anim_flag else 4)
+            hdrs = hl.find_nodes(
+                lambda n: n.get("type") == "button"
+                and _is_effectively_visible(n)
+                and "pack_header__" in (n.get("path") or "")
+            )
+            hx, hy = hl.node_center_phys(hdrs[0])
+            hl.click_phys(hx, hy, settle_frames=24 if anim_flag else 4)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(2)
+            captured["resource_pack_expand"] = _render_no_text_rgba(hl)
+
+            hl.click_phys(hx, hy, settle_frames=16 if anim_flag else 4)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(2)
+            captured["resource_pack_collapse"] = _render_no_text_rgba(hl)
+
+            # 8. subpage_gamma_back
+            _mount(hl, SettingsTemplate(initialCategory="video", inGame=False), settle_frames=settle_init)
+            cal = _find_text(hl, "校准", min_x=200.0)[0]
+            hl.click_phys(*hl.logical_to_phys(cal["x"] + cal["w"] * 0.5, cal["y"] + cal["h"] * 0.5), settle_frames=34 if anim_flag else 4)
+            conf = _find_text(hl, "确认")[0]
+            hl.click_phys(*hl.logical_to_phys(conf["x"] + conf["w"] * 0.5, conf["y"] + conf["h"] * 0.5), settle_frames=36 if anim_flag else 4)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(2)
+            captured["subpage_gamma_back"] = _render_no_text_rgba(hl)
+
+            # 9. snackbar_exit
+            reset_notification_queues()
+            _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="advanced"), settle_frames=settle_init)
+            queue_snackbar("已复制种子: -142857963", duration_ms=250.0)
+            hl.step_frames(64 if anim_flag else 24)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(2)
+            captured["snackbar_exit"] = _render_no_text_rgba(hl)
+            reset_notification_queues()
+        return captured
+
+    frames_anim = _capture_all(True)
+    frames_stat = _capture_all(False)
     results = {}
     all_ok = True
-    for kind in ("settings_acc_to_video", "ore_switch_toggle", "ore_drawer_open"):
-        f_anim = _capture_scenario(True, kind)
-        f_stat = _capture_scenario(False, kind)
-        mae, mis_r, mis_c, tot = compare_rgba_stats(f_anim["rgba"], f_stat["rgba"], thr=2)
+    for kind in scenarios_order:
+        f_anim = frames_anim[kind]
+        f_stat = frames_stat[kind]
+        mae, _mis_r, mis_c, tot = compare_rgba_stats(f_anim["rgba"], f_stat["rgba"], thr=2)
         ok = (mis_c == 0)
         all_ok = all_ok and ok
         results[kind] = {"passed": ok, "diff_pixels": mis_c, "mae": mae, "total_pixels": tot}
-    return {"passed": all_ok, "scenarios": results}
+    return {"passed": all_ok, "scenario_count": len(results), "scenarios": results}
+
+
+_GT127_TRANS = b"".join(b"\x01" if i > 127 else b"\x00" for i in range(256))
 
 
 def _run_complement_side_effect_gate():
-    """Blind Spot 1: Full-screen complement anti-side-effect gate against Chromium `anim_masks`."""
+    """Blind Spot 1 / G2: Full-screen complement anti-side-effect gate across ALL 12/12 Chromium `anim_masks`."""
     manifest_p = os.path.join(_ANIM_MASKS_DIR, "manifest.json")
     if not os.path.isfile(_to_unicode_path(manifest_p)):
         return {"passed": False, "skipped": False, "error": "anim_masks/manifest.json missing"}
@@ -315,8 +495,13 @@ def _run_complement_side_effect_gate():
     if isinstance(entries, dict):
         entries = list(entries.values())
 
-    def _diff_mask(rgba_a, rgba_b, w, h, thr=6):
+    diff_thr = 10
+    min_cluster_area = 16
+
+    def _diff_mask(rgba_a, rgba_b, w, h, thr=diff_thr):
         n = w * h
+        if rgba_a == rgba_b:
+            return bytearray(n)
         ba = bytearray(rgba_a)
         bb = bytearray(rgba_b)
         m = bytearray(n)
@@ -334,36 +519,12 @@ def _run_complement_side_effect_gate():
             if src[i]:
                 dst[i] = 1
 
-    def _load_allowed_mask(entry, w, h):
-        m_rel = entry.get("allowed_mask_png") or entry.get("allowed_mask")
-        rects = entry.get("allowed_rects_phys") or []
-        allowed_ba = None
-        if m_rel:
-            mp = os.path.join(_OREUI_REPO, m_rel) if not os.path.isabs(m_rel) else m_rel
-            if not os.path.isfile(_to_unicode_path(mp)):
-                mp = os.path.join(_ANIM_MASKS_DIR, m_rel)
-            if os.path.isfile(_to_unicode_path(mp)):
-                mw, mh, mrgba = decode_png_rgba(_to_unicode_path(mp))
-                if mw == w and mh == h:
-                    ba = bytearray(mrgba)
-                    allowed_ba = bytearray(w * h)
-                    # Dilate official mask by 4px tolerance for minor antialias/border rounding
-                    for y in range(h):
-                        row_off = y * w
-                        for x in range(w):
-                            if ba[(row_off + x) * 4] > 127:
-                                y0 = max(0, y - 4)
-                                y1 = min(h, y + 5)
-                                x0 = max(0, x - 4)
-                                x1 = min(w, x + 5)
-                                for yy in range(y0, y1):
-                                    b2 = yy * w
-                                    for xx in range(x0, x1):
-                                        allowed_ba[b2 + xx] = 1
-        return allowed_ba, rects
-
-    def _load_motion_mask(entry, w, h):
-        m_rel = entry.get("motion_mask_png") or entry.get("motion_mask")
+    def _load_dilated_mask_png(entry, field_names, w, h, dil=4):
+        m_rel = None
+        for k in field_names:
+            if entry.get(k):
+                m_rel = entry.get(k)
+                break
         if not m_rel:
             return None
         mp = os.path.join(_OREUI_REPO, m_rel) if not os.path.isabs(m_rel) else m_rel
@@ -374,25 +535,82 @@ def _run_complement_side_effect_gate():
         mw, mh, mrgba = decode_png_rgba(_to_unicode_path(mp))
         if mw != w or mh != h:
             return None
-        ba = bytearray(mrgba)
+        # Bit-exact (2*dil+1)x(2*dil+1) square dilation via C-speed run-length slicing
+        r_bin = bytes(bytearray(mrgba)[0::4]).translate(_GT127_TRANS)
         out = bytearray(w * h)
+        ones = bytearray(b"\x01" * w)
         for y in range(h):
-            row_off = y * w
-            for x in range(w):
-                if ba[(row_off + x) * 4] > 127:
-                    y0 = max(0, y - 4)
-                    y1 = min(h, y + 5)
-                    x0 = max(0, x - 4)
-                    x1 = min(w, x + 5)
-                    for yy in range(y0, y1):
-                        b2 = yy * w
-                        for xx in range(x0, x1):
-                            out[b2 + xx] = 1
+            row = r_bin[y * w:(y + 1) * w]
+            pos = row.find(b"\x01")
+            if pos < 0:
+                continue
+            y0 = max(0, y - dil)
+            y1 = min(h, y + dil + 1)
+            while pos >= 0:
+                end = row.find(b"\x00", pos)
+                if end < 0:
+                    end = w
+                x0 = max(0, pos - dil)
+                x1 = min(w, end + dil)
+                span = x1 - x0
+                patch = ones[:span]
+                for yy in range(y0, y1):
+                    base = yy * w
+                    out[base + x0:base + x1] = patch
+                pos = row.find(b"\x01", end)
         return out
 
     by_id = dict((e.get("anim_id") or e.get("id") or e.get("name"), e) for e in entries if isinstance(e, dict))
     results = {}
     all_ok = True
+
+    def _eval_mask(anim_id, f_pre, f_t1, frames, check_allowed=True, check_motion=True, require_union_px=True, require_motion_px=False):
+        if anim_id not in by_id:
+            return None
+        ent = by_id[anim_id]
+        w, h = int(f_pre["width"]), int(f_pre["height"])
+        union_diff = _diff_mask(f_t1["rgba"], f_pre["rgba"], w, h, thr=diff_thr) if check_allowed else bytearray(w * h)
+        motion_diff = bytearray(w * h)
+        for fk in frames:
+            if check_allowed:
+                _or_mask(union_diff, _diff_mask(fk["rgba"], f_pre["rgba"], w, h, thr=diff_thr))
+            _or_mask(motion_diff, _diff_mask(fk["rgba"], f_t1["rgba"], w, h, thr=diff_thr))
+
+        u_px = sum(union_diff) if check_allowed else 0
+        m_px = sum(motion_diff)
+        bad_union = []
+        bad_motion = []
+        if check_allowed:
+            allowed_ba = _load_dilated_mask_png(ent, ("allowed_mask_png", "allowed_mask"), w, h, dil=4)
+            allowed_rects = ent.get("allowed_rects_phys") or []
+            bad_union = find_complement_clusters(
+                union_diff, w, h, allowed_mask_ba=allowed_ba, allowed_rects=allowed_rects, min_area=min_cluster_area
+            )
+        if check_motion:
+            motion_ba = _load_dilated_mask_png(ent, ("motion_mask_png", "motion_mask"), w, h, dil=4)
+            motion_rects = ent.get("motion_rects_phys") or []
+            if motion_ba is not None:
+                bad_motion = find_complement_clusters(
+                    motion_diff, w, h, allowed_mask_ba=motion_ba, allowed_rects=motion_rects, min_area=min_cluster_area
+                )
+
+        ok = (
+            len(bad_union) == 0
+            and len(bad_motion) == 0
+            and ((not require_union_px) or u_px > 0)
+            and ((not require_motion_px) or m_px > 0)
+        )
+        rec = {
+            "passed": bool(ok),
+            "union_changed_px": int(u_px),
+            "motion_changed_px": int(m_px),
+        }
+        if check_allowed:
+            rec["stray_union_clusters"] = bad_union[:5]
+        if check_motion:
+            rec["stray_motion_clusters"] = bad_motion[:5]
+        results[anim_id] = rec
+        return ok
 
     with OreUiHeadlessSession(
         res={"phys_width": 1260, "phys_height": 720, "gui_scale": 2.0},
@@ -400,48 +618,35 @@ def _run_complement_side_effect_gate():
         animations_enabled=True,
         oracle_bg=True,
     ) as hl:
+        from oreui.core._notifications import queue_snackbar, reset_notification_queues
         from oreui.templates.settings_screen import SettingsTemplate
         from oreui.templates.worlds_edit import EditWorldTemplate
-        # 1. Settings_Acc_to_Video_TabSwitch (THE EXACT BUG THE USER CAUGHT — deselected Acc icon MUST have 0 motion!)
+        from verify_closed_loop import _click_pack_tab, _scroll_right_pane
+
+        # 1. Settings_Acc_to_Video_TabSwitch (deselected Acc icon MUST have 0 motion!)
         if "Settings_Acc_to_Video_TabSwitch" in by_id:
-            ent = by_id["Settings_Acc_to_Video_TabSwitch"]
             _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=38)
             hl.session.move_mouse(630.0, 2.0)
             hl.step_frames(1)
             f_pre = _render_no_text_rgba(hl)
-            w, h = int(f_pre["width"]), int(f_pre["height"])
             vid = _find_text(hl, "视频", max_x=200.0)[0]
             vx, vy = hl.logical_to_phys(vid["x"] + vid["w"] * 0.5, vid["y"] + vid["h"] * 0.5)
             hl.click_phys(vx, vy, settle_frames=1)
             hl.session.move_mouse(630.0, 2.0)
             f_t1 = _render_no_text_rgba(hl)
-            union_diff = _diff_mask(f_t1["rgba"], f_pre["rgba"], w, h)
-            motion_diff = bytearray(w * h)
+            frames = []
             for _ in range(10):
-                hl.step_frames(3)  # every 50ms across 500ms!
-                fk = _render_no_text_rgba(hl)
-                _or_mask(union_diff, _diff_mask(fk["rgba"], f_pre["rgba"], w, h))
-                _or_mask(motion_diff, _diff_mask(fk["rgba"], f_t1["rgba"], w, h))
-            allowed_ba, allowed_rects = _load_allowed_mask(ent, w, h)
-            motion_ba = _load_motion_mask(ent, w, h)
-            bad_union = find_complement_clusters(union_diff, w, h, allowed_mask_ba=allowed_ba, allowed_rects=allowed_rects, min_area=16)
-            bad_motion = find_complement_clusters(motion_diff, w, h, allowed_mask_ba=motion_ba, min_area=16) if motion_ba is not None else []
-            ok = (len(bad_union) == 0 and len(bad_motion) == 0)
-            all_ok = all_ok and ok
-            results["Settings_Acc_to_Video_TabSwitch"] = {
-                "passed": ok,
-                "stray_union_clusters": bad_union[:5],
-                "stray_motion_clusters": bad_motion[:5],
-            }
+                hl.step_frames(3)
+                frames.append(_render_no_text_rgba(hl))
+            ok = _eval_mask("Settings_Acc_to_Video_TabSwitch", f_pre, f_t1, frames, check_allowed=True, check_motion=True, require_motion_px=True)
+            all_ok = all_ok and bool(ok)
 
-        # 2. OreSwitch_250ms_on complement anti-side-effect
+        # 2. OreSwitch_250ms_on
         if "OreSwitch_250ms_on" in by_id:
-            ent = by_id["OreSwitch_250ms_on"]
             _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=38)
             hl.session.move_mouse(630.0, 2.0)
             hl.step_frames(1)
             f_pre = _render_no_text_rgba(hl)
-            w, h = int(f_pre["width"]), int(f_pre["height"])
             sws = sorted(
                 hl.find_nodes(
                     lambda n: n.get("type") == "button"
@@ -454,71 +659,85 @@ def _run_complement_side_effect_gate():
             )
             hl.click_phys(*hl.node_center_phys(sws[0]), settle_frames=1)
             hl.session.move_mouse(630.0, 2.0)
-            union_diff = bytearray(w * h)
+            f_t1 = _render_no_text_rgba(hl)
+            frames = []
             for _ in range(7):
                 hl.step_frames(3)
-                fk = _render_no_text_rgba(hl)
-                _or_mask(union_diff, _diff_mask(fk["rgba"], f_pre["rgba"], w, h))
-            allowed_ba, allowed_rects = _load_allowed_mask(ent, w, h)
-            bad = find_complement_clusters(union_diff, w, h, allowed_mask_ba=allowed_ba, allowed_rects=allowed_rects, min_area=16)
-            ok = (len(bad) == 0)
-            all_ok = all_ok and ok
-            results["OreSwitch_250ms_on"] = {"passed": ok, "stray_union_clusters": bad[:5]}
+                frames.append(_render_no_text_rgba(hl))
+            ok = _eval_mask("OreSwitch_250ms_on", f_pre, f_t1, frames, check_allowed=True, check_motion=False)
+            all_ok = all_ok and bool(ok)
 
-        # 3. OreSlider_PC_TrackClick complement anti-side-effect
+        # 3. OreSwitch_250ms_off (scroll Accessibility so an initially-ON switch sits at exact mask y=183 logical / 366 phys!)
+        if "OreSwitch_250ms_off" in by_id:
+            _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=38)
+            _scroll_right_pane(hl, pos_logical=200.0)
+            hl.step_frames(2)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(1)
+            f_pre = _render_no_text_rgba(hl)
+            sws = sorted(
+                hl.find_nodes(
+                    lambda n: n.get("type") == "button"
+                    and _is_effectively_visible(n)
+                    and _node_rect_logical(n)[0] >= 400.0
+                    and 26.0 <= _node_rect_logical(n)[2] <= 34.0
+                    and 14.0 <= _node_rect_logical(n)[3] <= 18.0
+                    and 175.0 <= _node_rect_logical(n)[1] <= 190.0
+                ),
+                key=lambda n: _node_rect_logical(n)[1],
+            )
+            hl.click_phys(*hl.node_center_phys(sws[0]), settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
+            f_t1 = _render_no_text_rgba(hl)
+            frames = []
+            for _ in range(7):
+                hl.step_frames(3)
+                frames.append(_render_no_text_rgba(hl))
+            ok = _eval_mask("OreSwitch_250ms_off", f_pre, f_t1, frames, check_allowed=True, check_motion=False)
+            all_ok = all_ok and bool(ok)
+
+        # 4. OreSlider_PC_TrackClick
         if "OreSlider_PC_TrackClick" in by_id:
-            ent = by_id["OreSlider_PC_TrackClick"]
             _mount(hl, SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             hl.session.move_mouse(630.0, 2.0)
             hl.step_frames(1)
             f_pre = _render_no_text_rgba(hl)
-            w, h = int(f_pre["width"]), int(f_pre["height"])
             sl = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
             gx, gy, gw, gh = _node_rect_logical(sl)
-            tx, ty = hl.logical_to_phys(gx + gw * 0.24, gy + gh * 0.5)
+            tx, ty = hl.logical_to_phys(gx + gw * 0.25, gy + gh * 0.5)
             hl.click_phys(tx, ty, settle_frames=1)
             hl.session.move_mouse(630.0, 2.0)
-            union_diff = bytearray(w * h)
+            f_t1 = _render_no_text_rgba(hl)
+            frames = []
             for _ in range(8):
                 hl.step_frames(3)
-                fk = _render_no_text_rgba(hl)
-                _or_mask(union_diff, _diff_mask(fk["rgba"], f_pre["rgba"], w, h))
-            allowed_ba, allowed_rects = _load_allowed_mask(ent, w, h)
-            bad = find_complement_clusters(union_diff, w, h, allowed_mask_ba=allowed_ba, allowed_rects=allowed_rects, min_area=16)
-            ok = (len(bad) == 0)
-            all_ok = all_ok and ok
-            results["OreSlider_PC_TrackClick"] = {"passed": ok, "stray_union_clusters": bad[:5]}
+                frames.append(_render_no_text_rgba(hl))
+            ok = _eval_mask("OreSlider_PC_TrackClick", f_pre, f_t1, frames, check_allowed=True, check_motion=True)
+            all_ok = all_ok and bool(ok)
 
-        # 4. KeybindCapture_Chevron motion complement anti-side-effect (ONLY the 2 chevrons may move!)
+        # 5. KeybindCapture_Chevron (ONLY the 2 chevrons may move!)
         if "KeybindCapture_Chevron" in by_id:
-            from verify_closed_loop import _scroll_right_pane
-            ent = by_id["KeybindCapture_Chevron"]
             _mount(hl, SettingsTemplate(initialCategory="keyboard-and-mouse", inGame=False), settle_frames=38)
-            _scroll_right_pane(hl, pos_logical=331.0)
+            _scroll_right_pane(hl, pos_logical=332.0)
+            hl.step_frames(1)
+            f_pre = _render_no_text_rgba(hl)
             wh = _find_text(hl, "W", min_x=300.0)[0]
             hl.click_phys(*hl.logical_to_phys(wh["x"] + wh["w"] * 0.5, wh["y"] + wh["h"] * 0.5), settle_frames=2)
             hl.session.move_mouse(630.0, 2.0)
             f_t1 = _render_no_text_rgba(hl)
-            w, h = int(f_t1["width"]), int(f_t1["height"])
-            motion_diff = bytearray(w * h)
+            frames = []
             for _ in range(16):
                 hl.step_frames(6)
-                fk = _render_no_text_rgba(hl)
-                _or_mask(motion_diff, _diff_mask(fk["rgba"], f_t1["rgba"], w, h))
-            motion_ba = _load_motion_mask(ent, w, h)
-            bad_m = find_complement_clusters(motion_diff, w, h, allowed_mask_ba=motion_ba, min_area=16) if motion_ba is not None else []
-            ok = (len(bad_m) == 0)
-            all_ok = all_ok and ok
-            results["KeybindCapture_Chevron"] = {"passed": ok, "stray_motion_clusters": bad_m[:5]}
+                frames.append(_render_no_text_rgba(hl))
+            ok = _eval_mask("KeybindCapture_Chevron", f_pre, f_t1, frames, check_allowed=False, check_motion=True, require_union_px=False, require_motion_px=True)
+            all_ok = all_ok and bool(ok)
 
-        # 5. OreDrawer_275ms_open complement anti-side-effect
-        if "OreDrawer_275ms_open" in by_id:
-            ent = by_id["OreDrawer_275ms_open"]
+        # 6 & 7. OreDrawer_275ms_open & OreDrawer_275ms_close
+        if "OreDrawer_275ms_open" in by_id or "OreDrawer_275ms_close" in by_id:
             _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="general"), settle_frames=38)
             hl.session.move_mouse(630.0, 2.0)
             hl.step_frames(1)
-            f_pre = _render_no_text_rgba(hl)
-            w, h = int(f_pre["width"]), int(f_pre["height"])
+            f_pre_open = _render_no_text_rgba(hl)
             sbtns = hl.find_nodes(
                 lambda n: n.get("type") == "button"
                 and _is_effectively_visible(n)
@@ -528,18 +747,131 @@ def _run_complement_side_effect_gate():
             )
             hl.click_phys(*hl.node_center_phys(sbtns[0]), settle_frames=1)
             hl.session.move_mouse(630.0, 2.0)
-            union_diff = bytearray(w * h)
+            f_t1_open = _render_no_text_rgba(hl)
+            frames_open = []
             for _ in range(7):
                 hl.step_frames(3)
-                fk = _render_no_text_rgba(hl)
-                _or_mask(union_diff, _diff_mask(fk["rgba"], f_pre["rgba"], w, h))
-            allowed_ba, allowed_rects = _load_allowed_mask(ent, w, h)
-            bad = find_complement_clusters(union_diff, w, h, allowed_mask_ba=allowed_ba, allowed_rects=allowed_rects, min_area=16)
-            ok = (len(bad) == 0)
-            all_ok = all_ok and ok
-            results["OreDrawer_275ms_open"] = {"passed": ok, "stray_union_clusters": bad[:5]}
+                frames_open.append(_render_no_text_rgba(hl))
+            if "OreDrawer_275ms_open" in by_id:
+                ok = _eval_mask("OreDrawer_275ms_open", f_pre_open, f_t1_open, frames_open, check_allowed=True, check_motion=True)
+                all_ok = all_ok and bool(ok)
 
-    return {"passed": bool(all_ok and len(results) >= 4), "checked_masks": len(results), "results": results}
+            if "OreDrawer_275ms_close" in by_id:
+                hl.step_frames(18)  # finish drawer 275ms + inner ScrollView 500ms fade
+                hl.session.move_mouse(630.0, 2.0)
+                hl.step_frames(1)
+                f_pre_close = _render_no_text_rgba(hl)
+                hl.click_phys(220.0, 360.0, settle_frames=1)
+                hl.session.move_mouse(630.0, 2.0)
+                f_t1_close = _render_no_text_rgba(hl)
+                frames_close = []
+                for _ in range(8):
+                    hl.step_frames(3)
+                    frames_close.append(_render_no_text_rgba(hl))
+                ok = _eval_mask("OreDrawer_275ms_close", f_pre_close, f_t1_close, frames_close, check_allowed=True, check_motion=True)
+                all_ok = all_ok and bool(ok)
+
+        # 8 & 9. OreSubpageSlide_400ms_Gamma_Forward & OreSubpageSlide_400ms_Gamma_Back
+        if "OreSubpageSlide_400ms_Gamma_Forward" in by_id or "OreSubpageSlide_400ms_Gamma_Back" in by_id:
+            _mount(hl, SettingsTemplate(initialCategory="video", inGame=False), settle_frames=38)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(1)
+            f_pre_gf = _render_no_text_rgba(hl)
+            cal = _find_text(hl, "校准", min_x=200.0)[0]
+            hl.click_phys(*hl.logical_to_phys(cal["x"] + cal["w"] * 0.5, cal["y"] + cal["h"] * 0.5), settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
+            f_t1_gf = _render_no_text_rgba(hl)
+            frames_gf = []
+            for _ in range(10):
+                hl.step_frames(3)
+                frames_gf.append(_render_no_text_rgba(hl))
+            if "OreSubpageSlide_400ms_Gamma_Forward" in by_id:
+                ok = _eval_mask("OreSubpageSlide_400ms_Gamma_Forward", f_pre_gf, f_t1_gf, frames_gf, check_allowed=True, check_motion=True)
+                all_ok = all_ok and bool(ok)
+
+            if "OreSubpageSlide_400ms_Gamma_Back" in by_id:
+                hl.step_frames(10)
+                hl.session.move_mouse(630.0, 2.0)
+                hl.step_frames(1)
+                f_pre_gb = _render_no_text_rgba(hl)
+                conf = _find_text(hl, "确认")[0]
+                hl.click_phys(*hl.logical_to_phys(conf["x"] + conf["w"] * 0.5, conf["y"] + conf["h"] * 0.5), settle_frames=1)
+                hl.session.move_mouse(630.0, 2.0)
+                f_t1_gb = _render_no_text_rgba(hl)
+                frames_gb = []
+                for _ in range(11):
+                    hl.step_frames(3)
+                    frames_gb.append(_render_no_text_rgba(hl))
+                ok = _eval_mask("OreSubpageSlide_400ms_Gamma_Back", f_pre_gb, f_t1_gb, frames_gb, check_allowed=True, check_motion=True)
+                all_ok = all_ok and bool(ok)
+
+        # 10 & 11. ResourcePackRow_Expand & ResourcePackRow_Collapse
+        if "ResourcePackRow_Expand" in by_id or "ResourcePackRow_Collapse" in by_id:
+            _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="resource_packs"), settle_frames=38)
+            _click_pack_tab(hl, 0)
+            hl.step_frames(38)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(1)
+            f_pre_pe = _render_no_text_rgba(hl)
+            hdrs = hl.find_nodes(
+                lambda n: n.get("type") == "button"
+                and _is_effectively_visible(n)
+                and "pack_header__" in (n.get("path") or "")
+            )
+            hx, hy = hl.node_center_phys(hdrs[0])
+            hl.click_phys(hx, hy, settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
+            f_t1_pe = _render_no_text_rgba(hl)
+            frames_pe = []
+            for _ in range(7):
+                hl.step_frames(3)
+                frames_pe.append(_render_no_text_rgba(hl))
+            if "ResourcePackRow_Expand" in by_id:
+                ok = _eval_mask("ResourcePackRow_Expand", f_pre_pe, f_t1_pe, frames_pe, check_allowed=True, check_motion=True)
+                all_ok = all_ok and bool(ok)
+
+            if "ResourcePackRow_Collapse" in by_id:
+                hl.step_frames(8)
+                hl.session.move_mouse(630.0, 2.0)
+                hl.step_frames(1)
+                f_pre_pc = _render_no_text_rgba(hl)
+                hl.click_phys(hx, hy, settle_frames=1)
+                hl.session.move_mouse(630.0, 2.0)
+                f_t1_pc = _render_no_text_rgba(hl)
+                frames_pc = []
+                for _ in range(6):
+                    hl.step_frames(2)
+                    frames_pc.append(_render_no_text_rgba(hl))
+                ok = _eval_mask("ResourcePackRow_Collapse", f_pre_pc, f_t1_pc, frames_pc, check_allowed=True, check_motion=True)
+                all_ok = all_ok and bool(ok)
+
+        # 12. OreSnackbar_Enter_Exit
+        if "OreSnackbar_Enter_Exit" in by_id:
+            reset_notification_queues()
+            _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="advanced"), settle_frames=38)
+            hl.session.move_mouse(630.0, 2.0)
+            hl.step_frames(1)
+            f_pre_sb = _render_no_text_rgba(hl)
+            queue_snackbar("已复制种子: -142857963", duration_ms=250.0)
+            hl.step_frames(1)
+            f_t1_sb = _render_no_text_rgba(hl)
+            frames_sb = []
+            for _ in range(20):
+                hl.step_frames(3)
+                frames_sb.append(_render_no_text_rgba(hl))
+            ok = _eval_mask("OreSnackbar_Enter_Exit", f_pre_sb, f_t1_sb, frames_sb, check_allowed=True, check_motion=True)
+            all_ok = all_ok and bool(ok)
+            reset_notification_queues()
+
+    expected_count = len(by_id)
+    return {
+        "passed": bool(all_ok and len(results) == expected_count and expected_count >= 12),
+        "checked_masks": len(results),
+        "total_manifest_masks": expected_count,
+        "diff_threshold": diff_thr,
+        "min_cluster_area": min_cluster_area,
+        "results": results,
+    }
 
 
 def _run_compact_4x_dynamic_check():
@@ -879,10 +1211,19 @@ def _measure_non_bg_box(frame, bg_rgb, primary_rgb, shadow_rgb, gui_scale=2.0):
 # ---------------------------------------------------------------------------
 
 def run_channel3b_trajectory_v2():
-    """Run manifest completeness, 20+ full-trajectory 60Hz checks, and Mojang toast oracle."""
+    """Run manifest completeness, 26 full-trajectory 60Hz checks, 12/12 masks, 9 steady-state & G3 ROI pixel audit."""
     manifest_res = check_animation_manifest()
     checks = []
     covered_ch3b = set()
+    roi_pixel_audits = {}
+
+    am_manifest_p = os.path.join(_ANIM_MASKS_DIR, "manifest.json")
+    am_by_id = {}
+    if os.path.isfile(_to_unicode_path(am_manifest_p)):
+        am_doc = _load_json(am_manifest_p)
+        for ent in (am_doc.get("animations") or []):
+            if isinstance(ent, dict) and ent.get("anim_id"):
+                am_by_id[ent["anim_id"]] = ent
 
     def _rec(traj_id, ch3b_id, ok, detail):
         covered_ch3b.add(ch3b_id)
@@ -895,6 +1236,18 @@ def run_channel3b_trajectory_v2():
             json.dumps(detail, ensure_ascii=True)[:110],
         ))
 
+    def _rec_roi_audit(audit_id, res):
+        roi_pixel_audits[audit_id] = {
+            "passed": bool(res["passed"]),
+            "checked": int(res["checked"]),
+            "max_mae": float(res["max_mae"]),
+            "mean_mae": float(res["mean_mae"]),
+            "max_mismatch_ratio": float(res["max_mismatch_ratio"]),
+            "mean_mismatch_ratio": float(res["mean_mismatch_ratio"]),
+            "bound_max_mae": float(res["bound_max_mae"]),
+            "frames": res.get("frames") or [],
+        }
+
     with OreUiHeadlessSession(
         res={"phys_width": 1260, "phys_height": 720, "gui_scale": 2.0},
         touch_mode=False,
@@ -903,11 +1256,12 @@ def run_channel3b_trajectory_v2():
     ) as hl:
         import pyreact.layout as layout_mod
         from oreui.components.inputs import OreTextField
+        from oreui.components.overlays import OreSnackbarHost, OreToastHost
         from oreui.components.selection import HardcoreSwitch
         from oreui.core._notifications import queue_snackbar, queue_toast, reset_notification_queues
         from oreui.templates.settings_screen import SettingsTemplate
         from oreui.templates.worlds_edit import EditWorldTemplate
-        from verify_closed_loop import _scroll_right_pane
+        from verify_closed_loop import _click_pack_tab, _scroll_right_pane
 
         lt_cnt = [0]
         orig_lt = layout_mod.layout_tree
@@ -919,11 +1273,11 @@ def run_channel3b_trajectory_v2():
         layout_mod.layout_tree = _cnt_lt
         try:
             hl.push_element = lambda el, settle_frames=6: _mount(hl, el, settle_frames=settle_frames)
-            # --- 1. OreSwitch_250ms (ON & OFF) — real 60Hz thumb X L_inf vs y_ref! ---
+            # --- 1. OreSwitch_250ms (ON & OFF) — real 60Hz thumb X L_inf + full 60Hz ROI pixel audit! ---
             for tid, click_twice in (("OreSwitch_250ms", False), ("OreSwitch_250ms_off", True)):
                 ref = _load_traj(tid)
                 ref_anim_xs = [float(y) for p, y in zip(ref["phases"], ref["y_ref"]) if p in ("pointer_down", "anim", "post_settle")]
-                hl.push_element(SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=35)
+                hl.push_element(SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=38)
                 sws = hl.find_nodes(
                     lambda n: n.get("type") == "button"
                     and _is_effectively_visible(n)
@@ -933,32 +1287,39 @@ def run_channel3b_trajectory_v2():
                 )
                 sws.sort(key=lambda n: _node_rect_logical(n)[1])
                 sw = sws[0]
+                sw_prefix = (sw.get("path") or "") + "/"
                 sx, sy = hl.node_center_phys(sw)
                 if click_twice:
-                    hl.click_phys(sx, sy, settle_frames=20)
+                    hl.click_phys(sx, sy, settle_frames=22)
                 hl.session.move_mouse(630.0, 2.0)
                 hl.step_frames(1)
                 hl.click_phys(sx, sy, settle_frames=1)
+                hl.session.move_mouse(630.0, 2.0)
                 lt_cnt[0] = 0
                 thumb_xs = []
                 py_frames_ms = {}
                 end_x = 0.0 if click_twice else 14.0
                 for fi in range(13):  # strictly mid-animation frames (<233ms, before rerender_on_end!)
-                    th = hl.find_nodes(lambda n: "sw_anim_thumb__" in (n.get("path") or "") and _is_effectively_visible(n))
+                    th = hl.find_nodes(
+                        lambda n: (n.get("path") or "").startswith(sw_prefix)
+                        and "sw_anim_thumb__" in (n.get("path") or "")
+                        and _is_effectively_visible(n)
+                    )
                     thumb_xs.append(round(float((th[0].get("pos") or [end_x, 0.0])[0]), 2) if th else end_x)
-                    if (fi % 3) == 0:
-                        py_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+                    py_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                     hl.step_frames(1)
                 sw_lt = lt_cnt[0]
-                hl.step_frames(5)
-                py_frames_ms[250.0] = _render_no_text_rgba(hl)
+                for fi in range(13, 18):
+                    py_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+                    hl.step_frames(1)
                 thumb_xs.append(end_x)
                 # Compare relative displacement from final resting position (handles Chromium's -1/-2px border-box origin)
                 pyr_dx = [round(v - end_x, 2) for v in thumb_xs]
                 ref_end = float(ref_anim_xs[-1])
                 ref_dx = [round(v - ref_end, 2) for v in ref_anim_xs[:len(pyr_dx)]]
                 linf_sw, _, _, _ = _best_shift_linf(pyr_dx, ref_dx, max_shift=2)
-                kf_cmp = _compare_roi_keyframes_against_ref(ref, py_frames_ms, max_mae=26.0)
+                kf_cmp = _compare_roi_keyframes_against_ref(ref, py_frames_ms, max_mae=16.0)
+                _rec_roi_audit(tid, kf_cmp)
                 ok = (len(set(thumb_xs)) >= 3 and linf_sw <= 1.5 and sw_lt == 0 and kf_cmp["passed"])
                 _rec(tid, "OreSwitch_250ms", ok, {
                     "linf_x_px": linf_sw,
@@ -968,10 +1329,10 @@ def run_channel3b_trajectory_v2():
                     "layout_tree_calls": sw_lt,
                 })
 
-            # --- 2. OreSlider_PC_TrackClick_0msHold (Full 60Hz curve L_inf vs official WAAPI!) ---
+            # --- 2. OreSlider_PC_TrackClick_0msHold (Full 60Hz curve L_inf + ROI pixel audit!) ---
             ref_sl0 = _load_traj("OreSlider_PC_TrackClick_0msHold")
             ref_curve0 = ref_sl0["secondary_metrics"]["anim_curve_samples_pct"]
-            hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=35)
+            hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             sls = hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n))
             sls.sort(key=lambda n: _node_rect_logical(n)[1])
             sl = sls[0]
@@ -979,20 +1340,22 @@ def run_channel3b_trajectory_v2():
             gx, gy, gw, gh = _node_rect_logical(sl)
             tx24, ty24 = hl.logical_to_phys(gx + gw * 0.24, gy + gh * 0.5)
             v_pre = _slider_vis_pct(hl, sl_path)
+            hl.session.move_mouse(630.0, 2.0)
+            sl0_frames_ms = {0.0: _render_no_text_rgba(hl)}
             hl.session.move_mouse(tx24, ty24)
             hl.session.mouse_down(tx24, ty24, button=0)
             v_down = _slider_vis_pct(hl, sl_path)
             hl.session.mouse_up(tx24, ty24, button=0)
+            hl.session.move_mouse(630.0, 2.0)
             # Frame 1 flushes the user's React onChange("24%") text update; all subsequent spring frames MUST have 0 layout_tree!
             hl.step_frames(1)
             lt_cnt[0] = 0
             pyr0 = [v_down, _slider_vis_pct(hl, sl_path)]
-            sl0_frames_ms = {0.0: _render_no_text_rgba(hl)}
+            sl0_frames_ms[round(1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
             for fi in range(len(ref_curve0) - 2):
                 hl.step_frames(1)
                 pyr0.append(_slider_vis_pct(hl, sl_path))
-                if ((fi + 1) % 3) == 0:
-                    sl0_frames_ms[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+                sl0_frames_ms[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
             sl0_lt = lt_cnt[0]
             post0 = []
             for _ in range(8):
@@ -1000,7 +1363,8 @@ def run_channel3b_trajectory_v2():
                 post0.append(_slider_vis_pct(hl, sl_path))
             sl0_frames_ms[300.0] = _render_no_text_rgba(hl)
             linf0, dy_pyr0, dy_ref0, sh0 = _best_shift_linf(pyr0, ref_curve0, max_shift=1)
-            kf0_cmp = _compare_roi_keyframes_against_ref(ref_sl0, sl0_frames_ms, max_mae=26.0)
+            kf0_cmp = _compare_roi_keyframes_against_ref(ref_sl0, sl0_frames_ms, max_mae=6.0)
+            _rec_roi_audit("OreSlider_PC_TrackClick_0msHold", kf0_cmp)
             no_tele0 = abs(v_down - v_pre) <= 2.0
             no_rew0 = (pyr0[1] <= pyr0[0] + 0.5)
             overshoot0 = min(pyr0) < pyr0[-1] - 0.5
@@ -1014,41 +1378,53 @@ def run_channel3b_trajectory_v2():
                 "layout_tree_calls": sl0_lt,
             })
 
-            # --- 3. OreSlider_PC_TrackClick_150msHold (Zero rewind across 150ms hold + release!) ---
+            # --- 3. OreSlider_PC_TrackClick_150msHold (Zero rewind across 150ms hold + release + ROI audit!) ---
             ref_sl150 = _load_traj("OreSlider_PC_TrackClick_150msHold")
-            hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=35)
+            hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             sl = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
             sl_path = sl["path"]
             gx, gy, gw, gh = _node_rect_logical(sl)
             tx24, ty24 = hl.logical_to_phys(gx + gw * 0.24, gy + gh * 0.5)
+            hl.session.move_mouse(630.0, 2.0)
+            sl150_frames_ms = {0.0: _render_no_text_rgba(hl)}
             hl.session.move_mouse(tx24, ty24)
             hl.session.mouse_down(tx24, ty24, button=0)
             v_d150 = _slider_vis_pct(hl, sl_path)
             hl.step_frames(1)  # flush React onChange label commit
             lt_cnt[0] = 0
             pyr150 = [v_d150, _slider_vis_pct(hl, sl_path)]
-            for _ in range(8):  # complete 150ms hold (9 frames total)
+            sl150_frames_ms[round(1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+            for fi in range(8):  # complete 150ms hold (9 frames total)
                 hl.step_frames(1)
                 pyr150.append(_slider_vis_pct(hl, sl_path))
+                sl150_frames_ms[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
             v_before_up = pyr150[-1]
             hl.session.mouse_up(tx24, ty24, button=0)
-            for _ in range(18):
+            hl.session.move_mouse(630.0, 2.0)
+            for fi in range(18):
                 hl.step_frames(1)
                 pyr150.append(_slider_vis_pct(hl, sl_path))
+                if fi < 12:
+                    sl150_frames_ms[round((fi + 10) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
             v_after_up = pyr150[10]
             sl150_lt = lt_cnt[0]
+            sl150_frames_ms[300.0] = _render_no_text_rgba(hl)
             # Compare entire spring curve (0..18) directly against official 300ms spring curve!
             linf150, dy_pyr150, dy_ref150, _ = _best_shift_linf(pyr150[:len(ref_curve0)], ref_curve0, max_shift=1)
+            kf150_cmp = _compare_roi_keyframes_against_ref(ref_sl150, sl150_frames_ms, max_mae=6.0)
+            _rec_roi_audit("OreSlider_PC_TrackClick_150msHold", kf150_cmp)
             no_rew150 = (v_after_up <= v_before_up + 1.5)  # Moving down 100->24; never rewinds upward toward 100!
-            ok150 = (no_rew150 and linf150 <= 3.5 and abs(pyr150[-1] - 24.0) <= 2.0 and sl150_lt == 0)
+            ok150 = (no_rew150 and linf150 <= 3.5 and abs(pyr150[-1] - 24.0) <= 2.0 and sl150_lt == 0 and kf150_cmp["passed"])
             _rec("OreSlider_PC_TrackClick_150msHold", "OreSlider_PC_TrackClick", ok150, {
                 "linf_pct": linf150, "v_before_up": v_before_up, "v_after_up": v_after_up,
-                "no_rewind": no_rew150, "end_pct": pyr150[-1], "layout_tree_calls": sl150_lt,
+                "no_rewind": no_rew150, "end_pct": pyr150[-1],
+                "roi_png_mae": kf150_cmp["max_mae"], "roi_png_checked": kf150_cmp["checked"],
+                "layout_tree_calls": sl150_lt,
             })
 
-            # --- 4. OreSlider_PC_Drag_0ms (0ms linear tracking, zero post-release bounce) ---
+            # --- 4. OreSlider_PC_Drag_0ms (0ms linear tracking, zero post-release bounce + ROI audit!) ---
             ref_drag = _load_traj("OreSlider_PC_Drag_0ms")
-            hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=35)
+            hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             sl = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
             sl_path = sl["path"]
             gx, gy, gw, gh = _node_rect_logical(sl)
@@ -1057,16 +1433,19 @@ def run_channel3b_trajectory_v2():
             hl.session.mouse_down(x99, ymid, button=0)
             hl.step_frames(1)
             lt_cnt[0] = 0
-            drag_steps = [0.97, 0.90, 0.80, 0.70, 0.60, 0.50, 0.40, 0.30]
+            drag_steps = [1.0 - (0.75 * i / 12.0) for i in range(1, 13)]
+            drag_frames_ms = {0.0: _render_no_text_rgba(hl)}
             max_lag = 0.0
-            for frac in drag_steps:
+            for idx_d, frac in enumerate(drag_steps, 1):
                 px, _ = hl.logical_to_phys(gx + gw * frac, gy + gh * 0.5)
                 hl.session.move_mouse(px, ymid)
                 hl.step_frames(1)
                 vp = _slider_vis_pct(hl, sl_path)
                 sp = float(hl.session.context.get_top_screen().GetBaseUIControl(sl_path).asSlider().GetSliderValue()) * 100.0
                 max_lag = max(max_lag, abs(vp - sp))
-            hl.session.mouse_up(*hl.logical_to_phys(gx + gw * 0.30, gy + gh * 0.5), button=0)
+                drag_frames_ms[round(idx_d * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+            hl.session.mouse_up(*hl.logical_to_phys(gx + gw * 0.25, gy + gh * 0.5), button=0)
+            hl.session.move_mouse(630.0, 2.0)
             hl.step_frames(1)
             lt_cnt[0] = 0
             post_drag = []
@@ -1075,71 +1454,101 @@ def run_channel3b_trajectory_v2():
                 post_drag.append(_slider_vis_pct(hl, sl_path))
             drag_lt = lt_cnt[0]
             post_delta = max(post_drag) - min(post_drag)
-            ok_drag = (max_lag <= 3.0 and post_delta <= 1.0 and drag_lt == 0)
+            kf_drag_cmp = _compare_roi_keyframes_against_ref(ref_drag, drag_frames_ms, max_mae=6.0, phases_allowed=("move",))
+            _rec_roi_audit("OreSlider_PC_Drag_0ms", kf_drag_cmp)
+            ok_drag = (max_lag <= 3.0 and post_delta <= 1.0 and drag_lt == 0 and kf_drag_cmp["passed"])
             _rec("OreSlider_PC_Drag_0ms", "OreSlider_PC_Drag_0ms", ok_drag, {
                 "max_lag_pct": round(max_lag, 3), "post_release_delta_pct": round(post_delta, 3),
-                "ref_samples": len(ref_drag["y_ref"]), "layout_tree_calls": drag_lt,
+                "ref_samples": len(ref_drag["y_ref"]),
+                "roi_png_mae": kf_drag_cmp["max_mae"], "roi_png_checked": kf_drag_cmp["checked"],
+                "layout_tree_calls": drag_lt,
             })
 
-            # --- 5. OreSlider_PC_SteppedDrag_ReleaseSnap ---
+            # --- 5. OreSlider_PC_SteppedDrag_ReleaseSnap (+ ROI pixel audit!) ---
             ref_step = _load_traj("OreSlider_PC_SteppedDrag_ReleaseSnap")
-            hl.push_element(SettingsTemplate(initialCategory="touch", inGame=False), settle_frames=35)
+            hl.push_element(SettingsTemplate(initialCategory="touch", inGame=False), settle_frames=38)
             tsls = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])
             step_sl = tsls[1]
             sp_path = step_sl["path"]
             sgx, sgy, sgw, sgh = _node_rect_logical(step_sl)
-            stx, sty = hl.logical_to_phys(sgx + sgw * 0.80, sgy + sgh * 0.5)
+            stx, sty = hl.logical_to_phys(sgx + sgw * 0.746, sgy + sgh * 0.5)
             hl.session.move_mouse(stx, sty)
             hl.session.mouse_down(stx, sty, button=0)
             v_st0 = _slider_vis_pct(hl, sp_path)
             hl.session.mouse_up(stx, sty, button=0)
+            hl.session.move_mouse(630.0, 2.0)
             hl.step_frames(1)  # flush React onChange label commit
             lt_cnt[0] = 0
             step_traj = [v_st0, _slider_vis_pct(hl, sp_path)]
-            for _ in range(19):
+            step_frames_ms = {0.0: _render_no_text_rgba(hl)}
+            for fi in range(19):
                 hl.step_frames(1)
                 step_traj.append(_slider_vis_pct(hl, sp_path))
+                step_frames_ms[round((fi + 1) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
             step_lt = lt_cnt[0]
             step_overshoot = max(step_traj) > step_traj[-1] + 0.5
-            ok_step = (len(set(step_traj)) >= 6 and step_overshoot and step_lt == 0)
+            kf_step_cmp = _compare_roi_keyframes_against_ref(ref_step, step_frames_ms, max_mae=10.0)
+            _rec_roi_audit("OreSlider_PC_SteppedDrag_ReleaseSnap", kf_step_cmp)
+            ok_step = (len(set(step_traj)) >= 6 and step_overshoot and step_lt == 0 and kf_step_cmp["passed"])
             _rec("OreSlider_PC_SteppedDrag_ReleaseSnap", "OreSlider_PC_TrackClick", ok_step, {
                 "start_pct": step_traj[0], "peak_pct": max(step_traj), "end_pct": step_traj[-1],
-                "overshoot": step_overshoot, "layout_tree_calls": step_lt,
+                "overshoot": step_overshoot,
+                "roi_png_mae": kf_step_cmp["max_mae"], "roi_png_checked": kf_step_cmp["checked"],
+                "layout_tree_calls": step_lt,
             })
 
-            # --- 6. OreSlider_MidAnim_Interrupt_Redirect ---
+            # --- 6. OreSlider_MidAnim_Interrupt_Redirect (Leg1 + Leg2 ROI pixel audit!) ---
             ref_int = _load_traj("OreSlider_MidAnim_Interrupt_Redirect")
-            hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=35)
+            hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             sl = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
             sl_path = sl["path"]
             gx, gy, gw, gh = _node_rect_logical(sl)
             x20, ymid = hl.logical_to_phys(gx + gw * 0.20, gy + gh * 0.5)
             x75, _ = hl.logical_to_phys(gx + gw * 0.75, gy + gh * 0.5)
+            hl.session.move_mouse(630.0, 2.0)
+            leg1_frames_ms = {0.0: _render_no_text_rgba(hl)}
             hl.click_phys(x20, ymid, settle_frames=1)
-            hl.step_frames(6)  # ~116.7ms mid-flight!
+            hl.session.move_mouse(630.0, 2.0)
+            leg1_frames_ms[round(1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+            for fi in range(6):  # ~116.7ms mid-flight!
+                hl.step_frames(1)
+                leg1_frames_ms[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
             v_mid = _slider_vis_pct(hl, sl_path)
+            leg2_frames_ms = {0.0: _render_no_text_rgba(hl)}
             hl.session.move_mouse(x75, ymid)
             hl.session.mouse_down(x75, ymid, button=0)
             v_redir0 = _slider_vis_pct(hl, sl_path)
             hl.session.mouse_up(x75, ymid, button=0)
+            hl.session.move_mouse(630.0, 2.0)
             hl.step_frames(1)  # flush React onChange label commit
             lt_cnt[0] = 0
             redir_curve = [v_redir0, _slider_vis_pct(hl, sl_path)]
-            for _ in range(19):
+            leg2_frames_ms[round(1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+            for fi in range(19):
                 hl.step_frames(1)
                 redir_curve.append(_slider_vis_pct(hl, sl_path))
+                leg2_frames_ms[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
             int_lt = lt_cnt[0]
+            leg1_kfs = [kf for kf in (ref_int.get("keyframes_png") or []) if "leg1_" in (kf.get("png") or "")]
+            leg2_kfs = [kf for kf in (ref_int.get("keyframes_png") or []) if "leg2_" in (kf.get("png") or "") or kf.get("phase") == "post_settle"]
+            kf_int_cmp = _merge_roi_audits([
+                _compare_roi_keyframes_against_ref(ref_int, leg1_frames_ms, max_mae=10.0, keyframes_override=leg1_kfs),
+                _compare_roi_keyframes_against_ref(ref_int, leg2_frames_ms, max_mae=10.0, keyframes_override=leg2_kfs),
+            ], max_mae=10.0)
+            _rec_roi_audit("OreSlider_MidAnim_Interrupt_Redirect", kf_int_cmp)
             jump_pct = abs(v_redir0 - v_mid)
-            ok_int = (20.0 <= v_mid <= 65.0 and jump_pct <= 2.0 and max(redir_curve) > 75.5 and abs(redir_curve[-1] - 75.0) <= 2.0 and int_lt == 0)
+            ok_int = (20.0 <= v_mid <= 65.0 and jump_pct <= 2.0 and max(redir_curve) > 75.5 and abs(redir_curve[-1] - 75.0) <= 2.0 and int_lt == 0 and kf_int_cmp["passed"])
             _rec("OreSlider_MidAnim_Interrupt_Redirect", "OreSlider_PC_TrackClick", ok_int, {
                 "v_mid_pct": v_mid, "interrupt_jump_pct": round(jump_pct, 3),
-                "peak_pct": max(redir_curve), "end_pct": redir_curve[-1], "layout_tree_calls": int_lt,
+                "peak_pct": max(redir_curve), "end_pct": redir_curve[-1],
+                "roi_png_mae": kf_int_cmp["max_mae"], "roi_png_checked": kf_int_cmp["checked"],
+                "layout_tree_calls": int_lt,
             })
 
-            # --- 7. OreDrawer_275ms_open & close (Full 60Hz X trajectory L_inf vs Chromium!) ---
+            # --- 7. OreDrawer_275ms_open & close (Full 60Hz X trajectory L_inf + ROI pixel audit!) ---
             ref_do = _load_traj("OreDrawer_275ms_open")
             ref_dc = _load_traj("OreDrawer_275ms_close")
-            hl.push_element(EditWorldTemplate(worldId="world-2", initialTab="general"), settle_frames=10)
+            hl.push_element(EditWorldTemplate(worldId="world-2", initialTab="general"), settle_frames=38)
             sbtns = hl.find_nodes(
                 lambda n: n.get("type") == "button"
                 and _is_effectively_visible(n)
@@ -1149,6 +1558,7 @@ def run_channel3b_trajectory_v2():
             )
             sx, sy = hl.node_center_phys(sbtns[0])
             hl.click_phys(sx, sy, settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
             lt_cnt[0] = 0
             dr_open = []
             do_frames_ms = {}
@@ -1156,18 +1566,19 @@ def run_channel3b_trajectory_v2():
                 dboxes = hl.find_nodes(lambda n: "drawer_box_anim__" in (n.get("path") or ""))
                 if dboxes:
                     dr_open.append(round(_node_rect_logical(dboxes[0])[0], 2))
-                if (fi % 3) == 0:
-                    do_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+                do_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                 hl.step_frames(1)
             do_lt = lt_cnt[0]
-            hl.step_frames(5)
-            do_frames_ms[275.0] = _render_no_text_rgba(hl)
+            for fi in range(15, 20):
+                do_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+                hl.step_frames(1)
             dboxes_end = hl.find_nodes(lambda n: "drawer_box_anim__" in (n.get("path") or ""))
             if dboxes_end:
                 dr_open.append(round(_node_rect_logical(dboxes_end[0])[0], 2))
             ref_do_anim = [y for p, y in zip(ref_do["phases"], ref_do["y_ref"]) if p in ("anim", "post_settle")][:len(dr_open)]
             linf_do, dy_do, dy_ref_do, _ = _best_shift_linf(dr_open, ref_do_anim, max_shift=2, scale_norm=True)
-            kf_do_cmp = _compare_roi_keyframes_against_ref(ref_do, do_frames_ms, max_mae=28.0)
+            kf_do_cmp = _compare_roi_keyframes_against_ref(ref_do, do_frames_ms, max_mae=14.0)
+            _rec_roi_audit("OreDrawer_275ms_open", kf_do_cmp)
             ok_do = (len(set(dr_open)) >= 6 and linf_do <= 0.12 and do_lt == 0 and kf_do_cmp["passed"])
             _rec("OreDrawer_275ms_open", "OreDrawer_275ms_open", ok_do, {
                 "norm_linf": linf_do, "start_x": dr_open[0] if dr_open else None,
@@ -1176,93 +1587,127 @@ def run_channel3b_trajectory_v2():
                 "layout_tree_calls": do_lt,
             })
 
-            # Close via scrim click at left side (100, 360 phys)
-            hl.click_phys(100.0, 360.0, settle_frames=1)
+            # Close via scrim click at left side (220, 360 phys) after inner drawer ScrollView fade settles
+            hl.step_frames(18)
+            hl.click_phys(220.0, 360.0, settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
             lt_cnt[0] = 0
             dr_close = []
-            for _ in range(15):  # pure mid-animation frames (<275ms)
+            dc_frames_ms = {}
+            for fi in range(15):  # pure mid-animation frames (<275ms)
                 dboxes = hl.find_nodes(lambda n: "drawer_box_anim__" in (n.get("path") or ""))
                 if dboxes:
                     dr_close.append(round(_node_rect_logical(dboxes[0])[0], 2))
+                dc_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                 hl.step_frames(1)
             dc_lt = lt_cnt[0]
-            hl.step_frames(5)
+            for fi in range(15, 20):
+                dc_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+                hl.step_frames(1)
             ref_dc_anim = [y for p, y in zip(ref_dc["phases"], ref_dc["y_ref"]) if p in ("anim", "post_settle")][:len(dr_close)]
             linf_dc, _, _, _ = _best_shift_linf(dr_close, ref_dc_anim, max_shift=2, scale_norm=True)
-            ok_dc = (len(set(dr_close)) >= 6 and linf_dc <= 0.15 and dc_lt == 0)
+            kf_dc_cmp = _compare_roi_keyframes_against_ref(ref_dc, dc_frames_ms, max_mae=14.0)
+            _rec_roi_audit("OreDrawer_275ms_close", kf_dc_cmp)
+            ok_dc = (len(set(dr_close)) >= 6 and linf_dc <= 0.15 and dc_lt == 0 and kf_dc_cmp["passed"])
             _rec("OreDrawer_275ms_close", "OreDrawer_275ms_close", ok_dc, {
                 "norm_linf": linf_dc, "start_x": dr_close[0] if dr_close else None,
-                "end_x": dr_close[-1] if dr_close else None, "layout_tree_calls": dc_lt,
+                "end_x": dr_close[-1] if dr_close else None,
+                "roi_png_mae": kf_dc_cmp["max_mae"], "roi_png_checked": kf_dc_cmp["checked"],
+                "layout_tree_calls": dc_lt,
             })
 
-            # --- 8. ResourcePackRow_225ms_expand & 100ms_collapse (real 60Hz norm L_inf vs y_ref!) ---
-            from verify_closed_loop import _click_pack_tab
+            # --- 8. ResourcePackRow_225ms_expand & 100ms_collapse (real 60Hz norm L_inf + ROI pixel audit!) ---
             ref_pe = _load_traj("ResourcePackRow_225ms_expand")
             ref_pc = _load_traj("ResourcePackRow_100ms_collapse")
             ref_pe_anim = [float(y) for p, y in zip(ref_pe["phases"], ref_pe["y_ref"]) if p in ("anim", "post_settle")]
             ref_pc_anim = [float(y) for p, y in zip(ref_pc["phases"], ref_pc["y_ref"]) if p in ("pointer_down", "anim", "post_settle")]
             hl.push_element(EditWorldTemplate(worldId="world-2", initialTab="resource_packs"), settle_frames=38)
             _click_pack_tab(hl, 0)
+            hl.step_frames(36)
             hdrs = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "pack_header__" in (n.get("path") or ""))
             hx, hy = hl.node_center_phys(hdrs[0])
             hl.click_phys(hx, hy, settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
             pe_hs = []
-            for _ in range(16):
+            pe_frames_ms = {}
+            for fi in range(18):
                 clips = hl.find_nodes(lambda n: "pack_details_anim__" in (n.get("path") or "") and _is_effectively_visible(n))
-                pe_hs.append(round(_node_rect_logical(clips[0])[3], 2) if clips else 0.0)
+                if fi < 16:
+                    pe_hs.append(round(_node_rect_logical(clips[0])[3], 2) if clips else 0.0)
+                pe_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                 hl.step_frames(1)
             pe_overshoot = (max(pe_hs) > pe_hs[-1] + 0.3) if pe_hs else False
             linf_pe, _, _, _ = _best_shift_linf(pe_hs, ref_pe_anim[:len(pe_hs)], max_shift=2, scale_norm=True)
-            ok_pe = (len(set(pe_hs)) >= 5 and pe_overshoot and linf_pe <= 0.16)
+            kf_pe_cmp = _compare_roi_keyframes_against_ref(ref_pe, pe_frames_ms, max_mae=10.0)
+            _rec_roi_audit("ResourcePackRow_225ms_expand", kf_pe_cmp)
+            ok_pe = (len(set(pe_hs)) >= 5 and pe_overshoot and linf_pe <= 0.16 and kf_pe_cmp["passed"])
             _rec("ResourcePackRow_225ms_expand", "ResourcePackRow_225ms_expand", ok_pe, {
                 "norm_linf": linf_pe, "peak_h": max(pe_hs), "end_h": pe_hs[-1], "overshoot": pe_overshoot,
+                "roi_png_mae": kf_pe_cmp["max_mae"], "roi_png_checked": kf_pe_cmp["checked"],
             })
 
+            hl.step_frames(6)
             hl.click_phys(hx, hy, settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
             pc_hs = []
-            for _ in range(8):
+            pc_frames_ms = {}
+            for fi in range(10):
                 clips = hl.find_nodes(lambda n: "pack_details_anim__" in (n.get("path") or "") and _is_effectively_visible(n))
-                pc_hs.append(round(_node_rect_logical(clips[0])[3], 2) if clips else 0.0)
+                if fi < 8:
+                    pc_hs.append(round(_node_rect_logical(clips[0])[3], 2) if clips else 0.0)
+                pc_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                 hl.step_frames(1)
             linf_pc, _, _, _ = _best_shift_linf(pc_hs, ref_pc_anim[:len(pc_hs)], max_shift=2, scale_norm=True)
-            ok_pc = (len(set(pc_hs)) >= 3 and pc_hs[-1] <= 0.5 and linf_pc <= 0.18)
+            kf_pc_cmp = _compare_roi_keyframes_against_ref(ref_pc, pc_frames_ms, max_mae=12.0)
+            _rec_roi_audit("ResourcePackRow_100ms_collapse", kf_pc_cmp)
+            ok_pc = (len(set(pc_hs)) >= 3 and pc_hs[-1] <= 0.5 and linf_pc <= 0.18 and kf_pc_cmp["passed"])
             _rec("ResourcePackRow_100ms_collapse", "ResourcePackRow_100ms_collapse", ok_pc, {
-                "norm_linf": linf_pc, "start_h": pc_hs[0], "end_h": pc_hs[-1], "distinct_h": len(set(pc_hs)), "curve": pc_hs,
+                "norm_linf": linf_pc, "start_h": pc_hs[0], "end_h": pc_hs[-1], "distinct_h": len(set(pc_hs)),
+                "roi_png_mae": kf_pc_cmp["max_mae"], "roi_png_checked": kf_pc_cmp["checked"], "curve": pc_hs,
             })
 
-            # --- 9. ScrollView_FirstVisit_500ms_FadeIn (1st visit curve vs ease-out ref + 2nd visit no-replay!) ---
+            # --- 9. ScrollView_FirstVisit_500ms_FadeIn (1st visit curve + ROI audit + 2nd visit no-replay!) ---
             ref_fv = _load_traj("ScrollView_FirstVisit_500ms_FadeIn")
             ref_fv_anim = [y for p, y in zip(ref_fv["phases"], ref_fv["y_ref"]) if p in ("anim", "post_settle")]
-            hl.push_element(SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=35)
+            hl.push_element(SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=38)
             vid = _find_text(hl, "视频", max_x=200.0)[0]
             aud = _find_text(hl, "音频", max_x=200.0)[0]
             vxy = hl.logical_to_phys(vid["x"] + vid["w"] * 0.5, vid["y"] + vid["h"] * 0.5)
             axy = hl.logical_to_phys(aud["x"] + aud["w"] * 0.5, aud["y"] + aud["h"] * 0.5)
             hl.click_phys(vxy[0], vxy[1], settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
             lt_cnt[0] = 0
             eff_alphas = []
+            fv_frames_ms = {}
             veil_path = None
-            for _ in range(32):
+            for fi in range(34):
                 veils = hl.find_nodes(lambda n: "ore_cached_page_video__" in (n.get("path") or "") and "sv_fade_veil__" in (n.get("path") or ""))
                 if veils:
                     veil_path = veils[0]["path"]
-                    eff_alphas.append(round(1.0 - (_ctrl_alpha(hl, veil_path) or 0.0), 4))
+                    if fi < 32:
+                        eff_alphas.append(round(1.0 - (_ctrl_alpha(hl, veil_path) or 0.0), 4))
+                if (fi % 2) == 0:
+                    fv_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                 hl.step_frames(1)
             fv_lt = lt_cnt[0]
             linf_fv, _, _, _ = _best_shift_linf(eff_alphas, ref_fv_anim, max_shift=2)
+            kf_fv_cmp = _compare_roi_keyframes_against_ref(ref_fv, fv_frames_ms, max_mae=35.0)
+            _rec_roi_audit("ScrollView_FirstVisit_500ms_FadeIn", kf_fv_cmp)
             hl.click_phys(axy[0], axy[1], settle_frames=5)
             hl.click_phys(vxy[0], vxy[1], settle_frames=1)
             a_2nd = round(1.0 - (_ctrl_alpha(hl, veil_path) or 0.0), 4)
-            ok_fv = (linf_fv <= 0.08 and a_2nd >= 0.99 and fv_lt == 0)
+            ok_fv = (linf_fv <= 0.08 and a_2nd >= 0.99 and fv_lt == 0 and kf_fv_cmp["passed"])
             _rec("ScrollView_FirstVisit_500ms_FadeIn", "ScrollView_FirstVisit_500ms_FadeIn", ok_fv, {
                 "linf_alpha": linf_fv, "visit1_start": eff_alphas[0], "visit1_end": eff_alphas[-1],
-                "visit2_alpha": a_2nd, "layout_tree_calls": fv_lt,
+                "visit2_alpha": a_2nd,
+                "roi_png_mae": kf_fv_cmp["max_mae"], "roi_png_checked": kf_fv_cmp["checked"],
+                "layout_tree_calls": fv_lt,
             })
 
             # --- 10. OreHighlightIcon_500ms_steps8 + OreHighlightIcon_Deselect_ZeroGlint! ---
             ref_gl = _load_traj("OreHighlightIcon_500ms_steps8")
             ref_gl_anim = [float(y) for p, y in zip(ref_gl["phases"], ref_gl["y_ref"]) if p in ("anim", "post_settle")]
-            hl.push_element(SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=35)
+            hl.push_element(SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=38)
             acc_lbl = _find_text(hl, "可访问性", max_x=200.0)[0]
             vid = _find_text(hl, "视频", max_x=200.0)[0]
             acc_icon_roi = (4.0, max(0.0, acc_lbl["y"] - 4.0), 22.0, 22.0)
@@ -1275,6 +1720,7 @@ def run_channel3b_trajectory_v2():
                 return orig_set_uv(screen_id, path, u, v)
 
             hl.session.bridge.set_sprite_uv = _spy_set_uv
+            gl_frames_ms = {}
             try:
                 hl.click_phys(*hl.logical_to_phys(vid["x"] + vid["w"] * 0.5, vid["y"] + vid["h"] * 0.5), settle_frames=1)
                 hl.session.move_mouse(630.0, 2.0)
@@ -1285,29 +1731,36 @@ def run_channel3b_trajectory_v2():
                 max_simultaneous_glints = 0
                 acc_glint_leaks = 0
                 acc_roi_changes = 0
-                for _ in range(30):
+                for fi in range(32):
                     gs = hl.find_nodes(lambda n: "icon-highlight-spritesheet" in str(n.get("texture") or "") and _is_effectively_visible(n))
                     if len(gs) > max_simultaneous_glints:
                         max_simultaneous_glints = len(gs)
                     for gn in gs:
                         if _node_rect_logical(gn)[1] < acc_lbl["y"] + 16.0:
                             acc_glint_leaks += 1
-                    if gs:
-                        glint_pcts.append(round(100.0 * last_glint_u[0] / 192.0, 2))
-                    else:
-                        glint_pcts.append(100.0)
-                    vid_hashes.add(_crop_hash(hl, vid_icon_roi))
-                    if _crop_hash(hl, acc_icon_roi) != acc_hash_t1:
-                        acc_roi_changes += 1
+                    if fi < 30:
+                        if gs:
+                            glint_pcts.append(round(100.0 * last_glint_u[0] / 192.0, 2))
+                        else:
+                            glint_pcts.append(100.0)
+                        vid_hashes.add(_crop_hash(hl, vid_icon_roi))
+                        if _crop_hash(hl, acc_icon_roi) != acc_hash_t1:
+                            acc_roi_changes += 1
+                    if (fi % 2) == 0:
+                        gl_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                     hl.step_frames(1)
                 gl_lt = lt_cnt[0]
             finally:
                 hl.session.bridge.set_sprite_uv = orig_set_uv
             linf_gl, _, _, _ = _best_shift_linf(glint_pcts, ref_gl_anim[:len(glint_pcts)], max_shift=2)
-            ok_gl = (len(set(glint_pcts)) >= 5 and len(vid_hashes) >= 5 and linf_gl <= 15.0 and gl_lt == 0)
+            kf_gl_cmp = _compare_roi_keyframes_against_ref(ref_gl, gl_frames_ms, max_mae=2.0)
+            _rec_roi_audit("OreHighlightIcon_500ms_steps8", kf_gl_cmp)
+            ok_gl = (len(set(glint_pcts)) >= 5 and len(vid_hashes) >= 5 and linf_gl <= 15.0 and gl_lt == 0 and kf_gl_cmp["passed"])
             _rec("OreHighlightIcon_500ms_steps8", "OreHighlightIcon_500ms_steps8", ok_gl, {
                 "linf_pct": linf_gl, "distinct_steps": len(set(glint_pcts)),
-                "distinct_vid_crops": len(vid_hashes), "layout_tree_calls": gl_lt,
+                "distinct_vid_crops": len(vid_hashes),
+                "roi_png_mae": kf_gl_cmp["max_mae"], "roi_png_checked": kf_gl_cmp["checked"],
+                "layout_tree_calls": gl_lt,
             })
             ok_desel = (max_simultaneous_glints <= 1 and acc_glint_leaks == 0 and acc_roi_changes == 0)
             _rec("OreHighlightIcon_Deselect_ZeroGlint", "OreHighlightIcon_500ms_steps8", ok_desel, {
@@ -1316,29 +1769,40 @@ def run_channel3b_trajectory_v2():
                 "acc_roi_mid_changes": acc_roi_changes,
             })
 
-            # --- 11. OreSubpageSlide_400ms_Gamma (Forward & Paired Back!) ---
+            # --- 11. OreSubpageSlide_400ms_Gamma (Forward & Paired Back + ROI pixel audit!) ---
             ref_gm = _load_traj("OreSubpageSlide_400ms_Gamma")
             ref_gm_anim = [y for p, y in zip(ref_gm["phases"], ref_gm["y_ref"]) if p in ("anim", "post_settle")]
-            hl.push_element(SettingsTemplate(initialCategory="video", inGame=False), settle_frames=35)
+            hl.push_element(SettingsTemplate(initialCategory="video", inGame=False), settle_frames=38)
             cal = _find_text(hl, "校准", min_x=200.0)[0]
             hl.click_phys(*hl.logical_to_phys(cal["x"] + cal["w"] * 0.5, cal["y"] + cal["h"] * 0.5), settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
             lt_cnt[0] = 0
             gm_xs = []
-            for _ in range(22):  # pure mid-animation frames (<400ms)
+            gm_frames_ms = {}
+            for fi in range(22):  # pure mid-animation frames (<400ms)
                 gms = hl.find_nodes(lambda n: "gamma_slide_wrap__" in (n.get("path") or ""))
                 if gms:
                     gm_xs.append(round(_node_rect_logical(gms[0])[0], 2))
+                if (fi % 2) == 0:
+                    gm_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                 hl.step_frames(1)
             gm_lt = lt_cnt[0]
-            hl.step_frames(6)
+            for fi in range(22, 28):
+                if (fi % 2) == 0:
+                    gm_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+                hl.step_frames(1)
             gms_end = hl.find_nodes(lambda n: "gamma_slide_wrap__" in (n.get("path") or ""))
             if gms_end:
                 gm_xs.append(round(_node_rect_logical(gms_end[0])[0], 2))
             linf_gm, _, _, _ = _best_shift_linf(gm_xs, ref_gm_anim, max_shift=2, scale_norm=True)
-            ok_gm = (len(set(gm_xs)) >= 8 and linf_gm <= 0.12 and gm_lt == 0)
+            kf_gm_cmp = _compare_roi_keyframes_against_ref(ref_gm, gm_frames_ms, max_mae=28.0)
+            _rec_roi_audit("OreSubpageSlide_400ms_Gamma", kf_gm_cmp)
+            ok_gm = (len(set(gm_xs)) >= 8 and linf_gm <= 0.12 and gm_lt == 0 and kf_gm_cmp["passed"])
             _rec("OreSubpageSlide_400ms_Gamma", "OreSubpageSlide_400ms_Gamma", ok_gm, {
                 "norm_linf": linf_gm, "start_x": gm_xs[0] if gm_xs else None,
-                "end_x": gm_xs[-1] if gm_xs else None, "layout_tree_calls": gm_lt,
+                "end_x": gm_xs[-1] if gm_xs else None,
+                "roi_png_mae": kf_gm_cmp["max_mae"], "roi_png_checked": kf_gm_cmp["checked"],
+                "layout_tree_calls": gm_lt,
             })
 
             # Paired reverse: Click "确认" on Gamma subpage -> slides out 0 -> +630 with 0 layout_tree!
@@ -1346,23 +1810,48 @@ def run_channel3b_trajectory_v2():
             assert confirm_lbls, "Missing 确认 button on Gamma subpage"
             c0 = confirm_lbls[0]
             hl.click_phys(*hl.logical_to_phys(c0["x"] + c0["w"] * 0.5, c0["y"] + c0["h"] * 0.5), settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
             lt_cnt[0] = 0
             gm_back_xs = []
-            for _ in range(22):
+            gmb_frames_ms = {}
+            for fi in range(22):
                 gms = hl.find_nodes(lambda n: "gamma_slide_wrap__" in (n.get("path") or ""))
                 if gms:
                     gm_back_xs.append(round(_node_rect_logical(gms[0])[0], 2))
+                if (fi % 2) == 0:
+                    gmb_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                 hl.step_frames(1)
             gmb_lt = lt_cnt[0]
-            hl.step_frames(8)
+            for fi in range(22, 31):
+                if (fi % 2) == 0:
+                    gmb_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+                hl.step_frames(1)
             gm_unmounted = len(hl.find_nodes(lambda n: "gamma_slide_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))) == 0
             # Both forward (630->0) and back (0->630) use identical ease-out easing; scale_norm maps both to [0..1]!
             linf_gmb, _, _, _ = _best_shift_linf(gm_back_xs, ref_gm_anim[:len(gm_back_xs)], max_shift=2, scale_norm=True)
-            ok_gmb = (len(set(gm_back_xs)) >= 8 and linf_gmb <= 0.14 and gm_unmounted and gmb_lt == 0)
-            _rec("OreSubpageSlide_400ms_Gamma_Back", "OreSubpageSlide_400ms_Gamma", ok_gmb, {
+            gb_ent = am_by_id.get("OreSubpageSlide_400ms_Gamma_Back")
+            kf_gmb_cmp = None
+            if gb_ent and gb_ent.get("samples"):
+                gb_kfs = [{"phase": "anim", "anim_t_ms": s["t_ms"], "png": s["png"]} for s in gb_ent["samples"]]
+                kf_gmb_cmp = _compare_roi_keyframes_against_ref(
+                    None, gmb_frames_ms, max_mae=28.0, keyframes_override=gb_kfs, roi_override=[0, 0, 1260, 720]
+                )
+                _rec_roi_audit("OreSubpageSlide_400ms_Gamma_Back", kf_gmb_cmp)
+            ok_gmb = (
+                len(set(gm_back_xs)) >= 8
+                and linf_gmb <= 0.14
+                and gm_unmounted
+                and gmb_lt == 0
+                and (kf_gmb_cmp is None or kf_gmb_cmp["passed"])
+            )
+            gmb_det = {
                 "norm_linf": linf_gmb, "start_x": gm_back_xs[0] if gm_back_xs else None,
                 "end_x": gm_back_xs[-1] if gm_back_xs else None, "unmounted": gm_unmounted, "layout_tree_calls": gmb_lt,
-            })
+            }
+            if kf_gmb_cmp is not None:
+                gmb_det["roi_png_mae"] = kf_gmb_cmp["max_mae"]
+                gmb_det["roi_png_checked"] = kf_gmb_cmp["checked"]
+            _rec("OreSubpageSlide_400ms_Gamma_Back", "OreSubpageSlide_400ms_Gamma", ok_gmb, gmb_det)
 
             # --- 12. OreTextField_200ms_shake (real 60Hz dx L_inf vs y_ref!) ---
             ref_sh = _load_traj("OreTextField_200ms_shake")
@@ -1441,25 +1930,34 @@ def run_channel3b_trajectory_v2():
                 "clean_unmount": len(rem_hc) == 0, "layout_tree_calls": hc_mid_lt,
             })
 
-            # --- 14. KeybindCapture_Chevron_Anim (real 60Hz lx L_inf vs y_ref!) ---
+            # --- 14. KeybindCapture_Chevron_Anim (real 60Hz lx L_inf + ROI pixel audit!) ---
             ref_kb = _load_traj("KeybindCapture_Chevron_Anim")
             ref_kb_anim = [float(y) for p, y in zip(ref_kb["phases"], ref_kb["y_ref"]) if p in ("pointer_down", "anim", "post_settle")]
-            hl.push_element(SettingsTemplate(initialCategory="keyboard-and-mouse", inGame=False), settle_frames=35)
-            _scroll_right_pane(hl, pos_logical=331.0)
+            hl.push_element(SettingsTemplate(initialCategory="keyboard-and-mouse", inGame=False), settle_frames=38)
+            _scroll_right_pane(hl, pos_logical=332.0)
             wh = _find_text(hl, "W", min_x=300.0)[0]
             hl.click_phys(*hl.logical_to_phys(wh["x"] + wh["w"] * 0.5, wh["y"] + wh["h"] * 0.5), settle_frames=1)
+            hl.session.move_mouse(630.0, 2.0)
             lt_cnt[0] = 0
             kb_l = []
-            for _ in range(96):
-                cl = hl.find_nodes(lambda n: "kb_chev_l__" in (n.get("path") or "") and _is_effectively_visible(n))
-                if cl:
-                    kb_l.append(round(float((cl[0].get("pos") or [0.0, 0.0])[0]), 2))
+            kb_frames_ms = {}
+            for fi in range(125):
+                if fi < 96:
+                    cl = hl.find_nodes(lambda n: "kb_chev_l__" in (n.get("path") or "") and _is_effectively_visible(n))
+                    if cl:
+                        kb_l.append(round(float((cl[0].get("pos") or [0.0, 0.0])[0]), 2))
+                if (fi % 3) == 0:
+                    kb_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                 hl.step_frames(1)
             kb_lt = lt_cnt[0]
             linf_kb, _, _, _ = _best_shift_linf(kb_l, ref_kb_anim[:len(kb_l)], max_shift=3)
-            ok_kb = (sorted(set(kb_l)) == [-1.5, 1.0] and linf_kb <= 0.1 and kb_lt == 0)
+            kf_kb_cmp = _compare_roi_keyframes_against_ref(ref_kb, kb_frames_ms, max_mae=3.0, phase_window_ms=55.0)
+            _rec_roi_audit("KeybindCapture_Chevron_Anim", kf_kb_cmp)
+            ok_kb = (sorted(set(kb_l)) == [-1.5, 1.0] and linf_kb <= 0.1 and kb_lt == 0 and kf_kb_cmp["passed"])
             _rec("KeybindCapture_Chevron_Anim", "KeybindCapture_Chevron_Anim", ok_kb, {
-                "linf_lx_px": linf_kb, "unique_dx": sorted(set(kb_l)), "layout_tree_calls": kb_lt,
+                "linf_lx_px": linf_kb, "unique_dx": sorted(set(kb_l)),
+                "roi_png_mae": kf_kb_cmp["max_mae"], "roi_png_checked": kf_kb_cmp["checked"],
+                "layout_tree_calls": kb_lt,
             })
 
             # --- 15. SocialInvite_Bounce_2100ms ---
@@ -1492,41 +1990,87 @@ def run_channel3b_trajectory_v2():
                 "linf_pct_h": linf_inv, "min_y": min(inv_ys), "max_y": max(inv_ys), "layout_tree_calls": inv_lt,
             })
 
-            # --- 16. OreSnackbar_250ms_bottom (Enter + Paired Exit!) ---
+            # --- 16. OreSnackbar_250ms_bottom (Enter + Paired Exit + ROI pixel audit!) ---
             ref_sb = _load_traj("OreSnackbar_250ms_bottom")
             reset_notification_queues()
-            hl.push_element(EditWorldTemplate(worldId="world-2", initialTab="general"), settle_frames=8)
-            queue_snackbar("轨迹验证提示", duration_ms=300.0)
+            hl.push_element(EditWorldTemplate(worldId="world-2", initialTab="advanced"), settle_frames=38)
+            hl.session.move_mouse(630.0, 2.0)
+            queue_snackbar("已复制种子: -142857963", duration_ms=300.0)
+            sb_am_frames = {0.0: _render_no_text_rgba(hl)}
             hl.step_frames(2)
             lt_cnt[0] = 0
             sb_ys = []
-            for _ in range(12):  # pure mid-animation enter frames (<250ms)
+            for fi in range(12):  # pure mid-animation enter frames (<250ms)
                 sbs = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or ""))
                 if sbs:
                     sb_ys.append(round(_node_rect_logical(sbs[0])[1], 2))
+                sb_am_frames[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                 hl.step_frames(1)
             sb_lt = lt_cnt[0]
-            hl.step_frames(6)
+            for fi in range(12, 18):
+                sb_am_frames[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
+                hl.step_frames(1)
             sbs_end = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or ""))
             if sbs_end:
                 sb_ys.append(round(_node_rect_logical(sbs_end[0])[1], 2))
             # Sample exit frames (auto-dismiss after 300ms hold -> 250ms exit slide/fade!)
             sb_exit_ys = []
-            sb_exit_lt = 0
-            for _ in range(60):
+            for fi in range(60):
                 sbs = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))
                 if sbs:
                     y_now = round(_node_rect_logical(sbs[0])[1], 2)
                     if sb_ys and y_now > sb_ys[-1] + 0.1:
                         sb_exit_ys.append(y_now)
+                if fi < 40 and (fi % 2) == 0:
+                    sb_am_frames[round((fi + 20) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
                 hl.step_frames(1)
             sb_gone = len(hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))) == 0
             ref_sb_enter = [y for p, y in zip(ref_sb["phases"], ref_sb["y_ref"]) if p == "enter_anim"][:len(sb_ys)]
             linf_sb, _, _, _ = _best_shift_linf(sb_ys, ref_sb_enter, max_shift=2, scale_norm=True)
-            ok_sb = (len(set(sb_ys)) >= 6 and linf_sb <= 0.15 and sb_gone and sb_lt == 0)
+
+            # Audit OreSnackbar against BOTH trajectory #313233 PNGs (enter+hold+exit) AND anim_masks overlay PNGs!
+            @pr.Component
+            def _SbHostOnly():
+                return pr.Panel(style=pr.Style(width="100%", height="100%"), children=OreSnackbarHost())
+
+            reset_notification_queues()
+            hl.push_element(_SbHostOnly(), settle_frames=4)
+            queue_snackbar("已复制种子: -142857963", duration_ms=300.0)
+            sb_enter_px = {}
+            for fi in range(20):
+                sb_enter_px[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl, bg_rgba=[49, 50, 51, 255])
+                hl.step_frames(1)
+            sb_exit_px = {}
+            exit_idx = -1
+            for _ in range(42):
+                sbs = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))
+                if sbs and sb_ys and round(_node_rect_logical(sbs[0])[1], 2) > sb_ys[-1] + 0.1 and exit_idx < 0:
+                    exit_idx = 0
+                if exit_idx >= 0 and exit_idx <= 20:
+                    sb_exit_px[round(exit_idx * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl, bg_rgba=[49, 50, 51, 255])
+                    exit_idx += 1
+                hl.step_frames(1)
+            sb_exit_px[250.0] = _render_no_text_rgba(hl, bg_rgba=[49, 50, 51, 255])
+            kf_sb_cmp = _merge_roi_audits([
+                _compare_roi_keyframes_against_ref(ref_sb, sb_enter_px, max_mae=8.0, phases_allowed=("enter_anim", "hold")),
+                _compare_roi_keyframes_against_ref(ref_sb, sb_exit_px, max_mae=8.0, phases_allowed=("exit_anim", "post_settle")),
+            ], max_mae=8.0)
+            _rec_roi_audit("OreSnackbar_250ms_bottom", kf_sb_cmp)
+            sb_ent = am_by_id.get("OreSnackbar_Enter_Exit")
+            if sb_ent and sb_ent.get("samples"):
+                sb_kfs = [{"phase": "anim", "anim_t_ms": s["t_ms"], "png": s["png"]} for s in sb_ent["samples"]]
+                kf_sb_am = _compare_roi_keyframes_against_ref(
+                    None, sb_am_frames, max_mae=14.0, phase_window_ms=55.0,
+                    keyframes_override=sb_kfs, roi_override=[380, 620, 500, 100],
+                )
+                _rec_roi_audit("OreSnackbar_Enter_Exit", kf_sb_am)
+
+            ok_sb = (len(set(sb_ys)) >= 6 and linf_sb <= 0.15 and sb_gone and sb_lt == 0 and kf_sb_cmp["passed"])
             _rec("OreSnackbar_250ms_bottom", "OreSnackbar_250ms_bottom", ok_sb, {
                 "norm_linf": linf_sb, "start_y": sb_ys[0] if sb_ys else None,
-                "end_y": sb_ys[-1] if sb_ys else None, "auto_dismiss": sb_gone, "layout_tree_calls": sb_lt,
+                "end_y": sb_ys[-1] if sb_ys else None, "auto_dismiss": sb_gone,
+                "roi_png_mae": kf_sb_cmp["max_mae"], "roi_png_checked": kf_sb_cmp["checked"],
+                "layout_tree_calls": sb_lt,
             })
             ok_sb_ex = (len(set(sb_exit_ys)) >= 4 and sb_gone and sb_exit_ys[-1] > sb_exit_ys[0]) if sb_exit_ys else False
             _rec("OreSnackbar_250ms_exit", "OreSnackbar_250ms_bottom", ok_sb_ex, {
@@ -1534,9 +2078,8 @@ def run_channel3b_trajectory_v2():
                 "end_y": sb_exit_ys[-1] if sb_exit_ys else None, "auto_dismiss": sb_gone,
             })
 
-            # --- 17. OreToast_600ms_top (Enter + Paired Exit!) ---
+            # --- 17. OreToast_600ms_top (Enter + Paired Exit + ROI pixel audit!) ---
             ref_tt = _load_traj("OreToast_600ms_top")
-            from oreui.components.overlays import OreToastHost
 
             @pr.Component
             def _ToastHostOnly():
@@ -1545,34 +2088,56 @@ def run_channel3b_trajectory_v2():
             reset_notification_queues()
             hl.push_element(_ToastHostOnly(), settle_frames=4)
             queue_toast(title="成就解锁", subtitle="获取木头", duration_ms=300.0)
+            tt_enter_px = {0.0: _render_no_text_rgba(hl, bg_rgba=[49, 50, 51, 255])}
             hl.step_frames(2)
             lt_cnt[0] = 0
             tt_ys = []
-            for _ in range(32):  # pure mid-animation enter frames (<600ms)
+            for fi in range(32):  # pure mid-animation enter frames (<600ms)
                 tts = hl.find_nodes(lambda n: "toast_anim_wrap__" in (n.get("path") or ""))
                 if tts:
                     tt_ys.append(round(_node_rect_logical(tts[0])[1], 2))
+                if (fi % 2) == 0:
+                    tt_enter_px[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl, bg_rgba=[49, 50, 51, 255])
                 hl.step_frames(1)
             tt_lt = lt_cnt[0]
-            hl.step_frames(8)
+            for fi in range(32, 40):
+                if (fi % 2) == 0:
+                    tt_enter_px[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl, bg_rgba=[49, 50, 51, 255])
+                hl.step_frames(1)
             tts_end = hl.find_nodes(lambda n: "toast_anim_wrap__" in (n.get("path") or ""))
             if tts_end:
                 tt_ys.append(round(_node_rect_logical(tts_end[0])[1], 2))
             tt_exit_ys = []
+            tt_exit_px = {}
+            tt_ex_idx = -1
             for _ in range(110):
                 tts = hl.find_nodes(lambda n: "toast_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))
                 if tts:
                     y_now = round(_node_rect_logical(tts[0])[1], 2)
                     if tt_ys and y_now < tt_ys[-1] - 0.1:
                         tt_exit_ys.append(y_now)
+                        if tt_ex_idx < 0:
+                            tt_ex_idx = 0
+                if tt_ex_idx >= 0 and tt_ex_idx <= 40:
+                    if (tt_ex_idx % 2) == 0:
+                        tt_exit_px[round(tt_ex_idx * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl, bg_rgba=[49, 50, 51, 255])
+                    tt_ex_idx += 1
                 hl.step_frames(1)
+            tt_exit_px[600.0] = _render_no_text_rgba(hl, bg_rgba=[49, 50, 51, 255])
             tt_gone = len(hl.find_nodes(lambda n: "toast_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))) == 0
             ref_tt_enter = [y for p, y in zip(ref_tt["phases"], ref_tt["y_ref"]) if p == "enter_anim"][:len(tt_ys)]
             linf_tt, _, _, _ = _best_shift_linf(tt_ys, ref_tt_enter, max_shift=2, scale_norm=True)
-            ok_tt = (len(set(tt_ys)) >= 12 and linf_tt <= 0.15 and tt_gone and tt_lt == 0)
+            kf_tt_cmp = _merge_roi_audits([
+                _compare_roi_keyframes_against_ref(ref_tt, tt_enter_px, max_mae=20.0, phase_window_ms=50.0, phases_allowed=("enter_anim", "hold")),
+                _compare_roi_keyframes_against_ref(ref_tt, tt_exit_px, max_mae=20.0, phase_window_ms=50.0, phases_allowed=("exit_anim", "post_settle")),
+            ], max_mae=20.0)
+            _rec_roi_audit("OreToast_600ms_top", kf_tt_cmp)
+            ok_tt = (len(set(tt_ys)) >= 12 and linf_tt <= 0.15 and tt_gone and tt_lt == 0 and kf_tt_cmp["passed"])
             _rec("OreToast_600ms_top", "OreToast_600ms_top", ok_tt, {
                 "norm_linf": linf_tt, "start_y": tt_ys[0] if tt_ys else None,
-                "end_y": tt_ys[-1] if tt_ys else None, "auto_dismiss": tt_gone, "layout_tree_calls": tt_lt,
+                "end_y": tt_ys[-1] if tt_ys else None, "auto_dismiss": tt_gone,
+                "roi_png_mae": kf_tt_cmp["max_mae"], "roi_png_checked": kf_tt_cmp["checked"],
+                "layout_tree_calls": tt_lt,
             })
             ok_tt_ex = (len(set(tt_exit_ys)) >= 8 and tt_gone and tt_exit_ys[-1] < tt_exit_ys[0]) if tt_exit_ys else False
             _rec("OreToast_600ms_exit", "OreToast_600ms_top", ok_tt_ex, {
@@ -1602,10 +2167,10 @@ def run_channel3b_trajectory_v2():
 
         layout_mod.layout_tree = _cnt_lt_t
         try:
-            # 18. OreSlider_Touch_Drag_300ms (300ms spring chase on Touch drag, NOT 0ms!)
+            # 18. OreSlider_Touch_Drag_300ms (300ms spring chase on Touch drag + ROI pixel audit!)
             ref_td = _load_traj("OreSlider_Touch_Drag_300ms")
             ref_td_anim = [y for p, y in zip(ref_td["phases"], ref_td["y_ref"]) if p in ("move", "anim", "post_settle")]
-            hl_t.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=35)
+            hl_t.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             sl = sorted(hl_t.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
             sl_path = sl["path"]
             gx, gy, gw, gh = _node_rect_logical(sl)
@@ -1616,26 +2181,35 @@ def run_channel3b_trajectory_v2():
             hl_t.step_frames(1)
             hl_t.session.move_mouse(x35, ymid)
             v_td0 = _slider_vis_pct(hl_t, sl_path)
+            td_frames_ms = {0.0: _render_no_text_rgba(hl_t)}
             hl_t.step_frames(1)  # flush React onChange label commit
             lt_cnt[0] = 0
             td_curve = [v_td0, _slider_vis_pct(hl_t, sl_path)]
-            for _ in range(19):
+            td_frames_ms[round(1000.0 / 60.0, 1)] = _render_no_text_rgba(hl_t)
+            for fi in range(19):
                 hl_t.step_frames(1)
                 td_curve.append(_slider_vis_pct(hl_t, sl_path))
+                td_frames_ms[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl_t)
             hl_t.session.mouse_up(x35, ymid, button=0)
             td_lt = lt_cnt[0]
             linf_td, _, _, _ = _best_shift_linf(td_curve, ref_td_anim[:len(td_curve)], max_shift=2, scale_norm=True)
+            kf_td_cmp = _compare_roi_keyframes_against_ref(
+                ref_td, td_frames_ms, max_mae=6.0, phases_allowed=("move", "anim", "post_settle")
+            )
+            _rec_roi_audit("OreSlider_Touch_Drag_300ms", kf_td_cmp)
             lag_frame1 = td_curve[1] - 35.0
-            ok_td = (lag_frame1 > 10.0 and min(td_curve) < 34.5 and abs(td_curve[-1] - 35.0) <= 2.0 and linf_td <= 0.10 and td_lt == 0)
+            ok_td = (lag_frame1 > 10.0 and min(td_curve) < 34.5 and abs(td_curve[-1] - 35.0) <= 2.0 and linf_td <= 0.10 and td_lt == 0 and kf_td_cmp["passed"])
             _rec("OreSlider_Touch_Drag_300ms", "OreSlider_Touch_Drag_300ms", ok_td, {
                 "norm_linf": linf_td, "frame1_lag_pct": round(lag_frame1, 2),
-                "min_pct": min(td_curve), "end_pct": td_curve[-1], "layout_tree_calls": td_lt,
+                "min_pct": min(td_curve), "end_pct": td_curve[-1],
+                "roi_png_mae": kf_td_cmp["max_mae"], "roi_png_checked": kf_td_cmp["checked"],
+                "layout_tree_calls": td_lt,
             })
 
-            # 19. TouchScrollbar_2s_FadeOut (0s snap to 0.9 -> 2000ms linear fade to 0.0!)
+            # 19. TouchScrollbar_2s_FadeOut (0s snap to 0.9 -> 2000ms linear fade to 0.0 + ROI pixel audit!)
             ref_ts = _load_traj("TouchScrollbar_2s_FadeOut")
             ref_ts_fade = [y for p, y in zip(ref_ts["phases"], ref_ts["y_ref"]) if p in ("anim", "post_settle")]
-            hl_t.push_element(SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=35)
+            hl_t.push_element(SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=38)
             svs = [n for n in hl_t.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[2] >= 250.0]
             assert svs, "Missing Touch scroll_view on Settings right pane"
             sv_container_prefix = svs[0]["path"].split("/sv_touch__")[0] + "/"
@@ -1643,19 +2217,29 @@ def run_channel3b_trajectory_v2():
             assert bars, "Missing matching ore_touch_scrollbar under %s" % sv_container_prefix
             bar_path = bars[0]["path"]
             a_rest = _ctrl_alpha(hl_t, bar_path)
-            hl_t.session.context.get_top_screen().GetBaseUIControl(svs[0]["path"]).asScrollView().SetScrollViewPos(60.0)
+            hl_t.session.context.get_top_screen().GetBaseUIControl(svs[0]["path"]).asScrollView().SetScrollViewPos(70.0)
             hl_t.step_frames(1)
             lt_cnt[0] = 0
             ts_alphas = []
-            for _ in range(125):
-                ts_alphas.append(round(_ctrl_alpha(hl_t, bar_path) or 0.0, 4))
+            ts_frames_ms = {}
+            for fi in range(126):
+                if fi < 125:
+                    ts_alphas.append(round(_ctrl_alpha(hl_t, bar_path) or 0.0, 4))
+                if (fi % 5) == 0:
+                    ts_frames_ms[round(fi * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl_t)
                 hl_t.step_frames(1)
             ts_lt = lt_cnt[0]
             linf_ts, _, _, _ = _best_shift_linf(ts_alphas, ref_ts_fade[:len(ts_alphas)], max_shift=4)
-            ok_ts = (a_rest <= 0.01 and max(ts_alphas[:3]) >= 0.85 and ts_alphas[-1] <= 0.01 and linf_ts <= 0.08 and ts_lt == 0)
+            kf_ts_cmp = _compare_roi_keyframes_against_ref(
+                ref_ts, ts_frames_ms, max_mae=10.0, phase_window_ms=90.0, phases_allowed=("anim",)
+            )
+            _rec_roi_audit("TouchScrollbar_2s_FadeOut", kf_ts_cmp)
+            ok_ts = (a_rest <= 0.01 and max(ts_alphas[:3]) >= 0.85 and ts_alphas[-1] <= 0.01 and linf_ts <= 0.08 and ts_lt == 0 and kf_ts_cmp["passed"])
             _rec("TouchScrollbar_2s_FadeOut", "TouchScrollbar_2s_FadeOut", ok_ts, {
                 "linf_alpha": linf_ts, "rest": a_rest, "peak": max(ts_alphas[:3]),
-                "end": ts_alphas[-1], "layout_tree_calls": ts_lt,
+                "end": ts_alphas[-1],
+                "roi_png_mae": kf_ts_cmp["max_mae"], "roi_png_checked": kf_ts_cmp["checked"],
+                "layout_tree_calls": ts_lt,
             })
         finally:
             layout_mod.layout_tree = orig_lt
@@ -1671,26 +2255,49 @@ def run_channel3b_trajectory_v2():
         toast_oracle["snackbar"]["vanilla"]["bottom_margin"],
     ))
 
-    # Blind Spot 1: 186 Official Intermediate PNG integrity + Full-Screen Complement Anti-Side-Effect Gate
+    # G3: 186 Official Intermediate PNG integrity + Real Mid-Frame ROI Pixel Audit summary
+    roi_audit_ok = bool(len(roi_pixel_audits) >= 18 and all(v["passed"] for v in roi_pixel_audits.values()))
+    total_roi_frames = sum(v["checked"] for v in roi_pixel_audits.values())
+    mid_frame_roi_audit = {
+        "passed": roi_audit_ok,
+        "trajectories_audited": len(roi_pixel_audits),
+        "trajectories_passed": sum(1 for v in roi_pixel_audits.values() if v["passed"]),
+        "total_frames_compared": total_roi_frames,
+        "worst_mae": round(max(v["max_mae"] for v in roi_pixel_audits.values()), 2) if roi_pixel_audits else 0.0,
+        "trajectories": roi_pixel_audits,
+    }
     png186_res = _audit_all_186_keyframe_pngs()
-    _safe_print("  [%s] %-38s | %d/%d PNGs valid" % (
-        "PASS" if png186_res["passed"] else "FAIL",
+    png186_res["mid_frame_roi_pixel_audit_summary"] = {
+        "passed": mid_frame_roi_audit["passed"],
+        "trajectories_audited": mid_frame_roi_audit["trajectories_audited"],
+        "trajectories_passed": mid_frame_roi_audit["trajectories_passed"],
+        "total_frames_compared": mid_frame_roi_audit["total_frames_compared"],
+    }
+    _safe_print("  [%s] %-38s | %d/%d PNGs valid | ROI pixel audit: %d/%d trajs (%d mid-frames)" % (
+        "PASS" if (png186_res["passed"] and mid_frame_roi_audit["passed"]) else "FAIL",
         "Official_186_Keyframe_PNGs_Audit",
         png186_res["valid"], png186_res["total"],
-    ))
-    complement_res = _run_complement_side_effect_gate()
-    _safe_print("  [%s] %-38s | %s" % (
-        "PASS" if complement_res["passed"] else "FAIL",
-        "Complement_Anti_SideEffect_Gate",
-        json.dumps(complement_res, ensure_ascii=True)[:110],
+        mid_frame_roi_audit["trajectories_passed"], mid_frame_roi_audit["trajectories_audited"],
+        mid_frame_roi_audit["total_frames_compared"],
     ))
 
-    # Blind Spot 2: Animation Steady-State Convergence Gate (anim=True settled == anim=False, 0px diff!)
+    # G2: Full-Screen Complement Anti-Side-Effect Gate (ALL 12/12 official masks!)
+    complement_res = _run_complement_side_effect_gate()
+    _safe_print("  [%s] %-38s | %d/%d masks | %s" % (
+        "PASS" if complement_res["passed"] else "FAIL",
+        "Complement_Anti_SideEffect_Gate",
+        complement_res.get("checked_masks", 0),
+        complement_res.get("total_manifest_masks", 0),
+        json.dumps(dict((k, v.get("passed")) for k, v in (complement_res.get("results") or {}).items()), ensure_ascii=True)[:110],
+    ))
+
+    # G2: Animation Steady-State Convergence Gate (anim=True settled == anim=False, 0px diff across 9 scenarios!)
     conv_res = _run_convergence_equivalence_gate()
-    _safe_print("  [%s] %-38s | %s" % (
+    _safe_print("  [%s] %-38s | %d scenarios | %s" % (
         "PASS" if conv_res["passed"] else "FAIL",
         "SteadyState_Convergence_Equivalence",
-        json.dumps(conv_res["scenarios"], ensure_ascii=True)[:110],
+        conv_res.get("scenario_count", len(conv_res.get("scenarios") or {})),
+        json.dumps(dict((k, v.get("diff_pixels")) for k, v in conv_res["scenarios"].items()), ensure_ascii=True)[:110],
     ))
 
     # Blind Spot 5: 1920x1080@4x Compact Layout Dynamic Verification
@@ -1709,6 +2316,7 @@ def run_channel3b_trajectory_v2():
         and all_traj_ok
         and toast_oracle["passed"]
         and png186_res["passed"]
+        and mid_frame_roi_audit["passed"]
         and complement_res["passed"]
         and conv_res["passed"]
         and compact_res["passed"]
@@ -1722,6 +2330,7 @@ def run_channel3b_trajectory_v2():
         "checks": checks,
         "native_toast_oracle": toast_oracle,
         "official_186_pngs": png186_res,
+        "mid_frame_roi_pixel_audit": mid_frame_roi_audit,
         "complement_anti_side_effect": complement_res,
         "steady_state_convergence": conv_res,
         "compact_4x_dynamic": compact_res,
@@ -1737,10 +2346,17 @@ def main():
     _ensure_dirs(os.path.dirname(os.path.abspath(args.out)))
     with io.open(_to_unicode_path(args.out), "w", encoding="utf-8") as f:
         f.write(unicode(json.dumps(_coerce_unicode(res), indent=2, ensure_ascii=False)))
-    _safe_print("=== Channel 3B v2 Summary: Manifest=%s | Trajectories=%d/%d | ToastOracle=%s | Missing=%r ===" % (
+    _safe_print("=== Channel 3B v2 Summary: Manifest=%s | Trajectories=%d/%d | Masks=%d/%d | Conv=%d/%d | RoiAudit=%d/%d (%d frames) | ToastOracle=%s | Missing=%r ===" % (
         "PASS" if res["manifest"]["passed"] else "FAIL",
         res["trajectory_pass_count"],
         res["trajectory_total_count"],
+        res["complement_anti_side_effect"].get("checked_masks", 0),
+        res["complement_anti_side_effect"].get("total_manifest_masks", 0),
+        sum(1 for v in res["steady_state_convergence"]["scenarios"].values() if v.get("passed")),
+        len(res["steady_state_convergence"]["scenarios"]),
+        res["mid_frame_roi_pixel_audit"]["trajectories_passed"],
+        res["mid_frame_roi_pixel_audit"]["trajectories_audited"],
+        res["mid_frame_roi_pixel_audit"]["total_frames_compared"],
         "PASS" if res["native_toast_oracle"]["passed"] else "FAIL",
         res["missing_animated_ch3b_ids"],
     ))

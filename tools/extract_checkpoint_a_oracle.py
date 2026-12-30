@@ -55,9 +55,74 @@ HIDE_WEB_GLYPHS = """new MutationObserver((changes, observer) => {
     observer.disconnect();
 }).observe(document, {childList:true, subtree:true})"""
 
+# Forces pure Touch inputMethod in the official harness BEFORE React mounts (100% parity with extract_trajectory_oracle.py)
+TOUCH_INPUT_INIT_SCRIPT = r"""(() => {
+    let _md;
+    Object.defineProperty(window, '__OREUI_MOCK_DATA__', {
+        configurable: true,
+        get() { return _md; },
+        set(v) {
+            if (v && typeof v.createMockState === 'function' && !v.__oreTouchPatched) {
+                const orig = v.createMockState;
+                v.createMockState = function(cfg) {
+                    const st = orig.apply(this, arguments);
+                    if (cfg && Number(cfg.inputMethod) === 1 && st && st.core && st.core['core.input']) {
+                        st.core['core.input'].lastInputMethod = 1;
+                        st.core['core.input'].pointerInputMethod = 1;
+                        st.core['core.input'].focusInputMethod = null;
+                        st.core['core.input'].supportedInputMethods = [1];
+                        st.core['core.input'].enableControllerHints = false;
+                    }
+                    return st;
+                };
+                v.__oreTouchPatched = true;
+            }
+            _md = v;
+        }
+    });
+})();"""
+
+READ_ROUTER_AND_TOUCH_JS = r"""async () => {
+    let actualRoute = '';
+    if (window.__OREUI_MOCK_ENGINE__) {
+        const { engine } = window.__OREUI_MOCK_ENGINE__;
+        actualRoute = await new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(location.pathname + location.search), 1500);
+            function changed(e) {
+                clearTimeout(timer);
+                engine.off('core:router:changed', changed);
+                const top = e.history.at(-1);
+                resolve(top.pathname + (top.search || '') + (top.hash || ''));
+            }
+            engine.on('core:router:changed', changed);
+            engine.trigger('core:router:requestState');
+        });
+    }
+    const ci = window.__OREUI_MOCK_ENGINE__?.state?.core?.['core.input'] || {};
+    const mouseScrollbars = document.querySelectorAll('[data-testid="mouse-scrollbar"]').length;
+    const touchScrollbars = document.querySelectorAll('.ef189058575a7f01048f, .ff1fe6a65b8a8d609e34').length;
+    const keyHints = document.querySelectorAll(
+        '.e643626245f37cb98190, .f509afa923d0e05ee68c, .d6a37da29d567fde0b49, .fd41627f2d5bdd7f8cac'
+    ).length;
+    return {
+        actualRoute,
+        domCount: document.querySelectorAll('*').length,
+        viewport: [window.innerWidth, window.innerHeight],
+        config: window.__OREUI_MOCK_ENGINE__?.state?.config || {},
+        touch_dom_verified: {
+            last_input_method: ci.lastInputMethod,
+            pointer_input_method: ci.pointerInputMethod,
+            focus_input_method: ci.focusInputMethod,
+            mouse_scrollbar_count: mouseScrollbars,
+            touch_scrollbar_count: touchScrollbars,
+            key_hint_count: keyHints,
+        },
+    };
+}"""
+
 
 # ---------------------------------------------------------------------------
-# Guaranteed-Cleanup Local Harness Server
+# Guaranteed-Cleanup Ephemeral Local Harness Server
 # ---------------------------------------------------------------------------
 def is_port_listening(host: str = HARNESS_HOST, port: int = HARNESS_PORT) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -65,19 +130,33 @@ def is_port_listening(host: str = HARNESS_HOST, port: int = HARNESS_PORT) -> boo
         return s.connect_ex((host, port)) == 0
 
 
-class OfflineHarnessServer:
-    """Starts `offline/server/server.py` and guarantees termination on exit."""
+def pick_ephemeral_port(host: str = HARNESS_HOST) -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind((host, 0))
+        return int(s.getsockname()[1])
 
-    def __init__(self, host: str = HARNESS_HOST, port: int = HARNESS_PORT) -> None:
+
+class EphemeralHarnessServer:
+    """Starts `offline/server/server.py` on an ephemeral port and guarantees termination on exit."""
+
+    def __init__(self, host: str = HARNESS_HOST, port: int = 0) -> None:
         self.host = host
         self.port = port
+        self.base_url: str = ""
         self.proc: Optional[subprocess.Popen[str]] = None
+        self._prev_harness_base: str = HARNESS_BASE
 
-    def __enter__(self) -> "OfflineHarnessServer":
-        if is_port_listening(self.host, self.port):
+    def __enter__(self) -> "EphemeralHarnessServer":
+        global HARNESS_BASE
+        if self.port <= 0:
+            self.port = pick_ephemeral_port(self.host)
+        elif is_port_listening(self.host, self.port):
             raise RuntimeError(
                 f"Port {self.port} is already listening before start; aborting to avoid hijacking an existing server."
             )
+        self.base_url = f"http://{self.host}:{self.port}"
+        self._prev_harness_base = HARNESS_BASE
+        HARNESS_BASE = self.base_url
         self.proc = subprocess.Popen(
             [sys.executable, str(SERVER_PY), "--host", self.host, "--port", str(self.port)],
             stdout=subprocess.PIPE,
@@ -88,7 +167,7 @@ class OfflineHarnessServer:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         deadline = time.monotonic() + 25.0
-        probe_url = f"http://{self.host}:{self.port}/harness/index.html?route=/play/all"
+        probe_url = f"{self.base_url}/api/health"
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
                 err = self.proc.stderr.read() if self.proc.stderr else ""
@@ -96,11 +175,12 @@ class OfflineHarnessServer:
             try:
                 with urllib.request.urlopen(probe_url, timeout=1.5) as resp:
                     if resp.status == 200:
+                        print(f"[server] Started ephemeral offline harness at {self.base_url} (pid={self.proc.pid})", flush=True)
                         return self
             except Exception:
-                time.sleep(0.15)
+                time.sleep(0.12)
         self._stop()
-        raise RuntimeError(f"Timed out waiting for offline harness server on {self.host}:{self.port}")
+        raise RuntimeError(f"Timed out waiting for offline harness server on {self.base_url}")
 
     def _stop(self) -> None:
         if self.proc is None:
@@ -124,10 +204,18 @@ class OfflineHarnessServer:
             self.proc = None
 
     def __exit__(self, exc_type, exc, tb) -> None:
+        global HARNESS_BASE
         self._stop()
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline and is_port_listening(self.host, self.port):
             time.sleep(0.1)
+        HARNESS_BASE = self._prev_harness_base
+        if is_port_listening(self.host, self.port):
+            raise RuntimeError(f"Ephemeral harness port {self.port} still listening after stop!")
+        print(f"[server] Confirmed ephemeral harness port {self.port} closed.", flush=True)
+
+
+OfflineHarnessServer = EphemeralHarnessServer
 
 
 # ---------------------------------------------------------------------------
@@ -1026,6 +1114,18 @@ def execute_action(page: Page, action: Dict[str, Any]) -> None:
             }"""
         )
 
+    elif op == "scroll_all_bottom":
+        page.evaluate(
+            """() => {
+                for (const sv of document.querySelectorAll('[data-testid="scroll-view"]')) {
+                    const r = sv.getBoundingClientRect();
+                    if (r.width > 0 && r.height > 0 && sv.scrollHeight > sv.clientHeight + 1) {
+                        sv.scrollTop = sv.scrollHeight;
+                    }
+                }
+            }"""
+        )
+
     elif op == "scroll_right_to":
         y = int(action["y"])
         page.evaluate(
@@ -1586,7 +1686,329 @@ def build_state_plan(
             edge_label="scroll:cheats_section",
         ))
 
+    # ---- 5. G7 Expanded High-Value Cross-Combination, Scrolled-Bottom & Multi-Scale States ----
+    # Cross-combinations: Social Drawer open over Advanced & Resource Packs tabs
+    plan.append(StateSpec(
+        state_id="ew_advanced_social_drawer",
+        group="social_drawer",
+        route="/edit-world/world-2/advanced",
+        description="Cross-combination: Social Drawer open over EditWorld Advanced tab",
+        actions=[
+            {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button", "wait_ms": 350},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+        parent_state="ew_advanced",
+        edge_label="click:vanilla-screen-layout-friends-button",
+    ))
+    plan.append(StateSpec(
+        state_id="ew_resource_packs_social_drawer",
+        group="social_drawer",
+        route="/edit-world/world-2/resource-packs",
+        description="Cross-combination: Social Drawer open over EditWorld Resource Packs (Active) tab",
+        actions=[
+            {"op": "click_testid", "testid": "tab-active", "wait_ms": 260},
+            {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button", "wait_ms": 350},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+        parent_state="ew_resource_packs",
+        edge_label="click:vanilla-screen-layout-friends-button",
+    ))
+
+    # Scrolled-bottom states: Settings Accessibility, Settings Video, EditWorld General
+    plan.append(StateSpec(
+        state_id="settings_main_accessibility_bottom",
+        group="settings_main",
+        route="/oreui-settings/accessibility",
+        description="Settings Accessibility scrolled to bottom (Reset to Default + Chat color toggles)",
+        in_game=0,
+        actions=[
+            {"op": "scroll_right_bottom", "wait_ms": 220},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+        parent_state="settings_main_accessibility",
+        edge_label="scroll:bottom",
+    ))
+    plan.append(StateSpec(
+        state_id="settings_main_video_bottom",
+        group="settings_main",
+        route="/oreui-settings/video",
+        description="Settings Video scrolled to bottom (Graphics & Render Distance controls)",
+        in_game=0,
+        actions=[
+            {"op": "scroll_right_bottom", "wait_ms": 220},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+        parent_state="settings_main_video",
+        edge_label="scroll:bottom",
+    ))
+    plan.append(StateSpec(
+        state_id="ew_general_bottom",
+        group="edit_world",
+        route="/edit-world/world-2/general",
+        description="EditWorld General scrolled to bottom (sidebar scrolled down + bottom destructive actions)",
+        in_game=0,
+        actions=[
+            {"op": "scroll_all_bottom", "wait_ms": 220},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+        parent_state="ew_general",
+        edge_label="scroll:bottom",
+    ))
+
+    # Multi-scale (3x / 4x) core screens
+    plan.append(StateSpec(
+        state_id="settings_main_accessibility_3x_1500x840",
+        group="settings_responsive",
+        route="/oreui-settings/accessibility",
+        description="Settings Accessibility @ 3x 1500x840 (500x280 logical multi-scale)",
+        viewport=(1500, 840),
+        gui_scale=3,
+        in_game=0,
+        parent_state="settings_main_accessibility",
+        edge_label="viewport:3x_1500x840",
+    ))
+    plan.append(StateSpec(
+        state_id="settings_main_accessibility_4x_1920x1020",
+        group="settings_responsive",
+        route="/oreui-settings/accessibility",
+        description="Settings Accessibility @ 4x 1920x1020 (480x255 compact 4x layout)",
+        viewport=(1920, 1020),
+        gui_scale=4,
+        in_game=0,
+        parent_state="settings_main_accessibility",
+        edge_label="viewport:4x_1920x1020",
+    ))
+    plan.append(StateSpec(
+        state_id="ew_general_4x_1920x1020",
+        group="edit_world_responsive",
+        route="/edit-world/world-2/general",
+        description="EditWorld General @ 4x 1920x1020 (480x255 compact 4x layout)",
+        viewport=(1920, 1020),
+        gui_scale=4,
+        in_game=0,
+        parent_state="ew_general",
+        edge_label="viewport:4x_1920x1020",
+    ))
+
     return plan
+
+
+# ---------------------------------------------------------------------------
+# G7 Expanded Touch-Mode State Specs (appended cleanly to touch/manifest.json)
+# ---------------------------------------------------------------------------
+TOUCH_EXPANSION_SPECS: List[StateSpec] = [
+    StateSpec(
+        state_id="ew_general_delete_modal",
+        group="edit_world",
+        route="/edit-world/world-2/general",
+        description="Touch EditWorld General -> Delete World confirmation modal (删除世界)",
+        input_method=1,
+        actions=[
+            {"op": "click_text", "text": "删除世界", "exact": True, "min_x": 410, "scroll_into_view": True, "wait_ms": 300},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+    ),
+    StateSpec(
+        state_id="ew_multiplayer",
+        group="edit_world",
+        route="/edit-world/world-2/multiplayer",
+        description="Touch EditWorld Multiplayer (nf scrollbar, no PC rail)",
+        input_method=1,
+    ),
+    StateSpec(
+        state_id="ew_cheats",
+        group="edit_world",
+        route="/edit-world/world-2/cheats",
+        description="Touch EditWorld Cheats (nf scrollbar, disabled dependent switches)",
+        input_method=1,
+    ),
+    StateSpec(
+        state_id="ew_behavior_packs",
+        group="edit_world",
+        route="/edit-world/world-2/behavior-packs",
+        description="Touch EditWorld Behavior Packs (no [ ] tab hints, nf scrollbar)",
+        input_method=1,
+        actions=[
+            {"op": "click_testid", "testid": "tab-active", "wait_ms": 280},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+    ),
+    StateSpec(
+        state_id="settings_main_language",
+        group="settings_main",
+        route="/oreui-settings/language",
+        description="Touch Settings Language (diamond radio list + nf scrollbar)",
+        input_method=1,
+    ),
+    StateSpec(
+        state_id="settings_accessibility_reset_modal",
+        group="settings_main",
+        route="/oreui-settings/accessibility",
+        description="Touch Settings Accessibility -> Reset to Default confirmation modal",
+        input_method=1,
+        actions=[
+            {"op": "click_testid", "testid": "settings-panel-button", "scroll_into_view": True, "wait_ms": 300},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+    ),
+]
+
+
+def extract_touch_states_incremental(
+    browser: Browser,
+    *,
+    only_new: bool = True,
+    state_filter: Optional[set[str]] = None,
+) -> Dict[str, Any]:
+    """Incrementally add Touch states to `.runtime/closed_loop_oracle/touch/manifest.json` without corrupting existing 10 states."""
+    t0 = time.monotonic()
+    touch_root = OUT_ROOT / "touch"
+    states_dir = touch_root / "states"
+    states_dir.mkdir(parents=True, exist_ok=True)
+    mpath = touch_root / "manifest.json"
+
+    existing_manifest: Dict[str, Any] = {}
+    existing_nodes: List[Dict[str, Any]] = []
+    if mpath.is_file():
+        existing_manifest = json.loads(mpath.read_text(encoding="utf-8"))
+        existing_nodes = list(existing_manifest.get("nodes") or [])
+
+    existing_by_id = {n["state_id"]: n for n in existing_nodes}
+    target_specs: List[StateSpec] = []
+    for sp in TOUCH_EXPANSION_SPECS:
+        if state_filter is not None and sp.state_id not in state_filter:
+            continue
+        if only_new and sp.state_id in existing_by_id:
+            # Verify existing files are intact before skipping
+            st_dir = states_dir / sp.state_id
+            if (st_dir / "official_full.png").is_file() and (st_dir / "official_base.png").is_file() and (st_dir / "text_nodes.json").is_file():
+                continue
+        target_specs.append(sp)
+
+    if not target_specs:
+        print(f"[touch] All {len(existing_nodes)} Touch states already up-to-date.", flush=True)
+        return existing_manifest
+
+    full_page = browser.new_page(viewport={"width": 1260, "height": 720}, device_scale_factor=1)
+    base_page = browser.new_page(viewport={"width": 1260, "height": 720}, device_scale_factor=1)
+    full_page.add_init_script(TOUCH_INPUT_INIT_SCRIPT)
+    base_page.add_init_script(TOUCH_INPUT_INIT_SCRIPT)
+    base_page.add_init_script(HIDE_WEB_GLYPHS)
+
+    new_nodes: List[Dict[str, Any]] = []
+    try:
+        for idx, spec in enumerate(target_specs, 1):
+            st_dir = states_dir / spec.state_id
+            st_dir.mkdir(parents=True, exist_ok=True)
+            replay_spec_on_page(full_page, spec, animations=0, wait_networkidle=True)
+            replay_spec_on_page(base_page, spec, animations=0, wait_networkidle=True)
+
+            if not base_page.locator("#ore-audit-no-glyphs").count():
+                raise RuntimeError(f"Missing #ore-audit-no-glyphs on Touch base_page for {spec.state_id}")
+
+            meta = full_page.evaluate(READ_ROUTER_AND_TOUCH_JS)
+            tver = meta["touch_dom_verified"]
+            if tver["mouse_scrollbar_count"] != 0:
+                raise RuntimeError(f"Touch verification FAILED for {spec.state_id}: mouse_scrollbar_count={tver['mouse_scrollbar_count']}")
+            if tver["key_hint_count"] != 0:
+                raise RuntimeError(f"Touch verification FAILED for {spec.state_id}: key_hint_count={tver['key_hint_count']}")
+            if tver["touch_scrollbar_count"] < 1:
+                raise RuntimeError(f"Touch verification FAILED for {spec.state_id}: touch_scrollbar_count={tver['touch_scrollbar_count']}")
+
+            text_nodes = full_page.evaluate(EXTRACT_TEXT_NODES_JS, spec.gui_scale)
+            base_text_nodes = base_page.evaluate(EXTRACT_TEXT_NODES_JS, spec.gui_scale)
+            layout_parity_ok = len(text_nodes) == len(base_text_nodes) and all(
+                a["text"] == b["text"] and abs(a["x"] - b["x"]) <= 0.5 and abs(a["y"] - b["y"]) <= 0.5
+                for a, b in zip(text_nodes, base_text_nodes)
+            )
+            if not layout_parity_ok:
+                raise RuntimeError(f"Touch layout parity FAILED between full and no-text base on {spec.state_id}")
+
+            full_png = st_dir / "official_full.png"
+            base_png = st_dir / "official_base.png"
+            text_json = st_dir / "text_nodes.json"
+            full_page.screenshot(path=str(full_png))
+            base_page.screenshot(path=str(base_png))
+            text_json.write_text(json.dumps(text_nodes, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            sig_raw = json.dumps(
+                {
+                    "env": "Touch",
+                    "route": meta["actualRoute"],
+                    "texts": [[t["text"], round(t["x"]), round(t["y"])] for t in text_nodes],
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            sig = hashlib.sha256(sig_raw.encode("utf-8")).hexdigest()[:20]
+
+            node = {
+                "state_id": spec.state_id,
+                "state_sig": sig,
+                "env": "Touch",
+                "group": spec.group,
+                "description": spec.description,
+                "route_requested": spec.route,
+                "route_actual": meta["actualRoute"],
+                "viewport": list(spec.viewport),
+                "gui_scale": spec.gui_scale,
+                "input_method": 1,
+                "in_game": spec.in_game,
+                "actions": spec.actions,
+                "layout_parity_ok": layout_parity_ok,
+                "text_node_count": len(text_nodes),
+                "touch_dom_verified": tver,
+                "files": {
+                    "official_full_png": str(full_png.relative_to(REPO_ROOT)).replace("\\", "/"),
+                    "official_base_png": str(base_png.relative_to(REPO_ROOT)).replace("\\", "/"),
+                    "text_nodes_json": str(text_json.relative_to(REPO_ROOT)).replace("\\", "/"),
+                },
+            }
+            new_nodes.append(node)
+            print(
+                f"  [touch +{idx:02d}/{len(target_specs)}] {spec.state_id:<36s} "
+                f"txt={len(text_nodes):<3d} nf={tver['touch_scrollbar_count']} ms=0 kh=0 parity=OK",
+                flush=True,
+            )
+
+        # Merge cleanly preserving original order & existing entries
+        merged_nodes = list(existing_nodes)
+        idx_map = {n["state_id"]: i for i, n in enumerate(merged_nodes)}
+        for nn in new_nodes:
+            if nn["state_id"] in idx_map:
+                merged_nodes[idx_map[nn["state_id"]]] = nn
+            else:
+                merged_nodes.append(nn)
+
+        manifest = {
+            "schema_version": "1.0",
+            "bedrock_version": "1.26.71",
+            "env": "Touch",
+            "viewport": [1260, 720],
+            "gui_scale": 2,
+            "input_method": 1,
+            "focus_input_method": None,
+            "locale": "zh_CN",
+            "elapsed_seconds": round(float(existing_manifest.get("elapsed_seconds", 0.0)) + (time.monotonic() - t0), 2),
+            "stats": {
+                "states_captured": len(merged_nodes),
+                "all_mouse_scrollbars_zero": all(n["touch_dom_verified"]["mouse_scrollbar_count"] == 0 for n in merged_nodes),
+                "all_key_hints_zero": all(n["touch_dom_verified"]["key_hint_count"] == 0 for n in merged_nodes),
+                "all_touch_scrollbars_present": all(n["touch_dom_verified"]["touch_scrollbar_count"] >= 1 for n in merged_nodes),
+                "all_layout_parity_ok": all(n["layout_parity_ok"] for n in merged_nodes),
+            },
+            "nodes": merged_nodes,
+        }
+        mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        print(f"[touch] Updated {mpath}: total={len(merged_nodes)} (+{len(new_nodes)} new)", flush=True)
+        return manifest
+    finally:
+        for pg in (full_page, base_page):
+            try:
+                pg.close()
+            except Exception:
+                pass
 
 
 # ---------------------------------------------------------------------------
@@ -2064,39 +2486,73 @@ def compile_typography_specs(
 # ---------------------------------------------------------------------------
 # Main Orchestrator
 # ---------------------------------------------------------------------------
-def run_extraction(skip_causal: bool = False) -> Dict[str, Any]:
+def _launch_browser(p) -> Browser:
+    try:
+        return p.chromium.launch(channel="msedge", headless=True)
+    except Exception:
+        return p.chromium.launch(headless=True)
+
+
+def run_extraction(
+    skip_causal: bool = False,
+    only_new: bool = False,
+    state_filter: Optional[set[str]] = None,
+    include_touch: bool = False,
+    only_touch: bool = False,
+) -> Dict[str, Any]:
     t0 = time.monotonic()
     OUT_ROOT.mkdir(parents=True, exist_ok=True)
-    if STATES_DIR.exists():
-        shutil.rmtree(STATES_DIR, ignore_errors=True)
-    STATES_DIR.mkdir(parents=True, exist_ok=True)
+    manifest_path = OUT_ROOT / "graph_manifest.json"
+    existing_manifest: Optional[Dict[str, Any]] = None
+    incremental = bool((only_new or state_filter is not None or only_touch) and manifest_path.is_file())
+    if incremental:
+        existing_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        STATES_DIR.mkdir(parents=True, exist_ok=True)
+    else:
+        if STATES_DIR.exists():
+            shutil.rmtree(STATES_DIR, ignore_errors=True)
+        STATES_DIR.mkdir(parents=True, exist_ok=True)
 
-    with OfflineHarnessServer() as _srv:
-        print(f"[server] Offline harness listening at {HARNESS_BASE}", flush=True)
+    with EphemeralHarnessServer() as srv:
         with sync_playwright() as p:
-            browser = p.chromium.launch(channel="msedge", headless=True)
+            browser = _launch_browser(p)
             full_page = browser.new_page(device_scale_factor=1)
             base_page = browser.new_page(device_scale_factor=1)
             base_page.add_init_script(HIDE_WEB_GLYPHS)
             causal_page = browser.new_page(device_scale_factor=1)
             try:
-                # 1. Dynamically discover Settings sidebar tabs (inGame=0 and inGame=1)
-                print("[discover] Crawling Settings sidebar tabs (inGame=0 & inGame=1)...", flush=True)
-                settings_main_tabs = discover_settings_sidebar_tabs(browser, in_game=0)
-                settings_ingame_tabs = discover_settings_sidebar_tabs(browser, in_game=1)
-                print(
-                    f"[discover] Settings main tabs ({len(settings_main_tabs)}): {[t['tab'] for t in settings_main_tabs]}",
-                    flush=True,
-                )
-                print(
-                    f"[discover] Settings in-game tabs ({len(settings_ingame_tabs)}): {[t['tab'] for t in settings_ingame_tabs]}",
-                    flush=True,
-                )
+                if only_touch:
+                    return extract_touch_states_incremental(
+                        browser, only_new=only_new, state_filter=state_filter
+                    )
+
+                # 1. Reuse discovered Settings sidebar tabs in incremental mode, or crawl freshly on full runs
+                if incremental and existing_manifest and existing_manifest.get("discovered_settings_sidebars"):
+                    dsb = existing_manifest["discovered_settings_sidebars"]
+                    settings_main_tabs = list(dsb.get("main_menu_inGame_0") or [])
+                    settings_ingame_tabs = list(dsb.get("in_game_inGame_1") or [])
+                    print(
+                        f"[discover] Reusing {len(settings_main_tabs)} main + {len(settings_ingame_tabs)} in-game "
+                        f"Settings tabs from existing graph_manifest.json",
+                        flush=True,
+                    )
+                else:
+                    print("[discover] Crawling Settings sidebar tabs (inGame=0 & inGame=1)...", flush=True)
+                    settings_main_tabs = discover_settings_sidebar_tabs(browser, in_game=0)
+                    settings_ingame_tabs = discover_settings_sidebar_tabs(browser, in_game=1)
+                    print(
+                        f"[discover] Settings main tabs ({len(settings_main_tabs)}): {[t['tab'] for t in settings_main_tabs]}",
+                        flush=True,
+                    )
+                    print(
+                        f"[discover] Settings in-game tabs ({len(settings_ingame_tabs)}): {[t['tab'] for t in settings_ingame_tabs]}",
+                        flush=True,
+                    )
 
                 # 2. Build Checkpoint A directed state plan
                 plan = build_state_plan(settings_main_tabs, settings_ingame_tabs)
-                print(f"[plan] Planned {len(plan)} Checkpoint A states", flush=True)
 
+                # Seed preserved state in incremental mode so existing 51 PC states are NEVER modified or deleted!
                 visited_sigs: Dict[str, str] = {}
                 nodes: List[Dict[str, Any]] = []
                 edges: List[Dict[str, Any]] = []
@@ -2104,8 +2560,50 @@ def run_extraction(skip_causal: bool = False) -> Dict[str, Any]:
                 chrome_causal_cache: Dict[Tuple[str, str, str, str], Dict[str, Any]] = {}
                 waapi_summary: Dict[str, Dict[str, Any]] = {}
                 layout_parity_failures: List[str] = []
+                existing_node_ids: set[str] = set()
+                existing_dedup_ids: set[str] = set()
 
-                for idx, spec in enumerate(plan, 1):
+                if incremental and existing_manifest is not None:
+                    for n in existing_manifest.get("nodes") or []:
+                        sid = n["state_id"]
+                        if state_filter is not None and sid in state_filter:
+                            continue  # Will be refreshed in place
+                        nodes.append(n)
+                        existing_node_ids.add(sid)
+                        visited_sigs[n["state_sig"]] = sid
+                        tpath = REPO_ROOT / n["files"]["text_nodes_json"]
+                        if tpath.is_file():
+                            per_state_texts[sid] = json.loads(tpath.read_text(encoding="utf-8"))
+                        if not n.get("layout_parity_ok", True):
+                            layout_parity_failures.append(sid)
+                    for e in existing_manifest.get("edges") or []:
+                        if state_filter is not None and (e.get("to") in state_filter or e.get("requested_state_id") in state_filter):
+                            continue
+                        edges.append(e)
+                        if e.get("deduplicated_cycle") and e.get("requested_state_id"):
+                            existing_dedup_ids.add(e["requested_state_id"])
+                    for a in existing_manifest.get("waapi_animations_observed") or []:
+                        akey = f"{a['type']}|{a['name']}|{a['duration_ms']}|{a['easing']}|{','.join(a['properties'])}"
+                        waapi_summary[akey] = dict(a)
+
+                # Filter plan to only target specs
+                target_plan: List[StateSpec] = []
+                for spec in plan:
+                    if state_filter is not None:
+                        if spec.state_id not in state_filter:
+                            continue
+                    elif only_new:
+                        if spec.state_id in existing_node_ids or spec.state_id in existing_dedup_ids:
+                            continue
+                    target_plan.append(spec)
+
+                print(
+                    f"[plan] Total planned={len(plan)} | existing_preserved={len(existing_node_ids)} | "
+                    f"extracting={len(target_plan)} PC states",
+                    flush=True,
+                )
+
+                for idx, spec in enumerate(target_plan, 1):
                     st_t0 = time.monotonic()
                     state_dir = STATES_DIR / spec.state_id
                     cap = capture_state_visuals_and_text(full_page, base_page, spec, state_dir)
@@ -2126,7 +2624,7 @@ def run_extraction(skip_causal: bool = False) -> Dict[str, Any]:
                             "state_sig": sig,
                         })
                         print(
-                            f"  [{idx:02d}/{len(plan)}] {spec.state_id} -> DEDUP to {dedup_target} (sig={sig})",
+                            f"  [{idx:02d}/{len(target_plan)}] {spec.state_id} -> DEDUP to {dedup_target} (sig={sig})",
                             flush=True,
                         )
                         continue
@@ -2197,36 +2695,38 @@ def run_extraction(skip_causal: bool = False) -> Dict[str, Any]:
 
                     dt = time.monotonic() - st_t0
                     print(
-                        f"  [{idx:02d}/{len(plan)}] {spec.state_id:<42s} sig={sig[:10]} "
+                        f"  [{idx:02d}/{len(target_plan)}] {spec.state_id:<42s} sig={sig[:10]} "
                         f"txt={node['text_node_count']:<3d} ctrl={node['controls_probed']}/{node['controls_discovered']:<2d} "
                         f"anim={node['waapi_anims_triggered']:<2d} ({dt:.1f}s)",
                         flush=True,
                     )
 
-                # 3. Dedicated Social Drawer Ground Truth Extraction
-                print("[social] Extracting dedicated social_drawer_truth.json...", flush=True)
-                social_truth = extract_social_drawer_truth(browser)
+                # 3. Dedicated Social Drawer Ground Truth Extraction (skip regenerating in incremental mode if intact)
                 social_path = OUT_ROOT / "social_drawer_truth.json"
-                social_path.write_text(json.dumps(social_truth, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
+                if not (incremental and social_path.is_file()):
+                    print("[social] Extracting dedicated social_drawer_truth.json...", flush=True)
+                    social_truth = extract_social_drawer_truth(browser)
+                    social_path.write_text(json.dumps(social_truth, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
 
-                # 4. Compile Typography Specs
-                print("[typography] Compiling typography_specs.json...", flush=True)
+                # 4. Compile Typography Specs across ALL states (preserved + newly captured)
+                print(f"[typography] Compiling typography_specs.json across {len(per_state_texts)} states...", flush=True)
                 typo_specs = compile_typography_specs(per_state_texts)
                 typo_path = OUT_ROOT / "typography_specs.json"
                 typo_path.write_text(json.dumps(typo_specs, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
 
-                # 5. Write Graph Manifest
+                # 5. Write Graph Manifest (100% schema-compatible with tools/verify_closed_loop.py)
                 elapsed = round(time.monotonic() - t0, 2)
+                prev_elapsed = float(existing_manifest.get("elapsed_seconds", 0.0)) if (incremental and existing_manifest) else 0.0
                 manifest = {
                     "schema_version": "1.0",
                     "bedrock_version": "1.26.71",
                     "checkpoint": "A",
-                    "harness_base": HARNESS_BASE,
+                    "harness_base": f"http://{HARNESS_HOST}:{HARNESS_PORT}",
                     "primary_viewport": [1260, 720],
                     "primary_gui_scale": 2,
                     "primary_input_method": 2,
                     "locale": "zh_CN",
-                    "elapsed_seconds": elapsed,
+                    "elapsed_seconds": round(prev_elapsed + elapsed, 2),
                     "stats": {
                         "planned_states": len(plan),
                         "unique_states_captured": len(nodes),
@@ -2253,13 +2753,19 @@ def run_extraction(skip_causal: bool = False) -> Dict[str, Any]:
                     "nodes": nodes,
                     "edges": edges,
                 }
-                manifest_path = OUT_ROOT / "graph_manifest.json"
-                manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+                manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
                 print(
-                    f"[done] Captured {len(nodes)} unique states ({manifest['stats']['deduplicated_cycles']} deduped) "
-                    f"in {elapsed}s -> {OUT_ROOT}",
+                    f"[done] PC graph_manifest.json now has {len(nodes)} unique states "
+                    f"({manifest['stats']['deduplicated_cycles']} deduped) -> {OUT_ROOT}",
                     flush=True,
                 )
+
+                # 6. Optional Touch state expansion (preserves existing 10 Touch states cleanly!)
+                if include_touch:
+                    extract_touch_states_incremental(
+                        browser, only_new=only_new, state_filter=state_filter
+                    )
+
                 return manifest
             finally:
                 for pg in (full_page, base_page, causal_page):
@@ -2273,11 +2779,35 @@ def run_extraction(skip_causal: bool = False) -> Dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-causal", action="store_true", help="Skip animations=1 causal click probes (debug only)")
+    parser.add_argument(
+        "--only-new",
+        action="store_true",
+        help="Incremental mode: preserve existing graph_manifest.json / touch/manifest.json states and extract ONLY new states.",
+    )
+    parser.add_argument(
+        "--states",
+        default="",
+        help="Comma-separated list of exact state_ids to extract/refresh without touching other existing states.",
+    )
+    parser.add_argument(
+        "--include-touch",
+        action="store_true",
+        help="Also incrementally extract any new Touch states into touch/manifest.json.",
+    )
+    parser.add_argument(
+        "--only-touch",
+        action="store_true",
+        help="Only run Touch state incremental extraction (leaves PC graph_manifest.json untouched).",
+    )
     args = parser.parse_args()
-    run_extraction(skip_causal=args.skip_causal)
-    if is_port_listening():
-        raise RuntimeError(f"Port {HARNESS_PORT} is still listening after server shutdown!")
-    print(f"[verify] Port {HARNESS_PORT} confirmed closed.", flush=True)
+    st_filter = {s.strip() for s in args.states.split(",") if s.strip()} if args.states else None
+    run_extraction(
+        skip_causal=args.skip_causal,
+        only_new=args.only_new,
+        state_filter=st_filter,
+        include_touch=args.include_touch,
+        only_touch=args.only_touch,
+    )
     return 0
 
 

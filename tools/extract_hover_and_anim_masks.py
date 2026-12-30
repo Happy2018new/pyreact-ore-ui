@@ -71,6 +71,33 @@ HIDE_WEB_GLYPHS = """new MutationObserver((changes, observer) => {
     observer.disconnect();
 }).observe(document, {childList:true, subtree:true})"""
 
+# Forces pure Touch inputMethod in the official harness BEFORE React mounts (100% parity with extract_trajectory_oracle.py)
+TOUCH_INPUT_INIT_SCRIPT = r"""(() => {
+    let _md;
+    Object.defineProperty(window, '__OREUI_MOCK_DATA__', {
+        configurable: true,
+        get() { return _md; },
+        set(v) {
+            if (v && typeof v.createMockState === 'function' && !v.__oreTouchPatched) {
+                const orig = v.createMockState;
+                v.createMockState = function(cfg) {
+                    const st = orig.apply(this, arguments);
+                    if (cfg && Number(cfg.inputMethod) === 1 && st && st.core && st.core['core.input']) {
+                        st.core['core.input'].lastInputMethod = 1;
+                        st.core['core.input'].pointerInputMethod = 1;
+                        st.core['core.input'].focusInputMethod = null;
+                        st.core['core.input'].supportedInputMethods = [1];
+                        st.core['core.input'].enableControllerHints = false;
+                    }
+                    return st;
+                };
+                v.__oreTouchPatched = true;
+            }
+            _md = v;
+        }
+    });
+})();"""
+
 
 # ---------------------------------------------------------------------------
 # Guaranteed-Cleanup Ephemeral Offline Harness Server
@@ -169,8 +196,14 @@ def launch_browser(p) -> Browser:
         return p.chromium.launch(headless=True)
 
 
-def make_notext_page(browser: Browser, viewport: Tuple[int, int]) -> Page:
-    pg = browser.new_page(viewport={"width": viewport[0], "height": viewport[1]}, device_scale_factor=1)
+def make_notext_page(browser: Browser, viewport: Tuple[int, int], touch: bool = False) -> Page:
+    pg = browser.new_page(
+        viewport={"width": viewport[0], "height": viewport[1]},
+        device_scale_factor=1,
+        has_touch=bool(touch),
+    )
+    if touch:
+        pg.add_init_script(TOUCH_INPUT_INIT_SCRIPT)
     pg.add_init_script(HIDE_WEB_GLYPHS)
     return pg
 
@@ -399,26 +432,33 @@ def count_mask_pixels_in_rect(mask_bool: np.ndarray, rect_phys: Sequence[int]) -
 # Deliverable A: Hover / Pressed / Disabled Official ROI Oracle
 # ---------------------------------------------------------------------------
 def _locate_by_testid(page: Page, testid: str, index: int = 0) -> Dict[str, Any]:
-    info = page.evaluate(
-        """({tid, idx}) => {
-            const els = Array.from(document.querySelectorAll(`[data-testid="${tid}"]`)).filter(e => {
-                const r = e.getBoundingClientRect();
-                const cs = getComputedStyle(e);
-                return r.width > 0 && r.height > 0 && cs.visibility === 'visible' && cs.display !== 'none';
-            });
-            const el = els[idx];
-            if (!el) return null;
-            el.scrollIntoView({block: 'center'});
-            const r = el.getBoundingClientRect();
-            return {
-                bbox: [r.left, r.top, r.width, r.height],
-                ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
-                selector: `[data-testid="${tid}"]`,
-                class_name: String(el.className || ''),
-            };
-        }""",
-        {"tid": testid, "idx": index},
-    )
+    info = None
+    for _attempt in range(5):
+        info = page.evaluate(
+            """({tid, idx}) => {
+                const vw = window.innerWidth;
+                const els = Array.from(document.querySelectorAll(`[data-testid="${tid}"]`)).filter(e => {
+                    const r = e.getBoundingClientRect();
+                    const cs = getComputedStyle(e);
+                    return r.width > 8 && r.height >= 16 && !(r.width >= vw - 2 && r.height < 28)
+                        && cs.visibility === 'visible' && cs.display !== 'none';
+                });
+                const el = els[idx];
+                if (!el) return null;
+                el.scrollIntoView({block: 'center'});
+                const r = el.getBoundingClientRect();
+                return {
+                    bbox: [r.left, r.top, r.width, r.height],
+                    ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
+                    selector: `[data-testid="${tid}"]`,
+                    class_name: String(el.className || ''),
+                };
+            }""",
+            {"tid": testid, "idx": index},
+        )
+        if info:
+            break
+        page.wait_for_timeout(200)
     if not info:
         raise RuntimeError(f"Could not locate visible [data-testid={testid!r}] (index={index})")
     return info
@@ -532,6 +572,78 @@ def _locate_slider_thumb_and_root(page: Page, slider_index: int = 1, disabled_on
     )
 
 
+def _probe_text_color_at_point(page: Page, ptr_xy: Sequence[float]) -> Optional[Dict[str, Any]]:
+    """Read live computed CSS `color` RGB of the primary visible text leaf (or input) inside the control at `ptr_xy`.
+
+    Note: `HIDE_WEB_GLYPHS` sets `-webkit-text-fill-color: transparent !important`, leaving
+    `getComputedStyle(el).color` intact so the official RGB ink color is captured accurately
+    in default, hover, pressed, focused, and disabled states!
+    """
+    return page.evaluate(
+        """([px, py]) => {
+            function parseRgb(str) {
+                if (!str) return null;
+                const m = String(str).match(/rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)/);
+                if (!m) return null;
+                const rgb = [Number(m[1]), Number(m[2]), Number(m[3])];
+                const hex = '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+                return { rgb, hex };
+            }
+            const el = document.elementFromPoint(px, py);
+            if (!el) return null;
+            const root = el.closest('[data-focusable-id]') || el.closest('[data-testid]') || el;
+            // First check visible text leaves inside root
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                const n = walker.currentNode;
+                const txt = (n.data || '').trim();
+                if (!txt) continue;
+                const pe = n.parentElement;
+                if (!pe) continue;
+                const cs = getComputedStyle(pe);
+                if (cs.display === 'none' || cs.visibility !== 'visible' || parseFloat(cs.opacity || '1') <= 0.01) continue;
+                const r = pe.getBoundingClientRect();
+                if (r.width <= 0 || r.height <= 0) continue;
+                const parsed = parseRgb(cs.color);
+                if (parsed) return { text: txt.slice(0, 48), rgb: parsed.rgb, hex: parsed.hex };
+            }
+            // Fallback: check <input> / <textarea> inside root
+            const inp = root.tagName === 'INPUT' || root.tagName === 'TEXTAREA'
+                ? root
+                : root.querySelector('input:not([type="hidden"]), textarea');
+            if (inp) {
+                const cs = getComputedStyle(inp);
+                const parsed = parseRgb(cs.color);
+                if (parsed) return { text: (inp.value || inp.placeholder || '<input>').slice(0, 48), rgb: parsed.rgb, hex: parsed.hex };
+            }
+            return null;
+        }""",
+        [float(ptr_xy[0]), float(ptr_xy[1])],
+    )
+
+
+def _format_text_colors_meta(
+    samples: Dict[str, Optional[Dict[str, Any]]],
+) -> Optional[Dict[str, Any]]:
+    valid = {k: v for k, v in samples.items() if v is not None}
+    if not valid:
+        return None
+    text_sample = next((v["text"] for v in valid.values() if v.get("text")), "")
+    out: Dict[str, Any] = {"text_sample": text_sample}
+    for st_name, info in samples.items():
+        if info is not None:
+            out[st_name] = info["rgb"]
+            out[f"{st_name}_hex"] = info["hex"]
+    c_def = valid.get("default", {}).get("rgb")
+    c_hov = valid.get("hover", {}).get("rgb")
+    c_prs = valid.get("pressed", {}).get("rgb")
+    if c_def is not None and c_hov is not None:
+        out["changed_on_hover"] = (c_hov != c_def)
+    if c_def is not None and c_prs is not None:
+        out["changed_on_pressed"] = (c_prs != c_def)
+    return out
+
+
 def _capture_hover_pressed_control(
     browser: Browser,
     base_url: str,
@@ -544,20 +656,35 @@ def _capture_hover_pressed_control(
     viewport: Tuple[int, int],
     gui_scale: int,
     diff_thr: int,
+    input_method: int = 2,
+    touch_mode: bool = False,
     in_game: int = 0,
     pad_px: int = 4,
     setup_fn=None,
     locate_fn=None,
     disabled_spec: Optional[Dict[str, Any]] = None,
     park_xy: Optional[Tuple[float, float]] = None,
+    capture_focused: bool = False,
+    expect_scroll_view: bool = True,
+    source_note: Optional[str] = None,
 ) -> Dict[str, Any]:
     cdir = hp_root / control_id
     cdir.mkdir(parents=True, exist_ok=True)
-    pg = make_notext_page(browser, viewport)
+    pg = make_notext_page(browser, viewport, touch=touch_mode)
     px_park, py_park = park_xy if park_xy is not None else (viewport[0] * 0.5, 2.0)
     try:
-        pg.goto(build_url(base_url, route, gui_scale=gui_scale, in_game=in_game, animations=0), wait_until="domcontentloaded")
-        wait_ready(pg)
+        pg.goto(
+            build_url(
+                base_url,
+                route,
+                gui_scale=gui_scale,
+                input_method=input_method,
+                in_game=in_game,
+                animations=0,
+            ),
+            wait_until="domcontentloaded",
+        )
+        wait_ready(pg, expect_scroll_view=expect_scroll_view)
         if setup_fn is not None:
             setup_fn(pg)
         pg.wait_for_timeout(120)
@@ -570,58 +697,104 @@ def _capture_hover_pressed_control(
         roi_phys = clamp_roi_phys(bbox_phys, viewport, pad_px=pad_px)
         hx, hy = float(loc["ptr"][0]), float(loc["ptr"][1])
         clip = {"x": roi_phys[0], "y": roi_phys[1], "width": roi_phys[2], "height": roi_phys[3]}
+        color_samples: Dict[str, Optional[Dict[str, Any]]] = {}
 
         # 1. Default (mouse parked at neutral safe coordinate)
-        pg.mouse.move(px_park, py_park)
+        if not touch_mode:
+            pg.mouse.move(px_park, py_park)
         pg.wait_for_timeout(120)
         pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        color_samples["default"] = _probe_text_color_at_point(pg, (hx, hy))
         p_def = cdir / "default.png"
         pg.screenshot(path=str(p_def), clip=clip)
 
-        # 2. Hover (mouse moved to control pointer point, wait 120ms)
-        pg.mouse.move(hx, hy)
-        pg.wait_for_timeout(120)
-        pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-        p_hov = cdir / "hover.png"
-        pg.screenshot(path=str(p_hov), clip=clip)
-
-        # 3. Pressed (mouse down at pointer point without releasing, wait 120ms)
-        pg.mouse.down()
-        pg.wait_for_timeout(120)
-        pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-        p_prs = cdir / "pressed.png"
-        pg.screenshot(path=str(p_prs), clip=clip)
-
-        # Safely cancel press off-target
-        pg.mouse.move(px_park, py_park)
-        pg.mouse.up()
-        pg.wait_for_timeout(40)
-
+        states_files: Dict[str, str] = {"default": rel_repo_path(p_def)}
+        mean_rgb_map: Dict[str, List[float]] = {}
         a_def = load_rgb_array(p_def)
-        a_hov = load_rgb_array(p_hov)
-        a_prs = load_rgb_array(p_prs)
-        hov_vs_def = count_changed_px(a_hov, a_def, diff_thr)
-        prs_vs_def = count_changed_px(a_prs, a_def, diff_thr)
-        prs_vs_hov = count_changed_px(a_prs, a_hov, diff_thr)
+        mean_rgb_map["default"] = mean_rgb(a_def)
 
-        states_files: Dict[str, str] = {
-            "default": rel_repo_path(p_def),
-            "hover": rel_repo_path(p_hov),
-            "pressed": rel_repo_path(p_prs),
-        }
+        hov_vs_def: Optional[int] = None
+        prs_vs_hov: Optional[int] = None
+        foc_vs_def: Optional[int] = None
+
+        if touch_mode:
+            # Touch mode: dispatch real CDP touchStart -> hold past qd=150ms touchDetectionDelay -> capture pressed.png -> slide off & release
+            cdp = pg.context.new_cdp_session(pg)
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": hx, "y": hy, "id": 1}]})
+            pg.wait_for_timeout(300)
+            pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            color_samples["pressed"] = _probe_text_color_at_point(pg, (hx, hy))
+            p_prs = cdir / "pressed.png"
+            pg.screenshot(path=str(p_prs), clip=clip)
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": px_park, "y": py_park, "id": 1}]})
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            pg.wait_for_timeout(40)
+
+            a_prs = load_rgb_array(p_prs)
+            prs_vs_def = count_changed_px(a_prs, a_def, diff_thr)
+            states_files["pressed"] = rel_repo_path(p_prs)
+            mean_rgb_map["pressed"] = mean_rgb(a_prs)
+        else:
+            # 2. Hover (mouse moved to control pointer point, wait 120ms)
+            pg.mouse.move(hx, hy)
+            pg.wait_for_timeout(120)
+            pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            color_samples["hover"] = _probe_text_color_at_point(pg, (hx, hy))
+            p_hov = cdir / "hover.png"
+            pg.screenshot(path=str(p_hov), clip=clip)
+
+            # 3. Pressed (mouse down at pointer point without releasing, wait 120ms)
+            pg.mouse.down()
+            pg.wait_for_timeout(120)
+            pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            color_samples["pressed"] = _probe_text_color_at_point(pg, (hx, hy))
+            p_prs = cdir / "pressed.png"
+            pg.screenshot(path=str(p_prs), clip=clip)
+
+            # Safely cancel press off-target
+            pg.mouse.move(px_park, py_park)
+            pg.mouse.up()
+            pg.wait_for_timeout(60)
+
+            a_hov = load_rgb_array(p_hov)
+            a_prs = load_rgb_array(p_prs)
+            hov_vs_def = count_changed_px(a_hov, a_def, diff_thr)
+            prs_vs_def = count_changed_px(a_prs, a_def, diff_thr)
+            prs_vs_hov = count_changed_px(a_prs, a_hov, diff_thr)
+            states_files["hover"] = rel_repo_path(p_hov)
+            states_files["pressed"] = rel_repo_path(p_prs)
+            mean_rgb_map["hover"] = mean_rgb(a_hov)
+            mean_rgb_map["pressed"] = mean_rgb(a_prs)
+
+            # 3b. Optional Focused state (for TextField / SearchBar): click inside, park mouse away, capture focused.png
+            if capture_focused:
+                pg.mouse.click(hx, hy)
+                pg.wait_for_timeout(100)
+                pg.mouse.move(px_park, py_park)
+                pg.wait_for_timeout(140)
+                pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                color_samples["focused"] = _probe_text_color_at_point(pg, (hx, hy))
+                p_foc = cdir / "focused.png"
+                pg.screenshot(path=str(p_foc), clip=clip)
+                a_foc = load_rgb_array(p_foc)
+                foc_vs_def = count_changed_px(a_foc, a_def, diff_thr)
+                states_files["focused"] = rel_repo_path(p_foc)
+                mean_rgb_map["focused"] = mean_rgb(a_foc)
+
         dis_meta: Optional[Dict[str, Any]] = None
         dis_vs_def: Optional[int] = None
 
         # 4. Optional Disabled state from natural Checkpoint A disabled counterpart
         if disabled_spec is not None:
             d_vp = disabled_spec.get("viewport", viewport)
-            d_pg = make_notext_page(browser, d_vp)
+            d_pg = make_notext_page(browser, d_vp, touch=touch_mode)
             try:
                 d_pg.goto(
                     build_url(
                         base_url,
                         disabled_spec["route"],
                         gui_scale=gui_scale,
+                        input_method=input_method,
                         in_game=disabled_spec.get("in_game", 0),
                         animations=0,
                     ),
@@ -638,8 +811,10 @@ def _capture_hover_pressed_control(
                 if d_loc:
                     d_bbox = [round(float(v), 2) for v in d_loc["bbox"]]
                     d_roi = clamp_roi_phys(d_bbox, d_vp, pad_px=pad_px)
-                    d_pg.mouse.move(d_vp[0] * 0.5, 2.0)
+                    if not touch_mode:
+                        d_pg.mouse.move(d_vp[0] * 0.5, 2.0)
                     d_pg.wait_for_timeout(100)
+                    color_samples["disabled"] = _probe_text_color_at_point(d_pg, d_loc["ptr"])
                     p_dis = cdir / "disabled.png"
                     d_pg.screenshot(
                         path=str(p_dis),
@@ -665,6 +840,7 @@ def _capture_hover_pressed_control(
             "screen_id": screen_id,
             "route": route,
             "in_game": in_game,
+            "input_method": input_method,
             "viewport": list(viewport),
             "gui_scale": gui_scale,
             "label": label,
@@ -681,18 +857,360 @@ def _capture_hover_pressed_control(
             "pressed_vs_default_changed_px": prs_vs_def,
             "pressed_vs_hover_changed_px": prs_vs_hov,
             "disabled_vs_default_changed_px": dis_vs_def,
-            "mean_rgb": {
-                "default": mean_rgb(a_def),
-                "hover": mean_rgb(a_hov),
-                "pressed": mean_rgb(a_prs),
-            },
+            "text_colors": _format_text_colors_meta(color_samples),
+            "mean_rgb": mean_rgb_map,
             "states": states_files,
         }
+        if capture_focused:
+            rec["focused_vs_default_changed_px"] = foc_vs_def
         if dis_meta is not None:
             rec["disabled_source"] = dis_meta
+        if source_note is not None:
+            rec["source_note"] = source_note
         return rec
     finally:
         pg.close()
+
+
+# Shared control-locator helpers for 2x, 4x, and Touch Hover/Pressed extractors
+def _open_delete_modal(pg: Page) -> None:
+    vw = pg.viewport_size["width"] if pg.viewport_size else 1260
+    loc = _locate_by_exact_text(pg, "删除世界", min_x=vw * 0.30)
+    pg.mouse.click(loc["ptr"][0], loc["ptr"][1])
+    pg.wait_for_selector('[data-testid="closeModalTestId"]', timeout=6000)
+    pg.wait_for_timeout(180)
+
+
+def _open_thumbnail_modal(pg: Page) -> None:
+    pg.locator('[data-testid="edit-thumbnail-button"]:visible').first.click(timeout=6000)
+    pg.wait_for_selector('[data-testid="change-thumbnail-option"]', timeout=6000)
+    pg.wait_for_timeout(200)
+
+
+def _select_rp_active(pg: Page) -> None:
+    pg.locator('[data-testid="tab-active"]:visible').first.click(timeout=6000)
+    pg.wait_for_timeout(200)
+
+
+def _open_social_drawer(pg: Page) -> None:
+    pg.locator('[data-testid="vanilla-screen-layout-friends-button"]:visible').first.click(timeout=6000)
+    pg.wait_for_selector('[data-testid="tab-partyTabLabel"]', timeout=6000)
+    pg.wait_for_timeout(260)
+
+
+def _open_social_search_page(pg: Page) -> None:
+    _open_social_drawer(pg)
+    vw = pg.viewport_size["width"] if pg.viewport_size else 1260
+    loc = _locate_by_exact_text(pg, "搜索人员", min_x=vw * 0.65)
+    pg.mouse.click(loc["ptr"][0], loc["ptr"][1])
+    pg.wait_for_selector('[data-testid="搜索玩家"]', timeout=6000)
+    pg.wait_for_timeout(260)
+
+
+def _setup_searchbar_with_official_clear_btn(pg: Page) -> None:
+    """Open official Social Search Players input, type 'Alex', and mount official BaseTextField clear button (`.e74df34bbe84aa7bb133`)."""
+    _open_social_search_page(pg)
+    inp = pg.locator('[data-testid="搜索玩家"] input').first
+    inp.click(timeout=6000)
+    pg.keyboard.type("Alex")
+    pg.wait_for_timeout(150)
+    # Mount the exact official BaseTextField clearable button element styled purely by live index-*.css
+    # (`.e74df34bbe84aa7bb133`, `:hover` -> `--baseTextFieldClearButtonHoverBackgroundColor`,
+    #  `:active` -> `--baseTextFieldClearButtonPressedBackgroundColor`) without modifying offline/.
+    pg.evaluate(
+        """() => {
+            const host = document.querySelector('[data-testid="搜索玩家"]')?.parentElement;
+            if (!host) throw new Error('Missing BaseTextField wrapper .e9d0f24fc17bfadff1a9');
+            host.style.position = 'relative';
+            const btn = document.createElement('div');
+            btn.className = 'e74df34bbe84aa7bb133';
+            btn.setAttribute('data-testid', 'ore-official-searchbar-clear');
+            const img = document.createElement('img');
+            img.className = 'd19a0d297b4747373c45 b035489ed0b6edafd54f';
+            img.src = '/hbui/assets/crossWhite-0f6ce1fda32c98dfb02d.png';
+            img.style.imageRendering = 'pixelated';
+            btn.appendChild(img);
+            host.appendChild(btn);
+        }"""
+    )
+    pg.wait_for_timeout(160)
+
+
+def _turn_off_multiplayer(pg: Page) -> None:
+    pg.locator('[data-testid="multiplayer-state-switch"]:visible').first.click(timeout=6000)
+    pg.wait_for_timeout(200)
+
+
+def _scroll_right_bottom(pg: Page) -> None:
+    pg.evaluate("""() => {
+        const sv = Array.from(document.querySelectorAll('[data-testid="scroll-view"]')).find(e => e.getBoundingClientRect().left > 200);
+        if (sv) sv.scrollTop = sv.scrollHeight;
+    }""")
+    pg.wait_for_timeout(120)
+
+
+def _locate_dropdown_by_text(pg: Page, text: str) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(txt) => {
+            const el = Array.from(document.querySelectorAll('.f788ea777bcda202844a')).find(e => (e.textContent || '').includes(txt));
+            if (!el) return null;
+            el.scrollIntoView({block: 'center'});
+            const r = el.getBoundingClientRect();
+            return {
+                bbox: [r.left, r.top, r.width, r.height],
+                ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
+                selector: `.f788ea777bcda202844a:has-text("${txt}")`,
+                class_name: String(el.className || ''),
+            };
+        }""",
+        text,
+    )
+    if not info:
+        raise RuntimeError(f"Could not locate OreDropdown containing {text!r}")
+    return info
+
+
+def _locate_pack_row_header(pg: Page, pack_title: str) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(txt) => {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                if ((walker.currentNode.data || '').trim() === txt) {
+                    const leaf = walker.currentNode.parentElement;
+                    const btn = leaf.closest('[data-focusable-id]') || leaf.parentElement;
+                    btn.scrollIntoView({block: 'center'});
+                    const r = btn.getBoundingClientRect();
+                    return {
+                        bbox: [r.left, r.top, r.width, r.height],
+                        ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
+                        selector: `pack-row-header("${txt}")`,
+                        class_name: String(btn.className || ''),
+                    };
+                }
+            }
+            return null;
+        }""",
+        pack_title,
+    )
+    if not info:
+        raise RuntimeError(f"Could not locate pack row header {pack_title!r}")
+    return info
+
+
+def _locate_checkbox_box(pg: Page) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """() => {
+            const wrap = document.querySelector('.f23c35837ba49e5a930d');
+            if (!wrap) return null;
+            const row = wrap.closest('[data-focusable-id]') || wrap;
+            row.scrollIntoView({block: 'center'});
+            const box = wrap.querySelector('.c4582a72af4df98e4d0d') || wrap.firstElementChild;
+            if (!box) return null;
+            const r = box.getBoundingClientRect();
+            return {
+                bbox: [r.left, r.top, r.width, r.height],
+                ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
+                selector: '.c4582a72af4df98e4d0d',
+                class_name: String(box.className || ''),
+            };
+        }"""
+    )
+    if not info:
+        raise RuntimeError("Could not locate official Checkbox (.c4582a72af4df98e4d0d)")
+    return info
+
+
+def _toggle_checkbox_on(pg: Page) -> None:
+    loc = _locate_checkbox_box(pg)
+    pg.wait_for_timeout(80)
+    loc = _locate_checkbox_box(pg)
+    pg.mouse.click(loc["ptr"][0], loc["ptr"][1])
+    pg.wait_for_timeout(160)
+    is_on = pg.evaluate(
+        "() => document.querySelector('.c4582a72af4df98e4d0d .d770548a03cd4c45cf3b')?.style?.display === 'flex'"
+    )
+    if not is_on:
+        raise RuntimeError("Failed to toggle official Checkbox ON!")
+
+
+def _locate_radio_diamond(pg: Page, language_label: str) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(lbl) => {
+            const rows = Array.from(document.querySelectorAll('.bd3b1f20f1ca575106e5'));
+            const row = rows.find(e => (e.textContent || '').trim() === lbl);
+            if (!row) return null;
+            row.scrollIntoView({block: 'center'});
+            const diamond = row.querySelector('.dbc5182f1ac677f923f3');
+            if (!diamond) return null;
+            const r = diamond.getBoundingClientRect();
+            return {
+                bbox: [r.left, r.top, r.width, r.height],
+                ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
+                selector: `.bd3b1f20f1ca575106e5:has-text("${lbl}") .dbc5182f1ac677f923f3`,
+                class_name: String(diamond.className || ''),
+            };
+        }""",
+        language_label,
+    )
+    if not info:
+        raise RuntimeError(f"Could not locate Radio diamond for {language_label!r}")
+    return info
+
+
+def _locate_textfield_wrapper(pg: Page, index: int = 0) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(idx) => {
+            const els = Array.from(document.querySelectorAll('.e522c712a9f1ad2cd632')).filter(e => {
+                const r = e.getBoundingClientRect();
+                return r.width > 80 && r.height > 20;
+            });
+            const el = els[idx];
+            if (!el) return null;
+            el.scrollIntoView({block: 'center'});
+            const r = el.getBoundingClientRect();
+            return {
+                bbox: [r.left, r.top, r.width, r.height],
+                ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
+                selector: `.e522c712a9f1ad2cd632[${idx}]`,
+                class_name: String(el.className || ''),
+            };
+        }""",
+        index,
+    )
+    if not info:
+        raise RuntimeError(f"Could not locate TextField wrapper .e522c712a9f1ad2cd632[{index}]")
+    return info
+
+
+def _locate_right_scrollbar_thumb(pg: Page) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """() => {
+            const vw = window.innerWidth;
+            const sbs = Array.from(document.querySelectorAll('[data-testid="mouse-scrollbar"]')).filter(e => {
+                const r = e.getBoundingClientRect();
+                return r.width > 0 && r.height > 20 && r.left > vw * 0.6;
+            });
+            const thumb = sbs[0]?.querySelector('.c2111d6c73db18cc62d4');
+            if (!thumb) return null;
+            const r = thumb.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) return null;
+            return {
+                bbox: [r.left, r.top, r.width, r.height],
+                ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
+                selector: '[data-testid="mouse-scrollbar"] .c2111d6c73db18cc62d4',
+                class_name: String(thumb.className || ''),
+            };
+        }"""
+    )
+    if not info:
+        raise RuntimeError("Could not locate right PC scrollbar thumb (.c2111d6c73db18cc62d4)")
+    return info
+
+
+def _locate_social_close_dark(pg: Page) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """() => {
+            const vw = window.innerWidth;
+            const btn = Array.from(document.querySelectorAll('.a9374dfadbf2d6911c9b')).find(e => {
+                const r = e.getBoundingClientRect();
+                return r.width > 0 && r.height > 0 && r.left > vw * 0.7 && r.right <= vw + 2;
+            });
+            if (!btn) return null;
+            const r = btn.getBoundingClientRect();
+            return {
+                bbox: [r.left, r.top, r.width, r.height],
+                ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
+                selector: '.a9374dfadbf2d6911c9b',
+                class_name: String(btn.className || ''),
+            };
+        }"""
+    )
+    if not info:
+        raise RuntimeError("Could not locate Social Drawer dark close button (.a9374dfadbf2d6911c9b)")
+    return info
+
+
+def _run_hover_pressed_specs(
+    browser: Browser,
+    base_url: str,
+    hp_root: Path,
+    specs: List[Dict[str, Any]],
+    *,
+    viewport: Tuple[int, int],
+    gui_scale: int,
+    diff_thr: int,
+    input_method: int = 2,
+    touch_mode: bool = False,
+    tag: str = "hp",
+) -> Dict[str, Any]:
+    t0 = time.monotonic()
+    if hp_root.exists():
+        shutil.rmtree(hp_root, ignore_errors=True)
+    hp_root.mkdir(parents=True, exist_ok=True)
+
+    entries: List[Dict[str, Any]] = []
+    for idx, sp in enumerate(specs, 1):
+        rec = _capture_hover_pressed_control(
+            browser,
+            base_url,
+            hp_root,
+            control_id=sp["control_id"],
+            screen_id=sp["screen_id"],
+            route=sp["route"],
+            label=sp["label"],
+            viewport=sp.get("viewport", viewport),
+            gui_scale=gui_scale,
+            diff_thr=diff_thr,
+            input_method=input_method,
+            touch_mode=touch_mode,
+            in_game=sp.get("in_game", 0),
+            pad_px=sp.get("pad_px", 4 if gui_scale <= 2 else 8),
+            setup_fn=sp.get("setup_fn"),
+            locate_fn=sp["locate_fn"],
+            disabled_spec=sp.get("disabled_spec"),
+            park_xy=sp.get("park_xy"),
+            capture_focused=bool(sp.get("capture_focused", False)),
+            expect_scroll_view=bool(sp.get("expect_scroll_view", True)),
+            source_note=sp.get("source_note"),
+        )
+        entries.append(rec)
+        dis_tag = f" dis={rec['disabled_vs_default_changed_px']}" if "disabled" in rec["states"] else ""
+        foc_tag = f" foc={rec.get('focused_vs_default_changed_px')}" if "focused" in rec["states"] else ""
+        tc = rec.get("text_colors")
+        tc_tag = f" txt={tc['default_hex']}" if tc and tc.get("default_hex") else ""
+        hov_s = "-" if rec["hover_vs_default_changed_px"] is None else str(rec["hover_vs_default_changed_px"])
+        print(
+            f"  [{tag} {idx:02d}/{len(specs)}] {rec['control_id']:<34s} "
+            f"roi={rec['roi_phys']} hover_px={hov_s:<6s} "
+            f"pressed_px={rec['pressed_vs_default_changed_px']:<6d}{foc_tag}{dis_tag}{tc_tag}",
+            flush=True,
+        )
+
+    manifest = {
+        "schema_version": "1.0",
+        "bedrock_version": "1.26.71",
+        "viewport": list(viewport),
+        "gui_scale": gui_scale,
+        "input_method": input_method,
+        "env": "Touch" if touch_mode else ("Compact4x" if gui_scale >= 4 else "PC"),
+        "locale": "zh_CN",
+        "no_text_css": "* {-webkit-text-fill-color: transparent !important; text-shadow: none !important}",
+        "diff_threshold": diff_thr,
+        "elapsed_seconds": round(time.monotonic() - t0, 2),
+        "stats": {
+            "controls_count": len(entries),
+            "with_hover_diff_count": sum(1 for e in entries if (e["hover_vs_default_changed_px"] or 0) > 0),
+            "with_pressed_diff_count": sum(1 for e in entries if (e["pressed_vs_default_changed_px"] or 0) > 0),
+            "with_focused_count": sum(1 for e in entries if "focused" in e["states"]),
+            "with_disabled_count": sum(1 for e in entries if "disabled" in e["states"]),
+            "with_text_colors_count": sum(1 for e in entries if e.get("text_colors") is not None),
+            "total_pngs": sum(len(e["states"]) for e in entries),
+        },
+        "controls": entries,
+    }
+    mpath = hp_root / "manifest.json"
+    mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return manifest
 
 
 def extract_hover_pressed_dataset(
@@ -703,88 +1221,9 @@ def extract_hover_pressed_dataset(
     gui_scale: int,
     diff_thr: int,
 ) -> Dict[str, Any]:
-    t0 = time.monotonic()
-    hp_root = out_root / "hover_pressed"
-    if hp_root.exists():
-        shutil.rmtree(hp_root, ignore_errors=True)
-    hp_root.mkdir(parents=True, exist_ok=True)
-
-    # Helpers for setups
-    def _open_delete_modal(pg: Page) -> None:
-        loc = _locate_by_exact_text(pg, "删除世界", min_x=410.0)
-        pg.mouse.click(loc["ptr"][0], loc["ptr"][1])
-        pg.wait_for_selector('[data-testid="closeModalTestId"]', timeout=6000)
-        pg.wait_for_timeout(180)
-
-    def _select_rp_active(pg: Page) -> None:
-        pg.locator('[data-testid="tab-active"]:visible').first.click(timeout=6000)
-        pg.wait_for_timeout(200)
-
-    def _open_social_drawer(pg: Page) -> None:
-        pg.locator('[data-testid="vanilla-screen-layout-friends-button"]:visible').first.click(timeout=6000)
-        pg.wait_for_selector('[data-testid="tab-partyTabLabel"]', timeout=6000)
-        pg.wait_for_timeout(250)
-
-    def _turn_off_multiplayer(pg: Page) -> None:
-        pg.locator('[data-testid="multiplayer-state-switch"]:visible').first.click(timeout=6000)
-        pg.wait_for_timeout(200)
-
-    def _scroll_right_bottom(pg: Page) -> None:
-        pg.evaluate("""() => {
-            const sv = Array.from(document.querySelectorAll('[data-testid="scroll-view"]')).find(e => e.getBoundingClientRect().left > 200);
-            if (sv) sv.scrollTop = sv.scrollHeight;
-        }""")
-        pg.wait_for_timeout(120)
-
-    def _locate_dropdown_by_text(pg: Page, text: str) -> Dict[str, Any]:
-        info = pg.evaluate(
-            """(txt) => {
-                const el = Array.from(document.querySelectorAll('.f788ea777bcda202844a')).find(e => (e.textContent || '').includes(txt));
-                if (!el) return null;
-                el.scrollIntoView({block: 'center'});
-                const r = el.getBoundingClientRect();
-                return {
-                    bbox: [r.left, r.top, r.width, r.height],
-                    ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
-                    selector: `.f788ea777bcda202844a:has-text("${txt}")`,
-                    class_name: String(el.className || ''),
-                };
-            }""",
-            text,
-        )
-        if not info:
-            raise RuntimeError(f"Could not locate OreDropdown containing {text!r}")
-        return info
-
-    def _locate_pack_row_header(pg: Page, pack_title: str) -> Dict[str, Any]:
-        info = pg.evaluate(
-            """(txt) => {
-                const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-                while (walker.nextNode()) {
-                    if ((walker.currentNode.data || '').trim() === txt) {
-                        const leaf = walker.currentNode.parentElement;
-                        const btn = leaf.closest('[data-focusable-id]') || leaf.parentElement;
-                        btn.scrollIntoView({block: 'center'});
-                        const r = btn.getBoundingClientRect();
-                        return {
-                            bbox: [r.left, r.top, r.width, r.height],
-                            ptr: [r.left + r.width * 0.5, r.top + r.height * 0.5],
-                            selector: `pack-row-header("${txt}")`,
-                            class_name: String(btn.className || ''),
-                        };
-                    }
-                }
-                return null;
-            }""",
-            pack_title,
-        )
-        if not info:
-            raise RuntimeError(f"Could not locate pack row header {pack_title!r}")
-        return info
-
-    # 18 Checkpoint A controls (all 15 requested canonical IDs + 3 bonus controls)
+    # 31 Checkpoint A controls (all 18 original canonical IDs preserved + 13 G4 expansion controls)
     specs: List[Dict[str, Any]] = [
-        # --- 1. Buttons ---
+        # --- 1. Buttons (Original 8) ---
         {
             "control_id": "btn_primary",
             "screen_id": "ew_general",
@@ -843,7 +1282,7 @@ def extract_hover_pressed_dataset(
             "label": "可访问性 (Settings Sidebar Nav Item Selected)",
             "locate_fn": lambda pg: _locate_by_exact_text(pg, "可访问性", min_x=0.0, max_x=380.0),
         },
-        # --- 2. Core Interactive Controls ---
+        # --- 2. Core Interactive Controls (Original 7) ---
         {
             "control_id": "ore_switch_off",
             "screen_id": "settings_main_accessibility",
@@ -920,7 +1359,7 @@ def extract_hover_pressed_dataset(
             "setup_fn": _select_rp_active,
             "locate_fn": lambda pg: _locate_pack_row_header(pg, "Ore UI 高清界面包"),
         },
-        # --- 3. Bonus Checkpoint A Roles ---
+        # --- 3. Bonus Checkpoint A Roles (Original 3) ---
         {
             "control_id": "btn_realms",
             "screen_id": "ew_general",
@@ -949,59 +1388,288 @@ def extract_hover_pressed_dataset(
             "setup_fn": _open_social_drawer,
             "locate_fn": lambda pg: _locate_by_testid(pg, "tab-peopleTabLabel"),
         },
+        # --- 4. G4 Full-Control Expansion (13 New Canonical Controls) ---
+        {
+            "control_id": "ore_checkbox_off",
+            "screen_id": "player_report",
+            "route": "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100",
+            "label": "OreCheckbox OFF (Official 12x12 Bedrock Checkbox)",
+            "pad_px": 6,
+            "locate_fn": _locate_checkbox_box,
+        },
+        {
+            "control_id": "ore_checkbox_on",
+            "screen_id": "player_report",
+            "route": "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100",
+            "label": "OreCheckbox ON (Official 12x12 Bedrock Checkbox Checked)",
+            "pad_px": 6,
+            "setup_fn": _toggle_checkbox_on,
+            "locate_fn": _locate_checkbox_box,
+        },
+        {
+            "control_id": "ore_radio_unselected",
+            "screen_id": "settings_main_language",
+            "route": "/oreui-settings/language",
+            "label": "OreRadio Unselected (Settings Language Diamond Indicator)",
+            "pad_px": 6,
+            "locate_fn": lambda pg: _locate_radio_diamond(pg, "English (United States)"),
+        },
+        {
+            "control_id": "ore_radio_selected",
+            "screen_id": "settings_main_language",
+            "route": "/oreui-settings/language",
+            "label": "OreRadio Selected (Settings Language Diamond Indicator)",
+            "pad_px": 6,
+            "locate_fn": lambda pg: _locate_radio_diamond(pg, "简体中文 (中国)"),
+        },
+        {
+            "control_id": "ore_segmented_unselected",
+            "screen_id": "ew_general",
+            "route": "/edit-world/world-2/general",
+            "label": "OreSegmentedControl Unselected (生存)",
+            "locate_fn": lambda pg: _locate_by_exact_text(pg, "生存", min_x=410.0),
+        },
+        {
+            "control_id": "ore_segmented_selected",
+            "screen_id": "ew_general",
+            "route": "/edit-world/world-2/general",
+            "label": "OreSegmentedControl Selected (创造)",
+            "locate_fn": lambda pg: _locate_by_exact_text(pg, "创造", min_x=410.0),
+        },
+        {
+            "control_id": "ore_textfield_default_hover_focused",
+            "screen_id": "ew_general",
+            "route": "/edit-world/world-2/general",
+            "label": "OreTextField (世界名称 default/hover/pressed/focused + disabled Seed)",
+            "pad_px": 6,
+            "capture_focused": True,
+            "locate_fn": lambda pg: _locate_textfield_wrapper(pg, 0),
+            "disabled_spec": {
+                "route": "/edit-world/world-2/advanced",
+                "locate_fn": lambda pg: _locate_textfield_wrapper(pg, 0),
+            },
+            "source_note": "Official Bedrock 1.26.71 menus-theme maps default/hovered/focused border-image-source identically to baseTextField_default.png during PC mouse interaction (0px border diff); disabled uses baseTextField_disabled.png + #58585a ink.",
+        },
+        {
+            "control_id": "ore_searchbar_input",
+            "screen_id": "social_drawer_search",
+            "route": "/edit-world/world-2/general",
+            "label": "OreSearchBar Input (Social Drawer -> 搜索玩家 default/hover/pressed/focused)",
+            "pad_px": 6,
+            "capture_focused": True,
+            "setup_fn": _open_social_search_page,
+            "locate_fn": lambda pg: _locate_by_testid(pg, "搜索玩家"),
+            "source_note": "Official Bedrock 1.26.71 menus-theme (.neutral90) maps default/hovered/focused border-image-source identically to baseTextField_recessed_default.png during PC mouse interaction (0px border diff).",
+        },
+        {
+            "control_id": "ore_searchbar_clear",
+            "screen_id": "social_drawer_search",
+            "route": "/edit-world/world-2/general",
+            "label": "OreSearchBar Clear Button (Official BaseTextField .e74df34bbe84aa7bb133 CSS rule)",
+            "pad_px": 4,
+            "setup_fn": _setup_searchbar_with_official_clear_btn,
+            "locate_fn": lambda pg: _locate_by_testid(pg, "ore-official-searchbar-clear"),
+            "source_note": "Mounted live official BaseTextField clear button class `.e74df34bbe84aa7bb133` styled directly by Bedrock 1.26.71 index-*.css `--baseTextFieldClearButtonHoverBackgroundColor` / `--baseTextFieldClearButtonPressedBackgroundColor`.",
+        },
+        {
+            "control_id": "ore_scrollbar_thumb",
+            "screen_id": "settings_main_accessibility",
+            "route": "/oreui-settings/accessibility",
+            "label": "OreScrollView PC 3D Scrollbar Thumb",
+            "pad_px": 4,
+            "locate_fn": _locate_right_scrollbar_thumb,
+            "source_note": "Official Bedrock 1.26.71 PC scrollbar thumb (.c2111d6c73db18cc62d4) has static #e6e8eb face + 2px #000 border with no :hover/:active CSS rule (0px diff across default/hover/pressed).",
+        },
+        {
+            "control_id": "hardcore_switch_off",
+            "screen_id": "cnw_general",
+            "route": "/create-new-world/general",
+            "label": "HardcoreSwitch OFF (Enabled on CreateNewWorld + Disabled on EditWorld)",
+            "pad_px": 6,
+            "locate_fn": lambda pg: _locate_switch_pill(pg, "hardcore-mode-toggle"),
+            "disabled_spec": {
+                "route": "/edit-world/world-2/general",
+                "locate_fn": lambda pg: _locate_switch_pill(pg, "hardcore-mode-toggle"),
+            },
+        },
+        {
+            "control_id": "btn_close_dark",
+            "screen_id": "social_drawer_tab1_people",
+            "route": "/edit-world/world-2/general",
+            "label": "Social Drawer Dark 3D Close Button (X)",
+            "setup_fn": _open_social_drawer,
+            "locate_fn": _locate_social_close_dark,
+            "park_xy": (20.0, 680.0),
+        },
+        {
+            "control_id": "modal_option_row",
+            "screen_id": "ew_general_thumbnail_modal",
+            "route": "/edit-world/world-2/general",
+            "label": "Modal Option Row (更改缩略图 in Thumbnail Modal)",
+            "setup_fn": _open_thumbnail_modal,
+            "locate_fn": lambda pg: _locate_by_testid(pg, "change-thumbnail-option"),
+            "park_xy": (20.0, 680.0),
+        },
     ]
 
-    entries: List[Dict[str, Any]] = []
-    for idx, sp in enumerate(specs, 1):
-        rec = _capture_hover_pressed_control(
-            browser,
-            base_url,
-            hp_root,
-            control_id=sp["control_id"],
-            screen_id=sp["screen_id"],
-            route=sp["route"],
-            label=sp["label"],
-            viewport=sp.get("viewport", viewport),
-            gui_scale=gui_scale,
-            diff_thr=diff_thr,
-            in_game=sp.get("in_game", 0),
-            pad_px=sp.get("pad_px", 4),
-            setup_fn=sp.get("setup_fn"),
-            locate_fn=sp["locate_fn"],
-            disabled_spec=sp.get("disabled_spec"),
-            park_xy=sp.get("park_xy"),
-        )
-        entries.append(rec)
-        dis_tag = f" dis={rec['disabled_vs_default_changed_px']}" if "disabled" in rec["states"] else ""
-        print(
-            f"  [hp {idx:02d}/{len(specs)}] {rec['control_id']:<26s} "
-            f"roi={rec['roi_phys']} hover_px={rec['hover_vs_default_changed_px']:<6d} "
-            f"pressed_px={rec['pressed_vs_default_changed_px']:<6d}{dis_tag}",
-            flush=True,
-        )
+    return _run_hover_pressed_specs(
+        browser,
+        base_url,
+        out_root / "hover_pressed",
+        specs,
+        viewport=viewport,
+        gui_scale=gui_scale,
+        diff_thr=diff_thr,
+        input_method=2,
+        touch_mode=False,
+        tag="hp2x",
+    )
 
-    manifest = {
-        "schema_version": "1.0",
-        "bedrock_version": "1.26.71",
-        "viewport": list(viewport),
-        "gui_scale": gui_scale,
-        "input_method": 2,
-        "locale": "zh_CN",
-        "no_text_css": "* {-webkit-text-fill-color: transparent !important; text-shadow: none !important}",
-        "diff_threshold": diff_thr,
-        "elapsed_seconds": round(time.monotonic() - t0, 2),
-        "stats": {
-            "controls_count": len(entries),
-            "with_hover_diff_count": sum(1 for e in entries if e["hover_vs_default_changed_px"] > 0),
-            "with_pressed_diff_count": sum(1 for e in entries if e["pressed_vs_default_changed_px"] > 0),
-            "with_disabled_count": sum(1 for e in entries if "disabled" in e["states"]),
-            "total_pngs": sum(len(e["states"]) for e in entries),
+
+def extract_hover_pressed_4x_dataset(
+    browser: Browser,
+    base_url: str,
+    out_root: Path,
+    diff_thr: int,
+) -> Dict[str, Any]:
+    """Extract compact_4x (1920x1080@4x) Hover/Pressed ROIs for 7 core representative controls."""
+    vp_4x = (1920, 1080)
+    sc_4x = 4
+    specs: List[Dict[str, Any]] = [
+        {
+            "control_id": "btn_primary",
+            "screen_id": "ew_general",
+            "route": "/edit-world/world-2/general",
+            "label": "游戏 (Primary Green Button @4x 1920x1080)",
+            "pad_px": 8,
+            "locate_fn": lambda pg: _locate_by_testid(pg, "edit-world"),
         },
-        "controls": entries,
-    }
-    mpath = hp_root / "manifest.json"
-    mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
-    return manifest
+        {
+            "control_id": "btn_secondary",
+            "screen_id": "settings_main_video",
+            "route": "/oreui-settings/video",
+            "label": "校准 (Secondary Grey Button @4x 1920x1080)",
+            "pad_px": 8,
+            "locate_fn": lambda pg: _locate_by_testid(pg, "settings-panel-button", 0),
+        },
+        {
+            "control_id": "btn_nav_item_unselected",
+            "screen_id": "settings_main_accessibility",
+            "route": "/oreui-settings/accessibility",
+            "label": "视频 (Settings Sidebar Nav Item Unselected @4x 1920x1080)",
+            "pad_px": 8,
+            "locate_fn": lambda pg: _locate_by_exact_text(pg, "视频", min_x=0.0, max_x=720.0),
+        },
+        {
+            "control_id": "ore_switch_off",
+            "screen_id": "settings_main_accessibility",
+            "route": "/oreui-settings/accessibility",
+            "label": "OreSwitch OFF (UI 文本转语音输出 @4x 1920x1080)",
+            "pad_px": 12,
+            "locate_fn": lambda pg: _locate_switch_pill(pg, "settings-switch-acc-ui-tts"),
+        },
+        {
+            "control_id": "ore_slider_pc",
+            "screen_id": "settings_main_audio",
+            "route": "/oreui-settings/audio",
+            "label": "OreSlider PC (音乐 70% @4x 1920x1080)",
+            "pad_px": 16,
+            "locate_fn": lambda pg: _locate_slider_thumb_and_root(pg, slider_index=1, disabled_only=False),
+        },
+        {
+            "control_id": "btn_header_social",
+            "screen_id": "ew_general",
+            "route": "/edit-world/world-2/general",
+            "label": "社交 (2) (Header Social Button @4x 1920x1080)",
+            "pad_px": 8,
+            "locate_fn": lambda pg: _locate_by_testid(pg, "vanilla-screen-layout-friends-button"),
+        },
+        {
+            "control_id": "btn_close_dark",
+            "screen_id": "social_drawer_tab1_people",
+            "route": "/edit-world/world-2/general",
+            "label": "Social Drawer Dark 3D Close Button (X) @4x 1920x1080",
+            "pad_px": 8,
+            "setup_fn": _open_social_drawer,
+            "locate_fn": _locate_social_close_dark,
+            "park_xy": (40.0, 1020.0),
+        },
+    ]
+    return _run_hover_pressed_specs(
+        browser,
+        base_url,
+        out_root / "hover_pressed_4x",
+        specs,
+        viewport=vp_4x,
+        gui_scale=sc_4x,
+        diff_thr=diff_thr,
+        input_method=2,
+        touch_mode=False,
+        tag="hp4x",
+    )
+
+
+def extract_hover_pressed_touch_dataset(
+    browser: Browser,
+    base_url: str,
+    out_root: Path,
+    viewport: Tuple[int, int],
+    gui_scale: int,
+    diff_thr: int,
+) -> Dict[str, Any]:
+    """Extract Touch (1260x720@2x, inputMethod=1) Pressed ROIs via real CDP touchStart for 5 core controls."""
+    specs: List[Dict[str, Any]] = [
+        {
+            "control_id": "btn_primary",
+            "screen_id": "ew_general",
+            "route": "/edit-world/world-2/general",
+            "label": "Touch Primary Green Button (游戏)",
+            "locate_fn": lambda pg: _locate_by_testid(pg, "edit-world"),
+        },
+        {
+            "control_id": "btn_secondary",
+            "screen_id": "settings_main_video",
+            "route": "/oreui-settings/video",
+            "label": "Touch Secondary Grey Button (校准)",
+            "locate_fn": lambda pg: _locate_by_testid(pg, "settings-panel-button", 0),
+        },
+        {
+            "control_id": "ore_switch_off",
+            "screen_id": "settings_main_accessibility",
+            "route": "/oreui-settings/accessibility",
+            "label": "Touch OreSwitch OFF (UI 文本转语音输出)",
+            "pad_px": 6,
+            "locate_fn": lambda pg: _locate_switch_pill(pg, "settings-switch-acc-ui-tts"),
+        },
+        {
+            "control_id": "ore_slider_touch",
+            "screen_id": "settings_main_audio",
+            "route": "/oreui-settings/audio",
+            "label": "Touch OreSlider (音乐 70%, press on thumb)",
+            "pad_px": 8,
+            "locate_fn": lambda pg: _locate_slider_thumb_and_root(pg, slider_index=1, disabled_only=False),
+        },
+        {
+            "control_id": "btn_nav_item_unselected",
+            "screen_id": "settings_main_accessibility",
+            "route": "/oreui-settings/accessibility",
+            "label": "Touch Settings Sidebar Nav Item Unselected (视频)",
+            "locate_fn": lambda pg: _locate_by_exact_text(pg, "视频", min_x=0.0, max_x=380.0),
+            "source_note": "Official Bedrock 1.26.71 Settings sidebar nav item (.ad386353cd5071c72c3a) only attaches bevel border-width (2px 0px) and interactive background via classNameHovered, not classNamePressed; under Touch (inputMethod=1, no hover) pressing adds .pressed with 0px visual change.",
+        },
+    ]
+    return _run_hover_pressed_specs(
+        browser,
+        base_url,
+        out_root / "hover_pressed_touch",
+        specs,
+        viewport=viewport,
+        gui_scale=gui_scale,
+        diff_thr=diff_thr,
+        input_method=1,
+        touch_mode=True,
+        tag="hptch",
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1889,16 +2557,35 @@ def validate_outputs(out_root: Path, only: str, viewport: Tuple[int, int]) -> Di
                 raise RuntimeError(f"Unexpected PNG size {w}x{h} != {expect_size[0]}x{expect_size[1]}: {p}")
         png_count += 1
 
-    if only in ("all", "hover_pressed"):
+    if only in ("all", "hover_pressed", "hover_pressed_2x"):
         mp = out_root / "hover_pressed" / "manifest.json"
         m = json.loads(mp.read_text(encoding="utf-8"))
         json_count += 1
-        assert len(m["controls"]) >= 15, f"Expected >= 15 controls, got {len(m['controls'])}"
+        assert len(m["controls"]) >= 30, f"Expected >= 30 controls in hover_pressed, got {len(m['controls'])}"
         for c in m["controls"]:
             for st_key in ("default", "hover", "pressed"):
                 _check_png(c["states"][st_key])
-            if "disabled" in c["states"]:
-                _check_png(c["states"]["disabled"])
+            for opt_key in ("focused", "disabled"):
+                if opt_key in c["states"]:
+                    _check_png(c["states"][opt_key])
+
+    if only in ("all", "hover_pressed", "hover_pressed_4x"):
+        mp = out_root / "hover_pressed_4x" / "manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        json_count += 1
+        assert len(m["controls"]) >= 7, f"Expected >= 7 controls in hover_pressed_4x, got {len(m['controls'])}"
+        for c in m["controls"]:
+            for st_key in ("default", "hover", "pressed"):
+                _check_png(c["states"][st_key])
+
+    if only in ("all", "hover_pressed", "hover_pressed_touch"):
+        mp = out_root / "hover_pressed_touch" / "manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        json_count += 1
+        assert len(m["controls"]) >= 5, f"Expected >= 5 controls in hover_pressed_touch, got {len(m['controls'])}"
+        for c in m["controls"]:
+            for st_key in ("default", "pressed"):
+                _check_png(c["states"][st_key])
 
     if only in ("all", "anim_masks"):
         mp = out_root / "anim_masks" / "manifest.json"
@@ -1933,7 +2620,11 @@ def _parse_viewport(spec: str) -> Tuple[int, int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--only", choices=("all", "hover_pressed", "anim_masks"), default="all")
+    parser.add_argument(
+        "--only",
+        choices=("all", "hover_pressed", "hover_pressed_2x", "hover_pressed_4x", "hover_pressed_touch", "anim_masks"),
+        default="all",
+    )
     parser.add_argument("--out-dir", type=Path, default=OUT_ROOT)
     parser.add_argument("--viewport", default=f"{DEFAULT_VIEWPORT[0]}x{DEFAULT_VIEWPORT[1]}")
     parser.add_argument("--gui-scale", type=int, default=DEFAULT_GUI_SCALE)
@@ -1945,19 +2636,38 @@ def main() -> int:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     t_start = time.monotonic()
     hp_summary = None
+    hp4x_summary = None
+    hptch_summary = None
     am_summary = None
 
     with EphemeralHarnessServer() as srv:
         with sync_playwright() as p:
             browser = launch_browser(p)
             try:
-                if args.only in ("all", "hover_pressed"):
+                if args.only in ("all", "hover_pressed", "hover_pressed_2x"):
                     print(
-                        f"[deliverable-a] Extracting Hover/Pressed Official ROI Oracle "
+                        f"[deliverable-a-2x] Extracting Hover/Pressed Official ROI Oracle "
                         f"({viewport[0]}x{viewport[1]}@{args.gui_scale}x)...",
                         flush=True,
                     )
                     hp_summary = extract_hover_pressed_dataset(
+                        browser, srv.base_url, args.out_dir, viewport, args.gui_scale, args.diff_threshold
+                    )
+                if args.only in ("all", "hover_pressed", "hover_pressed_4x"):
+                    print(
+                        "[deliverable-a-4x] Extracting Compact 4x Hover/Pressed Official ROI Oracle (1920x1080@4x)...",
+                        flush=True,
+                    )
+                    hp4x_summary = extract_hover_pressed_4x_dataset(
+                        browser, srv.base_url, args.out_dir, args.diff_threshold
+                    )
+                if args.only in ("all", "hover_pressed", "hover_pressed_touch"):
+                    print(
+                        f"[deliverable-a-touch] Extracting Touch Pressed Official ROI Oracle "
+                        f"({viewport[0]}x{viewport[1]}@{args.gui_scale}x inputMethod=1)...",
+                        flush=True,
+                    )
+                    hptch_summary = extract_hover_pressed_touch_dataset(
                         browser, srv.base_url, args.out_dir, viewport, args.gui_scale, args.diff_threshold
                     )
                 if args.only in ("all", "anim_masks"):
@@ -1976,7 +2686,9 @@ def main() -> int:
     elapsed = round(time.monotonic() - t_start, 2)
     print(
         f"[DONE] Elapsed={elapsed}s | validated json={val['json_validated']}, png={val['png_validated']}"
-        + (f" | hover_pressed_controls={hp_summary['stats']['controls_count']}" if hp_summary else "")
+        + (f" | hover_pressed_2x={hp_summary['stats']['controls_count']}" if hp_summary else "")
+        + (f" | hover_pressed_4x={hp4x_summary['stats']['controls_count']}" if hp4x_summary else "")
+        + (f" | hover_pressed_touch={hptch_summary['stats']['controls_count']}" if hptch_summary else "")
         + (f" | anim_masks={am_summary['stats']['animations_count']}" if am_summary else ""),
         flush=True,
     )

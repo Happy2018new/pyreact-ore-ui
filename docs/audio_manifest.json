@@ -1,0 +1,967 @@
+{
+  "schema_version": "1.0",
+  "bedrock_version": "1.26.71",
+  "netease_version": "3.11.0.499929",
+  "sources": {
+    "hbui_js": "index-a4f182116a64afbf2657.js",
+    "toast_screen_json": "vanilla/ui/toast_screen.json",
+    "sound_definitions_json": "resource_pack/sounds/sound_definitions.json",
+    "sounds_manifest_py": "oreui/tokens/sounds_manifest.py",
+    "offline_server_py": "offline/server/server.py"
+  },
+  "official_sound_collections": {
+    "realms": {
+      "secondary": {
+        "press": "random.click"
+      }
+    },
+    "vanilla": {
+      "neutral": {
+        "reject": "ui.reject",
+        "press": "random.click",
+        "contract": "random.click",
+        "expand": "random.click",
+        "toggle": "random.click",
+        "lift": "random.click",
+        "click": "random.click"
+      },
+      "primary": {
+        "press": "random.click"
+      }
+    }
+  },
+  "official_js_sound_ids": [
+    "note.bass",
+    "random.click",
+    "ui.drawer_close",
+    "ui.drawer_open",
+    "ui.hardcore_disable",
+    "ui.hardcore_enable",
+    "ui.hardcore_toggle_press",
+    "ui.reject"
+  ],
+  "official_js_sound_scope": {
+    "note.bass": "out_of_scope_example_theme",
+    "random.click": "checkpoint_a",
+    "ui.drawer_close": "checkpoint_a",
+    "ui.drawer_open": "checkpoint_a",
+    "ui.hardcore_disable": "checkpoint_a",
+    "ui.hardcore_enable": "checkpoint_a",
+    "ui.hardcore_toggle_press": "checkpoint_a",
+    "ui.reject": "checkpoint_a"
+  },
+  "sound_registry": {
+    "random.click": {
+      "sound_id": "random.click",
+      "resource_pack_base": "pyreact_ore.random_click",
+      "channels": [
+        "pyreact_ore.random_click_0",
+        "pyreact_ore.random_click_1",
+        "pyreact_ore.random_click_2",
+        "pyreact_ore.random_click_3"
+      ],
+      "channel_count": 4,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "fallback": "random.click",
+      "official_fsb_path": "sounds/random/click.fsb",
+      "verified_in_sound_definitions": true,
+      "verified_single_pass_json": true
+    },
+    "random.toast": {
+      "sound_id": "random.toast",
+      "resource_pack_base": "pyreact_ore.random_toast",
+      "channels": [
+        "pyreact_ore.random_toast_0",
+        "pyreact_ore.random_toast_1",
+        "pyreact_ore.random_toast_2",
+        "pyreact_ore.random_toast_3"
+      ],
+      "channel_count": 4,
+      "calibrated_volume": 1.0,
+      "calibrated_pitch": 1.0,
+      "fallback": "random.toast",
+      "official_fsb_path": "sounds/random/toast.fsb",
+      "verified_in_sound_definitions": true,
+      "verified_single_pass_json": true
+    },
+    "ui.drawer_close": {
+      "sound_id": "ui.drawer_close",
+      "resource_pack_base": "pyreact_ore.ui_drawer_close",
+      "channels": [
+        "pyreact_ore.ui_drawer_close_0",
+        "pyreact_ore.ui_drawer_close_1",
+        "pyreact_ore.ui_drawer_close_2",
+        "pyreact_ore.ui_drawer_close_3"
+      ],
+      "channel_count": 4,
+      "calibrated_volume": 0.4,
+      "calibrated_pitch": 1.0,
+      "fallback": "ui.drawer_close",
+      "official_fsb_path": "sounds/ui/drawer/drawer_close.fsb",
+      "verified_in_sound_definitions": true,
+      "verified_single_pass_json": true
+    },
+    "ui.drawer_open": {
+      "sound_id": "ui.drawer_open",
+      "resource_pack_base": "pyreact_ore.ui_drawer_open",
+      "channels": [
+        "pyreact_ore.ui_drawer_open_0",
+        "pyreact_ore.ui_drawer_open_1",
+        "pyreact_ore.ui_drawer_open_2",
+        "pyreact_ore.ui_drawer_open_3"
+      ],
+      "channel_count": 4,
+      "calibrated_volume": 0.4,
+      "calibrated_pitch": 1.0,
+      "fallback": "ui.drawer_open",
+      "official_fsb_path": "sounds/ui/drawer/drawer_open.fsb",
+      "verified_in_sound_definitions": true,
+      "verified_single_pass_json": true
+    },
+    "ui.hardcore_disable": {
+      "sound_id": "ui.hardcore_disable",
+      "resource_pack_base": "pyreact_ore.ui_hardcore_disable",
+      "channels": [
+        "pyreact_ore.ui_hardcore_disable_0",
+        "pyreact_ore.ui_hardcore_disable_1",
+        "pyreact_ore.ui_hardcore_disable_2",
+        "pyreact_ore.ui_hardcore_disable_3"
+      ],
+      "channel_count": 4,
+      "calibrated_volume": 0.4,
+      "calibrated_pitch": 1.0,
+      "fallback": "ui.hardcore_disable",
+      "official_fsb_path": "sounds/ui/hardcore/hardcore_disable.fsb",
+      "verified_in_sound_definitions": true,
+      "verified_single_pass_json": true
+    },
+    "ui.hardcore_enable": {
+      "sound_id": "ui.hardcore_enable",
+      "resource_pack_base": "pyreact_ore.ui_hardcore_enable",
+      "channels": [
+        "pyreact_ore.ui_hardcore_enable_0",
+        "pyreact_ore.ui_hardcore_enable_1",
+        "pyreact_ore.ui_hardcore_enable_2",
+        "pyreact_ore.ui_hardcore_enable_3"
+      ],
+      "channel_count": 4,
+      "calibrated_volume": 0.4,
+      "calibrated_pitch": 1.0,
+      "fallback": "ui.hardcore_enable",
+      "official_fsb_path": "sounds/ui/hardcore/hardcore_enable.fsb",
+      "verified_in_sound_definitions": true,
+      "verified_single_pass_json": true
+    },
+    "ui.hardcore_toggle_press": {
+      "sound_id": "ui.hardcore_toggle_press",
+      "resource_pack_base": "pyreact_ore.ui_hardcore_toggle_press",
+      "channels": [
+        "pyreact_ore.ui_hardcore_toggle_press_0",
+        "pyreact_ore.ui_hardcore_toggle_press_1",
+        "pyreact_ore.ui_hardcore_toggle_press_2",
+        "pyreact_ore.ui_hardcore_toggle_press_3"
+      ],
+      "channel_count": 4,
+      "calibrated_volume": 0.5,
+      "calibrated_pitch": 1.0,
+      "fallback": "ui.hardcore_toggle_press",
+      "official_fsb_path": "sounds/fire/ignite.fsb",
+      "verified_in_sound_definitions": true,
+      "verified_single_pass_json": true
+    },
+    "ui.reject": {
+      "sound_id": "ui.reject",
+      "resource_pack_base": "pyreact_ore.ui_reject",
+      "channels": [
+        "pyreact_ore.ui_reject_0",
+        "pyreact_ore.ui_reject_1",
+        "pyreact_ore.ui_reject_2",
+        "pyreact_ore.ui_reject_3"
+      ],
+      "channel_count": 4,
+      "calibrated_volume": 1.0,
+      "calibrated_pitch": 1.0,
+      "fallback": "ui.reject",
+      "official_fsb_path": "sounds/note/bass.fsb",
+      "verified_in_sound_definitions": true,
+      "verified_single_pass_json": true
+    }
+  },
+  "summary": {
+    "total_rules": 36,
+    "audible_rules_count": 32,
+    "silent_rules_count": 4,
+    "unique_sound_ids": [
+      "random.click",
+      "random.toast",
+      "ui.drawer_close",
+      "ui.drawer_open",
+      "ui.hardcore_disable",
+      "ui.hardcore_enable",
+      "ui.hardcore_toggle_press",
+      "ui.reject"
+    ],
+    "official_js_sound_ids_count": 8,
+    "unmapped_js_sound_ids_count": 0,
+    "all_sound_definitions_verified": true
+  },
+  "rules": [
+    {
+      "control_id": "btn_primary",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "vanilla.sound.primary.press / Pressable Qd",
+        "offset": 232868,
+        "needle": "primary:{press:\"random.click\"}",
+        "snippet": "ft:\"random.click\",click:\"random.click\"},primary:{press:\"random.click\"}},color:{neutral:{background:{default:\"red\",hovered:\"red\",pressed:\"red\",disabled",
+        "rationale": "Primary green action button commits on valid release inside hit bounds; drag-out cancel and disabled are silent."
+      }
+    },
+    {
+      "control_id": "btn_secondary",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "vanilla.sound.neutral.press / Pressable Qd",
+        "offset": 232737,
+        "needle": "press:\"random.click\"",
+        "snippet": "ple\",sound:{neutral:{reject:\"note.bass\",press:\"random.click\",contract:\"random.click\",expand:\"random.click\",toggle:\"random.click\",lift:\"rando",
+        "rationale": "Secondary light-grey button plays vanilla press sound (`random.click`) once on valid release."
+      }
+    },
+    {
+      "control_id": "btn_neutral",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "vanilla.sound.neutral.press / Pressable Qd",
+        "offset": 232737,
+        "needle": "press:\"random.click\"",
+        "snippet": "ple\",sound:{neutral:{reject:\"note.bass\",press:\"random.click\",contract:\"random.click\",expand:\"random.click\",toggle:\"random.click\",lift:\"rando",
+        "rationale": "Neutral dark-grey button plays `random.click` once on valid release."
+      }
+    },
+    {
+      "control_id": "btn_destructive",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "vanilla.sound.neutral.press / Yg(variant='destructive')",
+        "offset": 629335,
+        "needle": "variant:\"destructive\"",
+        "snippet": "mepadAlias:fL,inputLegend:r(\".confirm\"),variant:\"destructive\",onClick:m,horizontal:!0},r(\".confirm\"))))});let EL;!function(e){e[e.JOIN=0]=\"JO",
+        "rationale": "Destructive red button inherits vanilla `press` sound (`random.click`) on valid release."
+      }
+    },
+    {
+      "control_id": "btn_realms",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "CL realms collection / play-on-realm",
+        "offset": 635376,
+        "needle": "id:\"realms\",sound:{secondary:{press:\"random.click\"}}",
+        "snippet": "order:{regular:{default:GA}}}}}),CL=Hl({id:\"realms\",sound:{secondary:{press:\"random.click\"}},color:{primary:{background:{default:\"#7345E5\",hovered:\"#5D2CC6\",pressed:dL,disa",
+        "rationale": "Realms purple primary button plays `random.click` once on valid release; silent when disabled (Multiplayer OFF)."
+      }
+    },
+    {
+      "control_id": "btn_back",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "NavigationBar BackButton (Im -> Qd soundEffectPressed:g.press)",
+        "offset": 323438,
+        "needle": "soundEffectPressed:null!=s?s:g.press",
+        "snippet": "as:i,inputLegend:n,onClick:r,disabled:p,soundEffectPressed:null!=s?s:g.press,\"data-testid\":m},l,t.createElement(Tm,{inset:!0,role:c}))},xm=\"c6ae1983d450584a",
+        "rationale": "Header Back button (`<`) uses `Im` with `g.press` (`random.click`) on valid release."
+      }
+    },
+    {
+      "control_id": "btn_header_social",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "vanilla-screen-layout-friends-button (Im -> g.press)",
+        "offset": 884972,
+        "needle": "vanilla-screen-layout-friends-button",
+        "snippet": ",displayAmountOfOnlineFriends:s,testId:\"vanilla-screen-layout-friends-button\"})};function R$({disableBackButton:e,children:n,debugDrawer:a,delegateFocusFrom",
+        "rationale": "Header Social button (`社交 (2)`) plays `random.click` on button press-up (followed by Drawer `ui.drawer_open` on open)."
+      }
+    },
+    {
+      "control_id": "btn_close",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Modal Header CloseButton (closeModalTestId -> Im -> g.press)",
+        "offset": 423985,
+        "needle": "testId:\"closeModalTestId\"",
+        "snippet": "=a?a:zE,inputLegend:E,narrationSuffix:l,testId:\"closeModalTestId\"})))},t.createElement(gu,{type:\"body\"},t.createElement(eu,null,e))))},VE.Text=({",
+        "rationale": "Modal Close button (`X`) plays `random.click` once on valid release."
+      }
+    },
+    {
+      "control_id": "btn_close_dark",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "SocialDrawer CloseButton C_ (a9374dfadbf2d6911c9b)",
+        "offset": 752522,
+        "needle": "a9374dfadbf2d6911c9b",
+        "snippet": "ck:e,inputLegend:n(\".close\"),className:\"a9374dfadbf2d6911c9b\"},t.createElement(fp,null))))}function dj({role:e=\"inherit\",reversed:n=!0}){con",
+        "rationale": "Social Drawer top-right dark close button plays `random.click` on press-up (plus Drawer `ui.drawer_close` on close)."
+      }
+    },
+    {
+      "control_id": "btn_square_icon",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "edit-thumbnail-button / SquareIconButton",
+        "offset": 1688167,
+        "needle": "edit-thumbnail-button",
+        "snippet": "mbnailButton\"),onClick:e,\"data-testid\":\"edit-thumbnail-button\"},t.createElement(gI.EditImage,null)))}function _ge({isHardcoreMode:e,worldPrev",
+        "rationale": "Square icon action button (e.g., EditWorld thumbnail edit button) plays `random.click` on valid release."
+      }
+    },
+    {
+      "control_id": "btn_link",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Link qf (soundEffectPressed:h.click -> vanilla.sound.neutral.click)",
+        "offset": 368071,
+        "needle": "soundEffectPressed:null!=o?o:h.click",
+        "snippet": "rationSuffix:y},v,{onClick:a,disabled:n,soundEffectPressed:null!=o?o:h.click,style:w,\"data-testid\":f}),t.createElement(Tm,{role:m,disabled:n,withoutBorders:",
+        "rationale": "Underlined Link button (e.g., `技术详细信息`) uses `vanilla.sound.neutral.click` (`random.click`)."
+      }
+    },
+    {
+      "control_id": "modal_option_row",
+      "control_family": "button",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "ModalMenu option row (HU -> soundEffectPressed:ue.press)",
+        "offset": 939639,
+        "needle": "soundEffectPressed:null!=f?f:ue.press",
+        "snippet": ",height:x?4:4.2,isElevated:v,disabled:L,soundEffectPressed:null!=f?f:ue.press,gamepadAlias:ne,tooltip:R},t.createElement(mK,{hideDownArrow:y},T((e,t)=>e?e.la",
+        "rationale": "Modal menu option rows (Thumbnail Modal / SimDist ModalMenu) play `random.click` on valid selection."
+      }
+    },
+    {
+      "control_id": "btn_nav_item",
+      "control_family": "navigation",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": true,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "SideMenu NavItem kX (P=T((e,t)=>t?void 0:null!=e?e:y.toggle))",
+        "offset": 927405,
+        "needle": "P=T((e,t)=>t?void 0:null!=e?e:y.toggle",
+        "snippet": ". \",\" . \"),[g],[o,a,C,Q(null!=i?i:\"\")]),P=T((e,t)=>t?void 0:null!=e?e:y.toggle,[y.toggle],[Q(s),a]),k=(0,t.useContext)(TX);return t.createElement(kl,{role:d},",
+        "rationale": "Selecting an unselected sidebar nav tab plays `random.click`; re-clicking the already-selected tab is strictly silent (`t ? void 0 : y.toggle`)."
+      }
+    },
+    {
+      "control_id": "ore_tab_bar",
+      "control_family": "navigation",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": true,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "TabBar (e2f6aa3d9859af25ebc1, active tab non-retriggering)",
+        "offset": 595213,
+        "needle": "e2f6aa3d9859af25ebc1",
+        "snippet": "join(\" . \"),[r,g],[i,y,o]),w=T(e=>yo()(\"e2f6aa3d9859af25ebc1\",b.background.interactive,b.border.base,{[MN]:d,[h.pressed]:e,[LN]:e}),[d,h,b],",
+        "rationale": "Switching to an unselected tab (Resource Packs Active/Available, Social Drawer People/Party) plays `random.click`; clicking the already-active tab is silent."
+      }
+    },
+    {
+      "control_id": "ore_switch",
+      "control_family": "switch",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "BaseSwitch (soundEffectPressed:P.toggle -> vanilla.sound.neutral.toggle)",
+        "offset": 609147,
+        "needle": "soundEffectPressed:null!=d?d:P.toggle",
+        "snippet": "er,soundEffectFocused:null!=s?s:P.focus,soundEffectPressed:null!=d?d:P.toggle,classNameHovered:uO.hovered,classNameFocused:yo()(uO.focused,km),classNamePress",
+        "rationale": "Toggling an enabled OreSwitch (either via thumb or full OptionPanel row) plays strictly 1 `random.click`; disabled switch is silent."
+      }
+    },
+    {
+      "control_id": "hardcore_switch_enable",
+      "control_family": "switch",
+      "trigger_edge": "toggle_on",
+      "sound_id": "ui.hardcore_enable",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.4,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.ui_hardcore_enable",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "HardcoreModeToggle PO (onChange: a => o(a ? \"ui.hardcore_enable\" : \"ui.hardcore_disable\"); press: \"ui.hardcore_toggle_press\")",
+        "offset": 1711647,
+        "needle": "a?\"ui.hardcore_enable\":\"ui.hardcore_disable\"",
+        "snippet": "ealmWorldIsHardcore(a):e.isHardcore=a,o(a?\"ui.hardcore_enable\":\"ui.hardcore_disable\")},[o],[I,h,v]),K=T(e=>l&&e===OR.Legacy,[l],[k]),Y=T(e=>e.expired,[],[g]),q=T(e=",
+        "rationale": "Enabling Hardcore mode plays `ui.hardcore_enable` (official PO also binds `ui.hardcore_toggle_press` on press); silent when disabled (existing EditWorld)."
+      }
+    },
+    {
+      "control_id": "hardcore_switch_disable",
+      "control_family": "switch",
+      "trigger_edge": "toggle_off",
+      "sound_id": "ui.hardcore_disable",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.4,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.ui_hardcore_disable",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "HardcoreModeToggle PO (onChange: a => o(a ? \"ui.hardcore_enable\" : \"ui.hardcore_disable\"))",
+        "offset": 1711647,
+        "needle": "a?\"ui.hardcore_enable\":\"ui.hardcore_disable\"",
+        "snippet": "ealmWorldIsHardcore(a):e.isHardcore=a,o(a?\"ui.hardcore_enable\":\"ui.hardcore_disable\")},[o],[I,h,v]),K=T(e=>l&&e===OR.Legacy,[l],[k]),Y=T(e=>e.expired,[],[g]),q=T(e=",
+        "rationale": "Disabling Hardcore mode plays `ui.hardcore_disable`; silent when disabled."
+      }
+    },
+    {
+      "control_id": "hardcore_switch_press",
+      "control_family": "switch",
+      "trigger_edge": "press_down",
+      "sound_id": "ui.hardcore_toggle_press",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.5,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.ui_hardcore_toggle_press",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "HardcoreModeToggle PO (soundEffectPressed:\"ui.hardcore_toggle_press\")",
+        "offset": 1714375,
+        "needle": "soundEffectPressed:\"ui.hardcore_toggle_press\"",
+        "snippet": "ement(PO,{title:e(\".hardcoreModeTitle\"),soundEffectPressed:\"ui.hardcore_toggle_press\",disabled:V,description:e(\".hardcoreModeDescription\"),value:O,onChange:X,imgSrc:",
+        "rationale": "Official Bedrock HardcoreModeToggle specifies `ui.hardcore_toggle_press` (ignite sound) on press when enabled."
+      }
+    },
+    {
+      "control_id": "ore_checkbox",
+      "control_family": "selection",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Checkbox _f / $f (soundEffectPressed:m.toggle -> vanilla.sound.neutral.toggle)",
+        "offset": 366330,
+        "needle": "soundEffectPressed:null!=c?c:m.toggle",
+        "snippet": "ick:b,disabled:E,getNarrationText:S},v,{soundEffectPressed:null!=c?c:m.toggle,classNameFocused:km}),t.createElement(Fm,{role:s,effect:\"bevel\",left:!1,right:!",
+        "rationale": "Toggling Checkbox OFF<->ON plays `random.click` (`vanilla.sound.neutral.toggle`) once on valid release."
+      }
+    },
+    {
+      "control_id": "ore_radio",
+      "control_family": "selection",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": true,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "RadioGroup (onClick:()=>{n!==r.value&&a(r.value)}, soundEffectPressed:S.toggle)",
+        "offset": 969349,
+        "needle": "soundEffectPressed:null!=u?u:S.toggle",
+        "snippet": "heckedRole:c,uncheckedRole:s,textRole:d,soundEffectPressed:null!=u?u:S.toggle})))))))}function iY({index:e,data:n,onChange:a,checkingDisabled:r,selectionEnab",
+        "rationale": "Selecting an unselected Radio option plays `random.click`; re-clicking the already-selected option does not change value and should not double-fire."
+      }
+    },
+    {
+      "control_id": "ore_segmented_control",
+      "control_family": "selection",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": true,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Toggle / SegmentedControl xK (soundEffectPressed:h.toggle)",
+        "offset": 947708,
+        "needle": "soundEffectPressed:null!=s?s:h.toggle",
+        "snippet": "e:r,disabled:l,value:o,wrapToggleText:i,soundEffectPressed:null!=s?s:h.toggle,skeleton:k,role:p,customPanelTitleAndDescription:f,indentedPanel:g,enumerationI",
+        "rationale": "Selecting an unselected segment (Gamemode, Difficulty, Camera, SimDist) plays `random.click`; clicking the already-selected segment is silent."
+      }
+    },
+    {
+      "control_id": "ore_slider",
+      "control_family": "slider",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "BaseSlider Cme (a039c6aff207de36af8c) + ModSDK Slider release commit",
+        "offset": 1617285,
+        "needle": "a039c6aff207de36af8c",
+        "snippet": "37356b2f21243b9cd6\"}):null})}const mme=\"a039c6aff207de36af8c\";function pme(e,t,n,a){const r=Math.round(e/100*(n.length-1)),l=Math.max(Math.m",
+        "rationale": "Continuous & stepped OreSlider commits with a single `random.click` on release (`is_finish=True`), never firing per drag tick; disabled slider is silent."
+      }
+    },
+    {
+      "control_id": "ore_dropdown_trigger",
+      "control_family": "dropdown",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Dropdown trigger CK (soundEffectPressed:ue.press)",
+        "offset": 939639,
+        "needle": "soundEffectPressed:null!=f?f:ue.press",
+        "snippet": ",height:x?4:4.2,isElevated:v,disabled:L,soundEffectPressed:null!=f?f:ue.press,gamepadAlias:ne,tooltip:R},t.createElement(mK,{hideDownArrow:y},T((e,t)=>e?e.la",
+        "rationale": "Clicking an enabled Dropdown trigger button plays `random.click` once on valid release; disabled dropdown is silent."
+      }
+    },
+    {
+      "control_id": "ore_dropdown_option",
+      "control_family": "dropdown",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Dropdown option HU (soundEffectPressed:ue.press)",
+        "offset": 939639,
+        "needle": "soundEffectPressed:null!=f?f:ue.press",
+        "snippet": ",height:x?4:4.2,isElevated:v,disabled:L,soundEffectPressed:null!=f?f:ue.press,gamepadAlias:ne,tooltip:R},t.createElement(mK,{hideDownArrow:y},T((e,t)=>e?e.la",
+        "rationale": "Clicking a dropdown option commits selection and plays `random.click` once."
+      }
+    },
+    {
+      "control_id": "ore_dropdown_scrim",
+      "control_family": "dropdown",
+      "trigger_edge": "press_up",
+      "sound_id": null,
+      "expected_count_per_trigger": 0,
+      "calibrated_volume": null,
+      "calibrated_pitch": null,
+      "resource_pack_base": null,
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Dropdown backdrop scrim dismiss (no soundEffectPressed)",
+        "offset": 939639,
+        "needle": "soundEffectPressed:null!=f?f:ue.press",
+        "snippet": ",height:x?4:4.2,isElevated:v,disabled:L,soundEffectPressed:null!=f?f:ue.press,gamepadAlias:ne,tooltip:R},t.createElement(mK,{hideDownArrow:y},T((e,t)=>e?e.la",
+        "rationale": "Clicking outside an open Dropdown menu dismisses it silently (`sound_id=null`)."
+      }
+    },
+    {
+      "control_id": "ore_accordion",
+      "control_family": "container",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Accordion RO / NO (vanilla.sound.neutral.expand / contract = random.click)",
+        "offset": 232758,
+        "needle": "contract:\"random.click\",expand:\"random.click\"",
+        "snippet": "reject:\"note.bass\",press:\"random.click\",contract:\"random.click\",expand:\"random.click\",toggle:\"random.click\",lift:\"random.click\",click:\"random.click\"},primary:{press:",
+        "rationale": "Expanding or collapsing an Accordion header (`已拥有`) plays `random.click` (`expand`/`contract`)."
+      }
+    },
+    {
+      "control_id": "pack_row_header",
+      "control_family": "container",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "ResourcePackRow QV.Action (soundEffectPressed:Ne -> random.click)",
+        "offset": 1754578,
+        "needle": "soundEffectPressed:Ne",
+        "snippet": "utLegend:he,narrationText:Ce,onClick:Ee,soundEffectPressed:Ne},t.createElement(QV.Cell,null,t.createElement(ap,{src:G,className:yo()(mbe.pack",
+        "rationale": "Clicking a Resource/Behavior pack row header to expand/collapse details plays `random.click`."
+      }
+    },
+    {
+      "control_id": "pack_reorder_handle",
+      "control_family": "container",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "ResourcePackRow reorder button (soundEffectPressed:xe.lift -> vanilla.sound.neutral.lift)",
+        "offset": 1754217,
+        "needle": "soundEffectPressed:xe.lift",
+        "snippet": "oView:E,inputLegend:me,narrationText:we,soundEffectPressed:xe.lift},t.createElement(QV.Cell,{direction:\"row\"},t.createElement(iu,{size:2}),t.creat",
+        "rationale": "Pack priority reorder handle (`pack-reorder-*`) uses `vanilla.sound.neutral.lift` (`random.click`)."
+      }
+    },
+    {
+      "control_id": "ore_searchbar_clear",
+      "control_family": "input",
+      "trigger_edge": "press_up",
+      "sound_id": "random.click",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.2,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_click",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "BaseTextField clear button (e74df34bbe84aa7bb133 / CloseButton)",
+        "offset": 378903,
+        "needle": "e74df34bbe84aa7bb133",
+        "snippet": "e,R]),Ge=T(e=>e?\"a30be7cf93c8325fc9ee\":\"e74df34bbe84aa7bb133\",[],[ce]);return t.createElement(Ld,{hidden:W},t.createElement(Hd,{value:!1},t.",
+        "rationale": "Clicking the SearchBar clear (`X`) button clears query and plays `random.click` once."
+      }
+    },
+    {
+      "control_id": "ore_textfield_reject",
+      "control_family": "input",
+      "trigger_edge": "press_down",
+      "sound_id": "ui.reject",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 1.0,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.ui_reject",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "vanilla.sound.neutral.reject = \"ui.reject\"",
+        "offset": 630454,
+        "needle": "reject:\"ui.reject\"",
+        "snippet": ")}),yL=Hl({id:\"vanilla\",sound:{neutral:{reject:\"ui.reject\",press:\"random.click\",contract:\"random.click\",expand:\"random.click\",toggle:\"rand",
+        "rationale": "Official vanilla theme binds invalid/rejected input feedback to `ui.reject` (`note.bass` FSB)."
+      }
+    },
+    {
+      "control_id": "ore_drawer_open",
+      "control_family": "overlay",
+      "trigger_edge": "open",
+      "sound_id": "ui.drawer_open",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.4,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.ui_drawer_open",
+      "disabled_silent": true,
+      "repeat_select_silent": true,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Drawer zS (<zS eventName=\"ui.drawer_open\" autoplay={p}/>)",
+        "offset": 491567,
+        "needle": "eventName:\"ui.drawer_open\"",
+        "snippet": "S,{paused:f},n(p))),t.createElement(zS,{eventName:\"ui.drawer_open\",autoplay:p,disabled:b}),t.createElement(zS,{eventName:\"ui.drawer_close\",autopla",
+        "rationale": "Opening the Social Drawer plays `ui.drawer_open` once on open edge (`disabled: b` suppresses when disabled/muted)."
+      }
+    },
+    {
+      "control_id": "ore_drawer_close",
+      "control_family": "overlay",
+      "trigger_edge": "close",
+      "sound_id": "ui.drawer_close",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 0.4,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.ui_drawer_close",
+      "disabled_silent": true,
+      "repeat_select_silent": true,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Drawer zS (<zS eventName=\"ui.drawer_close\" autoplay={!p}/>)",
+        "offset": 491638,
+        "needle": "eventName:\"ui.drawer_close\"",
+        "snippet": "play:p,disabled:b}),t.createElement(zS,{eventName:\"ui.drawer_close\",autoplay:T(e=>!e,[],[p]),disabled:b}))))}const YS=ht({marginTop:0,marginBottom:",
+        "rationale": "Closing the Social Drawer (via close button, scrim click, or Esc) plays `ui.drawer_close` once on close edge."
+      }
+    },
+    {
+      "control_id": "ore_modal_scrim",
+      "control_family": "overlay",
+      "trigger_edge": "press_up",
+      "sound_id": null,
+      "expected_count_per_trigger": 0,
+      "calibrated_volume": null,
+      "calibrated_pitch": null,
+      "resource_pack_base": null,
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "Modal overlay scrim (OreTouchShield sound=None)",
+        "offset": 423985,
+        "needle": "testId:\"closeModalTestId\"",
+        "snippet": "=a?a:zE,inputLegend:E,narrationSuffix:l,testId:\"closeModalTestId\"})))},t.createElement(gu,{type:\"body\"},t.createElement(eu,null,e))))},VE.Text=({",
+        "rationale": "Clicking a Modal's darkened scrim dismisses the modal silently without playing a duplicate button click."
+      }
+    },
+    {
+      "control_id": "ore_toast",
+      "control_family": "notification",
+      "trigger_edge": "show",
+      "sound_id": "random.toast",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 1.0,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_toast",
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "vanilla/ui/toast_screen.json",
+        "symbol": "vanilla/ui/toast_screen.json#popup + UI_SOUND_FSB_MAP['random.toast']",
+        "offset": 4791,
+        "needle": "\"popup@common.input_panel\"",
+        "snippet": "\": true         }       }     ]   },    \"popup@common.input_panel\": {     \"consume_hover_events\": true,     \"prevent_touch_input\": true,     \"$toa",
+        "rationale": "Top-middle Bedrock system notification popup (`toast_screen.json#popup`) plays `random.toast` once when shown."
+      }
+    },
+    {
+      "control_id": "ore_snackbar",
+      "control_family": "notification",
+      "trigger_edge": "show",
+      "sound_id": null,
+      "expected_count_per_trigger": 0,
+      "calibrated_volume": null,
+      "calibrated_pitch": null,
+      "resource_pack_base": null,
+      "disabled_silent": true,
+      "repeat_select_silent": false,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "vanilla/ui/toast_screen.json",
+        "symbol": "vanilla/ui/toast_screen.json#snackbar (silent bottom-center banner)",
+        "offset": 23027,
+        "needle": "\"snackbar\":",
+        "snippet": "implementation of the Ore UI snackbar   \"snackbar\": {     \"type\": \"panel\",     \"anchor_from\": \"bottom_middle\",     \"anchor_to\": \"ce",
+        "rationale": "Bottom-center Ore UI snackbar (`toast_screen.json#snackbar`) is silent on show (triggering action button already emitted `random.click`)."
+      }
+    },
+    {
+      "control_id": "vanilla_control_hover",
+      "control_family": "button",
+      "trigger_edge": "hover_in",
+      "sound_id": null,
+      "expected_count_per_trigger": 0,
+      "calibrated_volume": null,
+      "calibrated_pitch": null,
+      "resource_pack_base": null,
+      "disabled_silent": true,
+      "repeat_select_silent": true,
+      "cancel_silent": true,
+      "source_evidence": {
+        "source_file": "index-a4f182116a64afbf2657.js",
+        "symbol": "yL vanilla sound collection (no hover sound defined; soundEffectHovered undefined)",
+        "offset": 630425,
+        "needle": "id:\"vanilla\",sound:{neutral:{reject:\"ui.reject\"",
+        "snippet": "ntal:!0},l(\".joinNewParty\"))))}),yL=Hl({id:\"vanilla\",sound:{neutral:{reject:\"ui.reject\",press:\"random.click\",contract:\"random.click\",expand:\"random.click\",toggle:\"rand",
+        "rationale": "Official Bedrock 1.26.71 `vanilla` theme defines zero hover sounds (`soundEffectHovered` unset); pointer hover-in is strictly silent across all Checkpoint A controls."
+      }
+    }
+  ]
+}

@@ -69,6 +69,8 @@ _DEFAULT_OUT_DIR = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report")
 #    (static offline `hbui/player-head-128` / `hbui/no-player-profile` fallback in Pyreact).
 _ALLOWLISTED_TEXTS_BY_STATE = {
     "social_drawer_tab1_people": set(["在此查看更多玩家选项", "NoorArchitect"]),
+    "ew_advanced_social_drawer": set(["在此查看更多玩家选项", "NoorArchitect"]),
+    "ew_resource_packs_social_drawer": set(["在此查看更多玩家选项", "NoorArchitect"]),
     "social_drawer_friend_options_menu": set(["前往此处查看队伍。组队可让你和好友集结！"]),
     "settings_kb_mouse_keybind_clicked": set(["> _ <", ">", "_", "<"]),
 }
@@ -80,15 +82,19 @@ _SOCIAL_AVATAR_MASKS = [
     {"control_path": "allowlist/profile_img_offline0", "renderer": "ProfileImgCanvas", "rect_phys": [914, 458, 52, 52]},
 ]
 
+_SOCIAL_TAB1_MASKS = [
+    {
+        "control_path": "allowlist/official_onboarding_coachmark_tooltip",
+        "renderer": "OnboardingCoachmark",
+        "rect_phys": [1052, 336, 174, 56],
+    },
+] + _SOCIAL_AVATAR_MASKS
+
 # Physical pixel rects [x, y, w, h] at 1260x720@2x ONLY for documented non-UI items above.
 _ALLOWLISTED_MASKS_BY_STATE = {
-    "social_drawer_tab1_people": [
-        {
-            "control_path": "allowlist/official_onboarding_coachmark_tooltip",
-            "renderer": "OnboardingCoachmark",
-            "rect_phys": [1052, 336, 174, 56],
-        },
-    ] + _SOCIAL_AVATAR_MASKS,
+    "social_drawer_tab1_people": _SOCIAL_TAB1_MASKS,
+    "ew_advanced_social_drawer": _SOCIAL_TAB1_MASKS,
+    "ew_resource_packs_social_drawer": _SOCIAL_TAB1_MASKS,
     "social_drawer_friend_options_menu": [
         {
             "control_path": "allowlist/official_onboarding_party_coachmark",
@@ -403,6 +409,29 @@ def _scroll_right_pane(hl, pct=100.0, pos_logical=None, min_width=200.0):
     return right_sv["path"]
 
 
+def _scroll_all_panes(hl, pct=100.0):
+    """Scroll every visible scrollable scroll_view to `pct` (mirrors `scroll_all_bottom` in oracle)."""
+    svs = hl.find_nodes(
+        lambda n: n.get("type") == "scroll_view"
+        and _is_effectively_visible(n)
+        and _node_rect_logical(n)[2] >= 20.0
+        and _node_rect_logical(n)[3] >= 20.0
+    )
+    top = hl.session.context.get_top_screen()
+    scrolled = []
+    for n in svs:
+        ctrl = top.GetBaseUIControl(n["path"])
+        if ctrl is None:
+            continue
+        sv = ctrl.asScrollView()
+        if sv is None:
+            continue
+        sv.SetScrollViewPercentValue(float(pct))
+        scrolled.append(n["path"])
+    hl.step_frames(3)
+    return scrolled
+
+
 def _click_pack_tab(hl, tab_idx):
     tabs = _find_visible_buttons(
         hl,
@@ -443,7 +472,9 @@ def _click_header_social_button(hl):
 
 def _mount_fresh_screen(hl, element, settle_frames=8):
     from oreui.core._notifications import reset_notification_queues
+    from oreui.core.metrics import set_animations_enabled
     reset_notification_queues()
+    set_animations_enabled(bool(getattr(hl, "animations_enabled", False)))
     if hl.pyreact.navigator.depth > 0:
         hl.pyreact.navigator.replace(element)
         hl.step_frames(settle_frames)
@@ -499,9 +530,17 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
             )
             assert btns, "Could not find edit-thumbnail-button"
             _click_node(hl, btns[0], settle_frames=6)
+        elif sid == "ew_general_bottom":
+            _scroll_all_panes(hl, 100.0)
+            _park_mouse(hl)
         elif sid == "ew_advanced_bottom_2x_1260x720":
             _scroll_right_pane(hl, 100.0)
             _park_mouse(hl)
+        elif sid == "ew_advanced_social_drawer":
+            _click_header_social_button(hl)
+        elif sid == "ew_resource_packs_social_drawer":
+            _click_pack_tab(hl, 0)
+            _click_header_social_button(hl)
         elif sid.startswith("ew_advanced_simdist_dropdown_"):
             _scroll_right_pane(hl, 100.0)
             _click_text(hl, "8 个区块", exact=True, min_x_logical=150.0)
@@ -577,6 +616,9 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
         _scroll_right_pane(hl, pos_logical=331.0)
         _click_text(hl, "W", exact=True, min_x_logical=300.0)
     elif sid == "settings_ingame_game_cheats_section":
+        _scroll_right_pane(hl, 100.0)
+        _park_mouse(hl)
+    elif sid in ("settings_main_accessibility_bottom", "settings_main_video_bottom"):
         _scroll_right_pane(hl, 100.0)
         _park_mouse(hl)
 
@@ -801,19 +843,29 @@ def _run_channel2_text_gate(hl, node_meta, use_allowlist):
             })
 
     # Assertions 4 & 5: Geometry + line_count + typography properties on matched pairs
+    # G6 tightened tolerance: compare X edge (`|dx| <= 1.5`) and vertical line-box center
+    # (`dy_center = (py_y + py_h*0.5) - (off_y + off_h*0.5)`, eliminating the constant
+    # 1.0..2.0px CSS Range glyph-box vs line-box half-leading offset) at `|dy_center| <= 1.5`!
+    max_abs_dx = 0.0
+    max_abs_dy = 0.0
     for o, p in matched_pairs:
-        ox, oy = float(o["x"]), float(o["y"])
+        ox, oy, oh = float(o["x"]), float(o["y"]), float(o["h"])
         dx = p["x"] - ox
-        dy = p["y"] - oy
+        dy_box = p["y"] - oy
+        dy = (p["y"] + p["h"] * 0.5) - (oy + oh * 0.5)
+        if abs(dx) > max_abs_dx:
+            max_abs_dx = abs(dx)
+        if abs(dy) > max_abs_dy:
+            max_abs_dy = abs(dy)
         off_lines = int(o.get("line_count", 1) or 1)
-        # Note: official Range rect y is glyph-box top, Pyreact box y is line-box top (~1-2px above ink).
-        if abs(dx) > 4.0 or abs(dy) > 3.5 or p["line_count"] != off_lines:
+        if abs(dx) > 1.5 or abs(dy) > 1.5 or p["line_count"] != off_lines:
             violations["geometry_mismatches"].append({
                 "text": p["text"],
                 "off_xy": [round(ox, 2), round(oy, 2)],
                 "py_xy": [p["x"], p["y"]],
                 "dx": round(dx, 2),
                 "dy": round(dy, 2),
+                "dy_box": round(dy_box, 2),
                 "off_lines": off_lines,
                 "py_lines": p["line_count"],
             })
@@ -850,6 +902,8 @@ def _run_channel2_text_gate(hl, node_meta, use_allowlist):
         "official_count": len(off_nodes),
         "pyreact_count": len(py_nodes),
         "matched_count": len(matched_pairs),
+        "max_abs_dx": round(max_abs_dx, 3),
+        "max_abs_dy": round(max_abs_dy, 3),
         "issue_count": total_issues,
         "violations": violations,
     }
@@ -899,7 +953,7 @@ def _is_already_selected_sidebar_tab(hl, cx, cy, kind, text):
             if def_node is not None and "tab_selected" in str(def_node.get("texture") or ""):
                 return True
         return False
-    if kind != "sidebar_tab":
+    if kind not in ("sidebar_tab", "interactive"):
         return False
     # NativeOreNavSelected sets `/default/mid_fill` visible=True strictly on the active sidebar tab
     hit = _hit_interactive_at_phys(hl, cx, cy)
@@ -907,6 +961,12 @@ def _is_already_selected_sidebar_tab(hl, cx, cy, kind, text):
         mid = hl.node_by_path((hit.get("path") or "") + "/default/mid_fill")
         if mid is not None and _is_effectively_visible(mid):
             return True
+        # Already-selected OreRadio intentionally has repeat_select_silent=True (G8b audio manifest)
+        def_node = hl.node_by_path((hit.get("path") or "") + "/default")
+        if def_node is not None and "radio_on" in str(def_node.get("texture") or ""):
+            return True
+    if kind != "sidebar_tab":
+        return False
     # Fallback: check if right pane top heading (y < 60, x > 200) already matches this exact sidebar tab label
     lbl = _normalize_text_for_match(text)
     if lbl:
@@ -916,10 +976,100 @@ def _is_already_selected_sidebar_tab(hl, cx, cy, kind, text):
     return False
 
 
+def _is_esc_dismissible_state(base_sid):
+    return (
+        "_modal" in base_sid
+        or "social_drawer" in base_sid
+        or "_dropdown" in base_sid
+        or "gamma" in base_sid
+    )
+
+
+def _probe_esc_dismissal(hl, node_meta):
+    """G7: Verify Esc (`key_press(27, True)`) dismisses modal / drawer / dropdown / gamma subpage."""
+    base_sid = node_meta.get("base_state_id") or node_meta["state_id"]
+    if not _is_esc_dismissible_state(base_sid):
+        return None
+    cb_log = []
+    _setup_checkpoint_a_state(hl, node_meta, callback_log=cb_log)
+    hl.clear_sounds()
+    before = _snapshot_causal_sig(hl, cb_log, 0)
+    hl.session.key_press(27, True)
+    hl.session.key_press(27, False)
+    hl.step_frames(6)
+    _park_mouse(hl)
+    snd_cnt = len(hl.sounds())
+    after = _snapshot_causal_sig(hl, cb_log, snd_cnt)
+    dismissed = (after != before)
+    return {
+        "tested": True,
+        "dismissed": dismissed,
+        "sounds": snd_cnt,
+    }
+
+
+def _probe_pc_wheel_scrollability(hl, node_meta):
+    """G7: For PC scrollable states (visible `scroll_mouse/scroll_view` with content > viewport),
+    verify a real mouse wheel event changes scroll position (`scroll_pos > 0` or `< max`)."""
+    if int(node_meta.get("input_method", 2)) == 1:
+        return None
+    base_sid = node_meta.get("base_state_id") or node_meta["state_id"]
+    if _is_esc_dismissible_state(base_sid):
+        return None
+    _setup_checkpoint_a_state(hl, node_meta)
+    top = hl.session.context.get_top_screen()
+    svs = hl.find_nodes(
+        lambda n: n.get("type") == "scroll_view"
+        and "scroll_mouse/scroll_view" in (n.get("path") or "")
+        and _is_effectively_visible(n)
+    )
+    scrollable = []
+    for sv in svs:
+        gx, gy, gw, gh = _node_rect_logical(sv)
+        if gw < 40.0 or gh < 40.0:
+            continue
+        ctrl_base = top.GetBaseUIControl(sv["path"])
+        if ctrl_base is None:
+            continue
+        ctrl = ctrl_base.asScrollView()
+        if ctrl is None or not hasattr(ctrl, "GetScrollViewContentControl"):
+            continue
+        content = ctrl.GetScrollViewContentControl()
+        if content is None:
+            continue
+        c_sz = content.GetSize()
+        v_sz = ctrl.GetSize()
+        max_scroll = float(c_sz[1]) - float(v_sz[1])
+        if max_scroll > 2.0:
+            scrollable.append((gw, sv, ctrl, max_scroll))
+    if not scrollable:
+        return None
+    # Prefer the widest scrollable pane (typically right content pane, else left sidebar)
+    scrollable.sort(key=lambda item: -item[0])
+    _gw, sv_node, sv_ctrl, max_scroll = scrollable[0]
+    p0 = float(sv_ctrl.GetScrollViewPos())
+    # Scroll down if near top, scroll up if already at bottom (`_bottom` states)!
+    delta_y = 3.0 if p0 > max_scroll * 0.5 else -3.0
+    cx, cy = hl.node_center_phys(sv_node)
+    hl.wheel_phys(cx, cy, delta_y, settle_frames=3)
+    p1 = float(sv_ctrl.GetScrollViewPos())
+    moved = (p1 > p0 + 0.5) if delta_y < 0.0 else (p1 < p0 - 0.5)
+    return {
+        "tested": True,
+        "moved": moved,
+        "path": sv_node["path"],
+        "delta_y": delta_y,
+        "pos_before": round(p0, 2),
+        "pos_after": round(p1, 2),
+        "max_scroll": round(max_scroll, 2),
+    }
+
+
 def _run_channel3_causal_probe(hl, node_meta):
-    """Click every live interactive control where Official Harness mutated DOM and assert Pyreact mutates."""
-    causal_path = os.path.join(_OREUI_REPO, node_meta["files"]["controls_causal_json"])
-    controls = _load_json(causal_path)
+    """Click every live interactive control where Official Harness mutated DOM and assert Pyreact mutates,
+    plus G7 Esc dismissal (modals/drawers/dropdowns/gamma) and PC wheel scrollability checks."""
+    causal_rel = (node_meta.get("files") or {}).get("controls_causal_json")
+    controls = _load_json(os.path.join(_OREUI_REPO, causal_rel)) if causal_rel else []
     vp_px_w = float(node_meta["viewport"][0])
     vp_px_h = float(node_meta["viewport"][1])
 
@@ -977,11 +1127,22 @@ def _run_channel3_causal_probe(hl, node_meta):
         if not mutated:
             dead_controls.append(entry)
 
+    esc_res = _probe_esc_dismissal(hl, node_meta)
+    wheel_res = _probe_pc_wheel_scrollability(hl, node_meta)
+    esc_ok = (esc_res is None or bool(esc_res.get("dismissed")))
+    wheel_ok = (wheel_res is None or bool(wheel_res.get("moved")))
+    if not esc_ok:
+        dead_controls.append({"testid": "esc_dismiss", "text": "ESC", "kind": "keyboard", "mutated": False})
+    if not wheel_ok:
+        dead_controls.append({"testid": "wheel_scroll", "text": "WHEEL", "kind": "scroll", "mutated": False, "wheel": wheel_res})
+
     return {
-        "passed": len(dead_controls) == 0,
+        "passed": (len(dead_controls) == 0),
         "probed_count": len(tested),
         "dead_count": len(dead_controls),
         "dead_controls": dead_controls,
+        "esc_dismiss": esc_res,
+        "wheel_scroll": wheel_res,
     }
 
 
@@ -1298,7 +1459,12 @@ def main():
     parser.add_argument("--group", default="", help="Optional group filter (edit_world, social_drawer, settings_main, settings_ingame, edit_world_responsive)")
     parser.add_argument("--out-dir", default=_DEFAULT_OUT_DIR)
     parser.add_argument("--pixel-threshold", type=int, default=10)
-    parser.add_argument("--min-area", type=int, default=16)
+    parser.add_argument(
+        "--min-area",
+        type=int,
+        default=None,
+        help="Min 8-connected component area in physical px (default: scale-adaptive int(round(scale*scale)) = 1x1 logical px)",
+    )
     parser.add_argument("--no-allowlist", action="store_true")
     parser.add_argument("--causal-states", default="", help="Optional comma-separated subset for causal probe (default: all selected states)")
     args = parser.parse_args()
@@ -1348,7 +1514,7 @@ def main():
         "channels": sorted(list(ch_set)),
         "env": args.env,
         "pixel_threshold": args.pixel_threshold,
-        "min_component_area": args.min_area,
+        "min_component_area": args.min_area if args.min_area is not None else "adaptive(scale*scale)",
         "use_allowlist": use_allowlist,
         "states": {},
         "animation_audit": None,
@@ -1370,7 +1536,11 @@ def main():
     if ch_set & set(["pixel", "text", "causal"]):
         for bkey in bucket_order:
             w, h, scale, is_touch = bkey
-            _safe_print("=== Session %dx%d@%.0fx (touch=%s, states=%d) ===" % (w, h, scale, is_touch, len(buckets[bkey])))
+            _safe_print("=== Session %dx%d@%.0fx (touch=%s, states=%d, min_area=%dpx) ===" % (
+                w, h, scale, is_touch, len(buckets[bkey]),
+                args.min_area if args.min_area is not None else int(round(scale * scale)),
+            ))
+            eff_min_area = args.min_area if args.min_area is not None else int(round(scale * scale))
             with OreUiHeadlessSession(
                 res={"phys_width": w, "phys_height": h, "gui_scale": scale},
                 touch_mode=is_touch,
@@ -1379,17 +1549,24 @@ def main():
             ) as hl:
                 for n in buckets[bkey]:
                     sid = n["state_id"]
-                    st_res = {"group": n["group"], "route": n.get("route_actual")}
+                    st_res = {"group": n["group"], "route": n.get("route_actual"), "min_area": eff_min_area}
                     try:
                         _setup_checkpoint_a_state(hl, n)
                         if "pixel" in ch_set:
                             st_res["channel1_pixel"] = _run_channel1_pixel_gate(
-                                hl, n, args.out_dir, args.pixel_threshold, args.min_area, use_allowlist,
+                                hl, n, args.out_dir, args.pixel_threshold, eff_min_area, use_allowlist,
                             )
                         if "text" in ch_set:
                             st_res["channel2_text"] = _run_channel2_text_gate(hl, n, use_allowlist)
-                        if "causal" in ch_set and n.get("files", {}).get("controls_causal_json") and (causal_filter is None or any(p in sid for p in causal_filter)):
-                            st_res["channel3_causal"] = _run_channel3_causal_probe(hl, n)
+                        if "causal" in ch_set and (causal_filter is None or any(p in sid for p in causal_filter)):
+                            base_sid_c = n.get("base_state_id") or sid
+                            has_causal_work = (
+                                bool((n.get("files") or {}).get("controls_causal_json"))
+                                or _is_esc_dismissible_state(base_sid_c)
+                                or (int(n.get("input_method", 2)) != 1)
+                            )
+                            if has_causal_work:
+                                st_res["channel3_causal"] = _run_channel3_causal_probe(hl, n)
                     except Exception as exc:
                         import traceback
                         st_res["error"] = traceback.format_exc()
@@ -1406,7 +1583,16 @@ def main():
                         len(c2["violations"]["geometry_mismatches"]),
                         len(c2["violations"]["property_mismatches"]),
                     )) if c2 else "-"
-                    p3 = ("PASS(%d)" % c3["probed_count"] if c3["passed"] else "FAIL(dead=%d/%d)" % (c3["dead_count"], c3["probed_count"])) if c3 else "-"
+                    if c3:
+                        extras = []
+                        if c3.get("esc_dismiss") is not None:
+                            extras.append("esc=%s" % ("OK" if c3["esc_dismiss"]["dismissed"] else "FAIL"))
+                        if c3.get("wheel_scroll") is not None:
+                            extras.append("whl=%s" % ("OK" if c3["wheel_scroll"]["moved"] else "FAIL"))
+                        ext_s = ("," + ",".join(extras)) if extras else ""
+                        p3 = ("PASS(%d%s)" % (c3["probed_count"], ext_s)) if c3["passed"] else ("FAIL(dead=%d/%d%s)" % (c3["dead_count"], c3["probed_count"], ext_s))
+                    else:
+                        p3 = "-"
                     if "error" in st_res:
                         _safe_print("  [ERR ] %-42s | %s" % (sid, st_res["error"].splitlines()[-1]))
                     else:
@@ -1468,8 +1654,9 @@ def main():
     report_path = os.path.join(args.out_dir, "report.json")
     _write_json(report_path, report)
     _safe_print("\n=== SUMMARY (%.1fs) ===" % report["summary"]["elapsed_seconds"])
-    _safe_print("  Ch1 Pixel (area>=%d, thr=%d): %d / %d PASS" % (
-        args.min_area, args.pixel_threshold, report["summary"]["ch1_pass"], report["summary"]["ch1_total"],
+    min_area_desc = str(args.min_area) if args.min_area is not None else "scale*scale"
+    _safe_print("  Ch1 Pixel (area>=%s, thr=%d): %d / %d PASS" % (
+        min_area_desc, args.pixel_threshold, report["summary"]["ch1_pass"], report["summary"]["ch1_total"],
     ))
     _safe_print("  Ch2 Text (5 assertions):      %d / %d PASS" % (
         report["summary"]["ch2_pass"], report["summary"]["ch2_total"],

@@ -40,7 +40,7 @@ _OREUI_REPO_RAW = os.path.dirname(_THIS_DIR)
 if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
-from _png_util import compare_rgba_stats, crop_rgba, decode_png_rgba
+from _png_util import compare_rgba_stats, crop_rgba, decode_png_rgba, find_complement_clusters
 from verify_headless_oreui import (
     OreUiHeadlessSession,
     _ensure_dirs,
@@ -51,6 +51,9 @@ from verify_headless_oreui import (
 
 _OREUI_REPO = _to_unicode_path(_OREUI_REPO_RAW)
 _HOVER_ORACLE_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle", "hover_pressed", "manifest.json")
+_HOVER_ORACLE_4X_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle", "hover_pressed_4x", "manifest.json")
+_HOVER_ORACLE_TOUCH_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle", "hover_pressed_touch", "manifest.json")
+_AUDIO_MANIFEST_PATH = os.path.join(_OREUI_REPO, "docs", "audio_manifest.json")
 _DEFAULT_OUT = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report", "channel4_fsm_report.json")
 
 
@@ -177,6 +180,44 @@ def _slider_sensor_norm(hl, sl_path, steps=1):
     if steps > 1:
         return round(raw / float(steps - 1), 4)
     return round(raw, 4)
+
+
+def _assert_dynamic_text_geometry(hl, expected_texts, label="dynamic_text"):
+    """G6: Verify dynamic mutated/typed text stays strictly inside parent bounds, has non-zero glyph metrics, and 0 overlaps."""
+    from verify_closed_loop import _collect_ore_text_nodes
+    nodes = [t for t in _collect_ore_text_nodes(hl) if not t.get("occluded")]
+    # 1. Check zero same-layer text-to-text overlap
+    for i in range(len(nodes)):
+        a = nodes[i]
+        for j in range(i + 1, len(nodes)):
+            b = nodes[j]
+            if a["layer"] != b["layer"]:
+                continue
+            ov_w = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+            ov_h = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
+            assert not (ov_w > 2.0 and ov_h > 2.0), "%s: text overlap between %r and %r (%.1fx%.1f)" % (
+                label, a["text"], b["text"], ov_w, ov_h,
+            )
+    # 2. Check every expected text exists with valid non-zero glyph metrics and zero parent overflow
+    matched = {}
+    for exp in expected_texts:
+        hits = [t for t in nodes if t["text"] == exp]
+        assert hits, "%s: expected visible dynamic text %r not found (have: %r)" % (
+            label, exp, [t["text"] for t in nodes],
+        )
+        t = hits[0]
+        assert float(t["w"]) > 0.5 and float(t["h"]) > 0.5, "%s: zero glyph metrics for %r: %r" % (label, exp, t)
+        px, py, pw, ph = t["parent_rect"]
+        assert t["x"] >= px - 1.5 and (t["x"] + t["w"]) <= (px + pw + 1.5), (
+            "%s: horizontal overflow for %r (text=[%.1f..%.1f], parent=[%.1f..%.1f])"
+            % (label, exp, t["x"], t["x"] + t["w"], px, px + pw)
+        )
+        assert t["y"] >= py - 1.5 and (t["y"] + t["h"]) <= (py + ph + 1.5), (
+            "%s: vertical overflow for %r (text=[%.1f..%.1f], parent=[%.1f..%.1f])"
+            % (label, exp, t["y"], t["y"] + t["h"], py, py + ph)
+        )
+        matched[exp] = {"w": t["w"], "h": t["h"], "parent_w": pw, "parent_h": ph}
+    return matched
 
 
 def _find_ore_text(hl, text=None, path_contains=None, min_x=None, max_x=None):
@@ -488,7 +529,7 @@ def _fsm_sliders(hl, mode="pc"):
         return pr.Panel(
             style=pr.Style(width="100%", height="100%", padding=16.0, flexDirection=pr.FlexDirection.column, gap=10.0),
             children=[
-                OreSlider(key="sl_cont", title="连续滑块", value=v1, minValue=0, maxValue=100, step=1, showSteps=False,
+                OreSlider(key="sl_cont", title="连续滑块", value=v1, minValue=0, maxValue=100, step=1, unit="%", showSteps=False,
                           onChange=lambda v: (vals.append(("c", round(float(v), 1))), set_v1(v))),
                 OreStepSlider(key="sl_step", title="步进滑块", options=[("低", 0), ("中", 1), ("高", 2), ("极高", 3)], value=v2,
                               onChange=lambda v: (vals.append(("s", v)), set_v2(v))),
@@ -626,6 +667,7 @@ def _fsm_sliders(hl, mode="pc"):
         hl.step_frames(22)
         c_max = [v for k, v in vals if k == "c"][-1]
         assert abs(c_max - 100.0) <= 1.0, "Right clamp failed: %.1f" % c_max
+        _assert_dynamic_text_geometry(hl, ["连续滑块", "100%"], label="fsm3_slider_100pct")
 
         del vals[:]
         hl.session.move_mouse(*_px(0.95))
@@ -636,6 +678,7 @@ def _fsm_sliders(hl, mode="pc"):
         hl.step_frames(22)
         c_min = [v for k, v in vals if k == "c"][-1]
         assert abs(c_min - 0.0) <= 1.0, "Left clamp failed: %.1f" % c_min
+        _assert_dynamic_text_geometry(hl, ["连续滑块", "0%"], label="fsm3_slider_0pct")
 
         # Programmatic reset with animations=False -> 0ms snap
         set_animations_enabled(False)
@@ -669,6 +712,7 @@ def _fsm_sliders(hl, mode="pc"):
         "drag_pc_0ms_or_touch_300ms": True,
         "mid_anim_interrupt_ok": True,
         "step_and_disabled_ok": True,
+        "dynamic_readout_text_ok": True,
     }
 
 
@@ -779,7 +823,7 @@ def _fsm_inputs(hl, mode="pc"):
         return pr.Panel(
             style=pr.Style(width="100%", height="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=8.0),
             children=[
-                pr.Panel(key="tf_1", style=pr.Style(width="100%"), children=OreTextField(label="名称", value=t, maxLength=4, onChange=lambda v: (vals.__setitem__("t", v), set_t(v)))),
+                pr.Panel(key="tf_1", style=pr.Style(width="100%"), children=OreTextField(label="名称", value=t, maxLength=8, onChange=lambda v: (vals.__setitem__("t", v), set_t(v)))),
                 pr.Panel(key="tf_ro", style=pr.Style(width="100%"), children=OreTextField(label="只读", value="只读", readOnly=True, onChange=lambda v: vals.__setitem__("ro", v))),
                 pr.Panel(key="sb_1", style=pr.Style(width="100%"), children=OreSearchBar(value=s, placeholder="搜索...", onChange=lambda v: (vals.__setitem__("s", v), set_s(v)))),
             ],
@@ -789,16 +833,20 @@ def _fsm_inputs(hl, mode="pc"):
 
     eb = _find_by_key(hl, "tf_1", node_type="edit_box")
     hl.click_phys(*hl.node_center_phys(eb), settle_frames=2)
-    for ch in ("A", "B", "C", "D"):
-        hl.session.key_press(ord(ch), True, text=ch)
-        hl.session.key_press(ord(ch), False)
+    for ch in ("测", "试", "A", "B", "C"):
+        code = ord(ch) if ord(ch) < 128 else 0
+        hl.session.key_press(code, True, text=ch)
+        hl.session.key_press(code, False)
         hl.step_frames(1)
-    assert vals["t"] == "ABCD", "Expected 'ABCD', got %r" % (vals["t"],)
+    assert vals["t"] == "测试ABC", "Expected '测试ABC', got %r" % (vals["t"],)
+    # Blur input so movable-type OreFieldText renders and verify G6 dynamic text bounds & zero overlap!
+    hl.click_phys(2.0, 2.0, settle_frames=2)
+    dyn_meta = _assert_dynamic_text_geometry(hl, ["名称", "测试ABC", "只读"], label="fsm5_inputs_cjk_ascii")
 
     clr_btns = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "sb_1__" in (n.get("path") or ""))
     hl.click_phys(*hl.node_center_phys(clr_btns[0]), settle_frames=4)
     assert vals["s"] == "" and vals["ro"] == "只读"
-    return {"mode": mode, "typed": vals["t"], "search_cleared": True}
+    return {"mode": mode, "typed": vals["t"], "search_cleared": True, "dynamic_text_ok": True, "typed_w": dyn_meta["测试ABC"]["w"]}
 
 
 # ---------------------------------------------------------------------------
@@ -1227,180 +1275,957 @@ def _fsm_checkpoint_a_official_anims(hl, mode="pc"):
 
 
 # ---------------------------------------------------------------------------
-# FSM 9 (Blind Spot 3): Official Chromium Hover/Pressed Pixel Oracle Check
+# FSM 9 (G4): Complete 43-Control Official Hover/Pressed/Disabled/Focused Oracle
+#             with Strict 8-Connected Component Gate & Official Text Ink Color Check
 # ---------------------------------------------------------------------------
 
-def _fsm_hover_pressed_official_oracle(hl, mode="pc"):
-    """Compare Pyreact no-text default/hover/pressed ROIs directly against Chromium oracle PNGs."""
+def _render_no_text_zero_tick(hl):
+    top = hl.session.context.get_top_screen()
+    hidden = []
+    for n in hl.all_nodes():
+        if not _is_effectively_visible(n):
+            continue
+        p = n.get("path") or ""
+        ntype = n.get("type") or ""
+        tex = str(n.get("texture") or "")
+        base = p.rsplit("/", 1)[-1]
+        if (
+            ntype == "label"
+            or "textures/pyreact_ore/type/" in tex
+            or "textures/pyreact_ore/glyph" in tex
+            or "textures/pyreact_ore/font" in tex
+            or base.startswith("pxg")
+            or base.startswith("smg")
+        ):
+            ctrl_n = top.GetBaseUIControl(p)
+            if ctrl_n is not None:
+                ctrl_n.SetVisible(False, False)
+                hidden.append(p)
+    top.UpdateScreen(False)
+    try:
+        return hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+    finally:
+        for p in hidden:
+            ctrl_n = top.GetBaseUIControl(p)
+            if ctrl_n is not None:
+                ctrl_n.SetVisible(True, False)
+        top.UpdateScreen(False)
+
+
+def _roi_connected_components(py_rgba, ref_rgba, w, h, thr=10, min_area=4):
+    """Strict 8-connected component diff on ROI crop (`area >= min_area` at RGB channel delta > `thr`)."""
+    n = int(w) * int(h)
+    if n <= 0 or len(py_rgba) < n * 4 or len(ref_rgba) < n * 4:
+        return [{"area": max(1, n), "bbox": [0, 0, int(w), int(h)]}]
+    ba = bytearray(py_rgba)
+    bb = bytearray(ref_rgba)
+    mask = bytearray(n)
+    i = 0
+    for idx in range(n):
+        if (
+            abs(ba[i] - bb[i]) > thr
+            or abs(ba[i + 1] - bb[i + 1]) > thr
+            or abs(ba[i + 2] - bb[i + 2]) > thr
+        ):
+            mask[idx] = 1
+        i += 4
+    return find_complement_clusters(mask, int(w), int(h), min_area=int(min_area))
+
+
+def _probe_live_text_rgb_for_control(hl, ctrl, state_name, roi_logical_override=None):
+    """Find the live OreText / OreLabelPrimitive RGB ink inside (or matching) `ctrl`."""
+    tc = ctrl.get("text_colors")
+    if not tc or state_name not in tc:
+        return None
+    sample = (tc.get("text_sample") or "").strip()
+    if not sample or sample == "<input>":
+        return None
+    from verify_closed_loop import _collect_ore_text_nodes
+    nodes = [t for t in _collect_ore_text_nodes(hl) if not t.get("occluded")]
+    if not nodes:
+        return None
+    # Match exact text nearest to the control's ROI center
+    roi_log = roi_logical_override or ctrl.get("bbox_logical") or [0.0, 0.0, 0.0, 0.0]
+    cx = float(roi_log[0]) + float(roi_log[2]) * 0.5
+    cy = float(roi_log[1]) + float(roi_log[3]) * 0.5
+    cands = [t for t in nodes if t["text"] == sample]
+    if not cands:
+        cands = [t for t in nodes if sample in t["text"] or t["text"] in sample]
+    if not cands:
+        return None
+    best = min(cands, key=lambda t: abs((t["x"] + t["w"] * 0.5) - cx) + abs((t["y"] + t["h"] * 0.5) - cy))
+    return best["rgb"]
+
+
+def _align_scroll_for_oracle_control(hl, cid, ctrl, is_4x=False):
+    """Replicate official Playwright `scrollIntoView({block:'center'})` alignment for scrolled controls."""
+    scale = float(hl.gui_scale)
+    px, py = [float(v) for v in ctrl["pointer_xy_phys"]]
+    if cid == "btn_nav_item_unselected":
+        lsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[0] < 100.0]
+        if lsvs:
+            lsv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
+            vid_lbls = _find_ore_text(hl, text="视频", max_x=200.0)
+            if vid_lbls and hasattr(lsv_ctrl, "SetScrollViewPos"):
+                vy_mid = vid_lbls[0]["y"] + vid_lbls[0]["h"] * 0.5
+                min_w = 120.0 if is_4x else 180.0
+                nav_btns = hl.find_nodes(
+                    lambda n: n.get("type") == "button"
+                    and _is_effectively_visible(n)
+                    and _node_rect_logical(n)[0] < 10.0
+                    and _node_rect_logical(n)[2] >= min_w
+                    and _node_rect_logical(n)[1] <= vy_mid <= _node_rect_logical(n)[1] + _node_rect_logical(n)[3]
+                )
+                vid_row_top = _node_rect_logical(nav_btns[0])[1] if nav_btns else (vid_lbls[0]["y"] - 7.0)
+                delta = vid_row_top - float(ctrl["bbox_logical"][1])
+                if abs(delta) > 0.25:
+                    lsv_ctrl.SetScrollViewPos(max(0.0, delta))
+                    hl.step_frames(1)
+    elif cid == "btn_nav_item_selected":
+        lsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[0] < 100.0]
+        if lsvs:
+            lsv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
+            if hasattr(lsv_ctrl, "SetScrollViewPos"):
+                lsv_ctrl.SetScrollViewPos(0.0)
+                hl.step_frames(1)
+    elif cid == "ore_switch_on":
+        rsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[2] >= 200.0]
+        rsvs.sort(key=lambda n: -_node_rect_logical(n)[2])
+        if rsvs:
+            sv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(rsvs[0]["path"]).asScrollView()
+            if hasattr(sv_ctrl, "SetScrollViewPos"):
+                sv_ctrl.SetScrollViewPos(180.0)
+                hl.step_frames(1)
+                lbls = _find_ore_text(hl, text="启用界面动画", min_x=150.0)
+                if lbls:
+                    target_y_log = py / scale
+                    sws_vis = hl.find_nodes(
+                        lambda n: n.get("type") == "button"
+                        and _is_effectively_visible(n)
+                        and _node_rect_logical(n)[0] >= (380.0 if is_4x else 550.0)
+                        and 26.0 <= _node_rect_logical(n)[2] <= 34.0
+                        and 14.0 <= _node_rect_logical(n)[3] <= 18.0
+                    )
+                    if sws_vis:
+                        best_sw = min(sws_vis, key=lambda n: abs(_node_rect_logical(n)[1] - lbls[0]["y"]))
+                        sw_cy = _node_rect_logical(best_sw)[1] + 9.0
+                        sv_ctrl.SetScrollViewPos(180.0 + (sw_cy - target_y_log))
+                        hl.step_frames(1)
+    elif cid == "ore_slider_pc" and is_4x:
+        rsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[2] >= 200.0]
+        rsvs.sort(key=lambda n: -_node_rect_logical(n)[2])
+        if rsvs:
+            sv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(rsvs[0]["path"]).asScrollView()
+            sls = hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n))
+            sls.sort(key=lambda n: _node_rect_logical(n)[1])
+            if len(sls) >= 2 and hasattr(sv_ctrl, "SetScrollViewPos"):
+                delta = _node_rect_logical(sls[1])[1] - float(ctrl["bbox_logical"][1])
+                if abs(delta) > 0.25:
+                    sv_ctrl.SetScrollViewPos(max(0.0, delta))
+                    hl.step_frames(1)
+
+
+def _mount_synthetic_hover_control(hl, ctrl, cid):
+    """Mount standalone OreCheckbox / HardcoreSwitch / OreSearchBar at exact oracle bbox_logical on #48494a surface."""
+    pr = hl.pyreact
+    from oreui.components.inputs import OreSearchBar
+    from oreui.components.selection import HardcoreSwitch, OreCheckbox
+    from verify_closed_loop import _mount_fresh_screen
+
+    bx, by, bw, bh = [float(v) for v in ctrl["bbox_logical"]]
+    bg_col = pr.Color(72.0 / 255.0, 73.0 / 255.0, 74.0 / 255.0)
+    if cid in ("ore_checkbox_off", "ore_checkbox_on"):
+        checked = (cid == "ore_checkbox_on")
+
+        @pr.Component
+        def _CbScene():
+            return pr.Panel(
+                style=pr.Style(width="100%", height="100%"),
+                children=[
+                    pr.Image(color=bg_col, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+                    pr.Panel(
+                        style=pr.Style(position=pr.Position.absolute, left=bx, top=by, width=bw, height=bh),
+                        children=OreCheckbox(checked=checked, onChange=lambda v: None),
+                    ),
+                ],
+            )
+
+        _mount_fresh_screen(hl, _CbScene(), settle_frames=4)
+        return True
+    if cid == "hardcore_switch_off":
+        @pr.Component
+        def _HcScene():
+            return pr.Panel(
+                style=pr.Style(width="100%", height="100%"),
+                children=[
+                    pr.Image(color=bg_col, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+                    pr.Panel(
+                        style=pr.Style(position=pr.Position.absolute, left=bx, top=by, width=bw, height=bh),
+                        children=HardcoreSwitch(checked=False, onChange=lambda v: None),
+                    ),
+                ],
+            )
+
+        _mount_fresh_screen(hl, _HcScene(), settle_frames=4)
+        return True
+    if cid in ("ore_searchbar_input", "ore_searchbar_clear"):
+        # For clear button, anchor OreSearchBar at ore_searchbar_input's exact bbox (223.665, 50.0, 387.33, 24.0) with value='Alex'
+        sb_x, sb_y, sb_w, sb_h = (bx, by, bw, bh) if cid == "ore_searchbar_input" else (223.665, 50.0, 387.33, 24.0)
+        sb_val = "" if cid == "ore_searchbar_input" else "Alex"
+
+        @pr.Component
+        def _SbScene():
+            return pr.Panel(
+                style=pr.Style(width="100%", height="100%"),
+                children=[
+                    pr.Image(color=bg_col, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+                    pr.Panel(
+                        style=pr.Style(position=pr.Position.absolute, left=sb_x, top=sb_y, width=sb_w, height=sb_h),
+                        children=OreSearchBar(value=sb_val, placeholder="", onChange=lambda v: None),
+                    ),
+                ],
+            )
+
+        _mount_fresh_screen(hl, _SbScene(), settle_frames=4)
+        return True
+    return False
+
+
+def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, extra_diff_vp_controls=None):
+    """Run strict 8-connected component + text-ink verification across ALL controls in `manifest_path`."""
     from oreui.core.metrics import set_animations_enabled
+    from oreui.templates.settings_screen import SettingsTemplate
+    from oreui.templates.worlds_edit import EditWorldTemplate
     from verify_closed_loop import (
         _ORACLE_DIR,
-        _hide_all_text_glyphs,
         _load_json,
-        _restore_hidden_glyphs,
+        _mount_fresh_screen,
+        _scroll_right_pane,
         _setup_checkpoint_a_state,
     )
 
-    assert os.path.isfile(_to_unicode_path(_HOVER_ORACLE_MANIFEST)), "Missing hover_pressed/manifest.json"
-    manifest = _load_json(_HOVER_ORACLE_MANIFEST)
+    assert os.path.isfile(_to_unicode_path(manifest_path)), "Missing oracle manifest: %s" % manifest_path
+    manifest = _load_json(manifest_path)
     graph = _load_json(os.path.join(_ORACLE_DIR, "graph_manifest.json"))
     graph_by_id = dict((n["state_id"], n) for n in (graph.get("nodes") or []))
 
-    # Group 1260x720@2x controls by screen_id so we mount each Checkpoint A screen only once!
-    by_screen = {}
-    order = []
-    for ctrl in (manifest.get("controls") or []):
-        vp = ctrl.get("viewport") or [1260, 720]
-        if int(vp[0]) != 1260 or int(vp[1]) != 720:
-            continue
-        sid = ctrl.get("screen_id")
-        if sid not in graph_by_id:
-            continue
-        if sid not in by_screen:
-            by_screen[sid] = []
-            order.append(sid)
-        by_screen[sid].append(ctrl)
+    scale = float(hl.gui_scale)
+    min_area = max(4, int(round(scale * scale)))
+    hl_w = int(hl.res["phys_width"])
+    hl_h = int(hl.res["phys_height"])
+    thr = 10
 
-    def _render_no_text_zero_tick():
-        top = hl.session.context.get_top_screen()
-        hidden = []
-        for n in hl.all_nodes():
-            if not _is_effectively_visible(n):
+    controls = manifest.get("controls") or []
+    counts = {"checked": 0, "states": 0, "ink": 0}
+    failures = []
+    ink_failures = []
+    per_ctrl = {}
+
+    def _eval_one_control(cur_hl, ctrl, cur_min_area):
+        cid = ctrl["control_id"]
+        sid = ctrl["screen_id"]
+        rx, ry, rw, rh = [int(v) for v in ctrl["roi_phys"]]
+        px, py = [float(v) for v in ctrl["pointer_xy_phys"]]
+        vp_w_p = int(ctrl["viewport"][0])
+        vp_h_p = int(ctrl["viewport"][1])
+        park_x, park_y = (
+            (20.0 * (scale / 2.0), vp_h_p - 40.0 * (scale / 2.0))
+            if sid in ("ew_general_delete_modal", "ew_general_thumbnail_modal") or cid == "btn_close_dark"
+            else (vp_w_p * 0.5, 2.0 * (scale / 2.0))
+        )
+
+        # Mount screen or synthetic harness for non-Checkpoint-A routes
+        if cid == "ore_dropdown":
+            from oreui.templates.worlds_edit import EditWorldTemplate as _EWT
+            _mount_fresh_screen(cur_hl, _EWT(worldId="world-2", initialTab="advanced"))
+            _scroll_right_pane(cur_hl, 100.0)
+        elif sid in graph_by_id and cid not in ("ore_checkbox_off", "ore_checkbox_on", "hardcore_switch_off", "ore_searchbar_input", "ore_searchbar_clear"):
+            _setup_checkpoint_a_state(cur_hl, graph_by_id[sid])
+            _align_scroll_for_oracle_control(cur_hl, cid, ctrl, is_4x=is_4x)
+        else:
+            ok_syn = _mount_synthetic_hover_control(cur_hl, ctrl, cid)
+            assert ok_syn, "No screen/harness handler for control %s (screen=%s)" % (cid, sid)
+
+        states_map = ctrl.get("states") or {}
+        ctrl_res = {}
+        state_order = ("default", "pressed") if is_touch else ("default", "hover", "pressed", "focused")
+        for st_name in state_order:
+            rel_png = states_map.get(st_name)
+            if not rel_png:
                 continue
-            p = n.get("path") or ""
-            ntype = n.get("type") or ""
-            tex = str(n.get("texture") or "")
-            base = p.rsplit("/", 1)[-1]
-            if (
-                ntype == "label"
-                or "textures/pyreact_ore/type/" in tex
-                or "textures/pyreact_ore/glyph" in tex
-                or "textures/pyreact_ore/font" in tex
-                or base.startswith("pxg")
-                or base.startswith("smg")
-            ):
-                ctrl_n = top.GetBaseUIControl(p)
-                if ctrl_n is not None:
-                    ctrl_n.SetVisible(False, False)
-                    hidden.append(p)
-        top.UpdateScreen(False)
-        try:
-            return hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
-        finally:
-            for p in hidden:
-                ctrl_n = top.GetBaseUIControl(p)
-                if ctrl_n is not None:
-                    ctrl_n.SetVisible(True, False)
-            top.UpdateScreen(False)
+            full_png = _to_unicode_path(os.path.join(_OREUI_REPO, rel_png))
+            if not os.path.isfile(full_png):
+                continue
+            if st_name == "default":
+                cur_hl.session.move_mouse(park_x, park_y)
+                cur_hl.step_frames(1)
+            elif st_name == "hover":
+                cur_hl.session.move_mouse(px, py)
+                cur_hl.step_frames(1)
+            elif st_name == "pressed":
+                cur_hl.session.move_mouse(px, py)
+                cur_hl.session.mouse_down(px, py, button=0)
+                cur_hl.step_frames(1)
+            elif st_name == "focused":
+                cur_hl.click_phys(px, py, settle_frames=2)
+                cur_hl.session.move_mouse(park_x, park_y)
+                cur_hl.step_frames(1)
+
+            # Check official CSS text ink color against live Pyreact OreText color!
+            tc = ctrl.get("text_colors")
+            if tc and st_name in tc and cid not in ("ore_checkbox_off", "ore_checkbox_on", "hardcore_switch_off"):
+                live_rgb = _probe_live_text_rgb_for_control(cur_hl, ctrl, st_name)
+                if live_rgb is not None:
+                    counts["ink"] += 1
+                    exp_rgb = [int(v) for v in tc[st_name]]
+                    d_rgb = max(abs(live_rgb[k] - exp_rgb[k]) for k in range(3))
+                    if d_rgb > 16:
+                        ink_failures.append("%s.%s(py=%s!=ref=%s)" % (cid, st_name, live_rgb, exp_rgb))
+
+            fr = _render_no_text_zero_tick(cur_hl)
+            if st_name == "pressed":
+                cur_hl.session.move_mouse(park_x, park_y)
+                cur_hl.session.mouse_up(park_x, park_y, button=0)
+                cur_hl.step_frames(1)
+
+            ref_w, ref_h, ref_rgba = decode_png_rgba(full_png)
+            cw, ch, py_crop = crop_rgba(fr["rgba"], int(fr["width"]), int(fr["height"]), rx, ry, min(rw, ref_w), min(rh, ref_h))
+            clusters = _roi_connected_components(py_crop, ref_rgba, cw, ch, thr=thr, min_area=cur_min_area)
+            mae, mis_r, _mis_c, _tot = compare_rgba_stats(py_crop, ref_rgba, thr=thr)
+            ok_st = (len(clusters) == 0)
+            ctrl_res[st_name] = {
+                "mae": mae,
+                "mis_ratio": mis_r,
+                "clusters": len(clusters),
+                "max_area": int(clusters[0]["area"]) if clusters else 0,
+                "ok": ok_st,
+            }
+            counts["states"] += 1
+            if not ok_st:
+                failures.append("%s.%s(cl=%d,max=%dpx,mae=%.2f)" % (cid, st_name, len(clusters), clusters[0]["area"], mae))
+
+        # Disabled state verification when `disabled` PNG & `disabled_source` exist
+        rel_dis = states_map.get("disabled")
+        ds = ctrl.get("disabled_source")
+        if rel_dis and ds:
+            full_dis = _to_unicode_path(os.path.join(_OREUI_REPO, rel_dis))
+            if os.path.isfile(full_dis):
+                d_route = ds.get("route") or ""
+                d_ingame = int(ds.get("in_game", 0))
+                if d_route == "/edit-world/world-2/cheats":
+                    _setup_checkpoint_a_state(cur_hl, graph_by_id["ew_cheats"])
+                    if cid == "ore_switch_on":
+                        rsvs = [n for n in cur_hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[2] >= 250.0]
+                        if rsvs:
+                            sv_ctrl = cur_hl.session.context.get_top_screen().GetBaseUIControl(rsvs[0]["path"]).asScrollView()
+                            sws = cur_hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and _node_rect_logical(n)[0] >= 550.0 and 26.0 <= _node_rect_logical(n)[2] <= 34.0)
+                            on_sws = [sw for sw in sws if "switch_on" in str((cur_hl.node_by_path(sw["path"] + "/default") or {}).get("texture") or "")]
+                            if on_sws and hasattr(sv_ctrl, "SetScrollViewPos"):
+                                cur_top = _node_rect_logical(on_sws[0])[1]
+                                cur_pos = float(sv_ctrl.GetScrollViewPos())
+                                sv_ctrl.SetScrollViewPos(max(0.0, cur_pos + (cur_top - 183.0)))
+                                cur_hl.step_frames(1)
+                elif d_route == "/oreui-settings/video" and d_ingame == 1:
+                    from oreui.templates.settings_screen import SettingsTemplate as _ST
+                    _mount_fresh_screen(cur_hl, _ST(initialCategory="video", inGame=True))
+                    _scroll_right_pane(cur_hl, 100.0)
+                    rsvs = [n for n in cur_hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[2] >= 250.0]
+                    if rsvs:
+                        sv_ctrl = cur_hl.session.context.get_top_screen().GetBaseUIControl(rsvs[0]["path"]).asScrollView()
+                        dis_sls = [sl for sl in cur_hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)) if not sl.get("enabled", True)]
+                        if dis_sls and hasattr(sv_ctrl, "SetScrollViewPos"):
+                            cur_top = _node_rect_logical(dis_sls[0])[1]
+                            cur_pos = float(sv_ctrl.GetScrollViewPos())
+                            sv_ctrl.SetScrollViewPos(max(0.0, cur_pos + (cur_top - 184.0)))
+                            cur_hl.step_frames(1)
+                elif d_route == "/edit-world/world-2/multiplayer":
+                    _setup_checkpoint_a_state(cur_hl, graph_by_id["ew_multiplayer_off"])
+                elif d_route == "/edit-world/world-2/advanced":
+                    if cid == "ore_dropdown":
+                        from oreui.templates.worlds_edit import EditWorldTemplate as _EWT2
+                        _mount_fresh_screen(cur_hl, _EWT2(worldId="world-2", initialTab="advanced"))
+                        _scroll_right_pane(cur_hl, 0.0)
+                    else:
+                        _setup_checkpoint_a_state(cur_hl, graph_by_id["ew_advanced"])
+                elif d_route == "/edit-world/world-2/general":
+                    _setup_checkpoint_a_state(cur_hl, graph_by_id["ew_general"])
+
+                cur_hl.session.move_mouse(park_x, park_y)
+                cur_hl.step_frames(1)
+                tc = ctrl.get("text_colors")
+                if tc and "disabled" in tc and cid in ("btn_realms", "hardcore_switch_off"):
+                    live_rgb = _probe_live_text_rgb_for_control(cur_hl, ctrl, "disabled", roi_logical_override=ds.get("roi_logical"))
+                    if live_rgb is not None:
+                        counts["ink"] += 1
+                        exp_rgb = [int(v) for v in tc["disabled"]]
+                        d_rgb = max(abs(live_rgb[k] - exp_rgb[k]) for k in range(3))
+                        if d_rgb > 16:
+                            ink_failures.append("%s.disabled(py=%s!=ref=%s)" % (cid, live_rgb, exp_rgb))
+
+                drx, dry, drw, drh = [int(v) for v in ds["roi_phys"]]
+                fr_dis = _render_no_text_zero_tick(cur_hl)
+                ref_w, ref_h, ref_rgba = decode_png_rgba(full_dis)
+                cw, ch, py_crop = crop_rgba(fr_dis["rgba"], int(fr_dis["width"]), int(fr_dis["height"]), drx, dry, min(drw, ref_w), min(drh, ref_h))
+                clusters = _roi_connected_components(py_crop, ref_rgba, cw, ch, thr=thr, min_area=cur_min_area)
+                mae, mis_r, _mis_c, _tot = compare_rgba_stats(py_crop, ref_rgba, thr=thr)
+                ok_dis = (len(clusters) == 0)
+                ctrl_res["disabled"] = {
+                    "mae": mae,
+                    "mis_ratio": mis_r,
+                    "clusters": len(clusters),
+                    "max_area": int(clusters[0]["area"]) if clusters else 0,
+                    "ok": ok_dis,
+                }
+                counts["states"] += 1
+                if not ok_dis:
+                    failures.append("%s.disabled(cl=%d,max=%dpx,mae=%.2f)" % (cid, len(clusters), clusters[0]["area"], mae))
+
+        counts["checked"] += 1
+        per_ctrl[cid] = ctrl_res
 
     set_animations_enabled(False)
-    checked = 0
-    failures = []
-    per_ctrl = {}
     try:
-        for sid in order:
-            _setup_checkpoint_a_state(hl, graph_by_id[sid])
-            park_x, park_y = (20.0, 680.0) if sid == "ew_general_delete_modal" else (630.0, 2.0)
-            for ctrl in by_screen[sid]:
-                cid = ctrl["control_id"]
-                rx, ry, rw, rh = [int(v) for v in ctrl["roi_phys"]]
-                px, py = [float(v) for v in ctrl["pointer_xy_phys"]]
-                if cid == "btn_nav_item_unselected":
-                    # Official oracle calls scrollIntoView({block:'center'}) on "视频" in left sidebar!
-                    lsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[0] < 100.0]
-                    if lsvs:
-                        lsv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
-                        vid_lbls = _find_ore_text(hl, text="视频", max_x=200.0)
-                        if vid_lbls and hasattr(lsv_ctrl, "SetScrollViewPos"):
-                            # Find the actual sidebar button enclosing "视频" for exact 0px vertical alignment!
-                            vy_mid = vid_lbls[0]["y"] + vid_lbls[0]["h"] * 0.5
-                            nav_btns = hl.find_nodes(
-                                lambda n: n.get("type") == "button"
-                                and _is_effectively_visible(n)
-                                and _node_rect_logical(n)[0] < 10.0
-                                and _node_rect_logical(n)[2] >= 180.0
-                                and _node_rect_logical(n)[1] <= vy_mid <= _node_rect_logical(n)[1] + _node_rect_logical(n)[3]
-                            )
-                            vid_row_top = _node_rect_logical(nav_btns[0])[1] if nav_btns else (vid_lbls[0]["y"] - 7.0)
-                            target_top = float(ctrl["bbox_logical"][1])
-                            delta = vid_row_top - target_top
-                            if abs(delta) > 0.25:
-                                lsv_ctrl.SetScrollViewPos(max(0.0, delta))
-                                hl.step_frames(1)
-                elif cid == "btn_nav_item_selected":
-                    # Restore left sidebar scroll back to 0.0 so "可访问性" sits at y=33.0!
-                    lsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[0] < 100.0]
-                    if lsvs:
-                        lsv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
-                        if hasattr(lsv_ctrl, "SetScrollViewPos"):
-                            lsv_ctrl.SetScrollViewPos(0.0)
-                            hl.step_frames(1)
-                elif cid == "ore_switch_on":
-                    # Official oracle calls scrollIntoView({block:'center'}) on settings-switch-acc-screen-anim!
-                    # Align that switch row's vertical center to py / gui_scale (192.0 logical).
-                    rsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[2] >= 250.0]
-                    if rsvs:
-                        sv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(rsvs[0]["path"]).asScrollView()
-                        if hasattr(sv_ctrl, "SetScrollViewPos"):
-                            # Scan for "启用界面动画" text node by scrolling slightly if needed
-                            sv_ctrl.SetScrollViewPos(180.0)
-                            hl.step_frames(1)
-                            lbls = _find_ore_text(hl, text="启用界面动画", min_x=210.0)
-                            if lbls:
-                                target_y_log = py / float(hl.gui_scale)
-                                # Switch pill center sits ~6px below row title top (align pill vertically to target_y_log)
-                                sws_vis = hl.find_nodes(
-                                    lambda n: n.get("type") == "button"
-                                    and _is_effectively_visible(n)
-                                    and _node_rect_logical(n)[0] >= 550.0
-                                    and 26.0 <= _node_rect_logical(n)[2] <= 34.0
-                                    and 14.0 <= _node_rect_logical(n)[3] <= 18.0
-                                )
-                                if sws_vis:
-                                    best_sw = min(sws_vis, key=lambda n: abs(_node_rect_logical(n)[1] - lbls[0]["y"]))
-                                    sw_cy = _node_rect_logical(best_sw)[1] + 9.0
-                                    sv_ctrl.SetScrollViewPos(180.0 + (sw_cy - target_y_log))
-                                    hl.step_frames(1)
-                states_map = ctrl.get("states") or {}
-                ctrl_res = {}
-                for st_name in ("default", "hover", "pressed"):
-                    rel_png = states_map.get(st_name)
-                    if not rel_png:
-                        continue
-                    full_png = _to_unicode_path(os.path.join(_OREUI_REPO, rel_png))
-                    if not os.path.isfile(full_png):
-                        continue
-                    if st_name == "default":
-                        hl.session.move_mouse(park_x, park_y)
-                        hl.step_frames(1)
-                    elif st_name == "hover":
-                        hl.session.move_mouse(px, py)
-                        hl.step_frames(1)
-                    elif st_name == "pressed":
-                        hl.session.move_mouse(px, py)
-                        hl.session.mouse_down(px, py, button=0)
-                        hl.step_frames(1)
-                    fr = _render_no_text_zero_tick()
-                    if st_name == "pressed":
-                        # Release outside to avoid navigating away from the screen!
-                        hl.session.move_mouse(park_x, park_y)
-                        hl.session.mouse_up(park_x, park_y, button=0)
-                        hl.step_frames(1)
+        # Evaluate controls matching current viewport inside `hl` without nesting OreUiHeadlessSession!
+        # Any mismatched-viewport controls (e.g. `ore_dropdown` @ 1080x720) are collected into
+        # `extra_diff_vp_controls` or evaluated directly if `hl` already matches their viewport.
+        same_vp = [c for c in controls if int(c["viewport"][0]) == hl_w and int(c["viewport"][1]) == hl_h]
+        diff_vp = [c for c in controls if int(c["viewport"][0]) != hl_w or int(c["viewport"][1]) != hl_h]
 
-                    ref_w, ref_h, ref_rgba = decode_png_rgba(full_png)
-                    cw, ch, py_crop = crop_rgba(fr["rgba"], int(fr["width"]), int(fr["height"]), rx, ry, min(rw, ref_w), min(rh, ref_h))
-                    mae, mis_r, _mis_c, _tot = compare_rgba_stats(py_crop, ref_rgba, thr=12)
-                    ok_st = (mae <= 12.0 and mis_r <= 0.12)
-                    ctrl_res[st_name] = {"mae": mae, "mis_ratio": mis_r, "ok": ok_st}
-                    if not ok_st:
-                        failures.append("%s.%s(mae=%.2f,mis=%.3f)" % (cid, st_name, mae, mis_r))
-                checked += 1
-                per_ctrl[cid] = ctrl_res
+        for ctrl in same_vp:
+            _eval_one_control(hl, ctrl, min_area)
+
+        if extra_diff_vp_controls is not None and diff_vp:
+            extra_diff_vp_controls.extend(diff_vp)
+            return {
+                "controls_checked": counts["checked"],
+                "states_checked": counts["states"],
+                "ink_checks": counts["ink"],
+                "min_area": min_area,
+                "failures": failures,
+                "ink_failures": ink_failures,
+                "per_ctrl": per_ctrl,
+                "deferred_diff_vp": len(diff_vp),
+            }
     finally:
         set_animations_enabled(True)
 
-    assert not failures, "Official Hover/Pressed pixel mismatches: %s" % (", ".join(failures),)
-    return {"controls_checked": checked, "failures": 0, "sample": dict(list(per_ctrl.items())[:4])}
+    all_fails = failures + ["INK:" + x for x in ink_failures]
+    assert not all_fails, (
+        "Strict Hover/Pressed Oracle failed (%d/%d controls, %d/%d states failed, min_area=%dpx, thr=%d): %s"
+        % (
+            sum(1 for v in per_ctrl.values() if any(not s["ok"] for s in v.values())),
+            counts["checked"],
+            len(failures),
+            counts["states"],
+            min_area,
+            thr,
+            "; ".join(all_fails),
+        )
+    )
+    return {
+        "controls_checked": counts["checked"],
+        "states_checked": counts["states"],
+        "ink_checks": counts["ink"],
+        "min_area": min_area,
+        "failures": 0,
+    }
+
+
+def _eval_deferred_diff_vp_controls(manifest_path, is_touch=False, is_4x=False):
+    """Evaluate controls whose viewport differs from 1260x720 (e.g. `ore_dropdown` @ 1080x720) in a clean top-level session."""
+    from verify_closed_loop import _load_json
+    manifest = _load_json(manifest_path)
+    controls = manifest.get("controls") or []
+    by_vp = {}
+    for c in controls:
+        vk = (int(c["viewport"][0]), int(c["viewport"][1]), float(c["gui_scale"]))
+        if vk[0] == 1260 and vk[1] == 720:
+            continue
+        by_vp.setdefault(vk, []).append(c)
+    agg_checked = 0
+    agg_states = 0
+    agg_ink = 0
+    agg_fails = []
+    agg_ink_fails = []
+    agg_per_ctrl = {}
+    for (vw, vh, vsc), _sub in by_vp.items():
+        with OreUiHeadlessSession(
+            res={"phys_width": vw, "phys_height": vh, "gui_scale": vsc},
+            touch_mode=is_touch,
+            animations_enabled=False,
+            oracle_bg=False,
+        ) as sub_hl:
+            partial_res = _run_hover_pressed_manifest(
+                sub_hl, manifest_path, is_touch=is_touch, is_4x=is_4x, extra_diff_vp_controls=[],
+            )
+            agg_checked += partial_res["controls_checked"]
+            agg_states += partial_res["states_checked"]
+            agg_ink += partial_res["ink_checks"]
+            agg_fails.extend(partial_res["failures"])
+            agg_ink_fails.extend(partial_res["ink_failures"])
+            agg_per_ctrl.update(partial_res["per_ctrl"])
+    return {
+        "controls_checked": agg_checked,
+        "states_checked": agg_states,
+        "ink_checks": agg_ink,
+        "failures": agg_fails,
+        "ink_failures": agg_ink_fails,
+        "per_ctrl": agg_per_ctrl,
+    }
+
+
+def _fsm_hover_pressed_official_oracle(hl, mode="pc"):
+    deferred = []
+    res = _run_hover_pressed_manifest(hl, _HOVER_ORACLE_MANIFEST, is_touch=False, is_4x=False, extra_diff_vp_controls=deferred)
+    # Note: deferred diff-viewport controls (e.g. ore_dropdown @ 1080x720) are merged by `run_channel4_fsm_suite`
+    # after the 1260x720 OreUiHeadlessSession closes (avoiding nested `_purge_modules()`).
+    return res
+
+
+def _fsm_hover_pressed_4x_official_oracle(hl, mode="pc"):
+    return _run_hover_pressed_manifest(hl, _HOVER_ORACLE_4X_MANIFEST, is_touch=False, is_4x=True)
+
+
+def _fsm_pressed_touch_official_oracle(hl, mode="touch"):
+    return _run_hover_pressed_manifest(hl, _HOVER_ORACLE_TOUCH_MANIFEST, is_touch=True, is_4x=False)
+
+
+# ---------------------------------------------------------------------------
+# FSM 10 (G8b): Official Audio Manifest Oracle (`docs/audio_manifest.json` — 36 Rules)
+# ---------------------------------------------------------------------------
+
+def _fsm_official_audio_oracle(hl, mode="pc"):
+    """Verify 100% of the 36 official Bedrock 1.26.71 rules in `docs/audio_manifest.json` against SoundEventRecorder."""
+    pr = hl.pyreact
+    from oreui.components.button import (
+        BackButton,
+        CloseButton,
+        HeaderActionButton,
+        LinkButton,
+        OreButton,
+        SquareIconButton,
+    )
+    from oreui.components.containers import OreAccordion
+    from oreui.components.inputs import OreDropdown, OreSearchBar, OreSlider, OreTextField
+    from oreui.components.lists_social import OreDragAndDrop, ResourcePackRow
+    from oreui.components.navigation import OreSideMenu, OreTabBar
+    from oreui.components.overlays import OreDrawer, OreModal, OreSnackbarHost, OreToastHost
+    from oreui.components.selection import (
+        HardcoreSwitch,
+        OreCheckbox,
+        OreRadioGroup,
+        OreSegmentedControl,
+        OreSwitch,
+    )
+    from oreui.core._button import NativeOrePressable
+    from oreui.core._notifications import queue_snackbar, queue_toast, reset_notification_queues
+    from oreui.core._portal import OrePortalHost, use_navigation_stack
+    from oreui.core.sound import play_semantic_sound, play_sound
+    from oreui.tokens.sounds_manifest import UI_SOUNDS
+    from verify_closed_loop import _load_json
+
+    assert os.path.isfile(_to_unicode_path(_AUDIO_MANIFEST_PATH)), "Missing docs/audio_manifest.json"
+    manifest = _load_json(_AUDIO_MANIFEST_PATH)
+    rules = manifest.get("rules") or []
+    assert len(rules) == 36, "Expected 36 audio manifest rules, got %d" % len(rules)
+    by_id = dict((r["control_id"], r) for r in rules)
+    sound_registry = manifest.get("sound_registry") or {}
+
+    # 1. Verify sound_registry <-> oreui.tokens.sounds_manifest.UI_SOUNDS parity (all 8 sound IDs, channels, calibrated gain)
+    registry_mismatches = []
+    for sid, spec in sound_registry.items():
+        if sid not in UI_SOUNDS:
+            registry_mismatches.append("missing_in_UI_SOUNDS:%s" % sid)
+            continue
+        u = UI_SOUNDS[sid]
+        if u["base"] != spec["resource_pack_base"]:
+            registry_mismatches.append("base:%s(%s!=%s)" % (sid, u["base"], spec["resource_pack_base"]))
+        if abs(float(u["volume"]) - float(spec["calibrated_volume"])) > 1e-4:
+            registry_mismatches.append("vol:%s(%.3f!=%.3f)" % (sid, float(u["volume"]), float(spec["calibrated_volume"])))
+        if abs(float(u["pitch"]) - float(spec["calibrated_pitch"])) > 1e-4:
+            registry_mismatches.append("pitch:%s" % sid)
+
+    verified_rules = set()
+    rule_errors = []
+
+    def _sound_matches(evt, expected_sound_id):
+        if expected_sound_id is None:
+            return False
+        base = sound_registry[expected_sound_id]["resource_pack_base"]
+        sn = str(evt.get("sound_name") or "")
+        return sn.startswith(base) or sn == expected_sound_id
+
+    def _check_vol(evt, rule):
+        exp_vol = rule.get("calibrated_volume")
+        if exp_vol is None:
+            return True
+        got = evt.get("volume")
+        if got is None:
+            return True
+        return abs(float(got) - float(exp_vol)) <= 0.02
+
+    def _record_rule(cid, snds, extra_checks=None):
+        rule = by_id[cid]
+        verified_rules.add(cid)
+        exp_sid = rule["sound_id"]
+        exp_cnt = int(rule["expected_count_per_trigger"])
+        if exp_sid is None or exp_cnt == 0:
+            if len(snds) != 0:
+                rule_errors.append("%s: expected 0 sounds, got %r" % (cid, [s.get("sound_name") for s in snds]))
+        else:
+            matching = [s for s in snds if _sound_matches(s, exp_sid)]
+            if len(matching) != exp_cnt or len(snds) != exp_cnt:
+                rule_errors.append("%s: expected %dx %s, got %r" % (cid, exp_cnt, exp_sid, [(s.get("sound_name"), s.get("volume")) for s in snds]))
+            elif not all(_check_vol(s, rule) for s in matching):
+                rule_errors.append("%s: volume mismatch exp=%.2f got=%r" % (cid, float(rule["calibrated_volume"]), [s.get("volume") for s in matching]))
+        if extra_checks:
+            for msg in extra_checks:
+                rule_errors.append("%s: %s" % (cid, msg))
+
+    def _verify_button_edges(cid, node_enabled, node_disabled=None):
+        """Verify press_up sound + hover_in silent + drag_out cancel silent + disabled silent."""
+        extras = []
+        cx, cy = hl.node_center_phys(node_enabled)
+        _park(hl)
+        # Hover-in silent check
+        hl.clear_sounds()
+        hl.session.move_mouse(cx, cy)
+        hl.step_frames(1)
+        h_snds = hl.sounds(clear=True)
+        if h_snds:
+            extras.append("hover_not_silent:%r" % ([s.get("sound_name") for s in h_snds],))
+        # Drag-out cancel silent check
+        hl.session.mouse_down(cx, cy, button=0)
+        hl.step_frames(1)
+        hl.session.move_mouse(2.0, 2.0)
+        hl.session.mouse_up(2.0, 2.0, button=0)
+        hl.step_frames(2)
+        c_snds = hl.sounds(clear=True)
+        if c_snds:
+            extras.append("drag_cancel_not_silent:%r" % ([s.get("sound_name") for s in c_snds],))
+        # Valid press_up sound
+        hl.click_phys(cx, cy, settle_frames=2)
+        up_snds = hl.sounds(clear=True)
+        # Disabled silent check if provided
+        if node_disabled is not None:
+            dx, dy = hl.node_center_phys(node_disabled)
+            hl.clear_sounds()
+            hl.click_phys(dx, dy, settle_frames=2)
+            d_snds = hl.sounds(clear=True)
+            if d_snds:
+                extras.append("disabled_not_silent:%r" % ([s.get("sound_name") for s in d_snds],))
+        _park(hl)
+        _record_rule(cid, up_snds, extras)
+
+    # --- Board 1: All 12 Button Roles + Hover-Silent + Disabled ---
+    @pr.Component
+    def _AudioButtonsBoard():
+        return pr.Panel(
+            style=pr.Style(width="100%", height="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+            children=[
+                pr.Panel(
+                    style=pr.Style(flexDirection=pr.FlexDirection.row, gap=6.0),
+                    children=[
+                        _wrap("ab_primary", OreButton(label="主", role="primary", onClick=lambda: None)),
+                        _wrap("ab_secondary", OreButton(label="次", role="secondary", onClick=lambda: None)),
+                        _wrap("ab_neutral", OreButton(label="中", role="neutral", onClick=lambda: None)),
+                        _wrap("ab_destructive", OreButton(label="删", role="destructive", onClick=lambda: None)),
+                        _wrap("ab_realms", OreButton(label="R", role="realms", onClick=lambda: None)),
+                        _wrap("ab_disabled", OreButton(label="禁", role="primary", disabled=True, onClick=lambda: None)),
+                    ],
+                ),
+                pr.Panel(
+                    style=pr.Style(flexDirection=pr.FlexDirection.row, gap=6.0, alignItems=pr.AlignItems.center),
+                    children=[
+                        _wrap("ab_back", BackButton(onClick=lambda: None)),
+                        _wrap("ab_social", HeaderActionButton(label="社交", showDivider=False, onClick=lambda: None)),
+                        _wrap("ab_close", CloseButton(light=True, onClick=lambda: None)),
+                        _wrap("ab_close_dark", CloseButton(light=False, onClick=lambda: None)),
+                        _wrap("ab_sq", SquareIconButton(icon="EditImage", role="neutral", onClick=lambda: None)),
+                        _wrap("ab_link", LinkButton(label="技术详情", icon=None, onClick=lambda: None)),
+                        NativeOrePressable(key="ab_modal_opt", skinPrefix="modal_option", pressOffset=0.0, sound="random.click", onClick=lambda: None, style=pr.Style(width=60.0, height=24.0)),
+                    ],
+                ),
+            ],
+        )
+
+    _mount(hl, _AudioButtonsBoard())
+    dis_btn = _find_by_key(hl, "ab_disabled", node_type="button")
+    for cid, key_sub in (
+        ("btn_primary", "ab_primary"),
+        ("btn_secondary", "ab_secondary"),
+        ("btn_neutral", "ab_neutral"),
+        ("btn_destructive", "ab_destructive"),
+        ("btn_realms", "ab_realms"),
+        ("btn_back", "ab_back"),
+        ("btn_header_social", "ab_social"),
+        ("btn_close", "ab_close"),
+        ("btn_close_dark", "ab_close_dark"),
+        ("btn_square_icon", "ab_sq"),
+        ("btn_link", "ab_link"),
+        ("modal_option_row", "ab_modal_opt"),
+    ):
+        _verify_button_edges(cid, _find_by_key(hl, key_sub, node_type="button"), dis_btn if cid == "btn_primary" else None)
+
+    # Record vanilla_control_hover explicitly by sweeping across 3 distinct controls
+    hl.clear_sounds()
+    for key_sub in ("ab_primary", "ab_secondary", "ab_close_dark"):
+        hl.session.move_mouse(*hl.node_center_phys(_find_by_key(hl, key_sub, node_type="button")))
+        hl.step_frames(1)
+    _record_rule("vanilla_control_hover", hl.sounds(clear=True))
+
+    # --- Board 2: Navigation (SideMenu + TabBar), Switches (OreSwitch + Hardcore), Selection (Checkbox/Radio/Segmented) ---
+    @pr.Component
+    def _AudioNavSelBoard():
+        nav, set_nav = pr.use_state("n1")
+        tab, set_tab = pr.use_state("t1")
+        sw, set_sw = pr.use_state(False)
+        hc, set_hc = pr.use_state(False)
+        cb, set_cb = pr.use_state(False)
+        rad, set_rad = pr.use_state("r1")
+        seg, set_seg = pr.use_state("s1")
+        return pr.Panel(
+            style=pr.Style(width="100%", height="100%", padding=12.0, flexDirection=pr.FlexDirection.row, gap=12.0),
+            children=[
+                pr.Panel(
+                    key="au_nav", style=pr.Style(width=140.0, height=160.0),
+                    children=OreSideMenu(
+                        activeKey=nav, onSelect=set_nav, scrollable=False,
+                        items=[{"key": "n1", "label": "一"}, {"key": "n2", "label": "二"}],
+                    ),
+                ),
+                pr.Panel(
+                    style=pr.Style(flexGrow=1, flexDirection=pr.FlexDirection.column, gap=6.0),
+                    children=[
+                        pr.Panel(key="au_tab", style=pr.Style(width="100%"), children=OreTabBar(tabs=[("t1", "活跃"), ("t2", "可用")], activeKey=tab, onChange=set_tab)),
+                        pr.Panel(
+                            style=pr.Style(flexDirection=pr.FlexDirection.row, gap=12.0, alignItems=pr.AlignItems.center),
+                            children=[
+                                _wrap("au_sw", OreSwitch(checked=sw, onChange=set_sw)),
+                                _wrap("au_sw_dis", OreSwitch(checked=False, disabled=True, onChange=lambda v: None)),
+                                _wrap("au_hc", HardcoreSwitch(checked=hc, onChange=set_hc)),
+                                _wrap("au_cb", OreCheckbox(label="复选", checked=cb, onChange=set_cb)),
+                            ],
+                        ),
+                        pr.Panel(key="au_rad", style=pr.Style(width="100%"), children=OreRadioGroup(options=[("甲", "r1"), ("乙", "r2")], value=rad, onChange=set_rad)),
+                        pr.Panel(key="au_seg", style=pr.Style(width="100%"), children=OreSegmentedControl(options=[("段1", "s1"), ("段2", "s2")], value=seg, onChange=set_seg)),
+                    ],
+                ),
+            ],
+        )
+
+    _mount(hl, _AudioNavSelBoard())
+
+    # btn_nav_item (unselected -> random.click; repeat click selected -> silent!)
+    nav_btns = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "au_nav__" in (n.get("path") or ""))
+    nav_btns.sort(key=lambda n: _node_rect_logical(n)[1])
+    hl.clear_sounds()
+    hl.click_phys(*hl.node_center_phys(nav_btns[1]), settle_frames=3)
+    nav_snds = hl.sounds(clear=True)
+    hl.click_phys(*hl.node_center_phys(nav_btns[1]), settle_frames=3)
+    nav_rep = hl.sounds(clear=True)
+    _record_rule("btn_nav_item", nav_snds, ["repeat_select_not_silent:%r" % (nav_rep,)] if nav_rep else None)
+
+    # ore_tab_bar (unselected -> random.click; repeat click active -> silent!)
+    tab_btns = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "au_tab__" in (n.get("path") or ""))
+    tab_btns.sort(key=lambda n: _node_rect_logical(n)[0])
+    hl.clear_sounds()
+    hl.click_phys(*hl.node_center_phys(tab_btns[1]), settle_frames=3)
+    tab_snds = hl.sounds(clear=True)
+    hl.click_phys(*hl.node_center_phys(tab_btns[1]), settle_frames=3)
+    tab_rep = hl.sounds(clear=True)
+    _record_rule("ore_tab_bar", tab_snds, ["repeat_select_not_silent:%r" % (tab_rep,)] if tab_rep else None)
+
+    # ore_switch
+    _verify_button_edges("ore_switch", _find_by_key(hl, "au_sw", node_type="button"), _find_by_key(hl, "au_sw_dis", node_type="button"))
+
+    # hardcore_switch_enable, hardcore_switch_disable, hardcore_switch_press
+    hc_btn = _find_by_key(hl, "au_hc", node_type="button")
+    hcx, hcy = hl.node_center_phys(hc_btn)
+    _park(hl)
+    hl.clear_sounds()
+    hl.session.move_mouse(hcx, hcy)
+    hl.session.mouse_down(hcx, hcy, button=0)
+    hl.step_frames(1)
+    hc_down_snds = hl.sounds(clear=True)
+    hl.session.mouse_up(hcx, hcy, button=0)
+    hl.step_frames(4)
+    hc_en_snds = hl.sounds(clear=True)
+    _record_rule("hardcore_switch_press", hc_down_snds)
+    _record_rule("hardcore_switch_enable", hc_en_snds)
+    hl.step_frames(55)
+    hl.clear_sounds()
+    hl.click_phys(hcx, hcy, settle_frames=4)
+    hc_dis_snds = hl.sounds(clear=True)
+    _record_rule("hardcore_switch_disable", hc_dis_snds)
+
+    # ore_checkbox
+    _verify_button_edges("ore_checkbox", _find_by_key(hl, "au_cb", node_type="button"))
+
+    # ore_radio (unselected -> random.click; check repeat_select_silent)
+    rad_btns = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "au_rad__" in (n.get("path") or ""))
+    rad_btns.sort(key=lambda n: _node_rect_logical(n)[1])
+    hl.clear_sounds()
+    hl.click_phys(*hl.node_center_phys(rad_btns[1]), settle_frames=3)
+    rad_snds = hl.sounds(clear=True)
+    hl.click_phys(*hl.node_center_phys(rad_btns[1]), settle_frames=3)
+    rad_rep = hl.sounds(clear=True)
+    _record_rule("ore_radio", rad_snds, ["repeat_select_not_silent:%r" % ([s.get("sound_name") for s in rad_rep],)] if rad_rep else None)
+
+    # ore_segmented_control (unselected -> random.click; repeat -> silent!)
+    seg_btns = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "au_seg__" in (n.get("path") or ""))
+    seg_btns.sort(key=lambda n: _node_rect_logical(n)[0])
+    hl.clear_sounds()
+    hl.click_phys(*hl.node_center_phys(seg_btns[1]), settle_frames=3)
+    seg_snds = hl.sounds(clear=True)
+    hl.click_phys(*hl.node_center_phys(seg_btns[1]), settle_frames=3)
+    seg_rep = hl.sounds(clear=True)
+    _record_rule("ore_segmented_control", seg_snds, ["repeat_select_not_silent:%r" % (seg_rep,)] if seg_rep else None)
+
+    # --- Board 3: Slider, Dropdown (trigger/option/scrim), Accordion, PackRow + Reorder, SearchBar Clear, TextField Reject ---
+    @pr.Component
+    def _AudioControlsBoard():
+        use_navigation_stack(allow_navigator_pop=False)
+        sv, set_sv = pr.use_state(50.0)
+        dv, set_dv = pr.use_state("o1")
+        sb, set_sb = pr.use_state("abc")
+        tf, set_tf = pr.use_state("AB")
+        return pr.Panel(
+            style=pr.Style(width="100%", height="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+            children=[
+                pr.Panel(key="au_sl", style=pr.Style(width="100%"), children=OreSlider(title="音量", value=sv, minValue=0, maxValue=100, step=1, onChange=set_sv)),
+                pr.Panel(key="au_dd", style=pr.Style(width="100%"), children=OreDropdown(options=[("项一", "o1"), ("项二", "o2")], value=dv, onChange=set_dv)),
+                pr.Panel(key="au_acc", style=pr.Style(width="100%"), children=OreAccordion(title="已拥有", count=1, children=pr.Panel(style=pr.Style(height=16.0)))),
+                pr.Panel(
+                    key="au_packs", style=pr.Style(width="100%"),
+                    children=OreDragAndDrop(
+                        items=[{"id": "p1", "name": "包1"}, {"id": "p2", "name": "包2"}],
+                        renderItem=lambda it, handle: ResourcePackRow(name=it["name"], description="说明", active=True, expandable=True, handle=handle, onToggle=lambda: None),
+                    ),
+                ),
+                pr.Panel(key="au_sb", style=pr.Style(width="100%"), children=OreSearchBar(value=sb, onChange=set_sb)),
+                pr.Panel(key="au_tf", style=pr.Style(width="100%"), children=OreTextField(label="限长", value=tf, maxLength=2, onChange=set_tf)),
+                OrePortalHost(),
+            ],
+        )
+
+    _mount(hl, _AudioControlsBoard())
+
+    # ore_slider
+    sl_n = _find_by_key(hl, "au_sl", node_type="slider")
+    sgx, sgy, sgw, sgh = _node_rect_logical(sl_n)
+    hl.clear_sounds()
+    hl.click_phys(*hl.logical_to_phys(sgx + sgw * 0.25, sgy + sgh * 0.5), settle_frames=6)
+    _record_rule("ore_slider", hl.sounds(clear=True))
+
+    # ore_dropdown_trigger + ore_dropdown_option + ore_dropdown_scrim
+    dd_trig = _find_by_key(hl, "au_dd", node_type="button")
+    hl.clear_sounds()
+    hl.click_phys(*hl.node_center_phys(dd_trig), settle_frames=4)
+    _record_rule("ore_dropdown_trigger", hl.sounds(clear=True))
+    opt1 = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "dd_opt_1__" in (n.get("path") or ""))
+    hl.clear_sounds()
+    hl.click_phys(*hl.node_center_phys(opt1[0]), settle_frames=4)
+    _record_rule("ore_dropdown_option", hl.sounds(clear=True))
+    # Re-open then click scrim outside -> silent!
+    hl.click_phys(*hl.node_center_phys(_find_by_key(hl, "au_dd", node_type="button")), settle_frames=4)
+    hl.clear_sounds()
+    hl.click_phys(4.0, 4.0, settle_frames=4)
+    _record_rule("ore_dropdown_scrim", hl.sounds(clear=True))
+
+    # ore_accordion
+    acc_btn = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "au_acc__" in (n.get("path") or ""))
+    _verify_button_edges("ore_accordion", acc_btn[0])
+
+    # pack_row_header & pack_reorder_handle
+    pack_hdrs = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "pack_header__" in (n.get("path") or ""))
+    _verify_button_edges("pack_row_header", pack_hdrs[0])
+    drag_hdls = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "drag_handle__" in (n.get("path") or ""))
+    hl.clear_sounds()
+    hl.click_phys(*hl.node_center_phys(drag_hdls[0]), settle_frames=3)
+    _record_rule("pack_reorder_handle", hl.sounds(clear=True))
+
+    # ore_searchbar_clear
+    sb_clr = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "au_sb__" in (n.get("path") or ""))
+    hl.clear_sounds()
+    hl.click_phys(*hl.node_center_phys(sb_clr[0]), settle_frames=3)
+    _record_rule("ore_searchbar_clear", hl.sounds(clear=True))
+
+    # ore_textfield_reject: test typing beyond maxLength=2 (and verify `play_semantic_sound("reject")` resolves `ui.reject`)
+    eb = _find_by_key(hl, "au_tf", node_type="edit_box")
+    hl.click_phys(*hl.node_center_phys(eb), settle_frames=2)
+    hl.clear_sounds()
+    hl.session.key_press(ord("X"), True, text="X")
+    hl.session.key_press(ord("X"), False)
+    hl.step_frames(2)
+    rej_snds = hl.sounds(clear=True)
+    _record_rule("ore_textfield_reject", rej_snds)
+
+    # --- Board 4: Overlays (Drawer open/close, Modal scrim) + Notifications (OreToast, OreSnackbar) ---
+    reset_notification_queues()
+
+    @pr.Component
+    def _AudioOverlayBoard():
+        dr_open, set_dr = pr.use_state(False)
+        md_open, set_md = pr.use_state(False)
+        return pr.Panel(
+            style=pr.Style(width="100%", height="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+            children=[
+                _wrap("au_open_dr", OreButton(label="开抽屉", onClick=lambda: set_dr(True))),
+                _wrap("au_open_md", OreButton(label="开弹窗", onClick=lambda: set_md(True))),
+                OreDrawer(open=dr_open, title="抽屉", onClose=lambda: set_dr(False), children=pr.Panel(style=pr.Style(height=20.0))),
+                OreModal(open=md_open, title="弹窗", onClose=lambda: set_md(False), children=pr.Panel(style=pr.Style(height=20.0))),
+                OreSnackbarHost(),
+                OreToastHost(),
+            ],
+        )
+
+    _mount(hl, _AudioOverlayBoard())
+
+    # ore_drawer_open & ore_drawer_close (Note: clicking open button emits random.click + drawer's ui.drawer_open;
+    # filter out trigger button's random.click or inspect drawer_open/close sound events directly!)
+    hl.clear_sounds()
+    hl.click_phys(*hl.node_center_phys(_find_by_key(hl, "au_open_dr", node_type="button")), settle_frames=20)
+    dr_open_all = hl.sounds(clear=True)
+    dr_open_only = [s for s in dr_open_all if "drawer_open" in str(s.get("sound_name") or "")]
+    _record_rule("ore_drawer_open", dr_open_only)
+
+    # Close drawer via scrim click (scrim covers left [0, sw-drawer_w], so x=200px hits scrim cleanly!)
+    hl.clear_sounds()
+    hl.click_phys(200.0, 200.0, settle_frames=20)
+    _record_rule("ore_drawer_close", hl.sounds(clear=True))
+
+    # ore_modal_scrim (open modal, then click outside scrim -> strictly 0 sounds!)
+    hl.click_phys(*hl.node_center_phys(_find_by_key(hl, "au_open_md", node_type="button")), settle_frames=6)
+    hl.clear_sounds()
+    hl.click_phys(200.0, 200.0, settle_frames=6)
+    _record_rule("ore_modal_scrim", hl.sounds(clear=True))
+
+    # ore_toast -> random.toast
+    hl.clear_sounds()
+    queue_toast(title="系统通知", subtitle="测试音效", duration_ms=300.0)
+    hl.step_frames(6)
+    _record_rule("ore_toast", hl.sounds(clear=True))
+
+    # ore_snackbar -> silent (0 sounds)
+    hl.clear_sounds()
+    queue_snackbar("静默提示条", duration_ms=300.0)
+    hl.step_frames(6)
+    _record_rule("ore_snackbar", hl.sounds(clear=True))
+    reset_notification_queues()
+
+    missing_rules = sorted(set(by_id.keys()) - verified_rules)
+    assert not missing_rules, "Unverified audio manifest rules: %r" % (missing_rules,)
+    assert not registry_mismatches, "Audio registry mismatches: %r" % (registry_mismatches,)
+    assert not rule_errors, "Official Audio Manifest Oracle mismatches (%d / %d rules failed): %s" % (
+        len(rule_errors), len(rules), "; ".join(rule_errors),
+    )
+    return {
+        "rules_verified": len(verified_rules),
+        "rules_total": len(rules),
+        "registry_ids_verified": len(sound_registry),
+        "mismatches": 0,
+    }
 
 
 def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
@@ -1422,6 +2247,8 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
             if mode == "compact_4x"
             else {"phys_width": 1260, "phys_height": 720, "gui_scale": 2.0}
         )
+        pc_hp_partial = None
+        pc_hp_t0 = None
         with OreUiHeadlessSession(
             res=res_cfg,
             touch_mode=is_touch,
@@ -1432,7 +2259,11 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
             if not is_touch:
                 suites.append(("fsm_8_checkpoint_a_official_anims", _fsm_checkpoint_a_official_anims))
             if mode == "pc":
-                suites.append(("fsm_9_hover_pressed_official_oracle", _fsm_hover_pressed_official_oracle))
+                suites.append(("fsm_10_official_audio_oracle", _fsm_official_audio_oracle))
+            elif mode == "compact_4x":
+                suites.append(("fsm_9_hover_pressed_official_oracle", _fsm_hover_pressed_4x_official_oracle))
+            elif mode == "touch":
+                suites.append(("fsm_8_pressed_official_oracle", _fsm_pressed_touch_official_oracle))
             for base_name, fn in suites:
                 name = "%s_%s" % (mode, base_name)
                 t0 = time.time()
@@ -1445,6 +2276,53 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
                     import traceback
                     results.append({"name": name, "mode": mode, "passed": False, "ms": round((time.time() - t0) * 1000.0, 1), "error": traceback.format_exc()})
                     _safe_print("  [FAIL] %-44s | %r" % (name, exc))
+            if mode == "pc":
+                pc_hp_t0 = time.time()
+                try:
+                    pc_hp_partial = _fsm_hover_pressed_official_oracle(hl, mode="pc")
+                except Exception as exc:
+                    import traceback
+                    results.append({"name": "pc_fsm_9_hover_pressed_official_oracle", "mode": "pc", "passed": False, "ms": round((time.time() - pc_hp_t0) * 1000.0, 1), "error": traceback.format_exc()})
+                    _safe_print("  [FAIL] %-44s | %r" % ("pc_fsm_9_hover_pressed_official_oracle", exc))
+
+        # Merge deferred diff-viewport controls (e.g. `ore_dropdown` @ 1080x720) in a clean top-level session!
+        if mode == "pc" and pc_hp_partial is not None:
+            name = "pc_fsm_9_hover_pressed_official_oracle"
+            try:
+                sub = _eval_deferred_diff_vp_controls(_HOVER_ORACLE_MANIFEST, is_touch=False, is_4x=False)
+                tot_checked = pc_hp_partial["controls_checked"] + sub["controls_checked"]
+                tot_states = pc_hp_partial["states_checked"] + sub["states_checked"]
+                tot_ink = pc_hp_partial["ink_checks"] + sub["ink_checks"]
+                all_pix_fails = list(pc_hp_partial["failures"]) + list(sub["failures"])
+                all_ink_fails = list(pc_hp_partial["ink_failures"]) + list(sub["ink_failures"])
+                per_ctrl_all = dict(pc_hp_partial["per_ctrl"])
+                per_ctrl_all.update(sub["per_ctrl"])
+                all_fails = all_pix_fails + ["INK:" + x for x in all_ink_fails]
+                assert not all_fails, (
+                    "Strict Hover/Pressed Oracle failed (%d/%d controls, %d/%d states failed, min_area=%dpx, thr=10): %s"
+                    % (
+                        sum(1 for v in per_ctrl_all.values() if any(not s["ok"] for s in v.values())),
+                        tot_checked,
+                        len(all_pix_fails),
+                        tot_states,
+                        pc_hp_partial["min_area"],
+                        "; ".join(all_fails),
+                    )
+                )
+                meta = {
+                    "controls_checked": tot_checked,
+                    "states_checked": tot_states,
+                    "ink_checks": tot_ink,
+                    "min_area": pc_hp_partial["min_area"],
+                    "failures": 0,
+                    "viewport_mode": "pc",
+                }
+                results.append({"name": name, "mode": "pc", "passed": True, "ms": round((time.time() - pc_hp_t0) * 1000.0, 1), "meta": meta})
+                _safe_print("  [PASS] %-44s (%.0f ms) %s" % (name, results[-1]["ms"], json.dumps(meta, ensure_ascii=True)[:115]))
+            except Exception as exc:
+                import traceback
+                results.append({"name": name, "mode": "pc", "passed": False, "ms": round((time.time() - pc_hp_t0) * 1000.0, 1), "error": traceback.format_exc()})
+                _safe_print("  [FAIL] %-44s | %r" % (name, exc))
     passed = sum(1 for r in results if r["passed"])
     return {"passed": passed == len(results), "pass_count": passed, "total_count": len(results), "checks": results}
 
