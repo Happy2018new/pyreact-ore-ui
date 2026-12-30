@@ -458,7 +458,7 @@ class OreTextEditor(object):
         row = self.line_index()
         ln = self.lines[row]
         cx = ln.offset(self.caret) - self.scroll_x
-        caret_h = max(self.font_size + 2.0, min(self.line_height, 10.0))
+        caret_h = max(self.font_size + 2.0, float(self.line_height))
         cy = (
             self.text_top_offset
             + row * self.line_height
@@ -473,7 +473,7 @@ class OreTextEditor(object):
             return []
         self._rebuild_lines(force=False)
         a, b = self.bounds()
-        sel_h = max(self.font_size + 2.0, min(self.line_height, 10.0))
+        sel_h = max(self.font_size + 2.0, float(self.line_height))
         y_pad = (self.line_height - sel_h) * 0.5
         rects = []
         last_row = len(self.lines) - 1

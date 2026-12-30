@@ -776,8 +776,8 @@ def _build_search_input_prim(cur_text, ph_str, disabled, height, change_cb, cfg)
             style=pr.Style(flexGrow=1, flexShrink=1, height=height, justifyContent=pr.JustifyContent.center),
             children=NativeOreText(
                 content=display_str, color=palette_color("border_light"),
-                fontSize=8.0, lineHeight=10.0, letterSpacing=0.0, fontFamily=OreFont.pixel,
-                singleLine=True, ellipsis=True, style=pr.Style(width="100%", height=10.0),
+                fontSize=8.0, lineHeight=14.0, letterSpacing=0.0, fontFamily=OreFont.pixel,
+                singleLine=True, ellipsis=True, style=pr.Style(width="100%", height=14.0),
             ),
         )
     return NativeOreSearchInput(
@@ -786,7 +786,7 @@ def _build_search_input_prim(cur_text, ph_str, disabled, height, change_cb, cfg)
         maxLength=cfg.get("max_len"),
         padLeft=pad_left,
         fontSize=8.0,
-        lineHeight=10.0,
+        lineHeight=14.0,
         letterSpacing=0.0,
         fontFamily=OreFont.pixel,
         textColor=palette_color("white"),
@@ -799,8 +799,8 @@ def _build_search_input_prim(cur_text, ph_str, disabled, height, change_cb, cfg)
         style=pr.Style(flexGrow=1, flexShrink=1, height=height, justifyContent=pr.JustifyContent.center),
         children=NativeOreFieldText(
             content=display_str, color=palette_color("white" if cur_text else "text_dim"),
-            fontSize=8.0, lineHeight=10.0, letterSpacing=0.0, fontFamily=OreFont.pixel,
-            singleLine=True, ellipsis=True, style=pr.Style(width="100%", height=10.0),
+            fontSize=8.0, lineHeight=14.0, letterSpacing=0.0, fontFamily=OreFont.pixel,
+            singleLine=True, ellipsis=True, style=pr.Style(width="100%", height=14.0),
         ),
     )
 

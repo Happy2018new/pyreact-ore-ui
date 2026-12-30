@@ -1436,7 +1436,7 @@ def compare_dual_engine_parity(rust_res: Dict[str, Any], ne_res: Dict[str, Any])
     )
     foc_ok = (
         r_foc["focused"] is True and n_foc["focused"] is True
-        and r_foc["focused_border_visible"] is True and n_foc["focused_border_visible"] is True
+        and r_foc["focused_border_visible"] is False and n_foc["focused_border_visible"] is False
         and r_caret_ok and n_caret_ok
         and r_foc["field_text_visible"] is True and n_foc["field_text_visible"] is True
         and r_foc["receiver_visible"] is True and n_foc["receiver_visible"] is True

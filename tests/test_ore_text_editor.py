@@ -612,8 +612,11 @@ def test_input_primitive_full_lifecycle_and_paired_unlisten():
 
         assert rec["focused"] is True
         assert events["focus"] == 1
-        assert host.GetBaseUIControl(path + "/focused").visible is True
-        assert host.GetBaseUIControl(path + "/centering_panel/clipper_panel/caret").visible is True
+        # Official Bedrock 1.26.71 BaseTextField (`vg`): mouse-click edit keeps default border (NO white ring!)
+        assert host.GetBaseUIControl(path + "/focused").visible is False
+        caret_ctrl = host.GetBaseUIControl(path + "/centering_panel/clipper_panel/caret")
+        assert caret_ctrl.visible is True
+        assert caret_ctrl.size is not None and caret_ctrl.size[0] <= 0.6 and caret_ctrl.size[1] >= 13.5
         assert host.GetBaseUIControl(path + "/ore_native_receiver").visible is True
         assert (path + "/ore_native_receiver", True) in host._selected
         assert rec["editor"].caret == 2

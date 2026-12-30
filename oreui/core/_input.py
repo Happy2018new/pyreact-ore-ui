@@ -25,7 +25,7 @@ from ._editor import OreTextEditor, diff_guard_buffer
 from ._portal import blur_focused_input, clear_focused_input, register_focused_input
 from ._text import OreFieldTextPrimitive, set_field_text_override
 from .input_mode import is_touch_mode
-from .metrics import get_gui_scale
+from .metrics import get_gui_scale, snap_physical_px
 from .pyreact_bridge import get_pyreact, is_runtime_event_ready
 from .sound import play_sound
 
@@ -230,9 +230,11 @@ def _sync_caret(host, native_path, rec):
     editor = rec["editor"]
     show = bool(rec.get("focused") and (not rec.get("disabled")) and (not editor.has_selection()) and rec.get("blink_lit", True))
     if show:
+        scale = max(1.0, float(get_gui_scale()))
         cx, cy, ch = editor.caret_rect()
-        caret_ctrl.SetPosition((cx, cy))
-        caret_ctrl.SetSize((1.0, ch))
+        caret_w = 1.001 / scale
+        caret_ctrl.SetPosition((snap_physical_px(cx, scale), snap_physical_px(cy, scale)))
+        caret_ctrl.SetSize((caret_w, ch))
     if rec.get("_caret_visible") != show:
         rec["_caret_visible"] = show
         caret_ctrl.SetVisible(show, False)
@@ -243,13 +245,18 @@ def _sync_input_visuals(host, native_path, rec, force_text=False):
     editor = rec["editor"]
     disabled = bool(rec.get("disabled"))
     focused = bool(rec.get("focused")) and (not disabled)
+    # Official Bedrock 1.26.71 BaseTextField (`vg`): active mouse/touch editing (`W=true`)
+    # keeps `--baseTextFieldFocusedBorderImageSource = baseTextField_default` (NO white ring);
+    # the outset white ring (`baseTextField_focused`) is reserved strictly for pre-edit
+    # gamepad/Tab selection (`B && !W`, represented by `rec["nav_selected"]`).
+    show_nav_ring = bool(rec.get("nav_selected")) and (not focused) and (not disabled)
 
     def_ctrl = _NATIVE.get_control(host, native_path + "/default")
     if def_ctrl is not None:
         def_ctrl.SetVisible(not disabled, False)
     foc_ctrl = _NATIVE.get_control(host, native_path + "/focused")
     if foc_ctrl is not None:
-        foc_ctrl.SetVisible(focused, False)
+        foc_ctrl.SetVisible(show_nav_ring, False)
     lck_ctrl = _NATIVE.get_control(host, native_path + "/locked")
     if lck_ctrl is not None:
         lck_ctrl.SetVisible(disabled, False)
@@ -262,17 +269,20 @@ def _sync_input_visuals(host, native_path, rec, force_text=False):
         gui_scale=get_gui_scale(),
     )
 
+    # Official Bedrock `vg` (`je = (value != "" || W) ? "none" : "flex"`): hide placeholder
+    # while actively editing an empty field so only the tall thin `#6cc349` caret blinks.
     is_empty = (editor.value == u"")
+    show_placeholder = is_empty and (not focused)
     top_row_y = 0.0
     if rec.get("multiline"):
         if is_empty:
-            disp_u = rec.get("placeholder_u", u"")
+            disp_u = rec.get("placeholder_u", u"") if show_placeholder else u""
             wrap_w = editor.clipper_w
         else:
             disp_u, top_row_y = editor.visible_slice_text()
             wrap_w = None
     else:
-        disp_u = rec.get("placeholder_u", u"") if is_empty else editor.value
+        disp_u = (rec.get("placeholder_u", u"") if show_placeholder else u"") if is_empty else editor.value
         wrap_w = editor.clipper_w
 
     text_layer = _NATIVE.get_control(host, native_path + "/centering_panel/clipper_panel/text_layer")

@@ -269,11 +269,12 @@ def assert_visual_native_parity(hl, label="parity"):
         if inp_node is None or not _is_effectively_visible(inp_node):
             continue
         is_foc = bool(rec.get("focused")) and (not bool(rec.get("disabled")))
+        want_ring = bool(rec.get("nav_selected")) and (not is_foc) and (not bool(rec.get("disabled")))
         foc_node = by_path.get(path + "/focused")
         if foc_node is not None:
-            assert bool(foc_node.get("visible", False)) == is_foc, (
-                "%s: input %s focused border desync (visible=%r != focused=%r)"
-                % (label, path, foc_node.get("visible"), is_foc)
+            assert bool(foc_node.get("visible", False)) == want_ring, (
+                "%s: input %s focused border desync (visible=%r != want_ring=%r)"
+                % (label, path, foc_node.get("visible"), want_ring)
             )
         recv_node = by_path.get(path + "/ore_native_receiver")
         if recv_node is not None:
@@ -1262,13 +1263,18 @@ def _fsm_inputs(hl, mode="pc"):
     caret_n = hl.node_by_path(tf_owner + "/centering_panel/clipper_panel/caret")
     recv_n = hl.node_by_path(tf_owner + "/ore_native_receiver")
     txt_layer_n = hl.node_by_path(tf_owner + "/centering_panel/clipper_panel/text_layer")
-    assert foc_n is not None and _is_effectively_visible(foc_n), "tf_1 focused border not visible on click!"
+    # Official Bedrock 1.26.71 BaseTextField (`vg`): clicking to edit shows NO white ring
+    # (`--baseTextFieldFocusedBorderImageSource = baseTextField_default`), only the thin tall #6cc349 caret!
+    assert foc_n is not None and (not _is_effectively_visible(foc_n)), "tf_1 white focus ring must stay hidden during mouse-click edit!"
     assert caret_n is not None and _is_effectively_visible(caret_n), "tf_1 #6cc349 caret not visible on click!"
-    # Verify actual rendered RGBA pixel of caret is official Bedrock #6cc349 (108, 195, 73)!
+    # Verify actual rendered RGBA pixel + official thin (1 phys px) & tall (14 logical px) caret geometry!
     fr_car = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
     cgx, cgy, cgw, cgh = _node_rect_logical(caret_n)
-    cpx = min(int(fr_car["width"]) - 1, max(0, int((cgx + cgw * 0.5) * float(hl.gui_scale))))
-    cpy = min(int(fr_car["height"]) - 1, max(0, int((cgy + cgh * 0.5) * float(hl.gui_scale))))
+    sc_f = float(hl.gui_scale)
+    assert abs(cgw * sc_f - 1.0) <= 0.15, "tf_1 caret width expected ~1 physical px, got %.2f phys px (%.3f logical)" % (cgw * sc_f, cgw)
+    assert cgh >= 13.5, "tf_1 single-line caret height expected ~14.0 logical px (full line-height), got %.2f" % cgh
+    cpx = min(int(fr_car["width"]) - 1, max(0, int((cgx + cgw * 0.5) * sc_f)))
+    cpy = min(int(fr_car["height"]) - 1, max(0, int((cgy + cgh * 0.5) * sc_f)))
     coff = (cpy * int(fr_car["width"]) + cpx) * 4
     c_rgb = (ord(fr_car["rgba"][coff]), ord(fr_car["rgba"][coff + 1]), ord(fr_car["rgba"][coff + 2]))
     assert abs(c_rgb[0] - 108) <= 4 and abs(c_rgb[1] - 195) <= 4 and abs(c_rgb[2] - 73) <= 4, (
@@ -1318,13 +1324,15 @@ def _fsm_inputs(hl, mode="pc"):
     assert vals["t"] == "测试ABC123" and len(vals["t"]) <= 8, "maxLength=8 overflow was not clamped: %r" % (vals["t"],)
 
     # 6. 1-click external button while tf_1 is focused -> immediate blur AND external button fires on SAME click!
-    assert _is_effectively_visible(hl.node_by_path(tf_owner + "/focused")), "tf_1 unexpectedly blurred before ext click"
+    assert getattr(host, "_ore_focused_input_path", None) == tf_owner, "tf_1 unexpectedly blurred before ext click"
+    assert not _is_effectively_visible(hl.node_by_path(tf_owner + "/focused")), "tf_1 white focus ring leaked during edit!"
     del ext_clicks[:]
     ext_btn = _find_by_key(hl, "ext_btn", node_type="button")
     assert ext_btn is not None
     hl.click_phys(*hl.node_center_phys(ext_btn), settle_frames=2)
     assert ext_clicks == ["ext"], "External button did not fire on the SAME click while tf_1 was focused! got %r" % (ext_clicks,)
-    assert not _is_effectively_visible(hl.node_by_path(tf_owner + "/focused")), "1-click external button failed to hide tf_1 focused border!"
+    assert getattr(host, "_ore_focused_input_path", None) is None, "1-click external button failed to clear focused input!"
+    assert not _is_effectively_visible(hl.node_by_path(tf_owner + "/focused")), "1-click external button failed to keep tf_1 white ring hidden!"
     assert not _is_effectively_visible(hl.node_by_path(tf_owner + "/centering_panel/clipper_panel/caret")), "1-click external button failed to hide tf_1 caret!"
     assert not _is_effectively_visible(hl.node_by_path(tf_owner + "/ore_native_receiver")), "1-click external button failed to hide ore_native_receiver!"
     dyn_meta = _assert_dynamic_text_geometry(hl, ["名称", "测试ABC123", "只读"], label="fsm5_inputs_cjk_ascii")
@@ -1347,8 +1355,9 @@ def _fsm_inputs(hl, mode="pc"):
     assert ta_sensor is not None, "Missing ta_1 ore_input_sensor!"
     ta_owner = ta_sensor["path"].rsplit("/ore_input_sensor", 1)[0]
     hl.click_phys(*hl.node_center_phys(ta_sensor), settle_frames=2)
-    assert _is_effectively_visible(hl.node_by_path(ta_owner + "/focused")), "ta_1 focused border not visible!"
+    assert not _is_effectively_visible(hl.node_by_path(ta_owner + "/focused")), "ta_1 white focus ring must stay hidden during mouse-click edit!"
     assert _is_effectively_visible(hl.node_by_path(ta_owner + "/centering_panel/clipper_panel/caret")), "ta_1 caret not visible!"
+    assert getattr(host, "_ore_focused_input_path", None) == ta_owner, "ta_1 not focused!"
     _type_chars(("行", "1"))
     _tap_vk(13, text="\n")
     _type_chars(("行", "2"))
@@ -1361,7 +1370,8 @@ def _fsm_inputs(hl, mode="pc"):
     )
     # Blur ta_1 via external button click
     hl.click_phys(*hl.node_center_phys(_find_by_key(hl, "ext_btn", node_type="button")), settle_frames=2)
-    assert not _is_effectively_visible(hl.node_by_path(ta_owner + "/focused")), "ta_1 did not blur on external button click!"
+    assert getattr(host, "_ore_focused_input_path", None) is None, "ta_1 did not blur on external button click!"
+    assert not _is_effectively_visible(hl.node_by_path(ta_owner + "/centering_panel/clipper_panel/caret")), "ta_1 caret stayed visible after blur!"
     assert_visual_native_parity(hl, "fsm5_%s_end" % mode)
     return {
         "mode": mode,
@@ -2117,9 +2127,10 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
 
             fr = _render_no_text_zero_tick(cur_hl)
 
-            # R4 Input Selected State Oracle: official Bedrock 1.26.71 `.ore-base-textfield.selected`
-            # renders 1px outset `#ffffff` `baseTextField_focused` ring + 1px `#6cc349` caret on focus;
-            # legacy offline-harness PNGs had 0px diff because `.selected` was not triggered by mouse click.
+            # R4 Input Edit State Oracle: official Bedrock 1.26.71 BaseTextField (`vg`) keeps
+            # `--baseTextFieldFocusedBorderImageSource = baseTextField_default` (ZERO white ring!)
+            # during mouse-click editing (`W=true`), rendering ONLY the thin 1-phys-px x 14-logical-px
+            # `#6cc349` caret (which headless Chromium hides when the page lacks OS focus).
             is_r4_selected_state = (
                 (not is_touch)
                 and cid in ("ore_textfield_default_hover_focused", "ore_searchbar_input")
@@ -2183,20 +2194,13 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
                         cur_hl.step_frames(1)
 
             if is_r4_selected_state:
-                # Verify 1px white outer focus ring + #6cc349 caret are rendered, and ZERO stray clusters outside them!
+                # Strictly enforce official Bedrock 1.26.71 `vg`: NO white ring on mouse-click edit
+                # (`r4_foc_box is None`), ONLY the crisp 1-phys-px x 14-logical-px `#6cc349` caret
+                # with ZERO stray clusters anywhere on border or background!
                 ba = bytearray(py_crop)
                 bb = bytearray(ref_rgba)
                 stray_mask = bytearray(cw * ch)
-                ring_px = 0
                 caret_px = 0
-                sc_i = int(round(scale))
-                if r4_foc_box is not None:
-                    fx0 = int(round(r4_foc_box[0] * scale)) - rx
-                    fy0 = int(round(r4_foc_box[1] * scale)) - ry
-                    fx1 = int(round((r4_foc_box[0] + r4_foc_box[2]) * scale)) - rx
-                    fy1 = int(round((r4_foc_box[1] + r4_foc_box[3]) * scale)) - ry
-                else:
-                    fx0 = fy0 = fx1 = fy1 = -999
                 if r4_caret_box is not None:
                     cx0 = int(round(r4_caret_box[0] * scale)) - rx - 1
                     cy0 = int(round(r4_caret_box[1] * scale)) - ry - 1
@@ -2211,27 +2215,21 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
                         r1, g1, b1 = ba[off], ba[off + 1], ba[off + 2]
                         r2, g2, b2 = bb[off], bb[off + 1], bb[off + 2]
                         if abs(r1 - r2) > thr or abs(g1 - g2) > thr or abs(b1 - b2) > thr:
-                            in_ring = (
-                                fx0 <= x_i < fx1 and fy0 <= y_i < fy1
-                                and (x_i < fx0 + sc_i or x_i >= fx1 - sc_i or y_i < fy0 + sc_i or y_i >= fy1 - sc_i)
-                                and abs(r1 - 255) <= 8 and abs(g1 - 255) <= 8 and abs(b1 - 255) <= 8
-                            )
                             in_caret = (
                                 cx0 <= x_i <= cx1 and cy0 <= y_i <= cy1
                                 and abs(r1 - 108) <= 8 and abs(g1 - 195) <= 8 and abs(b1 - 73) <= 8
                             )
-                            if in_ring:
-                                ring_px += 1
-                            elif in_caret:
+                            if in_caret:
                                 caret_px += 1
                             else:
                                 stray_mask[row_b + x_i] = 1
                 clusters = find_complement_clusters(stray_mask, cw, ch, min_area=cur_min_area)
                 ok_st = (
-                    r4_foc_box is not None
+                    r4_foc_box is None
                     and r4_caret_box is not None
-                    and ring_px >= int(round((ctrl["bbox_logical"][2] + ctrl["bbox_logical"][3]) * 2.0 * scale * 0.8))
-                    and caret_px >= int(round(10.0 * scale * scale * 0.6))
+                    and abs(r4_caret_box[2] * scale - 1.0) <= 0.15
+                    and r4_caret_box[3] >= 13.5
+                    and caret_px >= int(round(13.0 * scale * 0.8))
                     and len(clusters) == 0
                 )
                 mae, mis_r = 0.0, 0.0
@@ -2240,15 +2238,15 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
                     "mis_ratio": mis_r,
                     "clusters": len(clusters),
                     "max_area": int(clusters[0]["area"]) if clusters else 0,
-                    "r4_ring_px": ring_px,
+                    "r4_ring_visible": (r4_foc_box is not None),
                     "r4_caret_px": caret_px,
                     "ok": ok_st,
                 }
                 counts["states"] += 1
                 if not ok_st:
                     failures.append(
-                        "%s.%s(r4_selected:ring=%d,caret=%d,stray=%d)"
-                        % (cid, st_name, ring_px, caret_px, len(clusters))
+                        "%s.%s(r4_selected:ring=%r,caret_box=%r,caret=%d,stray=%d)"
+                        % (cid, st_name, (r4_foc_box is not None), r4_caret_box, caret_px, len(clusters))
                     )
             else:
                 clusters = _roi_connected_components(py_crop, ref_rgba, cw, ch, thr=thr, min_area=cur_min_area)
