@@ -314,3 +314,56 @@
    - `OreDrawer` 支持 `keepMounted` 常驻外壳（隐藏时 `visible=False` 且不挂 TouchShield/Esc 栈），消灭首次打开社交抽屉的 `47ms` 挂载尖峰。
 5. **Ch5 v2 200 FPS / 80 FPS 门禁（`tools/verify_viewer_stress.py`）**：
    - 通过真实 WebSocket `/ws` + 并发 `/sounds/*.ogg` + `/api/tex/*` 施加全套操作压力测试（40 次 hover、8 次滚轮、滑块拖动、冷/热切 Tab、社交抽屉开合+动画帧、切盘），硬性断言：**所有操作单帧 `<= 12.5 ms`（`>= 80 FPS`），稳态均值 `<= 5.0 ms`（`>= 200 FPS`）**，并附带 DisplayList 与 CPU 软光栅一致性自检。
+
+---
+
+## 10. 阶段十：全场景 200 FPS 零卡顿架构升级与 G1–G8 验证全闭环（已定案并执行）
+
+> **触发复盘**：阶段九虽将稳态空转帧率推至 `1,493 FPS`，但实机交互与微秒级剖析暴露了 6 类深层卡顿（最坏单帧 `227 ms / 4.4 FPS`）及验证流水线中尚未封闭的 8 处缺口（`G1–G8`）：
+> 1. **PyreactMC 全局重排放大**：`eager_preload` 将全部 15 个设置页（`2,458` LayoutNodes / `8,039` 节点）保持在 `Display.flex`，导致任意触发 `layout_tree()` 的操作（开关起/止 `221 ms × 2`、Gamma `227 ms`、Snackbar `128 ms`、好友抽屉切 Tab `107–111 ms`、删除弹窗 `108 ms`、下拉框 `90 ms`、搜索聚焦 `76 ms`、抽屉关闭中段 `56 ms`）跌至 `4–18 FPS`；
+> 2. **Rust 同步懒解码 PNG**：未预热纹理在首次进入 `export_display_list` 时同步读盘解码（好友抽屉首帧 `35.2 ms`、队伍空态图 `27.0 ms`、键位捕获 `17.2 ms`）；
+> 3. **浏览器 HTTP 纹理拉取风暴 & 活字 DrawCall 爆炸**：好友抽屉打开触发 16 次并发 `/api/tex/*` 争抢 `controller._lock` 并同步重绘整屏 16 次（`glFrames=55`），且活字单字独立 `tex_id` 导致 `204–226` 次 WebGL2 DrawCall/帧；
+> 4. **窗口缩放/切盘整会重启**（`1.1–1.76 s` 卡死）与 `Ch5` 漏测所有重排路径与真实浏览器端。
+
+### 10.1 A 线：全交互 200 FPS 目标 / ≥ 80 FPS 无死角架构（覆盖所有 6 项根因）
+1. **Rust 并行纹理预解码 + 小图/活字 GPU 图集（`StaticAtlas`）+ 原地 `resize`（`pyreact-headless-mcui`）**：
+   - 新增 `mcui_prewarm_textures`（基于 `rayon` 并行预解码资源包全部皮肤/图标/活字/素材 PNG，消灭运行期 `17–35 ms` 磁盘解码毛刺）；
+   - 在 `display_list_export.rs` 新增货架打包 RGBA8 `StaticAtlas`（`tex_id = 2`，1px 夹紧复制边界，自动扩容 `1024 → 2048 → 4096`，与 CPU 软光栅 0 像素误差），自动合批所有非重复小纹理（`<= 128×128`，涵盖 100% 活字单字 PNG 与皮肤图标），将 WebGL2 DrawCalls 从 **`226 → < 20`**；
+   - 新增原地 `mcui_resize`（窗口缩放保留纹理库、字库与图集，不重建会话）与 Python 2.7 `mock_modsdk` 控件属性幂等缓存（跳过无变化的冗余 `ctypes` FFI 写入）。
+2. **`oreui/` 交互零重排化 + 冻结隐藏子树布局跳过（零修改 `PyreactMC` 源码）**：
+   - `OreSwitch` 改为**单一常驻滑块节点**（`sw_thumb`），切换起止零卸载/重建、零 `layout_tree()`（`221 ms × 2 → < 1.0 ms`）；
+   - `_EditWorldSocialHost` 好友抽屉「人员 / 队伍」双 Tab 改为 `keepMounted` 显隐切换且剥离 `drawer_open` 结构性变更（`107 / 56 ms → < 1.5 ms`）；
+   - `OreSearchBar` / `OreTextField` 聚焦边框与清空按钮直接原生 `SetSprite`/`SetVisible` 驱动（`76 ms → < 1.0 ms`）；
+   - `OreSnackbarHost` 改为常驻零重排外壳（`74–128 ms → < 1.5 ms`）；
+   - `OrePageCache` + `oreui.core.pyreact_bridge` 引入**隐藏页冻结子树布局缓存（`_oreFrozenHidden`）**：首次布局后冻结非激活页原生帧，后续弹窗/下拉/Gamma/分段/展开包触发 `layout_tree()` 时自动跳过所有未变化的隐藏页（从 `2,458 → ~300` 节点），同时保持视口变化或状态变更时自动失效重算，100% 兼容网易 3.11。
+3. **Live Viewer 协议升级：WS 内联纹理推送 + 原地缩放 + 空闲分片预热 + 真实 `dt` 推进（`tools/headless_live_viewer.py`）**：
+   - 每个 WebSocket 连接维护 `sent_tex_gens`，本帧新增或更新的纹理（含 `GlyphAtlas`/`StaticAtlas`/大图）**直接内联打包进同一条 WS 二进制帧**（客户端先 `texImage2D` 再 `renderMudl`），彻底实现 **0 交互期 HTTP `/api/tex/` 请求、0 锁竞争、0 闪屏漏绘、0 冗余重绘**；
+   - `res=auto` 缩放改走原地 `resize`；切 Board 采用首屏即渲染 + 空闲帧逐页分片预热；`move` 与 `tick` 统一按真实流逝 `dt` 推进。
+
+### 10.2 B 线：全面封闭流水线剩余 8 处缺口（G1–G8）
+1. **G1 — Ch5 v3 全交互 + 真实 Chromium WebGL2 端到端门禁（`tools/verify_viewer_stress.py`）**：
+   - 必测全部曾卡顿操作：Settings `OreSwitch` 点击+动画终帧、好友抽屉开合全帧 + Tab 1↔2 + 搜索聚焦/输入 + 好友选项弹窗、EditWorld 删除弹窗 + 模拟距离下拉 + 游戏模式切换 + 资源包展开/折叠 + Snackbar + Gamma 校准 + 窗口原地缩放；
+   - 启动真实 Playwright Chromium WebGL2 端到端检验：断言稳态 `<= 5.0 ms`（`>= 200 FPS`）、全交互最坏单帧 `<= 12.5 ms`（`>= 80 FPS`）、交互期 `/api/tex/` HTTP 请求 `== 0`、`lastFrameDraws <= 40`、`rAF` 无掉帧尖刺。
+2. **G2 — Ch3B 接通全部 12 / 12 全屏反副作用掩码 & 完整稳态收敛（`tools/verify_trajectory_v2.py`）**：
+   - 补齐剩余 7 组已提取掩码（`OreSwitch_250ms_off`、`OreDrawer_275ms_close`、`OreSubpageSlide_400ms_Gamma_Forward/Back`、`ResourcePackRow_Expand/Collapse`、`OreSnackbar_Enter_Exit`），实现 **`12 / 12` 掩码 100% 校验** 与全场景稳态收敛 `0` 差异像素。
+3. **G3 — Ch3B 186 张官方中间帧 ROI 逐像素比对（`tools/verify_trajectory_v2.py`）**：
+   - 将 `official_186_pngs` 从“文件解码完整性检查”升级为**真实动画中间帧无字 ROI 逐像素比对**，防错贴图/错混色/错阴影逃过标量曲线检测。
+4. **G4 — Ch4 Hover / Pressed 全控件扩展 + 连通域严格门禁 + 4x/Touch 覆盖 + 文字变色校验**：
+   - 在 `tools/extract_hover_and_anim_masks.py` 补齐 `OreCheckbox`、`OreRadio`、`OreSegmentedControl`、`OreTextField` 聚焦、`OreSearchBar` 清空、`OreScrollView` 拖拽条、`HardcoreSwitch`、`CloseButton(light=True/False)`、`btn_realms` 及 `4x` / `Touch pressed` 真值；
+   - `tools/verify_control_fsm.py` 将 Hover/Pressed 像素判定升级为 Ch1 级 8-连通域门禁并验证 Hover/Pressed 文案颜色变化。
+5. **G5 — Ch1 分辨率自适应最小连通面积 & 严格色差审计（`tools/verify_closed_loop.py`）**：
+   - 将 Ch1 `min_component_area` 升级为缩放自适应 `scale * scale`（`2x: >=4px`, `3x: >=9px`, `4x: >=16px`，统一等价于 `1×1` 逻辑像素灵敏度），确保 `1×1` 逻辑像素边角瑕疵在 `2x/3x` 即被拦截；审计色差阈值 `thr`。
+6. **G6 — Ch2 收紧文字几何容差 + 动态文字断言（`tools/verify_closed_loop.py` + `tools/verify_control_fsm.py`）**：
+   - 核查全 61 状态实测文字偏移分布，将 Ch2 位置容差从 `|dx|<=3.0, |dy|<=2.5` 收紧至 `<= 1.5` 逻辑像素（目标 `<= 1.0`），并新增输入态/滑块变数/滚动裁切的动态文字几何断言。
+7. **G7 — 扩充交叉组合 / 多缩放 / Touch 状态图谱与 Ch3A 多模态因果（`extract_checkpoint_a_oracle.py` + `verify_closed_loop.py`）**：
+   - 新增高价值交叉组合状态（高级页+好友抽屉、资源包+好友抽屉、设置滚动到底部、3x/4x 设置与编辑世界、扩充 Touch 页面），并为 Ch3A 增加全部弹窗/抽屉/下拉的 `Esc` 关闭因果与全部可滚动页面的滚轮因果探测。
+8. **G8 — WebGL2 ↔ CPU 软光栅逐像素等价 + 官方音效真值门禁 + 网易 3.11 自动回归脚本**：
+   - **G8a**：真实 Chromium WebGL2 `<canvas>` 读回 PNG 与 Rust CPU 软光栅 PNG 在关键 Checkpoint A 状态做逐像素零差比对（`max_delta <= 1, 0` 连通块）；
+   - **G8b**：新增 `tools/extract_audio_manifest.py` → `docs/audio_manifest.json` 抽取官方全控件音效真值并在 Ch4 全量校验（ID/音量/触发沿/防重复/禁用静音）；
+   - **G8c**：新增 `tools/verify_netease311_parity.py`，通过 `keep_mcdk_daemon.py` 纯后台无焦点驱动网易 3.11 实机，自动化校验关键页面节点树/单高光/WGC 截图与 `0 [UI][error]` 日志并确保 `remaining_mc_procs=0`。
+
+### 10.3 验收标准
+- 全量 6 通道闭环门禁（含 G1–G8 全部新增项）`100% PASS`；
+- Live Viewer 真实浏览器 WebGL2 + WebSocket 实测全操作 **`worst <= 12.5 ms`（`>= 80 FPS`）**、**`steady <= 5.0 ms`（`>= 200 FPS`）**、**交互期 `0` HTTP 拉图**、**`DrawCalls <= 40`**；
+- `verify_netease311_parity.py` 纯后台实机自动回归 `PASS`（`fg_pid_not_game=true, remaining_mc_procs=0`）；
+- 重启最新 `http://127.0.0.1:8765/` 实时预览，并在两仓库按类别创建干净本地提交（绝不 `git push`）。
