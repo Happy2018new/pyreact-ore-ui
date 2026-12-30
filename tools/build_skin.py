@@ -427,7 +427,7 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         "btn_settings": {
             "default": ((208, 209, 212), (255, 255, 255, 0.4), (255, 255, 255, 0.4), (88, 88, 90), (0, 0, 0), False),
             "hover": ((177, 178, 181), (255, 255, 255, 0.8), (255, 255, 255, 0.6), (88, 88, 90), (0, 0, 0), False),
-            "pressed": ((177, 178, 181), (255, 255, 255, 0.8), (255, 255, 255, 0.6), (88, 88, 90), (0, 0, 0), True),
+            "pressed": ((177, 178, 181), (255, 255, 255, 0.2), (255, 255, 255, 0.1), (88, 88, 90), (0, 0, 0), True),
             "disabled": ((177, 178, 181), (255, 255, 255, 0), (255, 255, 255, 0), (140, 141, 144), (88, 88, 90), False),
         },
         "btn_primary": {
@@ -474,16 +474,21 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         )
         _save_skin("btn_flat_neutral_" + state, im, slices=(2, 2, 2, 2))
 
-    # Flat pack accordion headers use the neutral-80 face and neutral-100 edge.
+    # Flat pack accordion headers use the neutral-80 face and neutral-100 edge with 4-side specular/shadow bevels.
     for name, rgb in (("default", (49, 50, 51)), ("hover", (72, 73, 74)), ("pressed", (36, 36, 37))):
-        im = Image.new("RGBA", (8, 8), (30, 30, 31, 255))
-        draw = ImageDraw.Draw(im)
-        draw.rectangle((1, 1, 6, 6), fill=(*rgb, 255))
-        draw.line((1, 1, 6, 1), fill=_blend_over(rgb, (255, 255, 255), 0.10))
-        draw.line((1, 6, 6, 6), fill=_blend_over(rgb, (0, 0, 0), 0.30))
+        im = _make_3d_button_skin(
+            rgb,
+            (255, 255, 255, 0.10),
+            (0, 0, 0, 0.40),
+            rgb,
+            (30, 30, 31),
+            pressed=True,
+            sink_top_px=0,
+            size=(8, 8),
+        )
         _save_skin("btn_dark_" + name, im, slices=(2, 2, 2, 2))
 
-    # Header flat feedback buttons (Back `<` & Social `社交 (2)` on `#e6e8eb` bar)
+    # Header flat feedback buttons (Back `<` & Social `社交 (2)` on `#e6e8eb` bar, plus dark modal `X`)
     for st_name, rgba in (
         ("default", (230, 232, 235, 0)),
         ("hover", (244, 246, 249, 255)),
@@ -491,6 +496,13 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         ("disabled", (230, 232, 235, 0)),
     ):
         _save_skin(f"btn_header_{st_name}", Image.new("RGBA", (8, 8), rgba), slices=(2, 2, 2, 2))
+    for st_name, rgba in (
+        ("default", (72, 73, 74, 0)),
+        ("hover", (88, 88, 90, 255)),
+        ("pressed", (49, 50, 51, 255)),
+        ("disabled", (72, 73, 74, 0)),
+    ):
+        _save_skin(f"btn_header_dark_{st_name}", Image.new("RGBA", (8, 8), rgba), slices=(2, 2, 2, 2))
 
     # 2. Segmented control & TabBar skins (selected sunken dark face + unselected 3D light/dark face)
     for st_name, fill_c, st_a, sb_a, is_pressed in (
@@ -533,17 +545,28 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         )
         _save_skin(f"tab_{st_name}", im, slices=(2, 2, 4, 2) if not raised else (2, 2, 2, 4))
 
-    for st_name, fill_c in (
-        ("selected_default", (49, 50, 51)),
-        ("selected_hover", (58, 59, 60)),
-        ("selected_pressed", (36, 36, 37)),
-    ):
-        im = Image.new("RGBA", (16, 16), (30, 30, 31, 255))
-        d = ImageDraw.Draw(im)
-        d.rectangle((1, 1, 14, 14), fill=(*fill_c, 255))
-        top_hl = (90, 91, 92, 255) if st_name == "selected_default" else _blend_over(fill_c, (255, 255, 255), 0.15)
-        d.line((1, 1, 14, 1), fill=top_hl)
+    # Official Bedrock locks active/selected tabs in sunken state (`default == hover == pressed`)
+    for st_name in ("selected_default", "selected_hover", "selected_pressed"):
+        fill_c = (49, 50, 51)
+        im = _make_3d_button_skin(
+            fill_c,
+            (255, 255, 255, 0.20),
+            (255, 255, 255, 0.10),
+            fill_c,
+            (30, 30, 31),
+            pressed=True,
+            sink_top_px=0,
+            size=(16, 16),
+        )
         _save_skin(f"tab_{st_name}", im, slices=(2, 2, 2, 2))
+
+    # Exact Bedrock 1.26.71 Keybind capture `>` and `<` 4x7 non-text chevron icons
+    for cname, flip in (("kb_chevron_right", False), ("kb_chevron_left", True)):
+        cim = Image.new("RGBA", (4, 7), (255, 255, 255, 0))
+        for y, x in ((0, 0), (1, 1), (2, 2), (3, 3), (4, 2), (5, 1), (6, 0)):
+            px = (3 - x) if flip else x
+            cim.putpixel((px, y), (255, 255, 255, 255))
+        _save_skin(cname, cim, slices=None)
 
     # Flat Resource/Behavior Pack row cells (borderless outer; sits inside 1px #1e1e1f row frame so
     # adjacent handle | header | action cells form exact 1px shadow (50,51,52) | 1px highlight (91,92,92) seams).

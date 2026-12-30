@@ -402,10 +402,10 @@ def OreAccordion(title="", children=None, style=None, **options):
         onClick=partial(_toggle_acc, is_open, set_internal_open, options.get("onChange", options.get("onToggle", None))),
         style=pr.Style(width="100%", height=hdr_h, flexShrink=0),
         children=pr.Panel(
-            style=pr.Style(width="100%", height="100%", paddingHorizontal=10.0, paddingBottom=2.0, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.space_between, gap=4.0),
+            style=pr.Style(width="100%", height="100%", paddingLeft=10.0, paddingRight=11.0 if dark else 10.0, paddingBottom=0.0 if dark else 2.0, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.space_between, gap=4.0),
             children=[
                 pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=4.0), children=left_items),
-                OreImage(textureId="hbui/arrowupwhite" if is_open else "hbui/arrow-down_14x8", style=pr.Style(width=7.0, height=4.0)),
+                OreImage(textureId="hbui/arrowupwhite" if is_open else "hbui/arrow-down_14x8", style=pr.Style(width=8.0, height=4.0, marginRight=-1.0) if is_open else pr.Style(width=7.0, height=4.0)),
             ],
         ),
     )
@@ -438,6 +438,7 @@ def OreScrollView(children=None, style=None, **options):
         inputMode=options.get("inputMode", None),
         scrollRef=options.get("scrollRef", None),
         fadeOnMount=bool(options.get("fadeOnMount", False)),
+        fadeActive=bool(options.get("fadeActive", True)),
         children=normalize_children_list(children),
     )
 
@@ -447,6 +448,7 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
     reset_key = options.get("scrollResetKey", None)
     input_mode = options.get("inputMode", None)
     fade_on_mount = bool(options.get("fadeOnMount", False))
+    fade_active = bool(options.get("fadeActive", True))
 
     if not wide:
         # The card ends with its content. Short tabs expose the screen backdrop.
@@ -461,7 +463,7 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
             style=pr.Style(width="100%", height="100%"),
             contentStyle=pr.Style(paddingBottom=options.get("scrollBottomGap", 0.0)),
             scrollResetKey=reset_key, inputMode=input_mode, scrollRef=options.get("scrollRef"),
-            fadeOnMount=fade_on_mount, children=card,
+            fadeOnMount=fade_on_mount, fadeActive=fade_active, children=card,
         ) if scrollable else card
         return pr.Panel(
             style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height="100%"),
@@ -482,7 +484,7 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
     body = (
         OreScrollView(style=pr.Style(width="100%", height="100%"), scrollResetKey=reset_key,
                       inputMode=input_mode, scrollRef=options.get("scrollRef"),
-                      fadeOnMount=fade_on_mount, children=wrapped)
+                      fadeOnMount=fade_on_mount, fadeActive=fade_active, children=wrapped)
         if scrollable else pr.Panel(style=pr.Style(width="100%", height="100%"), children=wrapped)
     )
     return pr.Panel(
@@ -492,7 +494,7 @@ def _build_split_right_pane(content, wide, touch, vp_h, options):
 
 
 @pr.Component
-def _CachedSplitPane(page, active, wide, touch, height):
+def _CachedSplitPane(page, active, wide, touch, height, scrollBottomGap=4.0):
     ref = pr.use_ref(None)
 
     def _reset_scroll():
@@ -503,7 +505,8 @@ def _CachedSplitPane(page, active, wide, touch, height):
 
     pr.use_effect(_reset_scroll, (active, touch))
     return _build_split_right_pane(page, wide, touch, height, {
-        "rightScrollable": True, "scrollRef": ref, "scrollBottomGap": 4.0, "fadeOnMount": True,
+        "rightScrollable": True, "scrollRef": ref, "scrollBottomGap": float(scrollBottomGap),
+        "fadeOnMount": True, "fadeActive": bool(active),
     })
 
 
@@ -511,12 +514,14 @@ def _split_body(content, wide, touch, height, options):
     cache = options.get("pageCache")
     if cache is None:
         return _build_split_right_pane(content, wide, touch, height, options)
+    bottom_gap = float(cache.get("scrollBottomGap", 4.0))
 
     def _viewport(page, active):
-        return _CachedSplitPane(page=page, active=active, wide=wide, touch=touch, height=height)
+        return _CachedSplitPane(page=page, active=active, wide=wide, touch=touch, height=height, scrollBottomGap=bottom_gap)
 
     return OrePageCache(
         activeKey=cache["activeKey"], renderPage=cache["renderPage"], maxCached=cache["maxCached"],
+        preloadKeys=cache.get("preloadKeys"),
         style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height="100%", width=None),
         renderViewport=_viewport,
     )

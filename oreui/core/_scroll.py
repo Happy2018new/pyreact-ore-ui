@@ -52,8 +52,16 @@ class _OreScrollBase(_BaseScrollViewPrimitive):
             if "/scroll_mouse/" in view_path:
                 thumb = _NATIVE.get_control(host, view_path + _MOUSE_THUMB)
                 if thumb is not None:
-                    height = _thumb_height(node.frame_h, node.content_h, get_gui_scale())
+                    scale = float(get_gui_scale())
+                    height = _thumb_height(node.frame_h, node.content_h, scale)
                     _NATIVE.set_size(thumb, (LAYOUT["scrollbar_width_pc"], height))
+                    # Compensate sub-pixel downward rounding of the thumb body so
+                    # bottom-aligned scrolling lands flush with the 4px track inset
+                    # without disturbing the 4px top inset at scroll_pos == 0.
+                    ideal_body = node.frame_h * node.frame_h / node.content_h - 8.0
+                    body_err = ideal_body - (height - 1.0)
+                    y_off = 4.0 + min(0.5 / scale, max(0.0, body_err))
+                    thumb.SetPosition((0.0, y_off))
         reset_key = fiber.props.get("scrollResetKey")
         if state.get("ore_scroll_key", reset_key) != reset_key:
             path = self._real_scroll_view_path(fiber.native_path, host)
@@ -273,6 +281,7 @@ def OreScrollContainer(**props):
     inputMode = props.get("inputMode")
     scrollRef = props.get("scrollRef")
     fadeOnMount = bool(props.get("fadeOnMount", False))
+    fadeActive = bool(props.get("fadeActive", True))
     fadeColor = props.get("fadeColor", None)
     children = props.get("children")
     live_mode = use_input_mode()
@@ -291,8 +300,8 @@ def OreScrollContainer(**props):
             else:
                 scrollRef.current = ctrl
 
-    veil_alpha = use_first_mount_fade_in(veil_ref, SCROLL_FADEIN_MS, enabled=fadeOnMount)
-    _use_touch_scrollbar_fade(inner_scroll_ref, touch_bar_ref, active=(use_touch and bool(showScrollbar)))
+    veil_alpha = use_first_mount_fade_in(veil_ref, SCROLL_FADEIN_MS, enabled=fadeOnMount, active=fadeActive)
+    _use_touch_scrollbar_fade(inner_scroll_ref, touch_bar_ref, active=(use_touch and bool(showScrollbar) and fadeActive))
 
     inner_style = _PR.Style(width="100%", flexShrink=0).merge(contentStyle)
     scroll_el = prim(
@@ -307,21 +316,21 @@ def OreScrollContainer(**props):
 
     overlay_parts = [scroll_el]
     if fadeOnMount:
-        # Solid backdrop veil (`#48494A` default) fading 1.0 -> 0.0 over 500ms ease-out
+        # Solid backdrop veil (`#48494A` default) fading 1.0 -> 0.0 over 500ms ease-out.
+        # Keep React props/style strictly constant so finishing the fade NEVER triggers `layout_tree()`;
+        # native `SetAlpha` / `SetVisible` is managed imperatively by `use_first_mount_fade_in`.
         bg_col = fadeColor if fadeColor is not None else _PR.Color(72.0 / 255.0, 73.0 / 255.0, 74.0 / 255.0)
         overlay_parts.append(
             _PR.Image(
                 key="sv_fade_veil",
                 ref=veil_ref,
                 color=bg_col,
-                visible=(veil_alpha > 0.001),
                 style=_PR.Style(
                     position=_PR.Position.absolute,
                     left=0,
                     top=0,
                     right=0,
                     bottom=0,
-                    opacity=veil_alpha,
                     zIndex=max(1, LAYERS["top_shadow"] - 1),
                 ),
             )

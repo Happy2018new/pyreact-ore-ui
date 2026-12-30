@@ -333,10 +333,68 @@ def export_cover_variants(rp_root: Path, viewports=((1260, 720, 2), (1500, 840, 
             save(page, "id://world-2", "world_preview", round(inner), round(image_height),
                  origin=(10*scale, 34*scale))
             avatar_size = 10 * scale
-            page.set_viewport_size(dict(width=avatar_size, height=avatar_size))
-            page.set_content(f"""<!DOCTYPE html><style>body{{margin:0;background:#48494a}}</style>
-                <img style="object-fit:cover" width="{avatar_size}" height="{avatar_size}" src="{profile_url}">""")
-            save(page, profile_uri, "settings_profile", avatar_size, avatar_size)
+            mirror_src = rp_root / f"textures/pyreact_ore/cover/settings_profile_mirror_{avatar_size}x{avatar_size}.png"
+            if mirror_src.exists():
+                target = f"textures/pyreact_ore/cover/settings_profile_{avatar_size}x{avatar_size}"
+                with Image.open(mirror_src) as image:
+                    _save_clean_png(image.convert("RGBA"), rp_root / (target + ".png"))
+                    edge = image.crop((avatar_size - 1, 0, avatar_size, avatar_size))
+                    _save_clean_png(edge.convert("RGBA"), rp_root / ("textures/pyreact_ore/cover/settings_profile_right_edge_1x%d.png" % avatar_size))
+                variants[(profile_uri, avatar_size, avatar_size)] = target
+            else:
+                page.set_viewport_size(dict(width=avatar_size, height=avatar_size))
+                page.set_content(f"""<!DOCTYPE html><style>body{{margin:0;background:#48494a}}</style>
+                    <img style="object-fit:cover" width="{avatar_size}" height="{avatar_size}" src="{profile_url}">""")
+                save(page, profile_uri, "settings_profile", avatar_size, avatar_size)
+
+            # Prefilter 24x24 square pack thumbnails (16:9 protocol covers & minecraft-texture-pack)
+            pack_size = 24 * scale
+            page.set_viewport_size(dict(width=pack_size, height=pack_size))
+            pack_sources = [
+                ("id://rp-1", "pack_rp1", rp_root / (protocols["PROTOCOL_FALLBACKS"]["id://rp-1"][0] + ".png")),
+                ("id://rp-2", "pack_rp2", rp_root / (protocols["PROTOCOL_FALLBACKS"]["id://rp-2"][0] + ".png")),
+                ("id://rp-3", "pack_rp3", rp_root / (protocols["PROTOCOL_FALLBACKS"]["id://rp-3"][0] + ".png")),
+                ("id://rp-global", "pack_rpglobal", rp_root / (protocols["PROTOCOL_FALLBACKS"]["id://rp-global"][0] + ".png")),
+                ("id://bp-1", "pack_bp1", rp_root / (protocols["PROTOCOL_FALLBACKS"]["id://bp-1"][0] + ".png")),
+                ("hbui/minecraft-texture-pack", "pack_mc", root / "hbui/minecraft-texture-pack.png"),
+            ]
+            for p_uri, p_name, p_path in pack_sources:
+                if p_path.exists():
+                    p_url = data_url(p_path)
+                    page.set_content(f"""<!DOCTYPE html><style>body{{margin:0;background:#48494a}}</style>
+                        <img style="object-fit:fill;display:block" width="{pack_size}" height="{pack_size}" src="{p_url}">""")
+                    save(page, p_uri, p_name, pack_size, pack_size)
+
+            # Prefilter 12x12 bracket key-hint icons (36x36 source -> 24x24 / 36x36 / 48x48 transparent PNG)
+            br_size = 12 * scale
+            page.set_viewport_size(dict(width=br_size, height=br_size))
+            for b_uri, b_name in (
+                ("hbui/bracketopen", "bracketopen"),
+                ("hbui/bracketclose", "bracketclose"),
+            ):
+                b_path = root / (b_uri + ".png")
+                if b_path.exists():
+                    b_url = data_url(b_path)
+                    page.set_content(f"""<!DOCTYPE html><style>html,body{{margin:0;background:transparent}}</style>
+                        <img style="object-fit:fill;display:block" width="{br_size}" height="{br_size}" src="{b_url}">""")
+                    target = f"textures/pyreact_ore/cover/{b_name}_{br_size}x{br_size}"
+                    with Image.open(io.BytesIO(page.screenshot(omit_background=True))) as img_br:
+                        _save_clean_png(img_br.convert("RGBA"), rp_root / (target + ".png"))
+                    variants[(b_uri, br_size, br_size)] = target
+
+            # Prefilter 130x45 Social Party empty-state illustration at its real drawer viewport origin
+            # so Skia's float32 ULP tie-break at y=22.5 / 67.5 matches live Chromium bit-for-bit (max_d=0)!
+            pe_w, pe_h = 130 * scale, 45 * scale
+            pe_path = root / "hbui/parties_empty.png"
+            if pe_path.exists():
+                pe_x = max(0, width - 159 * scale)
+                pe_y = max(0, (height // 2) + 4 * scale)
+                page.set_viewport_size(dict(width=width, height=height))
+                pe_url = data_url(pe_path)
+                page.set_content(f"""<!DOCTYPE html><style>html,body{{margin:0;background:#313233}}
+                    img{{position:absolute;left:{pe_x}px;top:{pe_y}px;width:{pe_w}px;height:{pe_h}px;object-fit:fill;image-rendering:pixelated;display:block}}</style>
+                    <img src="{pe_url}">""")
+                save(page, "hbui/parties_empty", "parties_empty", pe_w, pe_h, origin=(pe_x, pe_y))
             page.close()
         browser.close()
     manifest = REPO_ROOT / "oreui/tokens/cover_variants.py"

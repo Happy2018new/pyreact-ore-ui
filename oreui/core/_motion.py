@@ -55,20 +55,23 @@ HARDCORE_BORDER_KEYFRAMES = (
     (1.0, (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0)),
 )
 
-# Exact Bedrock 1.26.71 OreSwitch 250ms 5-stop keyframes `(offset, left_logical_px, width_logical_px)`
+# Exact Bedrock 1.26.71 OreSwitch 250ms CSS `step-start` keyframes `(offset, left_logical_px, width_logical_px)`.
+# Under CSS `animation-timing-function: step-start` (`steps(1, start)`), each interval `[k, k+1)`
+# immediately jumps to stop `k+1`: `[0, 0.25) -> x=3,w=20`, `[0.25, 0.50) -> x=14,w=16`,
+# `[0.50, 0.75) -> x=13,w=16`, `[0.75, 1.0] -> x=14,w=16`.
 SWITCH_ON_KEYFRAMES = (
-    (0.0, 0.0, 16.0),
-    (0.25, 3.0, 20.0),
-    (0.50, 14.0, 16.0),
-    (0.75, 13.0, 16.0),
+    (0.0, 3.0, 20.0),
+    (0.25, 14.0, 16.0),
+    (0.50, 13.0, 16.0),
+    (0.75, 14.0, 16.0),
     (1.0, 14.0, 16.0),
 )
-# Mirrored for toggle OFF (`left = 30.0 - right - width`)
+# Mirrored for toggle OFF (`left = 30.0 - right - width`, `step-start` intervals)
 SWITCH_OFF_KEYFRAMES = (
-    (0.0, 14.0, 16.0),
-    (0.25, 7.0, 20.0),
-    (0.50, 0.0, 16.0),
-    (0.75, 1.0, 16.0),
+    (0.0, 7.0, 20.0),
+    (0.25, 0.0, 16.0),
+    (0.50, 1.0, 16.0),
+    (0.75, 0.0, 16.0),
     (1.0, 0.0, 16.0),
 )
 
@@ -190,37 +193,58 @@ def eval_invite_bounce(frac, height_px=12.0):
     return 0.0
 
 
-def use_first_mount_fade_in(veil_ref, duration_ms=SCROLL_FADEIN_MS, enabled=True):
+def use_first_mount_fade_in(veil_ref, duration_ms=SCROLL_FADEIN_MS, enabled=True, active=True):
     """Zero-relayout official Bedrock `hf` ScrollView first-visit `500ms ease-out` fade-in.
 
     Drives a solid-backdrop veil overlay from `veil_alpha = 1.0 -> 0.0` (`1 - ease_out(t)`),
     which is algebraically identical to fading content `0.0 -> 1.0` over the same opaque
     surface (`(1-p)*B + p*C`), while keeping all descendant controls at native `alpha=1.0`
     (immune to Bedrock `Panel` non-propagating alpha and PyreactMC commit alpha bake) with
-    strictly `0` `layout_tree()` calls. Plays ONCE per mount (never replays on 2nd visit).
+    strictly `0` `layout_tree()` calls. Triggers ONCE the first time `active` becomes `True`
+    so background-prewarmed cached tabs stay dormant while hidden and still play their exact
+    500ms first-visit fade-in on first user click (never replaying on 2nd+ visits).
     Returns current `veil_alpha` (`1.0` -> `0.0`).
     """
     pr = get_pyreact()
     allow = _can_animate(enabled, duration_ms)
+    is_vis = bool(active)
     st_ref = pr.use_ref(None)
     if st_ref.current is None:
+        start_now = bool(allow and is_vis)
         st_ref.current = {
-            "active": allow,
+            "has_shown": is_vis,
+            "active": start_now,
             "veil_alpha": 1.0 if allow else 0.0,
             "start_time": time.time(),
             "duration_s": max(0.0, float(duration_ms) / 1000.0),
         }
     st = st_ref.current
-    if (not allow) and st["active"]:
+    if is_vis and (not st["has_shown"]):
+        st["has_shown"] = True
+        if allow:
+            st["active"] = True
+            st["veil_alpha"] = 1.0
+            st["start_time"] = time.time()
+        else:
+            st["active"] = False
+            st["veil_alpha"] = 0.0
+    if (not allow) and (st["active"] or st["veil_alpha"] > 0.0):
         st["active"] = False
         st["veil_alpha"] = 0.0
+
+    def _sync_veil_native():
         ctrl = veil_ref.current if veil_ref is not None else None
-        if ctrl is not None:
-            if hasattr(ctrl, "SetAlpha"):
-                ctrl.SetAlpha(0.0)
-            if hasattr(ctrl, "SetVisible"):
-                ctrl.SetVisible(False, False)
-            mark_native_dirty()
+        if ctrl is None:
+            return None
+        va = float(st["veil_alpha"])
+        if hasattr(ctrl, "SetAlpha"):
+            ctrl.SetAlpha(va)
+        if hasattr(ctrl, "SetVisible"):
+            ctrl.SetVisible(va > 0.001, False)
+        mark_native_dirty()
+        return None
+
+    pr.use_effect(_sync_veil_native, (is_vis, allow, st["active"]))
 
     def _on_tick(now):
         if not st["active"]:
@@ -369,12 +393,15 @@ def use_animated_value(target, duration_ms, easing=EASE_IN_OUT, enabled=True, on
     return st["current_val"], st["active"]
 
 
+_UNSET_EASING = object()
+
+
 def use_presence_transition(
     is_open,
     enter_ms,
     exit_ms=None,
     enter_easing=EASE_IN_OUT,
-    exit_easing=None,
+    exit_easing=_UNSET_EASING,
     secondary_easing=None,
     enabled=True,
     on_frame=None,
@@ -390,7 +417,7 @@ def use_presence_transition(
     pr = get_pyreact()
     want_open = bool(is_open)
     out_ms = float(enter_ms if exit_ms is None else exit_ms)
-    out_easing = enter_easing if exit_easing is None else exit_easing
+    out_easing = enter_easing if exit_easing is _UNSET_EASING else exit_easing
     allow_anim = _can_animate(enabled, max(float(enter_ms), out_ms))
 
     st_ref = pr.use_ref(None)

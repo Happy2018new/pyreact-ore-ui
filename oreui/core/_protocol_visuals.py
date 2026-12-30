@@ -145,11 +145,11 @@ def OrePaperDollVisual(**props):
 @_PR.Component
 def OreAssetImage(src, width=None, height=None, fit="fill", color=None, style=None, smooth=False):
     """Render any standard Ore UI texture OR any of the 9 custom protocol URIs seamlessly."""
+    if fit in ("cover", "fill") and smooth and isinstance(width, (int, float)) and isinstance(height, (int, float)):
+        filtered = cover_texture(src, width, height)
+        if filtered:
+            return OreImage(src=filtered, width=width, height=height, color=color, style=style)
     if is_protocol_uri(src):
-        if fit == "cover" and smooth and isinstance(width, (int, float)) and isinstance(height, (int, float)):
-            filtered = cover_texture(src, width, height)
-            if filtered:
-                return OreImage(src=filtered, width=width, height=height, color=color, style=style)
         fb = resolve_protocol_fallback(src)
         if fb is not None:
             return OreImage(

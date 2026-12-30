@@ -438,7 +438,7 @@ def _drag_handle(index, on_drag):
     return NativeOrePressable(
         key="drag_handle",
         skinPrefix="pack_cell", sound=None, pressOffset=0.0, onDrag=on_drag,
-        style=pr.Style(width=18.0, height=34.0, flexShrink=0),
+        style=pr.Style(width=17.5, height=34.0, flexShrink=0),
         children=pr.Panel(
             style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.row,
                            alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, gap=2.0),
@@ -527,7 +527,7 @@ def _pack_action(active, on_toggle):
         skinPrefix="pack_cell", pressOffset=0.0, onClick=on_toggle,
         style=pr.Style(width=34.0, height=34.0, flexShrink=0),
         children=pr.Panel(
-            style=pr.Style(width="100%", height="100%", alignItems=pr.AlignItems.center,
+            style=pr.Style(width="100%", height="100%", paddingBottom=1.0, alignItems=pr.AlignItems.center,
                            justifyContent=pr.JustifyContent.center, gap=1.0),
             children=[
                 OreImage(textureId="hbui/remove-icon" if active else "hbui/add-icon",
@@ -548,7 +548,7 @@ def _pack_details(description, options):
         links.append(LinkButton(label="技术详细信息", icon=None, color=palette_color("white"), onClick=options["onDetails"], style=pr.Style(paddingVertical=0.0)))
     right_col = (
         pr.Panel(
-            style=pr.Style(flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.flex_end, marginTop=5.0, gap=2.0, flexShrink=0),
+            style=pr.Style(flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.flex_end, marginTop=4.0, gap=2.0, flexShrink=0),
             children=links,
         )
         if links else None
@@ -560,7 +560,7 @@ def _pack_details(description, options):
             pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1, top=0, right=1, bottom=1)),
             pr.Panel(
                 style=pr.Style(
-                    width="100%", minHeight=23.0, paddingLeft=7.0, paddingRight=5.0, paddingTop=5.0, paddingBottom=1.0, gap=8.0,
+                    width="100%", minHeight=24.0, paddingLeft=7.0, paddingRight=6.0, paddingTop=5.0, paddingBottom=2.0, gap=8.0,
                     flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.flex_start,
                     justifyContent=pr.JustifyContent.space_between,
                 ),
@@ -593,7 +593,7 @@ def _ExpandablePackRow(name, description, active, onToggle, options):
         style=pr.Style(width=26.0, height=26.0, flexShrink=0),
         children=[
             pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, bottom=0)),
-            OreAssetImage(src=options.get("src") or _DEFAULT_PACK_ICON, width=24.0, height=24.0, smooth=True,
+            OreAssetImage(src=options.get("src") or _DEFAULT_PACK_ICON, width=24.0, height=24.0, fit="fill", smooth=True,
                           style=pr.Style(position=pr.Position.absolute, left=1, top=1, zIndex=2)),
         ],
     )
@@ -603,12 +603,12 @@ def _ExpandablePackRow(name, description, active, onToggle, options):
         style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height=34.0),
         children=pr.Panel(
             style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.row, paddingLeft=4.0,
-                           paddingRight=11.0, alignItems=pr.AlignItems.center, gap=4.0),
+                           paddingRight=12.0, alignItems=pr.AlignItems.center, gap=4.0),
             children=[
                 thumb,
                 OreText(content=name, variant="row_title", ellipsis=True, style=pr.Style(flexGrow=1, flexShrink=1)),
                 OreImage(textureId="hbui/arrowupwhite" if expanded else "hbui/arrow-down_14x8",
-                         style=pr.Style(width=7.0, height=4.0)) if not disabled else None,
+                         style=pr.Style(width=8.0, height=4.0, marginRight=-1.0) if expanded else pr.Style(width=7.0, height=4.0)) if not disabled else None,
             ],
         ),
     )

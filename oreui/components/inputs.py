@@ -42,11 +42,12 @@ from ..core._text import NativeOreFieldText, NativeOreText
 from ..core.metrics import get_gui_scale, get_screen_size
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import palette_color, resolve_semantic_color, rgba_to_color
+from ..tokens.assets_catalog import get_texture_path
 from ..tokens.spacing import LAYERS, LAYOUT
 from ..tokens.typography import OreFont
 from ._utils import merge_style, to_text_str
 from .button import CloseButton, OreButton
-from .media import BevelBox, OreIcon
+from .media import BevelBox, OreIcon, OreImage
 from .selection import OreSwitch
 from .typography import OreCaption, OreLabel, OreText
 
@@ -283,7 +284,9 @@ def _build_dd_option_btn(idx, opt, is_sel, row_h, cfg):
         style=pr.Style(width="100%", height=row_h, marginTop=-1.0 if idx > 0 and not modal else 0.0, flexShrink=0),
         children=pr.Panel(
             style=pr.Style(
-                width="100%", height="100%", paddingHorizontal=9.0 if modal else 8.0,
+                width="100%", height="100%",
+                paddingLeft=9.0 if modal else 8.0,
+                paddingRight=9.0 if modal else 8.0,
                 paddingTop=1.0 if modal else 0.0,
                 flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
                 justifyContent=pr.JustifyContent.space_between, gap=4.0,
@@ -291,7 +294,11 @@ def _build_dd_option_btn(idx, opt, is_sel, row_h, cfg):
             children=[
                 OreText(content=opt["label"], variant="button", color=ink, ellipsis=True,
                         style=pr.Style(flexGrow=1, flexShrink=1)),
-                OreIcon(name="checkmarkIconMedium", size=12.0 if modal else 10.0, color=ink) if is_sel else None,
+                (
+                    pr.Image(src=get_texture_path("hbui/checkmark_0_5x_icon-3a1f3dd3866716c7bc33ad20204c68ca"),
+                             color=ink, style=pr.Style(width=8.0, height=6.0, flexShrink=0))
+                    if modal else OreIcon(name="checkmarkIconMedium", size=10.0, color=ink)
+                ) if is_sel else None,
             ],
         ),
     )
@@ -419,6 +426,9 @@ def _build_dd_trigger(trig_ref, display_text, state_flags, extra, on_toggle):
     ink = palette_color("border_light" if disabled else ("white" if role == "neutral" else "text_dark"))
     lip = LAYOUT["button_bevel_bottom"]
     dd_h = float(extra.get("height", 25.0))
+    scale_i = int(round(get_gui_scale()))
+    pr_right = (9.0 - 1.0 / 3.0) if scale_i == 3 else 9.0
+    chev_mt = (2.0 + 2.0 / 3.0) if scale_i == 3 else 2.0
     return NativeOrePressable(
         ref=trig_ref,
         skinPrefix=skin_prefix,
@@ -430,13 +440,13 @@ def _build_dd_trigger(trig_ref, display_text, state_flags, extra, on_toggle):
         style=pr.Style(width="100%", height=dd_h, flexShrink=0),
         children=pr.Panel(
             style=pr.Style(
-                width="100%", height="100%", paddingLeft=8.0, paddingRight=8.0, paddingBottom=lip,
+                width="100%", height="100%", paddingLeft=8.0, paddingRight=pr_right, paddingBottom=lip,
                 flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
                 justifyContent=pr.JustifyContent.space_between, gap=4.0,
             ),
             children=[
                 OreText(content=display_text, variant="button", color=ink, ellipsis=True, style=pr.Style(flexGrow=1, flexShrink=1)),
-                OreIcon(name="ChevronDown", size=12.0, color=ink),
+                OreIcon(name="ChevronDown", size=12.0, color=ink, style=pr.Style(marginTop=chev_mt)),
             ],
         ),
     )

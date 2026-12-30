@@ -78,7 +78,11 @@ from ._notifications import (
     use_snackbar_queue,
     use_toast_queue,
 )
-from ._page_cache import OrePageCache
+from ._page_cache import (
+    OrePageCache,
+    is_page_cache_eager_preload,
+    set_page_cache_eager_preload,
+)
 from ._transitions import OreScreenTransition, OreSubpageSlideOverlay
 from ._portal import (
     OrePortal,

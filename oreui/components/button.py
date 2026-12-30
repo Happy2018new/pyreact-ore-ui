@@ -127,9 +127,10 @@ def _build_button_inner(label, preset, ink_col, role, options):
     icon = options.get("icon", None)
     trailing_icon = options.get("trailingIcon", None)
     icon_style = options.get("iconStyle", None)
+    icon_col = coerce_color(options.get("iconColor", None)) or ink_col
     icon_sz = float(int(round(float(options.get("iconSize", preset["icon_size"])))))
     if icon:
-        items.append(OreIcon(name=icon, size=icon_sz, color=ink_col, style=icon_style))
+        items.append(OreIcon(name=icon, size=icon_sz, color=icon_col, style=icon_style))
     if label is not None and label != "":
         text = OreText(
             content=label, variant=variant, color=ink_col, align=pr.TextAlignment.center,
@@ -253,12 +254,17 @@ def _header_icon_button(icon_name, on_click, style, options):
             top=snap_physical_px((size - 7.0) / 2.0),
         ))
     elif icon_name == "Cross" and not light and not disabled:
-        icon = OreImage(src="hbui/cross_0_5x_icon-a30f9556f5895c0d6996af977c6fbb91", width=7.0, height=7.0)
+        off = snap_physical_px((size - 7.0) / 2.0)
+        icon = OreImage(
+            src="hbui/cross_0_5x_icon-a30f9556f5895c0d6996af977c6fbb91",
+            width=7.0, height=7.0,
+            style=pr.Style(position=pr.Position.absolute, left=off, top=off),
+        )
     else:
         icon = OreIcon(name=icon_name, size=12.0, color=icon_col)
     skins = (
         {"default": "btn_header_default", "hover": "btn_header_hover", "pressed": "btn_header_pressed", "disabled": "btn_header_disabled"}
-        if light else _TRANSPARENT_SKINS
+        if light else {"default": "btn_header_dark_default", "hover": "btn_header_dark_hover", "pressed": "btn_header_dark_pressed", "disabled": "btn_header_dark_disabled"}
     )
     return NativeOrePressable(
         skins=skins,

@@ -9,6 +9,7 @@ from ..core._button import NativeOrePressable
 from ..core._clip import NativeOreClipPanel
 from ..core._motion import EASE_IN_OUT, KEYBIND_CHEVRON_MS, eval_easing, mark_native_dirty
 from ..core._protocol_visuals import OreAssetImage
+from ..core._skins import skin_image
 from ..core.metrics import are_animations_enabled
 from ..core.pyreact_bridge import get_pyreact, is_runtime_event_ready
 from ..core.theme import has_texture, palette_color, rgba_to_color
@@ -120,11 +121,14 @@ def _CaptureChevronLabel(capturing=False):
             t_adj = elapsed_ms - delay_ms
             cycle = int(t_adj // dur_ms)
             frac = (t_adj % dur_ms) / dur_ms
-            # steps(2, end): [0, 0.5) -> 0.0, [0.5, 1.0) -> 0.5; alternate reverses odd cycles
+            # W3C CSS `steps(2, end)` + `animation-direction: alternate`:
+            # Even cycle: frac in [0, 0.5) -> 0.0 (+1px), [0.5, 1.0) -> 0.5 (-1.5px).
+            # Odd cycle reverses time (1 - frac): [0, 0.5) -> t_rev in (0.5, 1] -> 0.5 (-1.5px),
+            # [0.5, 1.0) -> t_rev in (0, 0.5] -> 0.0 (+1px).
             if (cycle % 2) == 0:
                 p = 0.0 if frac < 0.5 else 0.5
             else:
-                p = 1.0 if frac < 0.5 else 0.5
+                p = 0.5 if frac < 0.5 else 0.0
         if last_step_ref.current == p:
             return
         last_step_ref.current = p
@@ -144,13 +148,32 @@ def _CaptureChevronLabel(capturing=False):
     if callable(fn):
         fn(_on_tick, active=active)
 
+    init_lx = 1.0 if active else 0.0
+    init_rx = -1.0 if active else 0.0
     return pr.Panel(
         key="kb_capture_chevrons",
-        style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, gap=4.0),
+        style=pr.Style(
+            height=10.0, flexDirection=pr.FlexDirection.row,
+            alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, gap=4.0,
+        ),
         children=[
-            pr.Panel(style=pr.Style(flexShrink=0), children=pr.Panel(key="kb_chev_l", ref=left_ref, style=pr.Style(flexShrink=0), children=OreText(content=">", variant="button", singleLine=True))),
-            OreText(content="_", variant="button", singleLine=True),
-            pr.Panel(style=pr.Style(flexShrink=0), children=pr.Panel(key="kb_chev_r", ref=right_ref, style=pr.Style(flexShrink=0), children=OreText(content="<", variant="button", singleLine=True))),
+            pr.Panel(
+                style=pr.Style(width=4.0, height=7.0, flexShrink=0),
+                children=pr.Panel(
+                    key="kb_chev_l", ref=left_ref,
+                    style=pr.Style(position=pr.Position.absolute, left=init_lx, top=0.0, width=4.0, height=7.0),
+                    children=skin_image("kb_chevron_right", style=pr.Style(width=4.0, height=7.0)),
+                ),
+            ),
+            pr.Image(color=palette_color("white"), style=pr.Style(width=8.0, height=1.0, marginTop=11.0, flexShrink=0)),
+            pr.Panel(
+                style=pr.Style(width=4.0, height=7.0, flexShrink=0),
+                children=pr.Panel(
+                    key="kb_chev_r", ref=right_ref,
+                    style=pr.Style(position=pr.Position.absolute, left=init_rx, top=0.0, width=4.0, height=7.0),
+                    children=skin_image("kb_chevron_left", style=pr.Style(width=4.0, height=7.0)),
+                ),
+            ),
         ],
     )
 
@@ -228,7 +251,7 @@ def KeybindRow(label="", binding="", onRebind=None, onReset=None, style=None, **
         title=eff_label,
         description=options.get("description", None),
         disabled=disabled,
-        showDivider=bool(options.get("showDivider", True)),
+        showDivider=False if (capturing and options.get("recessed")) else bool(options.get("showDivider", True)),
         control=pr.Panel(
             style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=4.0),
             children=controls,

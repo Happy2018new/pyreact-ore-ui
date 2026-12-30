@@ -25,11 +25,11 @@ from ..core._motion import (
     step_start_keyframes,
     use_keyframe_timeline,
 )
-from ..core._skins import skin_image
+from ..core._skins import apply_skin_to_image_control, skin_image
 from ..core.metrics import get_gui_scale
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import palette_color
-from ..tokens.spacing import LAYOUT
+from ..tokens.spacing import LAYERS, LAYOUT
 from ._utils import merge_style, to_text_str
 from .button import inline_label_width
 from .typography import OreCaption, OreLabel, OreText
@@ -50,8 +50,30 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
     hardcore = bool(options.get("hardcore", False))
     vstate = options.get("visualState", None)
     thumb_ref = pr.use_ref(None)
+    rest_thumb_ref = pr.use_ref(None)
+    hover_press_ref = pr.use_ref([False, False])
     last_kf_ref = pr.use_ref(None)
     stops = SWITCH_ON_KEYFRAMES if is_on else SWITCH_OFF_KEYFRAMES
+
+    def _sync_rest_thumb():
+        ctrl = rest_thumb_ref.current
+        if ctrl is None or is_dis or vstate is not None:
+            return
+        hov, prs = hover_press_ref.current
+        apply_skin_to_image_control(ctrl, "thumb_hover" if (hov or prs) else "thumb_default")
+        mark_native_dirty()
+
+    def _on_hover_chg(hovered):
+        hover_press_ref.current[0] = bool(hovered)
+        _sync_rest_thumb()
+
+    def _on_press_in():
+        hover_press_ref.current[1] = True
+        _sync_rest_thumb()
+
+    def _on_press_out():
+        hover_press_ref.current[1] = False
+        _sync_rest_thumb()
 
     def _apply_switch_frame(frac):
         ctrl = thumb_ref.current
@@ -84,7 +106,7 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
                 top=0.0,
                 width=kf_w,
                 height=LAYOUT["switch_thumb"],
-                zIndex=2,
+                zIndex=LAYERS["top_shadow"] + 1,
             ),
         )
     else:
@@ -94,7 +116,30 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
         scale = max(2, min(4, int(round(get_gui_scale()))))
         if hardcore or (is_on and scale == 4):
             prefix += "_%dx" % scale
-        anim_children = None
+        if hardcore:
+            anim_children = None
+        else:
+            if is_dis and vstate is None:
+                rest_skin = "thumb_disabled"
+            elif vstate in ("hover", "pressed"):
+                rest_skin = "thumb_hover"
+            elif vstate is None and (hover_press_ref.current[0] or hover_press_ref.current[1]):
+                rest_skin = "thumb_hover"
+            else:
+                rest_skin = "thumb_default"
+            anim_children = skin_image(
+                rest_skin,
+                key="sw_rest_thumb",
+                ref=rest_thumb_ref,
+                style=pr.Style(
+                    position=pr.Position.absolute,
+                    left=14.0 if is_on else 0.0,
+                    top=0.0,
+                    width=LAYOUT["switch_thumb"],
+                    height=LAYOUT["switch_thumb"],
+                    zIndex=LAYERS["top_shadow"] + 1,
+                ),
+            )
 
     if hardcore:
         snd = "ui.hardcore_disable" if is_on else "ui.hardcore_enable"
@@ -111,6 +156,9 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
         pressOffset=0.0,
         sound=snd,
         hoverSound=hover_snd,
+        onHoverChange=None if (hardcore or is_dis or vstate is not None) else _on_hover_chg,
+        onPressIn=None if (hardcore or is_dis or vstate is not None) else _on_press_in,
+        onPressOut=None if (hardcore or is_dis or vstate is not None) else _on_press_out,
         onClick=partial(_toggle_cb, is_on, onChange),
         style=merge_style(
             pr.Style(

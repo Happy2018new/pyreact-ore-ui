@@ -448,9 +448,14 @@ def _build_drawer_box(title, close_cb, children, style, options, slide_progress=
         panel_parts.append(pr.Image(color=palette_color("border_dark"), style=pr.Style(width="100%", height=1.0, flexShrink=0)))
         panel_parts.append(pr.Image(color=palette_color("bg_surface"), style=pr.Style(width="100%", height=4.0, flexShrink=0)))
 
-    slide_off = -drawer_w * (1.0 - max(0.0, min(1.0, float(slide_progress))))
     pos_kwargs = {"position": pr.Position.absolute, "top": 0.0, "bottom": 0.0, "width": drawer_w, "flexDirection": pr.FlexDirection.column, "zIndex": 4}
-    pos_kwargs["left" if anchor == "left" else "right"] = slide_off
+    # Keep resting layout coordinate constant (`0.0`) when `keepMounted` is active so opening/closing
+    # and animation settle trigger ZERO `layout_tree()` passes (slide offset applied via `box_ref.SetPosition`).
+    if options.get("keepMounted", False):
+        pos_kwargs["left" if anchor == "left" else "right"] = 0.0
+    else:
+        slide_off = -drawer_w * (1.0 - max(0.0, min(1.0, float(slide_progress))))
+        pos_kwargs["left" if anchor == "left" else "right"] = slide_off
     if options.get("flatShell", False):
         shell = pr.Panel(
             key="drawer_box_anim",
@@ -478,6 +483,7 @@ def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **op
     if pid_ref.current is None:
         pid_ref.current = _next_overlay_id("drawer")
     is_open = bool(open)
+    keep_mounted = bool(options.get("keepMounted", False))
     disable_sound = bool(options.get("disableSound", False))
     close_cb = partial(_close_drawer_cb, onClose, disable_sound) if callable(onClose) else None
 
@@ -513,14 +519,16 @@ def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **op
     )
 
     def _sync_drawer():
+        if keep_mounted and mounted:
+            _apply_drawer_frame(slide_p, scrim_p)
         if not is_open:
             return None
         if not disable_sound:
             play_sound("ui.drawer_open")
         return partial(pop_modal_dismiss, push_modal_dismiss(close_cb))
 
-    pr.use_effect(_sync_drawer, (is_open, disable_sound))
-    if not mounted:
+    pr.use_effect(_sync_drawer, (is_open, mounted, disable_sound, keep_mounted, sw))
+    if (not mounted) and (not keep_mounted):
         if options.get("inline", True) and not options.get("usePortal", False):
             return None
         return OrePortal(portalId=pid_ref.current, layer=LAYERS["drawer"], children=None)
@@ -531,7 +539,9 @@ def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **op
     comp_h = float(options.get("companionBarHeight", 0.0) or 0.0)
     comp_bar = None
     if comp_h > 0.0:
-        comp_kwargs = {"position": pr.Position.absolute, "bottom": 0.0, "height": comp_h, "zIndex": 3, "opacity": max(0.0, min(1.0, float(scrim_p)))}
+        comp_kwargs = {"position": pr.Position.absolute, "bottom": 0.0, "height": comp_h, "zIndex": 3}
+        if not keep_mounted:
+            comp_kwargs["opacity"] = max(0.0, min(1.0, float(scrim_p)))
         if anchor == "left":
             comp_kwargs["left"] = drawer_w
             comp_kwargs["right"] = 0.0
@@ -539,13 +549,14 @@ def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **op
             comp_kwargs["left"] = 0.0
             comp_kwargs["right"] = drawer_w
         comp_bar = pr.Image(ref=comp_ref, color=palette_color("border_dark"), style=pr.Style(**comp_kwargs))
+    scrim_col = palette_color("black", 0.70) if keep_mounted else palette_color("black", 0.70 * max(0.0, min(1.0, float(scrim_p))))
     tree = pr.Panel(
-        style=pr.Style(position=pr.Position.absolute, left=0, top=0, width="100%", height="100%", zIndex=drawer_layer),
+        style=pr.Style(position=pr.Position.absolute, left=0, top=0, width="100%", height="100%", zIndex=drawer_layer, visible=bool(mounted)),
         children=[
             pr.Image(
                 key="drawer_scrim_anim",
                 ref=scrim_ref,
-                color=palette_color("black", 0.70 * max(0.0, min(1.0, float(scrim_p)))),
+                color=scrim_col,
                 style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1),
             ),
             OreTouchShield(bounds=scrim_bounds, onPress=close_cb if (is_open and bool(options.get("closeOnScrim", True))) else None, zIndex=2),

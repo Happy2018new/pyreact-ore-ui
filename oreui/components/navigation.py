@@ -20,6 +20,7 @@ from ..core._button import (
     NativeOreNavSelected,
     NativeOrePressable,
 )
+from ..core import OreAssetImage
 from ..core._joined import NativeOreJoinedRow
 from ..core._skins import skin_image
 from ..core.input_mode import is_touch_mode, use_input_mode
@@ -66,6 +67,9 @@ def _normalize_tab_item(item, idx):
             "label": to_text_str(item.get("label", key_val)),
             "icon": item.get("icon", None),
             "iconSrc": item.get("iconSrc", None),
+            "iconWidth": item.get("iconWidth", None),
+            "iconHeight": item.get("iconHeight", None),
+            "iconOffsetLeft": item.get("iconOffsetLeft", 0.0),
             "count": item.get("count", item.get("badgeCount", None)),
             "disabled": bool(item.get("disabled", False)),
         }
@@ -83,7 +87,15 @@ def _emit_key(key_val, on_change):
 def _build_tab_inner(tab, is_active, ink, ind_col, options):
     label_row = []
     if tab["icon"] or tab["iconSrc"]:
-        label_row.append(OreIcon(name=tab["icon"], src=tab["iconSrc"], size=float(options.get("iconSize", 10.0)), color=ink))
+        iw = tab.get("iconWidth")
+        ih = tab.get("iconHeight")
+        ioff = float(tab.get("iconOffsetLeft") or 0.0)
+        off_style = pr.Style(marginLeft=ioff) if ioff else None
+        if tab["iconSrc"] and (iw is not None or ih is not None):
+            sz = float(options.get("iconSize", 10.0))
+            label_row.append(pr.Image(src=tab["iconSrc"], color=ink, style=merge_style(pr.Style(width=float(iw or sz), height=float(ih or sz), flexShrink=0), off_style)))
+        else:
+            label_row.append(OreIcon(name=tab["icon"], src=tab["iconSrc"], size=float(options.get("iconSize", 10.0)), color=ink, style=off_style))
     if tab["label"]:
         label_row.append(OreText(content=tab["label"], variant="button", color=ink, align=pr.TextAlignment.center, singleLine=True))
     if tab["count"] is not None:
@@ -167,10 +179,10 @@ def OreTabBar(tabs=None, activeKey=None, onChange=None, style=None, **options):
             style=merge_style(pr.Style(width="100%", flexDirection=pr.FlexDirection.row, flexShrink=0), style),
             children=[
                 joined,
-                OreImage(textureId="hbui/bracketopen", style=pr.Style(
-                    position=pr.Position.absolute, left=-5.0, top=6.0, width=12.0, height=12.0, zIndex=3)),
-                OreImage(textureId="hbui/bracketclose", style=pr.Style(
-                    position=pr.Position.absolute, right=-5.0, top=6.0, width=12.0, height=12.0, zIndex=3)),
+                OreAssetImage(src="hbui/bracketopen", width=12.0, height=12.0, fit="fill", smooth=True, style=pr.Style(
+                    position=pr.Position.absolute, left=-5.0, top=6.0, zIndex=3)),
+                OreAssetImage(src="hbui/bracketclose", width=12.0, height=12.0, fit="fill", smooth=True, style=pr.Style(
+                    position=pr.Position.absolute, right=-5.0, top=6.0, zIndex=3)),
             ],
         )
     if not show_brackets:

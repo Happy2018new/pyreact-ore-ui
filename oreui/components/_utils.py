@@ -181,7 +181,7 @@ def _add_bevel_strips(layers, metrics, bevel_colors, z_index):
             color=top_col,
             style=pr.Style(
                 position=pr.Position.absolute,
-                top=bw + bv, bottom=face_bottom + bv, left=bw, width=bv,
+                top=bw + bv, bottom=face_bottom, left=bw, width=bv,
                 zIndex=z_index,
             ),
         ))
@@ -198,7 +198,7 @@ def _add_bevel_strips(layers, metrics, bevel_colors, z_index):
             color=bot_col,
             style=pr.Style(
                 position=pr.Position.absolute,
-                top=bw + bv, bottom=face_bottom + bv, right=bw, width=bv,
+                top=bw, bottom=face_bottom + bv, right=bw, width=bv,
                 zIndex=z_index,
             ),
         ))

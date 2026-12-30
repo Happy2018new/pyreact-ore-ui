@@ -887,7 +887,12 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
                 children=OreTwoColumnLayout(
                     header=OreNavigationBar(title="设置", showBack=True, onBack=back),
                     sidebar=OreSideMenu(sections=sections, activeKey=active_tab, onSelect=select_tab, scrollable=True),
-                    pageCache={"activeKey": active_tab, "renderPage": _render_page, "maxCached": 8},
+                    pageCache={
+                        "activeKey": active_tab,
+                        "renderPage": _render_page,
+                        "maxCached": 8,
+                        "preloadKeys": tab_order,
+                    },
                     backdropTexture=backdrop_tex,
                 ),
             ),

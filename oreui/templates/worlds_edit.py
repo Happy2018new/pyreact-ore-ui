@@ -603,12 +603,12 @@ def _pack_group_title(title, gap=0.0):
             pr.Image(color=palette_color("bg_surface"),
                      style=pr.Style(position=pr.Position.absolute, left=1.0, right=1.0, bottom=0, height=3.0, zIndex=1)),
             pr.Panel(
-                style=pr.Style(paddingHorizontal=4.0, paddingTop=1.0, height=11.0, alignSelf=pr.AlignSelf.flex_start, zIndex=2),
+                style=pr.Style(paddingLeft=4.0, paddingRight=5.5, paddingTop=1.0, height=11.0, alignSelf=pr.AlignSelf.flex_start, zIndex=2),
                 children=[
                     pr.Image(color=palette_color("border_dark"),
-                             style=pr.Style(position=pr.Position.absolute, left=-4, top=-1, right=-4, bottom=0)),
+                             style=pr.Style(position=pr.Position.absolute, left=-4, top=-1, right=-5.5, bottom=0)),
                     pr.Image(color=palette_color("bg_surface"),
-                             style=pr.Style(position=pr.Position.absolute, left=-3, top=0, right=-3, bottom=0)),
+                             style=pr.Style(position=pr.Position.absolute, left=-3, top=0, right=-4.5, bottom=0)),
                     OreText(content=title, style=pr.Style(zIndex=2)),
                 ],
             ),
@@ -652,7 +652,9 @@ def _available_pack_rows(kind, packs, mut):
         for idx, p in enumerate(packs)
     ]
     if kind == "behavior":
-        return owned or [_pack_empty("无更多可用的行为包", "前往市场或在线查找包，以不同的方式玩您的世界！")]
+        if owned:
+            return [pr.Panel(style=pr.Style(width="100%", marginBottom=-1.0, flexShrink=0), children=owned)]
+        return [_pack_empty("无更多可用的行为包", "前往市场或在线查找包，以不同的方式玩您的世界！")]
     empty = _pack_empty("无更多可用的资源包", "前往市场或在线查找包，以不同的方式玩您的世界！")
     get_more_row = pr.Panel(
         style=pr.Style(width="100%", height=34.0, marginTop=2.0, flexShrink=0),
@@ -666,12 +668,12 @@ def _available_pack_rows(kind, packs, mut):
                     onClick=partial(mut, "_marketplace", None),
                     style=pr.Style(width="100%", height="100%"),
                     children=pr.Panel(
-                        style=pr.Style(width="100%", height="100%", paddingHorizontal=6.0,
+                        style=pr.Style(width="100%", height="100%", paddingLeft=4.0, paddingRight=6.0,
                                        flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=6.0),
                         children=[
                             pr.Panel(
                                 style=pr.Style(width=24.0, height=24.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, flexShrink=0),
-                                children=OreImage(textureId="hbui/marketplace-icon", style=pr.Style(width=20.0, height=20.0)),
+                                children=OreImage(textureId="hbui/marketplace-icon", style=pr.Style(width=24.0, height=24.0)),
                             ),
                             pr.Panel(
                                 style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column, gap=1.0),
@@ -933,7 +935,7 @@ def _build_social_sec_bar(title, bar_rgba, text_col, margin_top=4.0):
                     pr.Image(color=bar_col,
                              style=pr.Style(position=pr.Position.absolute, left=1.0, top=11.0, right=0.0, bottom=0.0, zIndex=2)),
                     pr.Panel(
-                        style=pr.Style(height=14.0, paddingLeft=5.0, paddingRight=5.0, paddingTop=2.0, zIndex=3),
+                        style=pr.Style(height=14.0, paddingLeft=5.0, paddingRight=4.5, paddingTop=2.0, zIndex=3),
                         children=OreText(content=title, variant="body", color=text_col, singleLine=True),
                     ),
                 ],
@@ -942,7 +944,7 @@ def _build_social_sec_bar(title, bar_rgba, text_col, margin_top=4.0):
     )
 
 
-def _build_social_header_chrome(social_tab, on_tab_change, mut):
+def _build_social_header_chrome(social_tab, on_tab_change, mut, show_key_hints=True):
     search_src = get_texture_path("hbui/magnifying-glass_0_5x_icon-941c198c21242dfff5f5885019680016")
     people_src = get_texture_path("hbui/people-tab_0_5x_icon-e7a564b8585f3ed5da56b610d7f9f100")
     party_src = get_texture_path("hbui/party_0_5x_icon-b1cbf28a2e8cf3063a22e47e293c5c99")
@@ -965,7 +967,7 @@ def _build_social_header_chrome(social_tab, on_tab_change, mut):
                     style=pr.Style(width="100%", height="100%", paddingHorizontal=7.0,
                                    flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=4.0, zIndex=2),
                     children=[
-                        pr.Image(src=search_src, style=pr.Style(width=12.0, height=12.0, flexShrink=0)) if search_src else None,
+                        pr.Image(src=search_src, style=pr.Style(width=12.0, height=12.0, marginTop=2.0, flexShrink=0)) if search_src else None,
                         OreText(content="搜索人员", variant="row_title", color=palette_color("text_dim"), singleLine=True),
                     ],
                 ),
@@ -974,12 +976,12 @@ def _build_social_header_chrome(social_tab, on_tab_change, mut):
     )
     sub_tabs = OreTabBar(
         tabs=[
-            {"key": "people", "label": "", "iconSrc": people_src},
-            {"key": "party", "label": "", "iconSrc": party_src},
+            {"key": "people", "label": "", "iconSrc": people_src, "iconOffsetLeft": 0.5},
+            {"key": "party", "label": "", "iconSrc": party_src, "iconWidth": 10.0, "iconHeight": 9.0},
         ],
         activeKey=social_tab,
         onChange=on_tab_change,
-        showKeyHints=True,
+        showKeyHints=bool(show_key_hints),
         overlayHints=True,
         iconSize=10.0,
         style=pr.Style(width="100%", height=24.0),
@@ -1034,12 +1036,12 @@ def _build_social_people_body(mut):
 
 
 @pr.Component
-def _BouncingInviteWrap(children=None):
+def _BouncingInviteWrap(children=None, visible=True):
     """Official Bedrock 1.26.71 `aa5514` (`invite-item`) 2s-delayed 2100ms infinite subtle bounce."""
     wrap_ref = pr.use_ref(None)
     start_ref = pr.use_ref(time.time())
     last_y_ref = pr.use_ref(0.0)
-    active = are_animations_enabled() and is_runtime_event_ready()
+    active = bool(visible) and are_animations_enabled() and is_runtime_event_ready()
 
     def _on_tick(now):
         ctrl = wrap_ref.current
@@ -1063,17 +1065,17 @@ def _BouncingInviteWrap(children=None):
         fn(_on_tick, active=active)
 
     return pr.Panel(
-        style=pr.Style(flexShrink=0),
+        style=pr.Style(width="100%", alignItems=pr.AlignItems.center, flexShrink=0),
         children=pr.Panel(
             key="invite_bounce_wrap",
             ref=wrap_ref,
-            style=pr.Style(flexShrink=0),
+            style=pr.Style(width="100%", alignItems=pr.AlignItems.center, flexShrink=0),
             children=children,
         ),
     )
 
 
-def _build_social_party_body(mut):
+def _build_social_party_body(mut, drawer_open=True):
     return pr.Panel(
         style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column),
         children=[
@@ -1094,12 +1096,14 @@ def _build_social_party_body(mut):
                                gap=8.0),
                 children=[
                     OreText(content="无可加入派对", variant="row_title", align=pr.TextAlignment.center),
-                    OreImage(textureId="hbui/parties_empty", style=pr.Style(width=130.0, height=45.0, flexShrink=0)),
+                    OreAssetImage(src="hbui/parties_empty", width=130.0, height=45.0, fit="fill", smooth=True, style=pr.Style(flexShrink=0)),
                     _BouncingInviteWrap(
+                        visible=bool(drawer_open),
                         children=OreButton(
                             label="创建队伍",
                             role="secondary",
                             icon="hbui/iconpartyinvitewhite",
+                            iconColor=palette_color("black"),
                             iconSize=12.0,
                             onClick=partial(mut, "_toast", "正在创建派对..."),
                             style=pr.Style(minWidth=71.0, paddingLeft=8.0, paddingRight=8.0),
@@ -1111,9 +1115,9 @@ def _build_social_party_body(mut):
     )
 
 
-def _build_social_drawer_parts(social_tab, on_tab_change, mut):
-    header_search, sub_tabs = _build_social_header_chrome(social_tab, on_tab_change, mut)
-    body = _build_social_party_body(mut) if social_tab == "party" else _build_social_people_body(mut)
+def _build_social_drawer_parts(social_tab, on_tab_change, mut, show_key_hints=True, drawer_open=True):
+    header_search, sub_tabs = _build_social_header_chrome(social_tab, on_tab_change, mut, show_key_hints=show_key_hints)
+    body = _build_social_party_body(mut, drawer_open=drawer_open) if social_tab == "party" else _build_social_people_body(mut)
     return header_search, sub_tabs, body
 
 
@@ -1125,7 +1129,7 @@ def _build_modal_option_row(key_id, label, icon_tid, on_click, show_bottom_line=
     row_items.append(OreText(content=label, variant="row_title", singleLine=True))
     children = [
         pr.Panel(
-            style=pr.Style(width="100%", height="100%", paddingHorizontal=pad_x, paddingTop=0.5,
+            style=pr.Style(width="100%", height="100%", paddingHorizontal=pad_x, paddingTop=1.0,
                            flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=6.0),
             children=row_items,
         ),
@@ -1181,14 +1185,40 @@ def _build_friend_option_group(group_idx, entries, gtag, on_action):
     )
 
 
-def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
+@pr.Component
+def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None):
+    """Isolated overlay host for Social Drawer & Friend Options modal.
+
+    Keeps `social_open` / `social_tab` / `friend_menu` state transitions decoupled from
+    `EditWorldTemplate` so opening/closing the drawer or switching tabs reconciles ONLY
+    the drawer (~90 fibers) instead of all 7 preloaded EditWorld pages (~1,800 fibers).
+    """
+    social_open, set_social_open = pr.use_state(False)
+    social_tab, set_social_tab = pr.use_state("people")
+    friend_menu, set_friend_menu = pr.use_state(None)
+
+    if socialBus is not None:
+        socialBus.current = {
+            "set_open": set_social_open,
+            "set_tab": set_social_tab,
+            "set_friend_menu": set_friend_menu,
+        }
+
+    def _on_friend_action(gtag, action_label):
+        set_friend_menu(None)
+        queue_snackbar("%s: %s" % (action_label, gtag))
+
+    has_modal = (friend_menu is not None) or bool(hasOuterModal)
     hdr_search, sub_tabs, social_body = _build_social_drawer_parts(
-        overlays["social_tab"], ui_cbs["social_tab"], mut,
+        social_tab, set_social_tab, mut,
+        show_key_hints=(not has_modal),
+        drawer_open=bool(social_open),
     )
     out = [
         OreDrawer(
             key="edit_world_social_drawer",
-            open=bool(overlays["social"]), title="搜索人员",
+            open=bool(social_open), title="搜索人员",
+            keepMounted=True,
             width=188.0,
             headerHeight=32.0,
             headerContent=hdr_search,
@@ -1202,15 +1232,14 @@ def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
             companionBarHeight=22.0,
             scrollable=False,
             bodyPadding=0.0,
-            onClose=partial(ui_cbs["social"], False),
+            onClose=partial(set_social_open, False),
             children=social_body,
         ),
     ]
-    friend_target = overlays.get("friend_menu")
-    if friend_target is not None:
-        gtag = friend_target.get("gamertag", "Player")
+    if friend_menu is not None:
+        gtag = friend_menu.get("gamertag", "Player")
         f_groups = [
-            _build_friend_option_group(g_idx, grp, gtag, ui_cbs["friend_action"])
+            _build_friend_option_group(g_idx, grp, gtag, _on_friend_action)
             for g_idx, grp in enumerate(_FRIEND_OPTION_GROUPS)
         ]
         out.append(
@@ -1220,10 +1249,26 @@ def _render_edit_world_overlays(state, overlays, ui_cbs, mut):
                 titleVariant="row_title",
                 width=238.0,
                 bodyPadding=(4.0, 5.0, 6.0),
-                onClose=partial(ui_cbs["friend_menu"], None),
+                onClose=partial(set_friend_menu, None),
                 children=pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, gap=2.0), children=f_groups),
             )
         )
+    return pr.Panel(
+        style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, right=0.0, bottom=0.0, zIndex=300),
+        children=out,
+    )
+
+
+def _render_edit_world_overlays(state, overlays, ui_cbs, mut, social_bus=None):
+    has_outer_modal = bool(overlays.get("thumb")) or bool(overlays.get("del"))
+    out = [
+        _EditWorldSocialHost(
+            key="ew_social_host",
+            socialBus=social_bus,
+            hasOuterModal=has_outer_modal,
+            mut=mut,
+        ),
+    ]
     if overlays["thumb"]:
         cur_uris = [u for u, _lbl in _THUMB_CHOICES]
         cur_idx = cur_uris.index(state["preview"]) if state["preview"] in cur_uris else 1
@@ -1329,13 +1374,26 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     active_tab, set_active_tab = pr.use_state(_TAB_ALIASES.get(initialTab, initialTab or "advanced"))
     tech_pack, set_tech_pack = pr.use_state(None)
     market_route, set_market_route = pr.use_state(None)
-    social_open, set_social_open = pr.use_state(False)
-    social_tab, set_social_tab = pr.use_state("people")
-    friend_menu, set_friend_menu = pr.use_state(None)
     thumb_open, set_thumb_open = pr.use_state(False)
     del_open, set_del_open = pr.use_state(False)
+    social_bus = pr.use_ref({})
     main_shell_ref = pr.use_ref(None)
     vp = use_viewport()
+
+    def _set_social_open(flag):
+        fn = (social_bus.current or {}).get("set_open")
+        if callable(fn):
+            fn(flag)
+
+    def _set_social_tab(tab_name):
+        fn = (social_bus.current or {}).get("set_tab")
+        if callable(fn):
+            fn(tab_name)
+
+    def _set_friend_menu(target):
+        fn = (social_bus.current or {}).get("set_friend_menu")
+        if callable(fn):
+            fn(target)
 
     def _open_marketplace(pack_id):
         callback = options.get("onMarketplace")
@@ -1347,8 +1405,8 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     ui_cbs, _mut = _build_edit_world_callbacks(state, {
         "state": set_state, "toast": queue_snackbar,
         "del": set_del_open,
-        "tech": set_tech_pack, "social": set_social_open, "social_tab": set_social_tab,
-        "friend_menu": set_friend_menu, "thumb": set_thumb_open,
+        "tech": set_tech_pack, "social": _set_social_open, "social_tab": _set_social_tab,
+        "friend_menu": _set_friend_menu, "thumb": set_thumb_open,
         "marketplace": _open_marketplace,
     })
 
@@ -1385,14 +1443,12 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     overlays = _render_edit_world_overlays(
         state,
         {
-            "social": social_open,
-            "social_tab": social_tab,
-            "friend_menu": friend_menu,
             "thumb": thumb_open,
             "del": del_open,
         },
         ui_cbs,
         _mut,
+        social_bus=social_bus,
     )
     subpage_open = (tech_pack is not None) or (market_route is not None)
 
@@ -1418,12 +1474,16 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
                 ref=main_shell_ref,
                 style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, width="100%", height="100%"),
                 children=OreTwoColumnLayout(
-                    header=OreNavigationBar(title="编辑世界", showBack=True, onBack=_handle_back, socialLabel="社交 (2)", onSocialClick=partial(set_social_open, True)),
+                    header=OreNavigationBar(title="编辑世界", showBack=True, onBack=_handle_back, socialLabel="社交 (2)", onSocialClick=partial(_set_social_open, True)),
                     sidebar=OreSideMenu(items=list(_EDIT_WORLD_TABS), activeKey=active_tab, onSelect=_select_tab,
                                         header=preview, subpixelY=remainder, scrollable=True),
-                    content=OrePageCache(activeKey=active_tab, renderPage=_render_page, maxCached=7),
-                    rightScrollable=True,
-                    scrollResetKey=active_tab,
+                    pageCache={
+                        "activeKey": active_tab,
+                        "renderPage": _render_page,
+                        "maxCached": 8,
+                        "preloadKeys": [t["key"] for t in _EDIT_WORLD_TABS],
+                        "scrollBottomGap": 0.0,
+                    },
                     backdropTexture=options.get("backdropTexture", "hbui/background-main"),
                 ),
             ),

@@ -9,9 +9,20 @@ Implements Section 3.8.2 of `docs/STEP7_EXECUTION_PLAN.md`:
     geometry and switch visibility without scheduling a new Flex pass.
 """
 
+from .metrics import is_oracle_mode
 from .pyreact_bridge import get_pyreact
 
 _PR = get_pyreact()
+_EAGER_PRELOAD = [False]
+
+
+def set_page_cache_eager_preload(enabled):
+    """Enable eager mounting of `preloadKeys` (hidden, `visible=False`) for zero-hitch 200FPS viewers."""
+    _EAGER_PRELOAD[0] = bool(enabled)
+
+
+def is_page_cache_eager_preload():
+    return bool(_EAGER_PRELOAD[0])
 
 
 def _sanitize_ascii_id(raw_id):
@@ -27,7 +38,7 @@ def _sanitize_ascii_id(raw_id):
 
 
 @_PR.Component
-def OrePageCache(activeKey, renderPage, maxCached=8, style=None, renderViewport=None):
+def OrePageCache(activeKey, renderPage, maxCached=8, style=None, renderViewport=None, preloadKeys=None):
     """Render `activeKey` and retain up to `maxCached` recently visited pages in LRU cache."""
     safe_active = _sanitize_ascii_id(activeKey)
     lru_ref = _PR.use_ref([])
@@ -38,6 +49,20 @@ def OrePageCache(activeKey, renderPage, maxCached=8, style=None, renderViewport=
         order.remove(safe_active)
     order.append(safe_active)
     limit = max(1, int(maxCached))
+
+    # Optional eager preload (used by Live Viewer for >= 80/200 FPS even on 1st tab clicks):
+    # Pre-mount unvisited tabs hidden (`visible=False`); `use_first_mount_fade_in(..., active=is_current)`
+    # keeps their 500ms veil dormant until the first time the user actually activates them.
+    if renderViewport is not None and preloadKeys and _EAGER_PRELOAD[0] and (not is_oracle_mode()):
+        limit = max(limit, len(preloadKeys))
+        for raw_k in preloadKeys:
+            if len(order) >= limit:
+                break
+            sk = _sanitize_ascii_id(raw_k)
+            if sk not in order:
+                order.insert(0, sk)
+                builders_ref.current[sk] = renderPage(raw_k)
+
     while len(order) > limit:
         evicted = order.pop(0)
         builders_ref.current.pop(evicted, None)

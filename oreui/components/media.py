@@ -251,17 +251,28 @@ def OreIcon(name=None, size=None, small=False, style=None, **options):
 
 @pr.Component
 def OreHighlightIcon(name=None, size=12.0, selected=False, style=None, **options):
-    """SideMenu / Tab icon with zero-relayout official 500ms `steps(8)` one-shot glint."""
+    """SideMenu / Tab icon with zero-relayout official 500ms `steps(8)` one-shot glint.
+
+    Strictly rising-edge triggered (`False -> True` ONLY): deselecting (`True -> False`)
+    immediately hides the glint layer without playing the highlight animation.
+    """
     box_sz = float(int(round(float(size))))
     is_sel = bool(selected)
     glint_ref = pr.use_ref(None)
     last_frame_ref = pr.use_ref(-1)
+    is_sel_ref = pr.use_ref(is_sel)
+    is_sel_ref.current = is_sel
+    prev_sel_ref = pr.use_ref(is_sel)
+    play_gen_ref = pr.use_ref(0)
+    if (not prev_sel_ref.current) and is_sel:
+        play_gen_ref.current += 1
+    prev_sel_ref.current = is_sel
 
     def _apply_glint_frame(frac):
         ctrl = glint_ref.current
         if ctrl is None:
             return
-        if float(frac) >= 1.0 - 1e-6:
+        if (not is_sel_ref.current) or float(frac) >= 1.0 - 1e-6:
             last_frame_ref.current = -1
             if hasattr(ctrl, "SetVisible"):
                 ctrl.SetVisible(False, False)
@@ -281,7 +292,11 @@ def OreHighlightIcon(name=None, size=12.0, selected=False, style=None, **options
                 mark_native_dirty()
 
     glint_active, glint_frac = use_keyframe_timeline(
-        is_sel, ICON_GLINT_DURATION_MS, on_frame=_apply_glint_frame, rerender_on_end=True,
+        play_gen_ref.current,
+        ICON_GLINT_DURATION_MS,
+        enabled=is_sel,
+        on_frame=_apply_glint_frame,
+        rerender_on_end=False,
     )
     show_glint = glint_active and is_sel and are_animations_enabled()
 
