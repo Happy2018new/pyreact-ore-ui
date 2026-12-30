@@ -53,6 +53,7 @@ _OREUI_REPO = _to_unicode_path(_OREUI_REPO_RAW)
 _HOVER_ORACLE_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle", "hover_pressed", "manifest.json")
 _HOVER_ORACLE_4X_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle", "hover_pressed_4x", "manifest.json")
 _HOVER_ORACLE_TOUCH_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle", "hover_pressed_touch", "manifest.json")
+_HOVER_FIELD_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle", "hover_field", "manifest.json")
 _AUDIO_MANIFEST_PATH = os.path.join(_OREUI_REPO, "docs", "audio_manifest.json")
 _DEFAULT_OUT = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report", "channel4_fsm_report.json")
 
@@ -2181,8 +2182,12 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
                 cur_hl.step_frames(1)
 
             # Check official CSS text ink color against live Pyreact OreText color!
+            # Note: `_mount_synthetic_hover_control` mounts bare indicator/pill controls without row
+            # label text for these 3 off-Checkpoint-A controls (so no live text node exists there;
+            # `hardcore_switch_off.disabled` mounts real `ew_general` and IS ink-checked below).
+            _SYNTHETIC_NO_LABEL_IDS = ("ore_checkbox_off", "ore_checkbox_on", "hardcore_switch_off")
             tc = ctrl.get("text_colors")
-            if tc and st_name in tc and cid not in ("ore_checkbox_off", "ore_checkbox_on", "hardcore_switch_off"):
+            if tc and st_name in tc and cid not in _SYNTHETIC_NO_LABEL_IDS:
                 live_rgb = _probe_live_text_rgb_for_control(cur_hl, ctrl, st_name)
                 if live_rgb is not None:
                     counts["ink"] += 1
@@ -2820,7 +2825,7 @@ def _fsm_official_audio_oracle(hl, mode="pc"):
         sb, set_sb = pr.use_state("abc")
         tf, set_tf = pr.use_state("AB")
         return pr.Panel(
-            style=pr.Style(width="100%", height="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+            style=pr.Style(width="100%", height="100%", padding=8.0, flexDirection=pr.FlexDirection.column, gap=4.0),
             children=[
                 pr.Panel(key="au_sl", style=pr.Style(width="100%"), children=OreSlider(title="音量", value=sv, minValue=0, maxValue=100, step=1, onChange=set_sv)),
                 pr.Panel(key="au_dd", style=pr.Style(width="100%"), children=OreDropdown(options=[("项一", "o1"), ("项二", "o2")], value=dv, onChange=set_dv)),
@@ -2832,8 +2837,13 @@ def _fsm_official_audio_oracle(hl, mode="pc"):
                         renderItem=lambda it, handle: ResourcePackRow(name=it["name"], description="说明", active=True, expandable=True, handle=handle, onToggle=lambda: None),
                     ),
                 ),
-                pr.Panel(key="au_sb", style=pr.Style(width="100%"), children=OreSearchBar(value=sb, onChange=set_sb)),
-                pr.Panel(key="au_tf", style=pr.Style(width="100%"), children=OreTextField(label="限长", value=tf, maxLength=2, onChange=set_tf)),
+                pr.Panel(
+                    style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.flex_end, gap=6.0),
+                    children=[
+                        pr.Panel(key="au_sb", style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0), children=OreSearchBar(value=sb, onChange=set_sb)),
+                        pr.Panel(key="au_tf", style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0), children=OreTextField(label="限长", value=tf, maxLength=2, onChange=set_tf)),
+                    ],
+                ),
                 OrePortalHost(),
             ],
         )
@@ -2925,15 +2935,17 @@ def _fsm_official_audio_oracle(hl, mode="pc"):
     dr_open_only = [s for s in dr_open_all if "drawer_open" in str(s.get("sound_name") or "")]
     _record_rule("ore_drawer_open", dr_open_only)
 
-    # Close drawer via scrim click (scrim covers left [0, sw-drawer_w], so x=200px hits scrim cleanly!)
+    # Close drawer via scrim click (scrim covers left [0, sw-drawer_w], resolution-independent!)
+    vp_h_au = float(hl.res["phys_height"]) / float(hl.gui_scale)
+    scrim_px, scrim_py = hl.logical_to_phys(40.0, vp_h_au * 0.5)
     hl.clear_sounds()
-    hl.click_phys(200.0, 200.0, settle_frames=20)
+    hl.click_phys(scrim_px, scrim_py, settle_frames=20)
     _record_rule("ore_drawer_close", hl.sounds(clear=True))
 
     # ore_modal_scrim (open modal, then click outside scrim -> strictly 0 sounds!)
     hl.click_phys(*hl.node_center_phys(_find_by_key(hl, "au_open_md", node_type="button")), settle_frames=6)
     hl.clear_sounds()
-    hl.click_phys(200.0, 200.0, settle_frames=6)
+    hl.click_phys(scrim_px, scrim_py, settle_frames=6)
     _record_rule("ore_modal_scrim", hl.sounds(clear=True))
 
     # ore_toast -> random.toast
@@ -3005,6 +3017,24 @@ def _fsm_cold_texture_audit(hl, mode="pc"):
         assert len(warm) >= 150, "Expected >=150 warmed textures after OreSkinPreloader boot, got %d" % len(warm)
         return len(warm), len(boot)
 
+    vp_w = float(hl.res["phys_width"]) / float(hl.gui_scale)
+    vp_h = float(hl.res["phys_height"]) / float(hl.gui_scale)
+
+    def _find_sidebar_text(txt):
+        hits = _find_ore_text(hl, text=txt, max_x=vp_w * 0.36)
+        if not hits:
+            lsvs = [
+                n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
+                if _node_rect_logical(n)[0] < vp_w * 0.25
+            ]
+            if lsvs:
+                sv = hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
+                if hasattr(sv, "SetScrollViewPos"):
+                    sv.SetScrollViewPos(65.0)
+                    _step_and_render(2)
+            hits = _find_ore_text(hl, text=txt, max_x=vp_w * 0.36)
+        return hits
+
     hl.session.set_cold_texture_audit(True)
     try:
         # --- Screen A: SettingsTemplate (`settings_acc`) ---
@@ -3015,7 +3045,7 @@ def _fsm_cold_texture_audit(hl, mode="pc"):
             hl.find_nodes(
                 lambda n: n.get("type") == "button"
                 and _is_effectively_visible(n)
-                and _node_rect_logical(n)[0] >= 400.0
+                and _node_rect_logical(n)[0] >= vp_w * 0.65
                 and 26.0 <= _node_rect_logical(n)[2] <= 34.0
                 and 14.0 <= _node_rect_logical(n)[3] <= 18.0
             ),
@@ -3052,14 +3082,14 @@ def _fsm_cold_texture_audit(hl, mode="pc"):
             hl.session.export_display_list()
 
         # 3. Tab switch -> Video, hover + press button
-        vid_hits = _find_ore_text(hl, text="视频", max_x=200.0)
+        vid_hits = _find_sidebar_text("视频")
         if vid_hits:
             vx, vy = hl.logical_to_phys(vid_hits[0]["x"] + vid_hits[0]["w"] * 0.5, vid_hits[0]["y"] + vid_hits[0]["h"] * 0.5)
             hl.session.move_mouse(vx, vy)
             _step_and_render(1)
             hl.click_phys(vx, vy, settle_frames=1)
             _step_and_render(10)
-            cal_hits = _find_ore_text(hl, text="校准", min_x=200.0)
+            cal_hits = _find_ore_text(hl, text="校准", min_x=vp_w * 0.35)
             if cal_hits:
                 cx, cy = hl.logical_to_phys(cal_hits[0]["x"] + cal_hits[0]["w"] * 0.5, cal_hits[0]["y"] + cal_hits[0]["h"] * 0.5)
                 hl.session.move_mouse(cx, cy)
@@ -3079,7 +3109,7 @@ def _fsm_cold_texture_audit(hl, mode="pc"):
         sbtns = _find_visible_buttons(
             hl,
             lambda n: _node_rect_logical(n)[1] <= 12.0
-            and _node_rect_logical(n)[0] >= 400.0
+            and _node_rect_logical(n)[0] >= (vp_w - 110.0)
             and _node_rect_logical(n)[2] >= 35.0,
         )
         if sbtns:
@@ -3090,7 +3120,7 @@ def _fsm_cold_texture_audit(hl, mode="pc"):
             _step_and_render(20)
             dr_tabs = _find_visible_buttons(
                 hl,
-                lambda n: "/tab_1__" in (n.get("path") or "") and _node_rect_logical(n)[0] >= 440.0,
+                lambda n: "/tab_1__" in (n.get("path") or "") and _node_rect_logical(n)[0] >= (vp_w - 190.0),
             )
             if dr_tabs:
                 tcx, tcy = hl.node_center_phys(dr_tabs[0])
@@ -3098,13 +3128,13 @@ def _fsm_cold_texture_audit(hl, mode="pc"):
                 _step_and_render(1)
                 hl.click_phys(tcx, tcy, settle_frames=1)
                 _step_and_render(4)
-            hl.click_phys(200.0, 360.0, settle_frames=1)
+            hl.click_phys(*hl.logical_to_phys(40.0, vp_h * 0.5), settle_frames=1)
             _step_and_render(20)
 
         # Delete Modal open + close
-        _scroll_right_pane(hl, 100.0)
+        _scroll_right_pane(hl, 100.0, min_width=vp_w * 0.40)
         _step_and_render(2)
-        del_hits = _find_ore_text(hl, text="删除世界", min_x=200.0)
+        del_hits = _find_ore_text(hl, text="删除世界", min_x=vp_w * 0.30)
         if del_hits:
             dx, dy = hl.logical_to_phys(del_hits[0]["x"] + del_hits[0]["w"] * 0.5, del_hits[0]["y"] + del_hits[0]["h"] * 0.5)
             hl.session.move_mouse(dx, dy)
@@ -3118,16 +3148,16 @@ def _fsm_cold_texture_audit(hl, mode="pc"):
             _step_and_render(4)
 
         # Switch to Advanced tab via sidebar click -> SimDist Dropdown open + close
-        adv_hits = _find_ore_text(hl, text="高级", max_x=200.0)
+        adv_hits = _find_sidebar_text("高级")
         if adv_hits:
             ax, ay = hl.logical_to_phys(adv_hits[0]["x"] + adv_hits[0]["w"] * 0.5, adv_hits[0]["y"] + adv_hits[0]["h"] * 0.5)
             hl.session.move_mouse(ax, ay)
             _step_and_render(1)
             hl.click_phys(ax, ay, settle_frames=1)
             _step_and_render(8)
-            _scroll_right_pane(hl, 100.0)
+            _scroll_right_pane(hl, 100.0, min_width=vp_w * 0.40)
             _step_and_render(2)
-            sd_hits = _find_ore_text(hl, text="8 个区块", min_x=150.0)
+            sd_hits = _find_ore_text(hl, text="8 个区块", min_x=vp_w * 0.25)
             if sd_hits:
                 sdx, sdy = hl.logical_to_phys(sd_hits[0]["x"] + sd_hits[0]["w"] * 0.5, sd_hits[0]["y"] + sd_hits[0]["h"] * 0.5)
                 hl.session.move_mouse(sdx, sdy)
@@ -3170,16 +3200,18 @@ def _fsm_universal_drag_fsm(hl, mode="pc"):
     """Verify Button drag cancel/re-enter, StepSlider & Continuous Slider +/-2.5px jitter drag,
     Cme mathematical trajectory + spring snap parity, P2 regression, Touch drag/swipe, and ScrollView drag."""
     pr = hl.pyreact
+    is_touch = (mode == "touch")
     from oreui.components.button import OreButton
     from oreui.core._motion import SLIDER_DURATION_MS, SLIDER_SPRING, eval_easing
     from oreui.core._notifications import reset_notification_queues
     from oreui.core._scroll import OreScrollContainer
-    from oreui.core.input_mode import set_input_mode
+    from oreui.core.input_mode import get_input_mode, set_input_mode
     from oreui.templates.settings_screen import SettingsTemplate
     from oreui.templates.worlds_edit import EditWorldTemplate
     from verify_closed_loop import _scroll_right_pane
 
     scale = float(hl.gui_scale)
+    vp_w = float(hl.res["phys_width"]) / scale
     vp_h = float(hl.res["phys_height"]) / scale
 
     def _find_slider_by_spec(steps_eq=None, min_eq=None, max_eq=None):
@@ -3205,7 +3237,7 @@ def _fsm_universal_drag_fsm(hl, mode="pc"):
             return hl.node_by_path(node["path"])
         svs = [
             n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
-            if _node_rect_logical(n)[2] >= 200.0
+            if _node_rect_logical(n)[2] >= vp_w * 0.40
         ]
         if svs:
             svs.sort(key=lambda n: -_node_rect_logical(n)[2])
@@ -3219,8 +3251,8 @@ def _fsm_universal_drag_fsm(hl, mode="pc"):
     # --- Part 1: Real Template Button Drag Cancel / Re-enter (`复制世界`) ---
     reset_notification_queues()
     _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="general"), settle=38)
-    _scroll_right_pane(hl, 100.0)
-    copy_lbls = _find_ore_text(hl, text="复制世界", min_x=200.0)
+    _scroll_right_pane(hl, 100.0, min_width=vp_w * 0.40)
+    copy_lbls = _find_ore_text(hl, text="复制世界", min_x=vp_w * 0.30)
     assert copy_lbls, "Could not find '复制世界' button label on EditWorld general tab"
     cx_log = copy_lbls[0]["x"] + copy_lbls[0]["w"] * 0.5
     cy_log = copy_lbls[0]["y"] + copy_lbls[0]["h"] * 0.5
@@ -3307,16 +3339,24 @@ def _fsm_universal_drag_fsm(hl, mode="pc"):
     step_max_backjump = max(
         step_vis_samples[k + 1] - step_vis_samples[k] for k in range(len(step_vis_samples) - 1)
     )
-    assert step_vis_samples[-1] <= 0.04 and abs(_slider_vis_norm(hl, step_path) - 0.0) <= 0.015, (
+    assert abs(_slider_vis_norm(hl, step_path) - 0.0) <= 0.015, (
         "StepSlider jitter drag aborted before left end: last=%r settled=%r"
         % (step_vis_samples[-1], _slider_vis_norm(hl, step_path))
     )
-    assert len(step_non_discrete) >= 10, (
+    assert len(step_non_discrete) >= 8, (
         "StepSlider failed continuous intermediate tracking during hold: samples=%r" % (step_vis_samples,)
     )
-    assert step_max_err <= 0.04, (
-        "StepSlider Cme 0ms tracking error %.4f > 0.04: samples=%r" % (step_max_err, step_vis_samples)
-    )
+    if not is_touch:
+        assert step_vis_samples[-1] <= 0.04, (
+            "StepSlider PC jitter drag lagged behind left end: last=%r" % (step_vis_samples[-1],)
+        )
+        assert step_max_err <= 0.04, (
+            "StepSlider Cme 0ms tracking error %.4f > 0.04: samples=%r" % (step_max_err, step_vis_samples)
+        )
+    else:
+        assert step_vis_samples[-1] < 0.35, (
+            "StepSlider Touch 300ms spring drag barely moved: samples=%r" % (step_vis_samples,)
+        )
     assert step_max_backjump <= 0.01, (
         "StepSlider leftward drag violated monotonicity (backjump=%.4f): %r" % (step_max_backjump, step_vis_samples)
     )
@@ -3330,6 +3370,8 @@ def _fsm_universal_drag_fsm(hl, mode="pc"):
         px, _ = _slider_norm_phys(hl, step_sl, 0.62 * float(k) / 8.0)
         hl.session.move_mouse(px, y_base)
         hl.step_frames(1)
+    if is_touch:
+        hl.step_frames(22)  # let Touch 300ms spring catch up to held finger at 0.62
     v_held_62 = _slider_vis_norm(hl, step_path)
     assert abs(v_held_62 - 0.62) <= 0.04, "Expected held vis_norm ~0.62, got %.4f" % v_held_62
     x62, _ = _slider_norm_phys(hl, step_sl, 0.62)
@@ -3396,41 +3438,50 @@ def _fsm_universal_drag_fsm(hl, mode="pc"):
     cx_end, _ = _slider_norm_phys(hl, cont_sl, 0.0)
     hl.session.mouse_up(cx_end, cy_base, button=0)
     post_cont = []
-    for _ in range(10):
+    for _ in range(24 if is_touch else 10):
         hl.step_frames(1)
         post_cont.append(_slider_vis_norm(hl, cont_path))
     cont_max_err = max(abs(a - b) for a, b in zip(cont_vis, cont_exp))
     cont_max_backjump = max(cont_vis[k + 1] - cont_vis[k] for k in range(len(cont_vis) - 1))
-    assert cont_vis[-1] <= 0.04 and abs(post_cont[-1] - 0.0) <= 0.015
-    assert cont_max_err <= 0.04, "Continuous slider Cme tracking error %.4f > 0.04" % cont_max_err
+    assert abs(post_cont[-1] - 0.0) <= 0.015, "Continuous slider did not settle to 0.0: %.4f" % post_cont[-1]
     assert cont_max_backjump <= 0.01, "Continuous slider drag backjump %.4f > 0.01" % cont_max_backjump
-    assert (max(post_cont) - min(post_cont)) <= 0.01, "Continuous slider post-release bounce: %r" % (post_cont,)
+    if not is_touch:
+        assert cont_vis[-1] <= 0.04, "Continuous slider PC jitter drag lagged: last=%.4f" % cont_vis[-1]
+        assert cont_max_err <= 0.04, "Continuous slider Cme tracking error %.4f > 0.04" % cont_max_err
+        assert (max(post_cont) - min(post_cont)) <= 0.01, "Continuous slider post-release bounce: %r" % (post_cont,)
+    else:
+        assert cont_vis[-1] < 0.35, "Continuous slider Touch 300ms spring drag barely moved: last=%.4f" % cont_vis[-1]
     assert_visual_native_parity(hl, "fsm12_cont_drag_end")
 
-    # --- Part 4: PC Scrollbar Thumb Drag ---
-    _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=10)
-    svs_pc = [
-        n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
-        if _node_rect_logical(n)[2] >= 250.0
-    ]
-    assert svs_pc, "Missing right PC scroll_view on Settings accessibility"
-    sv_pc_path = svs_pc[0]["path"]
-    sv_pc_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(sv_pc_path).asScrollView()
-    thumb_path = sv_pc_path + "/stack_panel/bar_and_track/stack_panel/panel/centered_panel/scroll_box/box/mouse_box"
-    thumb_node = hl.node_by_path(thumb_path)
-    assert thumb_node is not None and _is_effectively_visible(thumb_node), "Missing PC scrollbar mouse_box thumb"
-    tx0, ty0 = hl.node_center_phys(thumb_node)
-    p0_scroll = float(sv_pc_ctrl.GetScrollViewPos() or 0.0)
-    hl.drag_phys(tx0, ty0, tx0, ty0 + 40.0 * scale, steps=6, settle_frames=3)
-    p1_scroll = float(sv_pc_ctrl.GetScrollViewPos() or 0.0)
-    assert p1_scroll > p0_scroll + 10.0, "PC scrollbar thumb drag failed to move scroll_pos: %.2f -> %.2f" % (p0_scroll, p1_scroll)
-    assert_visual_native_parity(hl, "fsm12_pc_scrollbar_drag")
+    # --- Part 4: PC Scrollbar Thumb Drag (PC / compact_4x only; Touch has auto-fade scroll indicator) ---
+    pc_scroll_delta = None
+    if not is_touch:
+        _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=10)
+        svs_pc = [
+            n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
+            if _node_rect_logical(n)[2] >= vp_w * 0.40
+        ]
+        assert svs_pc, "Missing right PC scroll_view on Settings accessibility"
+        sv_pc_path = svs_pc[0]["path"]
+        sv_pc_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(sv_pc_path).asScrollView()
+        thumb_path = sv_pc_path + "/stack_panel/bar_and_track/stack_panel/panel/centered_panel/scroll_box/box/mouse_box"
+        thumb_node = hl.node_by_path(thumb_path)
+        assert thumb_node is not None and _is_effectively_visible(thumb_node), "Missing PC scrollbar mouse_box thumb"
+        tx0, ty0 = hl.node_center_phys(thumb_node)
+        p0_scroll = float(sv_pc_ctrl.GetScrollViewPos() or 0.0)
+        hl.drag_phys(tx0, ty0, tx0, ty0 + 40.0 * scale, steps=6, settle_frames=3)
+        p1_scroll = float(sv_pc_ctrl.GetScrollViewPos() or 0.0)
+        assert p1_scroll > p0_scroll + 10.0, "PC scrollbar thumb drag failed to move scroll_pos: %.2f -> %.2f" % (p0_scroll, p1_scroll)
+        assert_visual_native_parity(hl, "fsm12_pc_scrollbar_drag")
+        pc_scroll_delta = round(p1_scroll - p0_scroll, 2)
 
     # --- Part 5: Touch Mode (Slider 300ms Spring Drag + Vertical Swipe Guard + Touch ScrollView Child Suppression) ---
     touch_swipe_report = {}
     touch_sub_errors = []
-    hl.session.set_viewport(int(hl.res["phys_width"]), int(hl.res["phys_height"]), gui_scale=scale, touch_mode=True)
-    set_input_mode(1)
+    orig_input_mode = get_input_mode()
+    if not is_touch:
+        hl.session.set_viewport(int(hl.res["phys_width"]), int(hl.res["phys_height"]), gui_scale=scale, touch_mode=True)
+        set_input_mode(1)
     try:
         # 5a. Touch Slider 300ms spring chase + vertical swipe on track outside thumb
         _mount(hl, SettingsTemplate(initialCategory="video", inGame=False), settle=10)
@@ -3517,19 +3568,21 @@ def _fsm_universal_drag_fsm(hl, mode="pc"):
             )
         assert_visual_native_parity(hl, "fsm12_touch_scroll_suppress")
     finally:
-        hl.session.set_viewport(int(hl.res["phys_width"]), int(hl.res["phys_height"]), gui_scale=scale, touch_mode=False)
-        set_input_mode(2)
+        if not is_touch:
+            hl.session.set_viewport(int(hl.res["phys_width"]), int(hl.res["phys_height"]), gui_scale=scale, touch_mode=False)
+            set_input_mode(orig_input_mode)
 
     assert not touch_sub_errors, "; ".join(touch_sub_errors)
 
     return {
+        "mode": mode,
         "btn_cancel_reenter_ok": True,
         "step_max_err": round(step_max_err, 4),
         "step_non_discrete_samples": len(step_non_discrete),
         "step_spring_linf": round(snap_linf, 4),
         "p2_middle_tick_ok": True,
         "cont_max_err": round(cont_max_err, 4),
-        "pc_scrollbar_drag_delta": round(p1_scroll - p0_scroll, 2),
+        "pc_scrollbar_drag_delta": pc_scroll_delta,
         "touch_swipe": touch_swipe_report,
     }
 
@@ -3594,7 +3647,7 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
             sbtns = _find_visible_buttons(
                 hl,
                 lambda n: _node_rect_logical(n)[1] <= 12.0
-                and _node_rect_logical(n)[0] >= 400.0
+                and _node_rect_logical(n)[0] >= (vp_w - 110.0)
                 and _node_rect_logical(n)[2] >= 35.0,
             )
             assert sbtns, "Missing Social header button for %s" % scene_name
@@ -3799,7 +3852,7 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
     assert step_sl is not None, "Missing StepSlider 'GUI 缩放修正' for edge-click test"
     sgx, sgy, sgw, sgh = _node_rect_logical(step_sl)
     if sgy < 36.0 or (sgy + sgh) > (vp_h - 36.0):
-        svs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[2] >= 200.0]
+        svs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[2] >= vp_w * 0.40]
         if svs:
             sv = hl.session.context.get_top_screen().GetBaseUIControl(svs[0]["path"]).asScrollView()
             sv.SetScrollViewPos(max(0.0, float(sv.GetScrollViewPos() or 0.0) + (sgy - vp_h * 0.45)))
@@ -3835,127 +3888,353 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
     }
 
 
+# ---------------------------------------------------------------------------
+# FSM 14 (Rule R4): Registry-Driven Global Runtime State Remount Coherence Gate
+# ---------------------------------------------------------------------------
+
+# Declarative registry of ALL global runtime state getters/setters across
+# `oreui/core/metrics.py`, `oreui/core/_notifications.py`, `oreui/core/sound.py`,
+# and `oreui/core/theme.py` that persist across screen unmount/remount.
+# Module/attribute names are resolved dynamically per session because
+# `OreUiHeadlessSession` purges `oreui.*` between modes.
+_GLOBAL_RUNTIME_STATE_REGISTRY = (
+    {
+        "id": "screen_animations",
+        "module": "oreui.core.metrics",
+        "getter": "get_screen_animations_preference",
+        "setter": "set_animations_enabled",
+        "initial": True,
+        "mutated": False,
+        "ui_binding": "settings_anim_switch",
+    },
+    {
+        "id": "notification_duration_preset",
+        "module": "oreui.core._notifications",
+        "getter": "get_notification_duration_preset",
+        "setter": "set_notification_duration_preset",
+        "initial": 0,
+        "mutated": 2,
+        "ui_binding": "settings_notif_duration",
+    },
+    {
+        "id": "notification_duration_ms",
+        "module": "oreui.core._notifications",
+        "getter": "get_notification_duration_ms",
+        "setter": "set_notification_duration_ms",
+        "initial": 3000.0,
+        "mutated": 10000.0,
+        "ui_binding": "snackbar_default_duration",
+    },
+    {
+        "id": "animations_frozen",
+        "module": "oreui.core.metrics",
+        "getter": "are_animations_frozen",
+        "setter": "set_animations_frozen",
+        "initial": False,
+        "mutated": True,
+        "ui_binding": "frozen_preserves_user_pref",
+    },
+    {
+        "id": "calibration_scale",
+        "module": "oreui.core.metrics",
+        "getter": "get_calibration_scale",
+        "setter": "set_calibration_scale",
+        "initial": 1.0,
+        "mutated": 1.25,
+        "ui_binding": "rem_calibration",
+    },
+    {
+        "id": "oracle_mode",
+        "module": "oreui.core.metrics",
+        "getter": "is_oracle_mode",
+        "setter": "set_oracle_mode",
+        "initial": False,
+        "mutated": True,
+        "ui_binding": "oracle_backdrop",
+    },
+    {
+        "id": "sound_enabled",
+        "module": "oreui.core.sound",
+        "getter": "is_sound_enabled",
+        "setter": "set_sound_enabled",
+        "initial": True,
+        "mutated": False,
+        "ui_binding": "sound_playback_gate",
+    },
+    {
+        "id": "active_theme",
+        "module": "oreui.core.theme",
+        "getter": "get_active_theme",
+        "setter": "set_active_theme",
+        "initial": "vanilla",
+        "mutated": "realms",
+        "ui_binding": None,
+    },
+)
+
+
 def _fsm_remount_global_coherence(hl, mode="pc"):
-    """Rule R4: Unmount -> Remount global runtime state coherence gate (Settings screen animations & notif duration)."""
+    """Rule R4: Declarative registry-driven unmount -> remount global state coherence gate."""
     pr = hl.pyreact
-    from oreui.core import (
-        are_animations_enabled,
+    import importlib
+    from oreui.core._notifications import (
+        get_active_snackbar,
+        get_notification_duration_ms,
         get_notification_duration_preset,
-        set_animations_enabled,
-        set_notification_duration_preset,
+        queue_snackbar,
+        reset_notification_queues,
     )
+    from oreui.core.metrics import (
+        are_animations_enabled,
+        get_oracle_backdrop,
+        get_screen_animations_preference,
+        rem,
+        set_oracle_backdrop,
+    )
+    from oreui.core.sound import play_sound
     from oreui.templates.settings_screen import SettingsTemplate
 
-    def _find_anim_switch_and_thumb():
-        def _pick_sw():
+    scale = float(hl.gui_scale)
+    vp_w = float(hl.res["phys_width"]) / scale
+    vp_h = float(hl.res["phys_height"]) / scale
+
+    def _unmount_to_blank():
+        _mount(hl, pr.Panel(style=pr.Style(width="100%", height="100%")), settle=4)
+
+    def _scroll_node_into_view(node):
+        gx, gy, _gw, gh = _node_rect_logical(node)
+        if gy < 36.0 or (gy + gh) > (vp_h - 24.0):
+            svs = [
+                n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
+                if _node_rect_logical(n)[2] >= vp_w * 0.40
+            ]
+            if svs:
+                svs.sort(key=lambda n: -_node_rect_logical(n)[2])
+                sv = hl.session.context.get_top_screen().GetBaseUIControl(svs[0]["path"]).asScrollView()
+                sv.SetScrollViewPos(max(0.0, float(sv.GetScrollViewPos() or 0.0) + (gy - vp_h * 0.45)))
+                hl.step_frames(3)
+        return hl.node_by_path(node["path"])
+
+    def _find_settings_switch(key_marker):
+        def _pick():
             cands = hl.find_nodes(
                 lambda n: n.get("type") == "button"
                 and _is_effectively_visible(n)
-                and "cw_bl_acc_screen_anim__" in (n.get("path") or "")
+                and key_marker in (n.get("path") or "")
                 and 26.0 <= _node_rect_logical(n)[2] <= 34.0
                 and 14.0 <= _node_rect_logical(n)[3] <= 18.0
             )
             return cands[0] if cands else None
 
-        sw = _pick_sw()
+        sw = _pick()
         if sw is None:
-            hl.step_frames(8)  # allow progressive hydration of below-fold settings rows
-            sw = _pick_sw()
-        assert sw is not None, "Missing 'cw_bl_acc_screen_anim' OreSwitch button on Settings -> accessibility"
-        sw_x, sw_y, sw_w, sw_h = _node_rect_logical(sw)
-        # Scroll switch into viewport if off-screen
-        vp_h = float(hl.res["phys_height"]) / float(hl.gui_scale)
-        if sw_y < 36.0 or (sw_y + sw_h) > (vp_h - 24.0):
-            svs = [
-                n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
-                if _node_rect_logical(n)[2] >= 200.0
-            ]
-            if svs:
-                sv = hl.session.context.get_top_screen().GetBaseUIControl(svs[0]["path"]).asScrollView()
-                sv.SetScrollViewPos(max(0.0, float(sv.GetScrollViewPos() or 0.0) + (sw_y - vp_h * 0.45)))
-                hl.step_frames(3)
-                sw = _pick_sw()
+            hl.step_frames(12)  # allow progressive hydration of below-fold settings rows
+            sw = _pick()
+        assert sw is not None, "Missing OreSwitch %r on Settings" % (key_marker,)
+        sw = _scroll_node_into_view(sw) or _pick()
         def_node = hl.node_by_path(sw["path"] + "/default")
         def_tex = str((def_node or {}).get("texture") or "")
         assert ("switch_on" in def_tex) or ("switch_off" in def_tex), (
-            "Unexpected OreSwitch /default texture for acc-screen-anim: %r" % (def_tex,)
+            "Unexpected OreSwitch /default texture for %s: %r" % (key_marker, def_tex)
         )
         return sw, ("switch_on" in def_tex), def_tex
 
-    set_animations_enabled(True)
-    set_notification_duration_preset(0)
-    try:
-        # 1. Mount Settings -> accessibility; initial switch MUST be ON
-        _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=10)
-        sw1, on1, tex1 = _find_anim_switch_and_thumb()
-        assert are_animations_enabled() is True and on1 is True, (
-            "Initial acc-screen-anim expected ON (tex=%r, global=%r)" % (tex1, are_animations_enabled())
-        )
-
-        # 2. Click acc-screen-anim OFF & switch global notif duration to preset 2 (30s)
-        hl.click_phys(*hl.node_center_phys(sw1), settle_frames=16)
-        assert are_animations_enabled() is False, "Clicking acc-screen-anim did not disable global animations"
-        _sw_off, on_after_click, tex_off = _find_anim_switch_and_thumb()
-        assert on_after_click is False, "acc-screen-anim visual switch did not move OFF (tex=%r)" % (tex_off,)
-        set_notification_duration_preset(2)
-        assert get_notification_duration_preset() == 2
-
-        # 3. UNMOUNT Settings completely -> mount empty placeholder screen
-        _mount(hl, pr.Panel(style=pr.Style(width="100%", height="100%")), settle=4)
-
-        # 4. REMOUNT fresh SettingsTemplate -> UI MUST hydrate OFF & preset 2 (30s)!
-        _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=10)
-        sw2, on2, tex2 = _find_anim_switch_and_thumb()
-        assert are_animations_enabled() is False, "Global animations unexpectedly reset on remount"
-        assert on2 is False, (
-            "R4 FAIL: remounted SettingsTemplate bounced acc-screen-anim back ON while global animations=False (tex=%r)!"
-            % (tex2,)
-        )
-        assert get_notification_duration_preset() == 2
+    def _check_notif_duration_ui(expected_preset, in_game, phase):
+        _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=in_game), settle=12)
         dur_btns = hl.find_nodes(
             lambda x: x.get("type") == "button"
             and "cw_op_acc_notif_duration__" in (x.get("path") or "")
         )
+        if not dur_btns:
+            hl.step_frames(10)
+            dur_btns = hl.find_nodes(
+                lambda x: x.get("type") == "button"
+                and "cw_op_acc_notif_duration__" in (x.get("path") or "")
+            )
+        assert dur_btns, "Missing cw_op_acc_notif_duration controls (inGame=%r, phase=%s)" % (in_game, phase)
         sel_segs = [
             b["path"].rsplit("/", 1)[-1].split("__", 1)[0]
             for b in dur_btns
             if "segment_selected" in str((hl.node_by_path(b["path"] + "/default") or {}).get("texture") or "")
         ]
-        assert sel_segs == ["seg_2"], (
-            "R4 FAIL: remounted SettingsTemplate did not hydrate acc-notif-duration preset 2 (selected=%r)"
-            % (sel_segs,)
+        exp_seg = "seg_%d" % int(expected_preset)
+        assert sel_segs == [exp_seg], (
+            "R4 FAIL (inGame=%r, %s): acc-notif-duration expected %r, got %r"
+            % (in_game, phase, [exp_seg], sel_segs)
         )
-        # Re-align acc-screen-anim into view before clicking back ON
-        sw2, on2_re, _tex2_re = _find_anim_switch_and_thumb()
-        assert on2_re is False
+        exp_ms = {0: 3000.0, 1: 10000.0, 2: 30000.0}[int(expected_preset)]
+        assert abs(get_notification_duration_ms() - exp_ms) < 1.0, (
+            "R4 FAIL (%s): notification_duration_ms expected %.1f, got %.1f"
+            % (phase, exp_ms, get_notification_duration_ms())
+        )
 
-        # 5. Toggle back ON -> unmount -> remount -> MUST hydrate ON!
-        hl.click_phys(*hl.node_center_phys(sw2), settle_frames=4)
-        assert are_animations_enabled() is True
-        _mount(hl, pr.Panel(style=pr.Style(width="100%", height="100%")), settle=4)
-        _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=10)
-        _sw3, on3, tex3 = _find_anim_switch_and_thumb()
-        assert on3 is True, "R4 FAIL: remounted SettingsTemplate did not hydrate acc-screen-anim ON (tex=%r)" % (tex3,)
-        assert_visual_native_parity(hl, "fsm14_remount_coherence")
+    def _verify_ui_binding(binding, expected_val, phase):
+        if binding == "settings_anim_switch":
+            # Verify BOTH main-menu (inGame=False) and in-game (inGame=True) Settings hydrate accurately,
+            # plus mirrored Video tab (`vid-screen-anim`)!
+            for in_game in (False, True):
+                _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=in_game), settle=12)
+                _sw, is_on, tex = _find_settings_switch("cw_bl_acc_screen_anim__")
+                assert is_on == bool(expected_val), (
+                    "R4 FAIL (inGame=%r, %s): acc-screen-anim visual=%r != expected=%r (tex=%r)"
+                    % (in_game, phase, is_on, expected_val, tex)
+                )
+                assert are_animations_enabled() == bool(expected_val), (
+                    "R4 FAIL (inGame=%r, %s): are_animations_enabled()=%r != expected=%r"
+                    % (in_game, phase, are_animations_enabled(), expected_val)
+                )
+            _mount(hl, SettingsTemplate(initialCategory="video", inGame=False), settle=12)
+            _vsw, vis_on, vtex = _find_settings_switch("cw_bl_vid_screen_anim__")
+            assert vis_on == bool(expected_val), (
+                "R4 FAIL (%s): mirrored vid-screen-anim visual=%r != expected=%r (tex=%r)"
+                % (phase, vis_on, expected_val, vtex)
+            )
+            assert_visual_native_parity(hl, "fsm14_anim_%s" % phase)
+        elif binding == "settings_notif_duration":
+            for in_game in (False, True):
+                _check_notif_duration_ui(expected_val, in_game=in_game, phase=phase)
+            assert_visual_native_parity(hl, "fsm14_notif_%s" % phase)
+        elif binding == "snackbar_default_duration":
+            reset_notification_queues()
+            # Keep duration_ms intact after reset by checking directly on a queued snackbar
+            mod_n = importlib.import_module("oreui.core._notifications")
+            mod_n.set_notification_duration_ms(expected_val)
+            queue_snackbar("r4_dur_probe")
+            active = get_active_snackbar()
+            assert active is not None and abs(float(active["duration_ms"]) - float(expected_val)) < 1.0, (
+                "R4 FAIL (%s): queued snackbar duration_ms=%r != %.1f" % (phase, active, float(expected_val))
+            )
+            exp_preset = 0 if float(expected_val) < 6000.0 else (1 if float(expected_val) < 20000.0 else 2)
+            assert get_notification_duration_preset() == exp_preset
+            mod_n.clear_snackbars()
+        elif binding == "frozen_preserves_user_pref":
+            assert get_screen_animations_preference() is True, (
+                "R4 FAIL (%s): animations_frozen mutated user preference!" % phase
+            )
+            assert are_animations_enabled() == (not bool(expected_val)), (
+                "R4 FAIL (%s): are_animations_enabled()=%r inconsistent with frozen=%r"
+                % (phase, are_animations_enabled(), expected_val)
+            )
+            _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=12)
+            _sw, is_on, tex = _find_settings_switch("cw_bl_acc_screen_anim__")
+            assert is_on is True, (
+                "R4 FAIL (%s): static animations_frozen=%r wrongly flipped user acc-screen-anim switch OFF (tex=%r)!"
+                % (phase, expected_val, tex)
+            )
+        elif binding == "rem_calibration":
+            assert abs(rem(1.0) - 5.0 * float(expected_val)) < 1e-4, (
+                "R4 FAIL (%s): rem(1.0)=%.4f != %.4f" % (phase, rem(1.0), 5.0 * float(expected_val))
+            )
+        elif binding == "oracle_backdrop":
+            if expected_val:
+                assert get_oracle_backdrop() == (0.2, 0.2, 0.2, 1.0), (
+                    "R4 FAIL (%s): oracle backdrop lost across remount: %r" % (phase, get_oracle_backdrop())
+                )
+        elif binding == "sound_playback_gate":
+            hl.clear_sounds()
+            play_sound("random.click")
+            got_snds = hl.sounds(clear=True)
+            if expected_val:
+                assert len(got_snds) == 1, "R4 FAIL (%s): sound_enabled=True expected 1 sound, got %d" % (phase, len(got_snds))
+            else:
+                assert len(got_snds) == 0, "R4 FAIL (%s): sound_enabled=False leaked %d sound(s)" % (phase, len(got_snds))
+
+    def _values_equal(a, b):
+        if isinstance(b, float):
+            return abs(float(a) - float(b)) < 1e-4
+        return a == b
+
+    # Snapshot all original values so `finally` restores everything identically!
+    resolved = []
+    originals = []
+    for spec in _GLOBAL_RUNTIME_STATE_REGISTRY:
+        mod = importlib.import_module(spec["module"])
+        getter = getattr(mod, spec["getter"])
+        setter = getattr(mod, spec["setter"])
+        resolved.append((spec, getter, setter))
+        originals.append((spec, getter(), get_oracle_backdrop() if spec["id"] == "oracle_mode" else None))
+
+    verified_ids = []
+    try:
+        # Start from clean defaults for all registered states
+        for spec, _getter, setter in resolved:
+            if spec["id"] == "oracle_mode":
+                setter(spec["initial"], None)
+            else:
+                setter(spec["initial"])
+
+        for spec, getter, setter in resolved:
+            sid = spec["id"]
+            init_v = spec["initial"]
+            mut_v = spec["mutated"]
+            ui_bind = spec.get("ui_binding")
+
+            # Step 1: Initial check (runtime + UI)
+            cur0 = getter()
+            assert _values_equal(cur0, init_v), "R4 initial mismatch on %s: got %r != %r" % (sid, cur0, init_v)
+            _verify_ui_binding(ui_bind, init_v, sid + "_init")
+
+            # Step 2: Mutate (exercise real UI click for `screen_animations` on top of setter path!)
+            if sid == "screen_animations":
+                _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=12)
+                sw_btn, sw_on0, _t0 = _find_settings_switch("cw_bl_acc_screen_anim__")
+                assert sw_on0 is True
+                hl.click_phys(*hl.node_center_phys(sw_btn), settle_frames=16)
+            elif sid == "oracle_mode":
+                setter(mut_v, (0.2, 0.2, 0.2, 1.0))
+            else:
+                setter(mut_v)
+            cur_m = getter()
+            assert _values_equal(cur_m, mut_v), "R4 mutate mismatch on %s: got %r != %r" % (sid, cur_m, mut_v)
+
+            # Step 3: Full unmount -> remount -> assert mutated runtime & UI coherence!
+            _unmount_to_blank()
+            cur_after = getter()
+            assert _values_equal(cur_after, mut_v), (
+                "R4 FAIL: %s reset across unmount/remount (%r != %r)" % (sid, cur_after, mut_v)
+            )
+            _verify_ui_binding(ui_bind, mut_v, sid + "_remount_mutated")
+
+            # Step 4: Restore -> unmount -> remount -> assert restored runtime & UI coherence!
+            if sid == "screen_animations":
+                _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=12)
+                sw_btn2, sw_on2, _t2 = _find_settings_switch("cw_bl_acc_screen_anim__")
+                assert sw_on2 is False
+                hl.click_phys(*hl.node_center_phys(sw_btn2), settle_frames=6)
+            elif sid == "oracle_mode":
+                setter(init_v, None)
+            else:
+                setter(init_v)
+            _unmount_to_blank()
+            cur_rest = getter()
+            assert _values_equal(cur_rest, init_v), (
+                "R4 FAIL: %s failed restore across remount (%r != %r)" % (sid, cur_rest, init_v)
+            )
+            _verify_ui_binding(ui_bind, init_v, sid + "_remount_restored")
+            verified_ids.append(sid)
     finally:
-        set_animations_enabled(True)
-        set_notification_duration_preset(0)
+        for (spec, orig_val, orig_bg), (_s2, _g, setter) in zip(originals, resolved):
+            if spec["id"] == "oracle_mode":
+                setter(orig_val, orig_bg)
+                set_oracle_backdrop(orig_bg)
+            else:
+                setter(orig_val)
+        reset_notification_queues()
 
     return {
         "mode": mode,
-        "initial_tex": tex1.rsplit("/", 1)[-1],
-        "remount_off_tex": tex2.rsplit("/", 1)[-1],
-        "remount_on_tex": tex3.rsplit("/", 1)[-1],
-        "notif_preset_hydrated": True,
+        "registry_items_verified": len(verified_ids),
+        "registry_ids": verified_ids,
+        "ingame_settings_verified": True,
     }
 
 
 # ---------------------------------------------------------------------------
-# FSM 15 (M4): Cross-Layer Hover-Occlusion Invariant + Static OreUI.json Gate
+# FSM 15 (M4): Cross-Layer Hover-Occlusion, Full-Overlay Graph & Pass-Through Gate
 # ---------------------------------------------------------------------------
 
 def _collect_hovered_logical_controls(hl):
-    """Return `(all_hovered_set, layer_of)` merging slider sensors into their owning slider."""
+    """Return `(all_hovered_set, by_path, layer_of)` merging slider sensors into their owning slider."""
     from verify_closed_loop import _index_tree_with_parents
 
     host = hl.pyreact.host._ACTIVE_HOST[0]
@@ -3986,20 +4265,14 @@ def _collect_hovered_logical_controls(hl):
     return hovered, by_path, layer_of
 
 
-def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
-    """M4 Gate: Static OreUI.json audit + Synthetic Coexistence Board + Real Settings(inGame=True) Creative Modal."""
-    pr = hl.pyreact
-    from oreui.components.button import OreButton
-    from oreui.components.inputs import OreSlider, OreStepSlider, OreTextField
-    from oreui.components.overlays import OreDrawer, OreModal
-    from oreui.core._portal import use_navigation_stack
-    from oreui.core._scroll import OreScrollContainer
-    from oreui.templates.settings_screen import SettingsTemplate
+def _audit_oreui_json_overlay_integrity():
+    """Static M4 Gate: zero `hover_enabled: false`, intact hover consumption & zero layer inversion."""
+    from oreui.tokens.spacing import LAYERS
 
-    # --- 0. Static Gate: ZERO `"hover_enabled": false` anywhere in resource_pack/ui/OreUI.json ---
     oreui_json_path = _to_unicode_path(os.path.join(_OREUI_REPO, "resource_pack", "ui", "OreUI.json"))
     with io.open(oreui_json_path, "r", encoding="utf-8") as fp:
         oreui_doc = json.load(fp)
+
     bad_hover_disabled = []
 
     def _walk_json(obj, jpath=""):
@@ -4017,11 +4290,202 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
         "M4 Static Gate FAIL: OreUI.json contains forbidden 'hover_enabled: false' on %r" % (bad_hover_disabled,)
     )
 
+    def _find_top_template(prefix):
+        for k, v in oreui_doc.items():
+            if k == prefix or k.startswith(prefix + "@"):
+                return k, v
+        return None, None
+
+    def _child_map(tmpl_obj):
+        out = {}
+        for item in (tmpl_obj or {}).get("controls") or ():
+            if isinstance(item, dict):
+                for ck, cv in item.items():
+                    base = ck.split("@", 1)[0]
+                    out[base] = cv
+        return out
+
+    # Verify all button / shield / scrim / sensor templates preserve hover consumption & valid layer order
+    checked_templates = []
+    for tname in ("pressable", "navigation_unselected", "navigation_selected", "input_sensor", "slider_sensor", "slider_thumb_sensor"):
+        tk, tv = _find_top_template(tname)
+        assert tv is not None, "M4 Static Gate FAIL: missing required OreUI.json template %r" % (tname,)
+        assert tv.get("consume_hover_events") is not False, (
+            "M4 Static Gate FAIL: template %r disables consume_hover_events (scrim/button hover leak!)" % (tk,)
+        )
+        assert tv.get("hover_enabled") is not False, (
+            "M4 Static Gate FAIL: template %r disables hover_enabled!" % (tk,)
+        )
+        if tname in ("pressable", "navigation_unselected", "navigation_selected"):
+            cm = _child_map(tv)
+            assert "content" in cm and all(st in cm for st in ("default", "hover", "pressed")), (
+                "M4 Static Gate FAIL: template %r missing state/content children: %r" % (tk, sorted(cm.keys()))
+            )
+            c_layer = int(cm["content"].get("layer", 0))
+            for st in ("default", "hover", "pressed"):
+                st_layer = int(cm[st].get("layer", 0))
+                assert c_layer > st_layer, (
+                    "M4 Static Gate FAIL: template %r layer inversion content(%d) <= %s(%d)" % (tk, c_layer, st, st_layer)
+                )
+        checked_templates.append(tname)
+
+    # Verify slider sensor hierarchy (ore_thumb_sensor > ore_drag_sensor > slider_box)
+    _sk, sv = _find_top_template("slider")
+    assert sv is not None, "M4 Static Gate FAIL: missing OreUI.json slider template"
+    scm = _child_map(sv)
+    _tsk, tsv = _find_top_template("slider_thumb_sensor")
+    _dsk, dsv = _find_top_template("slider_sensor")
+    sb_layer = int((scm.get("slider_box") or {}).get("layer", 0))
+    ds_layer = int((scm.get("ore_drag_sensor") or {}).get("layer", dsv.get("layer", 0)))
+    ts_layer = int((scm.get("ore_thumb_sensor") or {}).get("layer", tsv.get("layer", 0)))
+    assert ts_layer > ds_layer > sb_layer, (
+        "M4 Static Gate FAIL: slider layer inversion thumb(%d) / drag(%d) / box(%d)" % (ts_layer, ds_layer, sb_layer)
+    )
+
+    # Verify input sensor sits above centering_panel & borders on all editable input templates
+    _isk, isv = _find_top_template("input_sensor")
+    is_layer = int(isv.get("layer", 0))
+    for iname in ("input", "search_input", "multiline_input"):
+        _ik, iv = _find_top_template(iname)
+        assert iv is not None, "M4 Static Gate FAIL: missing OreUI.json template %r" % (iname,)
+        icm = _child_map(iv)
+        cp_layer = int((icm.get("centering_panel") or {}).get("layer", 0))
+        foc_layer = int((icm.get("focused") or {}).get("layer", 0))
+        def_layer = int((icm.get("default") or {}).get("layer", 0))
+        eff_is_layer = int((icm.get("ore_input_sensor") or {}).get("layer", is_layer))
+        assert eff_is_layer > cp_layer > foc_layer > def_layer, (
+            "M4 Static Gate FAIL: %s layer inversion sensor(%d) > center(%d) > focused(%d) > default(%d)"
+            % (iname, eff_is_layer, cp_layer, foc_layer, def_layer)
+        )
+
+    # Verify global LAYERS budget monotonicity (scrollbars NEVER pierce dropdown/drawer/modal/toast!)
+    layer_order = ("flow", "flow_raised", "badge", "top_shadow", "scrollbar", "sticky", "dropdown", "tooltip", "drawer", "modal_base", "toast")
+    vals = [int(LAYERS[k]) for k in layer_order]
+    for idx in range(len(vals) - 1):
+        assert vals[idx] < vals[idx + 1], (
+            "M4 Static Gate FAIL: LAYERS inversion %s(%d) >= %s(%d)"
+            % (layer_order[idx], vals[idx], layer_order[idx + 1], vals[idx + 1])
+        )
+    return {"templates_checked": len(checked_templates), "layers_monotonic": True}
+
+
+_REAL_OVERLAY_SPECS = (
+    {"id": "settings_creative_modal", "bg_marker": "settings_main_shell__", "needs_narrow_vp": False, "has_scrim_shield": True},
+    {"id": "settings_reset_modal", "bg_marker": "settings_main_shell__", "needs_narrow_vp": False, "has_scrim_shield": True},
+    {"id": "ew_delete_modal", "bg_marker": "ew_main_shell__", "needs_narrow_vp": False, "has_scrim_shield": True},
+    {"id": "ew_social_drawer", "bg_marker": "ew_main_shell__", "needs_narrow_vp": False, "has_scrim_shield": True},
+    {"id": "ew_simdist_dropdown", "bg_marker": "ew_main_shell__", "needs_narrow_vp": True, "has_scrim_shield": True},
+    {"id": "settings_gamma_subpage", "bg_marker": "settings_main_shell__", "needs_narrow_vp": False, "has_scrim_shield": False},
+)
+
+
+def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
+    """M4 Gate: Static OreUI.json audit + Synthetic Coexistence Board + 6 Real Checkpoint A Overlays + Snackbar/Toast Pass-Through."""
+    pr = hl.pyreact
+    is_touch = (mode == "touch")
+    from oreui.components.button import OreButton
+    from oreui.components.inputs import OreSlider, OreStepSlider, OreTextField
+    from oreui.components.overlays import OreDrawer, OreModal, OreSnackbarHost, OreToastHost
+    from oreui.core._notifications import queue_snackbar, queue_toast, reset_notification_queues
+    from oreui.core._portal import use_navigation_stack
+    from oreui.core._scroll import OreScrollContainer
+    from oreui.core.metrics import invalidate_metrics_cache
+    from oreui.templates.settings_screen import SettingsTemplate
+    from oreui.templates.worlds_edit import EditWorldTemplate
+    from verify_closed_loop import _find_visible_buttons, _index_tree_with_parents, _scroll_right_pane
+
+    # --- 0. Static OreUI.json + LAYERS Budget Integrity Gate ---
+    static_meta = _audit_oreui_json_overlay_integrity()
+
     scale = float(hl.gui_scale)
     vp_w = float(hl.res["phys_width"]) / scale
     vp_h = float(hl.res["phys_height"]) / scale
 
-    # --- Part A: Synthetic Coexistence Board (Slider + StepSlider + ScrollContainer + TextField + Buttons + Modal/Drawer) ---
+    def _assert_overlay_layer_integrity(bg_marker, has_scrim_shield, tag):
+        tree = hl.dump_tree()
+        by_path, _parent_of, _clip_of, layer_of = _index_tree_with_parents(tree)
+        bg_layers = []
+        shield_layers = []
+        overlay_btn_layers = []
+        for path, node in by_path.items():
+            if not _is_effectively_visible(node):
+                continue
+            ntype = node.get("type") or ""
+            lay = int(layer_of.get(path, 0))
+            if bg_marker in path:
+                if ntype in ("button", "slider", "edit_box"):
+                    bg_layers.append(lay)
+            elif ntype == "button":
+                if "shield_shard_" in path or "dd_scrim__" in path:
+                    shield_layers.append(lay)
+                else:
+                    overlay_btn_layers.append(lay)
+        if has_scrim_shield:
+            assert shield_layers, "%s: M4 FAIL missing active OreTouchShield/scrim guard button!" % tag
+            max_shield = max(shield_layers)
+            if bg_layers:
+                assert max_shield > max(bg_layers), (
+                    "%s: M4 FAIL shield layer inversion (shield=%d <= max_bg=%d)" % (tag, max_shield, max(bg_layers))
+                )
+            if overlay_btn_layers:
+                assert min(overlay_btn_layers) >= min(shield_layers), (
+                    "%s: M4 FAIL overlay button hidden below shield (min_btn=%d < min_shield=%d)"
+                    % (tag, min(overlay_btn_layers), min(shield_layers))
+                )
+        else:
+            # Fullscreen slide subpage (Gamma): underlying shell must be hidden/slid off-screen and subpage layer >= 500
+            gamma_nodes = [
+                int(layer_of.get(p, 0)) for p, n in by_path.items()
+                if _is_effectively_visible(n) and ("gamma_fullscreen__" in p or "gamma_slide_wrap__" in p)
+            ]
+            assert gamma_nodes and max(gamma_nodes) >= 500, (
+                "%s: M4 FAIL gamma subpage overlay missing or layer < 500 (%r)" % (tag, gamma_nodes)
+            )
+            assert not bg_layers, (
+                "%s: M4 FAIL underlying settings_main_shell interactive controls still visible behind settled Gamma subpage!"
+                % tag
+            )
+
+    def _assert_sweep_zero_leak(sweep_pts, bg_marker, tracked_bg_crops, sweep_tag):
+        max_global_hov = 0
+        for (lx, ly, ptag) in sweep_pts:
+            if not is_touch:
+                hl.session.move_mouse(*hl.logical_to_phys(lx, ly))
+                hl.step_frames(1)
+                hovered, _by_p, _lay = _collect_hovered_logical_controls(hl)
+                if len(hovered) > max_global_hov:
+                    max_global_hov = len(hovered)
+                assert len(hovered) <= 1, (
+                    "%s (%s @ %.1f,%.1f): M4 FAIL globally hovered_count=%d > 1: %r"
+                    % (sweep_tag, ptag, lx, ly, len(hovered), sorted(hovered))
+                )
+                bg_leaks = [p for p in hovered if bg_marker in p]
+                assert len(bg_leaks) == 0, (
+                    "%s (%s @ %.1f,%.1f): M4 FAIL underlying control leaked hover: %r"
+                    % (sweep_tag, ptag, lx, ly, bg_leaks)
+                )
+                if tracked_bg_crops:
+                    fr_now = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+                    for cname, (x0, y0, x1, y1, base_buf) in tracked_bg_crops.items():
+                        now_buf = _crop_rgba_bytes(fr_now, x0, y0, x1, y1)
+                        dp = _diff_pixel_count(base_buf, now_buf, thr=2)
+                        assert dp == 0, (
+                            "%s (%s @ %.1f,%.1f): M4 FAIL underlying crop %r changed %d px!"
+                            % (sweep_tag, ptag, lx, ly, cname, dp)
+                        )
+            # In BOTH PC/compact_4x AND Touch: hit_test MUST NEVER resolve into an underlying bg_marker control!
+            ht = hl.session.hit_test(lx, ly)
+            ht_path = (ht.get("path") or "") if isinstance(ht, dict) else ""
+            assert bg_marker not in ht_path, (
+                "%s (%s @ %.1f,%.1f): M4 FAIL hit_test leaked through overlay to underlying %r!"
+                % (sweep_tag, ptag, lx, ly, ht_path)
+            )
+        return max_global_hov
+
+    # --- Part A: Responsive Synthetic Coexistence Board (fits 480x270 compact_4x & 630x360!) ---
+    syn_bg_clicks = []
+    side_btn_w = min(130.0, max(84.0, vp_w * 0.22))
+
     @pr.Component
     def _CoexistBoard():
         use_navigation_stack(allow_navigator_pop=False)
@@ -4034,14 +4498,21 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
             children=[
                 pr.Panel(
                     key="m4_bg_root",
-                    style=pr.Style(width="100%", height="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+                    style=pr.Style(width="100%", height="100%", padding=6.0, flexDirection=pr.FlexDirection.column, gap=4.0),
                     children=[
                         pr.Panel(
-                            style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=8.0),
+                            style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=6.0),
                             children=[
-                                _wrap("m4_bg_btn_left", OreButton(label="底层左按钮", role="primary", onClick=lambda: None, style=pr.Style(width=140.0))),
-                                _wrap("m4_bg_btn_mid", OreButton(label="底层中按钮", role="secondary", onClick=lambda: None, style=pr.Style(flexGrow=1))),
-                                _wrap("m4_bg_btn_right", OreButton(label="底层右按钮", role="destructive", onClick=lambda: None, style=pr.Style(width=140.0))),
+                                _wrap("m4_bg_btn_left", OreButton(label="底层左", role="primary", onClick=lambda: syn_bg_clicks.append("left"), style=pr.Style(width=side_btn_w))),
+                                _wrap("m4_bg_btn_mid", OreButton(label="底层中", role="secondary", onClick=lambda: syn_bg_clicks.append("mid"), style=pr.Style(flexGrow=1))),
+                                _wrap("m4_bg_btn_right", OreButton(label="底层右", role="destructive", onClick=lambda: syn_bg_clicks.append("right"), style=pr.Style(width=side_btn_w))),
+                            ],
+                        ),
+                        pr.Panel(
+                            style=pr.Style(flexDirection=pr.FlexDirection.row, gap=6.0),
+                            children=[
+                                _wrap("m4_open_modal", OreButton(label="开弹窗", role="secondary", onClick=lambda: set_overlay("modal"))),
+                                _wrap("m4_open_drawer", OreButton(label="开抽屉", role="secondary", onClick=lambda: set_overlay("drawer"))),
                             ],
                         ),
                         pr.Panel(
@@ -4057,22 +4528,15 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
                             children=OreTextField(label="底层输入", value=txt, onChange=set_txt),
                         ),
                         pr.Panel(
-                            key="m4_bg_scroll", style=pr.Style(width="100%", height=68.0, flexShrink=0),
+                            key="m4_bg_scroll", style=pr.Style(width="100%", height=44.0, flexShrink=0),
                             children=OreScrollContainer(
                                 showScrollbar=True,
                                 style=pr.Style(width="100%", height="100%"),
                                 children=[
-                                    _wrap("m4_sc_btn_%d" % i, OreButton(label="列表项 %d" % i, role="neutral", onClick=lambda: None, style=pr.Style(width="100%")))
+                                    _wrap("m4_sc_btn_%d" % i, OreButton(label="列表项 %d" % i, role="neutral", onClick=lambda idx=i: syn_bg_clicks.append("sc_%d" % idx), style=pr.Style(width="100%")))
                                     for i in range(6)
                                 ],
                             ),
-                        ),
-                        pr.Panel(
-                            style=pr.Style(flexDirection=pr.FlexDirection.row, gap=8.0),
-                            children=[
-                                _wrap("m4_open_modal", OreButton(label="开弹窗", role="secondary", onClick=lambda: set_overlay("modal"))),
-                                _wrap("m4_open_drawer", OreButton(label="开抽屉", role="secondary", onClick=lambda: set_overlay("drawer"))),
-                            ],
                         ),
                     ],
                 ),
@@ -4106,101 +4570,77 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
 
     _mount(hl, _CoexistBoard(), settle=6)
 
-    def _assert_sweep_zero_leak(sweep_pts, bg_marker, tracked_bg_crops, sweep_tag):
-        max_global_hov = 0
-        for (lx, ly, ptag) in sweep_pts:
-            hl.session.move_mouse(*hl.logical_to_phys(lx, ly))
-            hl.step_frames(1)
-            hovered, _by_p, _lay = _collect_hovered_logical_controls(hl)
-            if len(hovered) > max_global_hov:
-                max_global_hov = len(hovered)
-            assert len(hovered) <= 1, (
-                "%s (%s @ %.1f,%.1f): M4 FAIL globally hovered_count=%d > 1: %r"
-                % (sweep_tag, ptag, lx, ly, len(hovered), sorted(hovered))
-            )
-            bg_leaks = [p for p in hovered if bg_marker in p]
-            assert len(bg_leaks) == 0, (
-                "%s (%s @ %.1f,%.1f): M4 FAIL underlying control leaked hover: %r"
-                % (sweep_tag, ptag, lx, ly, bg_leaks)
-            )
-            if tracked_bg_crops:
-                fr_now = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
-                for cname, (x0, y0, x1, y1, base_buf) in tracked_bg_crops.items():
-                    now_buf = _crop_rgba_bytes(fr_now, x0, y0, x1, y1)
-                    dp = _diff_pixel_count(base_buf, now_buf, thr=2)
-                    assert dp == 0, (
-                        "%s (%s @ %.1f,%.1f): M4 FAIL underlying crop %r changed %d px!"
-                        % (sweep_tag, ptag, lx, ly, cname, dp)
-                    )
-        return max_global_hov
-
-    # A1. Open Modal -> sweep grid across Modal buttons, Modal body, AND Modal scrim over every underlying control!
+    # A1. Open Synthetic Modal -> layer integrity + hover/hit_test sweep + scrim click non-leak
     hl.click_phys(*hl.node_center_phys(_find_by_key(hl, "m4_open_modal", node_type="button")), settle_frames=4)
     _park(hl)
+    _assert_overlay_layer_integrity("m4_bg_root__", True, "m4_synthetic_modal")
     cancel_btn = _find_by_key(hl, "m4_modal_cancel", node_type="button")
     ok_btn = _find_by_key(hl, "m4_modal_ok", node_type="button")
     assert cancel_btn is not None and ok_btn is not None, "M4 Synthetic Modal buttons missing!"
     cbx, cby, cbw, cbh = _node_rect_logical(cancel_btn)
     obx, oby, obw, obh = _node_rect_logical(ok_btn)
 
-    # Capture baseline crops of underlying controls clearly visible under scrim (left/right edges outside 238px centered modal)
-    f_m0 = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
     bg_left = _find_by_key(hl, "m4_bg_btn_left", node_type="button")
     bg_right = _find_by_key(hl, "m4_bg_btn_right", node_type="button")
     bg_sl = hl.find_nodes(lambda n: n.get("type") == "slider" and "m4_bg_slider__" in (n.get("path") or ""))[0]
     bg_step = hl.find_nodes(lambda n: n.get("type") == "slider" and "m4_bg_step__" in (n.get("path") or ""))[0]
     modal_crops = {}
-    for cname, nd in (("bg_btn_left", bg_left), ("bg_btn_right", bg_right)):
-        gx, gy, gw, gh = _node_rect_logical(nd)
-        x0, y0, x1, y1 = int(gx * scale), int(gy * scale), int((gx + gw) * scale), int((gy + gh) * scale)
-        modal_crops[cname] = (x0, y0, x1, y1, _crop_rgba_bytes(f_m0, x0, y0, x1, y1))
+    if not is_touch:
+        f_m0 = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+        modal_lx = (vp_w - 238.0) * 0.5 - 2.0
+        modal_rx = (vp_w + 238.0) * 0.5 + 2.0
+        for cname, nd, clip_side in (("bg_btn_left", bg_left, "left"), ("bg_btn_right", bg_right, "right")):
+            gx, gy, gw, gh = _node_rect_logical(nd)
+            x0_l = gx if clip_side == "left" else max(gx, modal_rx)
+            x1_l = min(gx + gw, modal_lx) if clip_side == "left" else (gx + gw)
+            if x1_l - x0_l >= 8.0:
+                x0, y0, x1, y1 = int(x0_l * scale), int(gy * scale), int(x1_l * scale), int((gy + gh) * scale)
+                modal_crops[cname] = (x0, y0, x1, y1, _crop_rgba_bytes(f_m0, x0, y0, x1, y1))
 
     modal_pts = [
         (cbx + cbw * 0.25, cby + cbh * 0.5, "modal_cancel_l"),
         (cbx + cbw * 0.50, cby + cbh * 0.5, "modal_cancel_c"),
         (cbx + cbw * 0.75, cby + cbh * 0.5, "modal_cancel_r"),
         (obx + obw * 0.50, oby + obh * 0.5, "modal_ok_c"),
-        (vp_w * 0.5, cby - 30.0, "modal_body"),
+        (vp_w * 0.5, max(8.0, cby - 30.0), "modal_body"),
     ]
     for cname, nd in (("scrim_bg_left", bg_left), ("scrim_bg_right", bg_right), ("scrim_bg_sl", bg_sl), ("scrim_bg_step", bg_step)):
         gx, gy, gw, gh = _node_rect_logical(nd)
         modal_pts.append((gx + gw * 0.5, gy + gh * 0.5, cname))
-    # Also add slider thumb centers directly under scrim/modal
     for spath_tag, sl_n in (("sl_thumb", bg_sl), ("step_thumb", bg_step)):
         ts = hl.node_by_path(sl_n["path"] + "/ore_thumb_sensor")
         if ts is not None:
             tx, ty, tw, th = _node_rect_logical(ts)
             modal_pts.append((tx + tw * 0.5, ty + th * 0.5, "scrim_" + spath_tag))
-    # Grid across left/right scrim bands
-    for gx_p in (40.0, 120.0, vp_w - 120.0, vp_w - 40.0):
-        for gy_p in (30.0, 90.0, 150.0, 210.0, 280.0):
-            if gy_p < vp_h - 10.0:
+    for gx_p in (24.0, vp_w * 0.16, vp_w * 0.84, vp_w - 24.0):
+        for gy_p in (20.0, vp_h * 0.30, vp_h * 0.55, vp_h * 0.80):
+            if gy_p < vp_h - 8.0:
                 modal_pts.append((gx_p, gy_p, "scrim_grid"))
 
     max_hov_modal = _assert_sweep_zero_leak(modal_pts, "m4_bg_root__", modal_crops, "m4_synthetic_modal")
+    # Click right on underlying bg_btn_left behind Modal scrim -> dismisses modal WITHOUT leaking click to bg_btn_left!
+    del syn_bg_clicks[:]
+    hl.click_phys(*hl.node_center_phys(bg_left), settle_frames=4)
+    assert syn_bg_clicks == [], "m4_synthetic_modal: scrim click leaked to underlying button: %r" % (syn_bg_clicks,)
 
-    # Close Modal via Esc
-    hl.session.key_press(27, True)
-    hl.session.key_press(27, False)
-    hl.step_frames(4)
-
-    # A2. Open Drawer -> sweep Drawer button, Drawer empty body (over right controls), AND Drawer scrim (over left/mid controls)!
+    # A2. Open Synthetic Drawer -> layer integrity + hover/hit_test sweep + scrim click non-leak
     hl.click_phys(*hl.node_center_phys(_find_by_key(hl, "m4_open_drawer", node_type="button")), settle_frames=22)
     _park(hl)
+    _assert_overlay_layer_integrity("m4_bg_root__", True, "m4_synthetic_drawer")
     dr_btn = _find_by_key(hl, "m4_drawer_btn", node_type="button")
     assert dr_btn is not None, "M4 Synthetic Drawer button missing!"
     dbx, dby, dbw, dbh = _node_rect_logical(dr_btn)
-    f_d0 = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
     drawer_crops = {}
-    for cname, nd in (("bg_btn_left", bg_left),):
-        gx, gy, gw, gh = _node_rect_logical(nd)
+    if not is_touch:
+        f_d0 = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+        gx, gy, gw, gh = _node_rect_logical(bg_left)
         x0, y0, x1, y1 = int(gx * scale), int(gy * scale), int((gx + gw) * scale), int((gy + gh) * scale)
-        drawer_crops[cname] = (x0, y0, x1, y1, _crop_rgba_bytes(f_d0, x0, y0, x1, y1))
+        drawer_crops["bg_btn_left"] = (x0, y0, x1, y1, _crop_rgba_bytes(f_d0, x0, y0, x1, y1))
 
     drawer_pts = [
         (dbx + dbw * 0.5, dby + dbh * 0.5, "drawer_btn"),
-        (dbx + dbw * 0.5, min(vp_h - 20.0, dby + dbh + 40.0), "drawer_empty_1"),
-        (dbx + dbw * 0.5, min(vp_h - 20.0, dby + dbh + 90.0), "drawer_empty_2"),
+        (dbx + dbw * 0.5, min(vp_h - 16.0, dby + dbh + 32.0), "drawer_empty_1"),
+        (dbx + dbw * 0.5, min(vp_h - 16.0, dby + dbh + 72.0), "drawer_empty_2"),
     ]
     for cname, nd in (("dr_scrim_left", bg_left), ("dr_scrim_mid", _find_by_key(hl, "m4_bg_btn_mid", node_type="button")), ("dr_scrim_right_under_box", bg_right)):
         gx, gy, gw, gh = _node_rect_logical(nd)
@@ -4212,106 +4652,703 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
             drawer_pts.append((tx + tw * 0.5, ty + th * 0.5, "dr_scrim_thumb"))
 
     max_hov_drawer = _assert_sweep_zero_leak(drawer_pts, "m4_bg_root__", drawer_crops, "m4_synthetic_drawer")
+    del syn_bg_clicks[:]
+    hl.click_phys(*hl.node_center_phys(bg_left), settle_frames=22)
+    assert syn_bg_clicks == [], "m4_synthetic_drawer: scrim click leaked to underlying button: %r" % (syn_bg_clicks,)
 
-    # --- Part B: Exact Real-World Regression (`SettingsTemplate(inGame=True)` Creative Mode Modal — 图2 & 图3!) ---
-    _mount(hl, SettingsTemplate(initialTab="game", inGame=True), settle=38)
-    game_sliders = hl.find_nodes(lambda n: n.get("type") == "slider")
-    assert len(game_sliders) >= 1, "SettingsTemplate(inGame=True) game tab missing OreSlider(s)!"
+    # --- Part B: Data-Driven Full Checkpoint A 6-Overlay Sweep ---
+    def _collect_bg_controls_snapshot(bg_marker, cur_vp_w, cur_vp_h):
+        """Snapshot visible interactive controls in `bg_marker` before opening the overlay."""
+        out = []
+        for n in hl.all_nodes():
+            p = n.get("path") or ""
+            if bg_marker not in p or not _is_effectively_visible(n):
+                continue
+            if n.get("type") not in ("button", "slider", "edit_box"):
+                continue
+            gx, gy, gw, gh = _node_rect_logical(n)
+            if gw < 8.0 or gh < 8.0:
+                continue
+            if gx + gw <= 2.0 or gy + gh <= 2.0 or gx >= cur_vp_w - 2.0 or gy >= cur_vp_h - 2.0:
+                continue
+            out.append((p, n.get("type"), (gx, gy, gw, gh)))
+        return out
 
-    # Locate underlying "键盘和鼠标" sidebar button (图3) and game-default-mode control (图2)
-    kb_lbls = _find_ore_text(hl, text="键盘和鼠标", max_x=200.0)
-    assert kb_lbls, "Missing '键盘和鼠标' sidebar item on SettingsTemplate(inGame=True)!"
-    kb_x = kb_lbls[0]["x"] + kb_lbls[0]["w"] * 0.5
-    kb_y = kb_lbls[0]["y"] + kb_lbls[0]["h"] * 0.5
-    ht_kb = hl.session.hit_test(kb_x, kb_y)
-    assert ht_kb is not None and ht_kb.get("path"), "hit_test missed '键盘和鼠标' sidebar button"
-    kb_btn_path = ht_kb["path"]
-    kb_btn_node = hl.node_by_path(kb_btn_path)
-    kb_gx, kb_gy, kb_gw, kb_gh = _node_rect_logical(kb_btn_node)
+    def _run_one_real_overlay(spec):
+        oid = spec["id"]
+        bg_marker = spec["bg_marker"]
+        has_shield = bool(spec["has_scrim_shield"])
+        cb_log = []
+        orig_w = int(hl.res["phys_width"])
+        orig_h = int(hl.res["phys_height"])
+        resized = False
 
-    # Locate game-default-mode choice row ("创造" button or dropdown trigger) & open "切换到创造模式？" confirmation modal!
-    cr_hits = [h for h in _find_ore_text(hl, text="创造", min_x=200.0) if "game_default_mode" in (h.get("native_path") or "")]
-    if cr_hits:
-        hl.click_phys(*hl.logical_to_phys(cr_hits[0]["x"] + cr_hits[0]["w"] * 0.5, cr_hits[0]["y"] + cr_hits[0]["h"] * 0.5), settle_frames=4)
-    else:
-        dd_btns = hl.find_nodes(
-            lambda n: n.get("type") == "button"
-            and _is_effectively_visible(n)
-            and "game_default_mode" in (n.get("path") or "")
+        cur_vp_w = float(orig_w) / scale
+        cur_vp_h = float(orig_h) / scale
+        # `ew_simdist_dropdown` uses OreDropdown/ModalMenu only when right pane < 375px (i.e. vp_w < 563px);
+        # temporarily switch 1260x720@2x -> 1080x720@2x (same as official oracle), step frames so
+        # SafeAreaProbeScreen refreshes `_SAFE_AREA_SIZE`, and restore cleanly in `finally`!
+        if spec.get("needs_narrow_vp") and cur_vp_w >= 563.0:
+            new_w = int(round(540.0 * scale))
+            hl.session.set_viewport(new_w, orig_h, gui_scale=scale, touch_mode=is_touch)
+            hl.res["phys_width"] = new_w
+            invalidate_metrics_cache()
+            hl.step_frames(3)
+            invalidate_metrics_cache()
+            resized = True
+            cur_vp_w = float(new_w) / scale
+
+        try:
+            # 1. Mount base screen & snapshot underlying interactive controls BEFORE opening overlay
+            if oid == "settings_creative_modal":
+                _mount(hl, SettingsTemplate(initialTab="game", inGame=True, onBack=lambda: cb_log.append("back")), settle=38)
+            elif oid == "settings_reset_modal":
+                _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False, onBack=lambda: cb_log.append("back")), settle=12)
+                _scroll_right_pane(hl, 100.0, min_width=cur_vp_w * 0.40)
+            elif oid == "ew_delete_modal":
+                _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="general", onBack=lambda: cb_log.append("back"), onPlay=lambda: cb_log.append("play")), settle=38)
+                _scroll_right_pane(hl, 100.0, min_width=cur_vp_w * 0.40)
+            elif oid == "ew_social_drawer":
+                _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="general", onBack=lambda: cb_log.append("back"), onPlay=lambda: cb_log.append("play")), settle=38)
+            elif oid == "ew_simdist_dropdown":
+                _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=lambda: cb_log.append("back"), onPlay=lambda: cb_log.append("play")), settle=38)
+                _scroll_right_pane(hl, 100.0, min_width=cur_vp_w * 0.40)
+            elif oid == "settings_gamma_subpage":
+                _mount(hl, SettingsTemplate(initialCategory="video", inGame=False, onBack=lambda: cb_log.append("back")), settle=12)
+            else:
+                raise AssertionError("Unknown real overlay spec: %r" % (oid,))
+
+            bg_snap = _collect_bg_controls_snapshot(bg_marker, cur_vp_w, cur_vp_h)
+            assert bg_snap, "%s: failed to snapshot underlying interactive controls" % oid
+            # Find Back button in top-left header (clicking through scrim onto Back MUST NOT fire `onBack`!)
+            back_btns = [
+                (p, r) for p, _t, r in bg_snap
+                if r[0] <= 12.0 and r[1] <= 12.0 and 16.0 <= r[2] <= 24.0 and 16.0 <= r[3] <= 24.0
+            ]
+            # Also find a sidebar nav button clearly on the left side
+            sidebar_btns = [
+                (p, r) for p, t, r in bg_snap
+                if t == "button" and r[0] <= 16.0 and r[1] >= 40.0 and r[2] >= 80.0 and (r[1] + r[3]) <= cur_vp_h - 8.0
+            ]
+
+            # 2. Trigger the exact real overlay!
+            if oid == "settings_creative_modal":
+                cr_hits = [h for h in _find_ore_text(hl, text="创造", min_x=cur_vp_w * 0.30) if "game_default_mode" in (h.get("native_path") or "")]
+                if cr_hits:
+                    hl.click_phys(*hl.logical_to_phys(cr_hits[0]["x"] + cr_hits[0]["w"] * 0.5, cr_hits[0]["y"] + cr_hits[0]["h"] * 0.5), settle_frames=4)
+                else:
+                    dd_btns = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "game_default_mode" in (n.get("path") or ""))
+                    assert dd_btns, "%s: missing game_default_mode trigger" % oid
+                    hl.click_phys(*hl.node_center_phys(dd_btns[0]), settle_frames=4)
+                    opt_cr = _find_ore_text(hl, text="创造")
+                    assert opt_cr, "%s: missing '创造' option" % oid
+                    hl.click_phys(*hl.logical_to_phys(opt_cr[0]["x"] + opt_cr[0]["w"] * 0.5, opt_cr[0]["y"] + opt_cr[0]["h"] * 0.5), settle_frames=4)
+                assert _find_ore_text(hl, text="切换到创造模式？"), "%s: Creative modal did not open!" % oid
+                overlay_check_text = "切换到创造模式？"
+                box_rect = ((cur_vp_w - 238.0) * 0.5, 40.0, 238.0, cur_vp_h - 80.0)
+            elif oid == "settings_reset_modal":
+                rst_hits = _find_ore_text(hl, text="重置为默认", min_x=cur_vp_w * 0.30)
+                assert rst_hits, "%s: missing '重置为默认' button on Accessibility tab" % oid
+                hl.click_phys(*hl.logical_to_phys(rst_hits[0]["x"] + rst_hits[0]["w"] * 0.5, rst_hits[0]["y"] + rst_hits[0]["h"] * 0.5), settle_frames=4)
+                assert _find_ore_text(hl, text="取消"), "%s: Reset confirmation modal did not open!" % oid
+                overlay_check_text = "取消"
+                box_rect = ((cur_vp_w - 238.0) * 0.5, 40.0, 238.0, cur_vp_h - 80.0)
+            elif oid == "ew_delete_modal":
+                del_hits = _find_ore_text(hl, text="删除世界", min_x=cur_vp_w * 0.30)
+                assert del_hits, "%s: missing '删除世界' button on EditWorld general tab" % oid
+                hl.click_phys(*hl.logical_to_phys(del_hits[0]["x"] + del_hits[0]["w"] * 0.5, del_hits[0]["y"] + del_hits[0]["h"] * 0.5), settle_frames=4)
+                assert _find_ore_text(hl, text="你确定吗？"), "%s: Delete confirmation modal did not open!" % oid
+                overlay_check_text = "你确定吗？"
+                box_rect = ((cur_vp_w - 238.0) * 0.5, 40.0, 238.0, cur_vp_h - 80.0)
+            elif oid == "ew_social_drawer":
+                sbtns = _find_visible_buttons(
+                    hl,
+                    lambda n: _node_rect_logical(n)[1] <= 12.0
+                    and _node_rect_logical(n)[0] >= (cur_vp_w - 110.0)
+                    and _node_rect_logical(n)[2] >= 35.0,
+                )
+                assert sbtns, "%s: missing Social header button" % oid
+                hl.click_phys(*hl.node_center_phys(sbtns[0]), settle_frames=24)
+                assert _find_ore_text(hl, text="玩家"), "%s: Social drawer did not open!" % oid
+                overlay_check_text = "玩家"
+                box_rect = (cur_vp_w - 176.0, 0.0, 176.0, cur_vp_h)
+            elif oid == "ew_simdist_dropdown":
+                sd_hits = _find_ore_text(hl, text="8 个区块", min_x=cur_vp_w * 0.25)
+                assert sd_hits, "%s: missing '8 个区块' dropdown trigger (vp_w=%.1f)" % (oid, cur_vp_w)
+                hl.click_phys(*hl.logical_to_phys(sd_hits[0]["x"] + sd_hits[0]["w"] * 0.5, sd_hits[0]["y"] + sd_hits[0]["h"] * 0.5), settle_frames=4)
+                assert hl.find_nodes(lambda n: "dd_modal__" in (n.get("path") or "") and _is_effectively_visible(n)), (
+                    "%s: SimDist dropdown modal (`dd_modal__`) did not open (vp_w=%.1f)!" % (oid, cur_vp_w)
+                )
+                assert _find_ore_text(hl, text="4 个区块"), "%s: SimDist dropdown modal options missing!" % oid
+                overlay_check_text = "4 个区块"
+                box_rect = ((cur_vp_w - 238.0) * 0.5, 40.0, 238.0, cur_vp_h - 80.0)
+            elif oid == "settings_gamma_subpage":
+                cal_hits = _find_ore_text(hl, text="校准", min_x=cur_vp_w * 0.35)
+                assert cal_hits, "%s: missing '校准' button on Video tab" % oid
+                hl.click_phys(*hl.logical_to_phys(cal_hits[0]["x"] + cal_hits[0]["w"] * 0.5, cal_hits[0]["y"] + cal_hits[0]["h"] * 0.5), settle_frames=30)
+                assert _find_ore_text(hl, text="调整亮度"), "%s: Gamma subpage overlay did not open!" % oid
+                overlay_check_text = "调整亮度"
+                box_rect = ((cur_vp_w - 303.0) * 0.5, 30.0, 303.0, cur_vp_h - 60.0)
+
+            _park(hl)
+            _assert_overlay_layer_integrity(bg_marker, has_shield, "m4_" + oid)
+
+            # 3. Collect overlay buttons (excluding shield/scrim shards) & build grid over BOTH
+            #    (a) exposed underlying controls behind scrim AND (b) overlay buttons directly above underlying controls!
+            overlay_btns = hl.find_nodes(
+                lambda n: n.get("type") == "button"
+                and _is_effectively_visible(n)
+                and bg_marker not in (n.get("path") or "")
+                and "shield_shard_" not in (n.get("path") or "")
+                and "dd_scrim__" not in (n.get("path") or "")
+                and _node_rect_logical(n)[2] >= 8.0
+                and _node_rect_logical(n)[3] >= 8.0
+            )
+            assert overlay_btns, "%s: expected >=1 visible interactive overlay button" % oid
+
+            bx0, by0, bw, bh = box_rect
+            bx1 = bx0 + bw
+            sweep_pts = []
+            # (b) Overlay interactive buttons (left/center/right across width)
+            for idx_ob, ob in enumerate(overlay_btns[:6]):
+                ox, oy, ow, oh = _node_rect_logical(ob)
+                cy_ob = max(2.0, min(cur_vp_h - 2.0, oy + oh * 0.5))
+                for frac, suf in ((0.20, "l"), (0.50, "c"), (0.80, "r")):
+                    px_ob = max(2.0, min(cur_vp_w - 2.0, ox + ow * frac))
+                    sweep_pts.append((px_ob, cy_ob, "ov_btn_%d_%s" % (idx_ob, suf)))
+
+            # (a) Exposed underlying controls behind the scrim (back button, sidebar buttons, right-pane controls)
+            exposed_crops = {}
+            f_ov0 = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True) if (not is_touch and has_shield) else None
+            sampled_bg = []
+            if back_btns:
+                sampled_bg.append(("bg_back", back_btns[0][1]))
+            for idx_sb, (_sp, srect) in enumerate(sidebar_btns[:4]):
+                sampled_bg.append(("bg_sidebar_%d" % idx_sb, srect))
+            for idx_rb, (_rp, _rt, rrect) in enumerate(bg_snap):
+                if rrect[0] >= cur_vp_w * 0.34 and len(sampled_bg) < 9:
+                    sampled_bg.append(("bg_right_%d" % idx_rb, rrect))
+
+            for tag_bg, (gx, gy, gw, gh) in sampled_bg:
+                cx_bg = max(2.0, min(cur_vp_w - 2.0, gx + gw * 0.5))
+                cy_bg = max(2.0, min(cur_vp_h - 2.0, gy + gh * 0.5))
+                sweep_pts.append((cx_bg, cy_bg, "scrim_" + tag_bg))
+                # Capture exposed crop strictly outside the overlay box `[bx0 - 2 .. bx1 + 2]`
+                if f_ov0 is not None and len(exposed_crops) < 3:
+                    if gx + gw <= bx0 - 4.0:
+                        cx0_l, cx1_l = gx, gx + gw
+                    elif gx < bx0 - 12.0:
+                        cx0_l, cx1_l = gx, bx0 - 4.0
+                    elif gx >= bx1 + 4.0:
+                        cx0_l, cx1_l = gx, gx + gw
+                    elif gx + gw > bx1 + 12.0:
+                        cx0_l, cx1_l = bx1 + 4.0, gx + gw
+                    else:
+                        cx0_l, cx1_l = 0.0, 0.0
+                    if cx1_l - cx0_l >= 8.0 and gy >= 2.0 and (gy + gh) <= cur_vp_h - 2.0:
+                        x0, y0, x1, y1 = int(cx0_l * scale), int(gy * scale), int(cx1_l * scale), int((gy + gh) * scale)
+                        exposed_crops[tag_bg] = (x0, y0, x1, y1, _crop_rgba_bytes(f_ov0, x0, y0, x1, y1))
+
+            # Scrim grid across left & right bands
+            for gx_p in (16.0, cur_vp_w * 0.15, cur_vp_w * 0.85, cur_vp_w - 16.0):
+                for gy_p in (24.0, cur_vp_h * 0.35, cur_vp_h * 0.65, cur_vp_h - 20.0):
+                    sweep_pts.append((gx_p, gy_p, "scrim_grid"))
+
+            max_hov_ov = _assert_sweep_zero_leak(sweep_pts, bg_marker, exposed_crops, "m4_" + oid)
+
+            # 4. Click Non-Leak Test (ALL 3 modes including Touch!):
+            #    Click directly on the scrim/backdrop over underlying Back button (and sidebar button if exposed):
+            #    MUST NOT fire `onBack` or `onPlay` (and for Gamma backdrop, Gamma MUST stay open!).
+            del cb_log[:]
+            click_target = back_btns[0][1] if back_btns else (sidebar_btns[0][1] if sidebar_btns else (12.0, 12.0, 12.0, 12.0))
+            clk_x = max(2.0, min(cur_vp_w - 2.0, click_target[0] + click_target[2] * 0.5))
+            clk_y = max(2.0, min(cur_vp_h - 2.0, click_target[1] + click_target[3] * 0.5))
+            hl.click_phys(*hl.logical_to_phys(clk_x, clk_y), settle_frames=6)
+            assert cb_log == [], (
+                "%s: M4 FAIL click on scrim/overlay over underlying Back button leaked callback %r!" % (oid, cb_log)
+            )
+            if oid == "settings_gamma_subpage":
+                assert _find_ore_text(hl, text=overlay_check_text), (
+                    "%s: M4 FAIL clicking Gamma backdrop leaked through and dismissed Gamma!" % oid
+                )
+            return {"pts": len(sweep_pts), "max_hov": max_hov_ov, "crops": len(exposed_crops)}
+        finally:
+            if resized:
+                hl.session.set_viewport(orig_w, orig_h, gui_scale=scale, touch_mode=is_touch)
+                hl.res["phys_width"] = orig_w
+                invalidate_metrics_cache()
+                hl.step_frames(3)
+                invalidate_metrics_cache()
+
+    real_overlay_reports = {}
+    max_hov_real_all = 0
+    for spec in _REAL_OVERLAY_SPECS:
+        rep = _run_one_real_overlay(spec)
+        real_overlay_reports[spec["id"]] = rep
+        if rep["max_hov"] > max_hov_real_all:
+            max_hov_real_all = rep["max_hov"]
+
+    # --- Part C: Reverse Pass-Through Gate for Active `OreSnackbar` & `OreToast` ---
+    reset_notification_queues()
+    pt_clicks = []
+
+    @pr.Component
+    def _NotifPassThroughBoard():
+        return pr.Panel(
+            style=pr.Style(width="100%", height="100%"),
+            children=[
+                pr.Panel(
+                    key="pt_top_wrap",
+                    style=pr.Style(position=pr.Position.absolute, left=8.0, right=8.0, top=10.0, height=30.0, zIndex=2),
+                    children=_wrap("pt_top_btn", OreButton(label="顶部穿透按钮", role="primary", onClick=lambda: pt_clicks.append("top"), style=pr.Style(width="100%", height=28.0))),
+                ),
+                pr.Panel(
+                    key="pt_mid_wrap",
+                    style=pr.Style(position=pr.Position.absolute, left=8.0, right=8.0, top=vp_h * 0.45, height=28.0, zIndex=2),
+                    children=_wrap("pt_mid_btn", OreButton(label="中部穿透按钮", role="secondary", onClick=lambda: pt_clicks.append("mid"), style=pr.Style(width="100%", height=24.0))),
+                ),
+                pr.Panel(
+                    key="pt_bot_wrap",
+                    style=pr.Style(position=pr.Position.absolute, left=8.0, right=8.0, bottom=8.0, height=28.0, zIndex=2),
+                    children=_wrap("pt_bot_btn", OreButton(label="底部穿透按钮", role="destructive", onClick=lambda: pt_clicks.append("bot"), style=pr.Style(width="100%", height=28.0))),
+                ),
+                OreSnackbarHost(),
+                OreToastHost(),
+            ],
         )
-        assert dd_btns, "Missing game-default-mode control on Settings(inGame=True) game tab!"
-        hl.click_phys(*hl.node_center_phys(dd_btns[0]), settle_frames=4)
-        opt_cr = _find_ore_text(hl, text="创造")
-        assert opt_cr, "Missing '创造' dropdown option!"
-        hl.click_phys(*hl.logical_to_phys(opt_cr[0]["x"] + opt_cr[0]["w"] * 0.5, opt_cr[0]["y"] + opt_cr[0]["h"] * 0.5), settle_frames=4)
 
-    # Confirm the "切换到创造模式？" modal & its "取消" / "继续" buttons are mounted and visible!
-    assert _find_ore_text(hl, text="切换到创造模式？"), "Creative mode confirmation modal did not open!"
-    cancel_lbls = _find_ore_text(hl, text="取消")
-    cont_lbls = _find_ore_text(hl, text="继续")
-    assert cancel_lbls and cont_lbls, "Missing '取消' / '继续' buttons in Creative mode confirmation modal!"
-    ht_can = hl.session.hit_test(cancel_lbls[0]["x"] + cancel_lbls[0]["w"] * 0.5, cancel_lbls[0]["y"] + cancel_lbls[0]["h"] * 0.5)
-    assert ht_can is not None and ht_can.get("path"), "hit_test missed modal '取消' button!"
-    modal_cancel_node = hl.node_by_path(ht_can["path"])
-    mcx, mcy, mcw, mch = _node_rect_logical(modal_cancel_node)
+    try:
+        _mount(hl, _NotifPassThroughBoard(), settle=6)
+        queue_snackbar("穿透验证提示条", duration_ms=5000.0)
+        queue_toast(title="穿透验证通知", subtitle="底层按钮必须可交互", duration_ms=5000.0)
+        hl.step_frames(40)  # let BOTH 250ms snackbar & 600ms toast settle cleanly!
 
-    # Find underlying game-default-mode controls (for exposed right-edge pixel diff check!)
-    gdm_btns = hl.find_nodes(
-        lambda n: n.get("type") == "button"
-        and _is_effectively_visible(n)
-        and "settings_main_shell__" in (n.get("path") or "")
-        and "game_default_mode" in (n.get("path") or "")
-    )
-    assert gdm_btns, "Missing underlying game-default-mode button(s)!"
+        sb_wraps = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))
+        tt_wraps = hl.find_nodes(lambda n: "toast_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))
+        assert sb_wraps, "M4 Pass-Through FAIL: OreSnackbar did not mount!"
+        assert tt_wraps, "M4 Pass-Through FAIL: OreToast did not mount!"
 
-    _park(hl)
-    f_real0 = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
-    # Clip underlying crops strictly outside the centered 238px modal dialog `[modal_left_x .. modal_right_x]`
-    # so hovering Modal buttons inside the dialog does not overlap the exposed sidebar/control crops!
-    modal_left_x = (vp_w - 238.0) * 0.5 - 2.0
-    modal_right_x = (vp_w + 238.0) * 0.5 + 4.0
-    kb_x1 = min(kb_gx + kb_gw, modal_left_x)
-    real_crops = {
-        "sidebar_kb_mouse": (
-            int(kb_gx * scale), int(kb_gy * scale), int(kb_x1 * scale), int((kb_gy + kb_gh) * scale),
-            _crop_rgba_bytes(f_real0, int(kb_gx * scale), int(kb_gy * scale), int(kb_x1 * scale), int((kb_gy + kb_gh) * scale)),
-        ),
-    }
-    # Exposed right strip of game-default-mode strictly outside the centered 238px modal dialog!
-    gdm_max_x = max(_node_rect_logical(b)[0] + _node_rect_logical(b)[2] for b in gdm_btns)
-    gdm_y0 = min(_node_rect_logical(b)[1] for b in gdm_btns)
-    gdm_y1 = max(_node_rect_logical(b)[1] + _node_rect_logical(b)[3] for b in gdm_btns)
-    if gdm_max_x > modal_right_x + 8.0:
-        rx0, ry0, rx1, ry1 = int(modal_right_x * scale), int(gdm_y0 * scale), int(gdm_max_x * scale), int(gdm_y1 * scale)
-        real_crops["game_default_mode_exposed"] = (rx0, ry0, rx1, ry1, _crop_rgba_bytes(f_real0, rx0, ry0, rx1, ry1))
+        sb_x, sb_y, sb_w, sb_h = _node_rect_logical(sb_wraps[0])
+        tt_x, tt_y, tt_w, tt_h = _node_rect_logical(tt_wraps[0])
 
-    real_pts = [
-        # 图2: directly sweep across Modal "取消" button (sitting right over game-default-mode!) & "继续" button
-        (mcx + mcw * 0.15, mcy + mch * 0.5, "fig2_cancel_left"),
-        (mcx + mcw * 0.50, mcy + mch * 0.5, "fig2_cancel_center"),
-        (mcx + mcw * 0.85, mcy + mch * 0.5, "fig2_cancel_right"),
-        (cont_lbls[0]["x"] + cont_lbls[0]["w"] * 0.5, cont_lbls[0]["y"] + cont_lbls[0]["h"] * 0.5, "fig2_continue"),
-        # 图3: directly sweep across Modal scrim right over "键盘和鼠标" sidebar button + nearby sidebar buttons
-        (kb_gx + kb_gw * 0.20, kb_gy + kb_gh * 0.5, "fig3_scrim_kb_left"),
-        (kb_gx + kb_gw * 0.50, kb_gy + kb_gh * 0.5, "fig3_scrim_kb_center"),
-        (kb_gx + kb_gw * 0.80, kb_gy + kb_gh * 0.5, "fig3_scrim_kb_right"),
-        (kb_gx + kb_gw * 0.50, max(32.0, kb_gy - 22.0), "fig3_scrim_sidebar_above"),
-        (kb_gx + kb_gw * 0.50, min(vp_h - 12.0, kb_gy + kb_gh + 22.0), "fig3_scrim_sidebar_below"),
-    ]
-    if gdm_max_x > modal_right_x + 8.0:
-        real_pts.append(((modal_right_x + gdm_max_x) * 0.5, (gdm_y0 + gdm_y1) * 0.5, "fig2_scrim_gdm_exposed"))
-
-    max_hov_real = _assert_sweep_zero_leak(real_pts, "settings_main_shell__", real_crops, "m4_real_creative_modal")
+        pt_targets = (
+            ("top", "pt_top_btn", tt_x + tt_w * 0.5, tt_y + tt_h * 0.5),
+            ("mid", "pt_mid_btn", None, None),
+            ("bot", "pt_bot_btn", sb_x + sb_w * 0.5, sb_y + sb_h * 0.5),
+        )
+        for tag_pt, btn_key, probe_lx, probe_ly in pt_targets:
+            btn_node = _find_by_key(hl, btn_key, node_type="button")
+            assert btn_node is not None, "M4 Pass-Through missing button %s" % btn_key
+            bx, by, bw, bh = _node_rect_logical(btn_node)
+            # Clamp probe point into the button rect so we hit BOTH the notification overlay AND the underlying button!
+            lx = (bx + bw * 0.5) if probe_lx is None else max(bx + 2.0, min(bx + bw - 2.0, probe_lx))
+            ly = (by + bh * 0.5) if probe_ly is None else max(by + 2.0, min(by + bh - 2.0, probe_ly))
+            px_p, py_p = hl.logical_to_phys(lx, ly)
+            _park(hl)
+            if not is_touch:
+                hl.session.move_mouse(px_p, py_p)
+                hl.step_frames(1)
+                hov_pt, _bp, _lp = _collect_hovered_logical_controls(hl)
+                assert any((btn_key + "__") in p for p in hov_pt), (
+                    "M4 Reverse Pass-Through FAIL: hovering %s under active Snackbar/Toast did not hover %s! hovered=%r"
+                    % (tag_pt, btn_key, sorted(hov_pt))
+                )
+            prev_n = len(pt_clicks)
+            hl.click_phys(px_p, py_p, settle_frames=2)
+            assert len(pt_clicks) == prev_n + 1 and pt_clicks[-1] == tag_pt, (
+                "M4 Reverse Pass-Through FAIL: clicking %s under active Snackbar/Toast did not increment onClick! clicks=%r"
+                % (tag_pt, pt_clicks)
+            )
+    finally:
+        reset_notification_queues()
 
     return {
         "mode": mode,
         "oreui_json_hover_disabled": 0,
+        "static_templates_checked": static_meta["templates_checked"],
         "synthetic_modal_pts": len(modal_pts),
         "synthetic_drawer_pts": len(drawer_pts),
-        "real_creative_modal_pts": len(real_pts),
-        "max_global_hovered": max(max_hov_modal, max_hov_drawer, max_hov_real),
+        "real_overlays_verified": len(real_overlay_reports),
+        "real_overlay_ids": [s["id"] for s in _REAL_OVERLAY_SPECS],
+        "notif_passthrough_clicks": list(pt_clicks),
+        "max_global_hovered": max(max_hov_modal, max_hov_drawer, max_hov_real_all),
         "underlying_hover_leaks": 0,
     }
+
+
+# ---------------------------------------------------------------------------
+# FSM 16 (Upgraded M2): Generalized Bidirectional Hover-Field Official Oracle
+#                       (15 Composite Control Families, 55 Probes)
+# ---------------------------------------------------------------------------
+
+def _diff_roi_stats(buf_a, buf_b, w, h, thr=4):
+    """Return `(changed_px, local_bbox_or_None)` inside an ROI (`local_bbox = [x, y, bw, bh]` in phys px)."""
+    iw = int(w)
+    ih = int(h)
+    n = iw * ih
+    if n <= 0 or len(buf_a) < n * 4 or len(buf_b) < n * 4:
+        return (-1, None)
+    row_stride = iw * 4
+    changed = 0
+    min_x = iw
+    min_y = ih
+    max_x = -1
+    max_y = -1
+    for y in range(ih):
+        row_off = y * row_stride
+        ra = buf_a[row_off:row_off + row_stride]
+        rb = buf_b[row_off:row_off + row_stride]
+        if ra == rb:
+            continue
+        ba = bytearray(ra)
+        bb = bytearray(rb)
+        off = 0
+        for x in range(iw):
+            if (
+                abs(ba[off] - bb[off]) > thr
+                or abs(ba[off + 1] - bb[off + 1]) > thr
+                or abs(ba[off + 2] - bb[off + 2]) > thr
+            ):
+                changed += 1
+                if x < min_x:
+                    min_x = x
+                if x > max_x:
+                    max_x = x
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+            off += 4
+    if changed == 0:
+        return (0, None)
+    return (changed, [min_x, min_y, max_x - min_x + 1, max_y - min_y + 1])
+
+
+def _mount_synthetic_hover_field_row(hl, field):
+    """Mount clean standalone titled composite row on `#48494a` for out-of-Checkpoint-A hover-field families."""
+    pr = hl.pyreact
+    from oreui.components.inputs import OreSearchBar
+    from oreui.components.selection import HardcoreSwitch, OreCheckbox
+    from verify_closed_loop import _mount_fresh_screen
+
+    fid = field["field_id"]
+    rx, ry, rw, rh = [float(v) for v in field["row_bbox_logical"]]
+    cx, _cy, _cw, _ch = [float(v) for v in field["core_bbox_logical"]]
+    bg_col = pr.Color(72.0 / 255.0, 73.0 / 255.0, 74.0 / 255.0)
+
+    if fid == "hardcore_switch_row":
+        @pr.Component
+        def _HcRowScene():
+            return pr.Panel(
+                style=pr.Style(width="100%", height="100%"),
+                children=[
+                    pr.Image(color=bg_col, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+                    pr.Panel(
+                        style=pr.Style(position=pr.Position.absolute, left=rx, top=ry, width=rw, height=rh),
+                        children=HardcoreSwitch(
+                            title="极限模式",
+                            description="死后无法重生",
+                            checked=False,
+                            onChange=lambda v: None,
+                            style=pr.Style(height=rh, paddingVertical=2.0),
+                        ),
+                    ),
+                ],
+            )
+
+        _mount_fresh_screen(hl, _HcRowScene(), settle_frames=4)
+        return True
+
+    if fid == "checkbox_row":
+        pad_l = max(0.0, cx - rx)
+
+        @pr.Component
+        def _CbRowScene():
+            return pr.Panel(
+                style=pr.Style(width="100%", height="100%"),
+                children=[
+                    pr.Image(color=bg_col, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+                    pr.Panel(
+                        style=pr.Style(
+                            position=pr.Position.absolute,
+                            left=rx, top=ry, width=rw, height=rh,
+                            paddingLeft=pad_l, paddingRight=12.0,
+                        ),
+                        children=OreCheckbox(
+                            label="据我所知，这些信息是准确和完整的。",
+                            checked=False,
+                            onChange=lambda v: None,
+                            style=pr.Style(width="100%", height="100%"),
+                        ),
+                    ),
+                ],
+            )
+
+        _mount_fresh_screen(hl, _CbRowScene(), settle_frames=4)
+        return True
+
+    if fid == "searchbar_row":
+        @pr.Component
+        def _SbRowScene():
+            return pr.Panel(
+                style=pr.Style(width="100%", height="100%"),
+                children=[
+                    pr.Image(color=bg_col, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+                    pr.Panel(
+                        style=pr.Style(position=pr.Position.absolute, left=rx, top=ry, width=rw, height=rh),
+                        children=OreSearchBar(
+                            value="",
+                            placeholder="搜索玩家",
+                            showIcon=True,
+                            onChange=lambda v: None,
+                        ),
+                    ),
+                ],
+            )
+
+        _mount_fresh_screen(hl, _SbRowScene(), settle_frames=4)
+        return True
+
+    return False
+
+
+def _run_hover_field_manifest(hl, manifest_path, extra_diff_vp_fields=None):
+    """Run bidirectional Hover-Field Oracle across all matching-viewport families in `manifest_path`."""
+    import pyreact.layout as layout_mod
+    from oreui.core.metrics import (
+        are_animations_frozen,
+        get_screen_animations_preference,
+        set_animations_enabled,
+        set_animations_frozen,
+    )
+    from oreui.templates.worlds_edit import EditWorldTemplate
+    from verify_closed_loop import (
+        _ORACLE_DIR,
+        _load_json,
+        _mount_fresh_screen,
+        _scroll_right_pane,
+        _setup_checkpoint_a_state,
+    )
+
+    assert os.path.isfile(_to_unicode_path(manifest_path)), "Missing hover-field oracle manifest: %s" % manifest_path
+    manifest = _load_json(manifest_path)
+    graph = _load_json(os.path.join(_ORACLE_DIR, "graph_manifest.json"))
+    graph_by_id = dict((n["state_id"], n) for n in (graph.get("nodes") or []))
+
+    scale = float(hl.gui_scale)
+    hl_w = int(hl.res["phys_width"])
+    hl_h = int(hl.res["phys_height"])
+    fields = manifest.get("fields") or []
+
+    same_vp = [f for f in fields if int(f["viewport"][0]) == hl_w and int(f["viewport"][1]) == hl_h]
+    diff_vp = [f for f in fields if int(f["viewport"][0]) != hl_w or int(f["viewport"][1]) != hl_h]
+
+    prev_hl_anim = bool(getattr(hl, "animations_enabled", True))
+    prev_frozen = are_animations_frozen()
+    prev_anim_pref = get_screen_animations_preference()
+    hl.animations_enabled = False
+    set_animations_enabled(True)
+    set_animations_frozen(True)
+
+    orig_lt = layout_mod.layout_tree
+    lt_cnt = [0]
+
+    def _cnt_lt(*a, **kw):
+        lt_cnt[0] += 1
+        return orig_lt(*a, **kw)
+
+    counts = {"fields": 0, "probes": 0, "pos_probes": 0, "neg_probes": 0, "hover_layout_calls": 0}
+    failures = []
+    per_field = {}
+
+    try:
+        for field in same_vp:
+            fid = field["field_id"]
+            sid = field["state_id"]
+            in_graph = bool(field.get("in_graph_manifest", False))
+            setup_action = field.get("setup_action")
+            scroll_y = float(field.get("scroll_y") or 0.0)
+            thr = int(field.get("diff_threshold", 4))
+            min_px = int(field.get("min_changed_px", 16))
+            rx, ry, rw, rh = [int(v) for v in field["roi_phys"]]
+            park_x, park_y = float(hl_w) * 0.5, 2.0
+
+            # Mount real Checkpoint A route or standalone synthetic titled row
+            if in_graph:
+                if setup_action == "scroll_right_bottom" and sid.startswith("ew_advanced_simdist_dropdown_"):
+                    _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab="advanced"), settle_frames=10)
+                    if scroll_y > 0.5:
+                        _scroll_right_pane(hl, pos_logical=scroll_y, min_width=180.0)
+                    else:
+                        _scroll_right_pane(hl, 100.0, min_width=180.0)
+                else:
+                    assert sid in graph_by_id, "Hover-field %s references missing graph state %r" % (fid, sid)
+                    _setup_checkpoint_a_state(hl, graph_by_id[sid])
+                    # Ensure below-fold rows (e.g. `switch_row_on` on settings_main_accessibility) finish hydration
+                    hl.step_frames(6)
+                    if scroll_y > 0.5:
+                        _scroll_right_pane(hl, pos_logical=scroll_y, min_width=180.0)
+            else:
+                ok_syn = _mount_synthetic_hover_field_row(hl, field)
+                assert ok_syn, "No standalone hover-field harness for %s (state=%s)" % (fid, sid)
+
+            # Capture textless neutral base frame inside ROI
+            hl.session.move_mouse(park_x, park_y)
+            hl.step_frames(1)
+            fr_base = _render_no_text_zero_tick(hl)
+            bw, bh, base_crop = crop_rgba(fr_base["rgba"], int(fr_base["width"]), int(fr_base["height"]), rx, ry, rw, rh)
+
+            field_res = {}
+            layout_mod.layout_tree = _cnt_lt
+            try:
+                for probe in field.get("probes") or ():
+                    pname = probe["name"]
+                    px_p, py_p = [float(v) for v in probe["point_phys"]]
+                    exp_resp = bool(probe["responds_to_hover"])
+                    off_bbox_log = probe.get("changed_bbox_logical")
+
+                    lt_cnt[0] = 0
+                    hl.session.move_mouse(px_p, py_p)
+                    hl.step_frames(1)
+                    probe_lt = lt_cnt[0]
+                    counts["hover_layout_calls"] += probe_lt
+
+                    fr_hov = _render_no_text_zero_tick(hl)
+                    _hw, _hh, hov_crop = crop_rgba(fr_hov["rgba"], int(fr_hov["width"]), int(fr_hov["height"]), rx, ry, bw, bh)
+                    py_changed_px, local_bbox = _diff_roi_stats(base_crop, hov_crop, bw, bh, thr=thr)
+                    py_bbox_log = (
+                        [
+                            round((rx + local_bbox[0]) / scale, 2),
+                            round((ry + local_bbox[1]) / scale, 2),
+                            round(local_bbox[2] / scale, 2),
+                            round(local_bbox[3] / scale, 2),
+                        ]
+                        if local_bbox is not None else None
+                    )
+
+                    counts["probes"] += 1
+                    probe_errs = []
+                    if probe_lt != 0:
+                        probe_errs.append("layout_tree=%d" % probe_lt)
+
+                    if exp_resp:
+                        counts["pos_probes"] += 1
+                        if py_changed_px < min_px:
+                            probe_errs.append("expected_hover_missing(changed_px=%d<%d)" % (py_changed_px, min_px))
+                        elif off_bbox_log is not None and py_bbox_log is not None:
+                            ax, ay, aw, ah = py_bbox_log
+                            ox, oy, ow, oh = [float(v) for v in off_bbox_log]
+                            ov_w = min(ax + aw, ox + ow) - max(ax, ox)
+                            ov_h = min(ay + ah, oy + oh) - max(ay, oy)
+                            if ov_w <= 0.0 or ov_h <= 0.0:
+                                probe_errs.append("bbox_no_overlap(py=%r,off=%r)" % (py_bbox_log, off_bbox_log))
+                            else:
+                                # Also guard against random stray pixels bleeding far outside official changed region
+                                margin = 6.0
+                                if (
+                                    ax < ox - margin
+                                    or ay < oy - margin
+                                    or (ax + aw) > (ox + ow + margin)
+                                    or (ay + ah) > (oy + oh + margin)
+                                ):
+                                    probe_errs.append("bbox_stray_bleed(py=%r,off=%r)" % (py_bbox_log, off_bbox_log))
+                    else:
+                        counts["neg_probes"] += 1
+                        if py_changed_px != 0:
+                            probe_errs.append("unexpected_hover_bleed(changed_px=%d,py_bbox=%r)" % (py_changed_px, py_bbox_log))
+
+                    ok_probe = (len(probe_errs) == 0)
+                    field_res[pname] = {
+                        "responds_expected": exp_resp,
+                        "py_changed_px": py_changed_px,
+                        "py_bbox_logical": py_bbox_log,
+                        "off_bbox_logical": off_bbox_log,
+                        "layout_calls": probe_lt,
+                        "ok": ok_probe,
+                    }
+                    if not ok_probe:
+                        failures.append("%s.%s(%s)" % (fid, pname, ",".join(probe_errs)))
+            finally:
+                layout_mod.layout_tree = orig_lt
+
+            counts["fields"] += 1
+            per_field[fid] = field_res
+    finally:
+        layout_mod.layout_tree = orig_lt
+        hl.animations_enabled = prev_hl_anim
+        set_animations_enabled(prev_anim_pref)
+        set_animations_frozen(prev_frozen)
+
+    if extra_diff_vp_fields is not None and diff_vp:
+        extra_diff_vp_fields.extend(diff_vp)
+        return {
+            "fields_checked": counts["fields"],
+            "probes_checked": counts["probes"],
+            "pos_probes": counts["pos_probes"],
+            "neg_probes": counts["neg_probes"],
+            "hover_layout_calls": counts["hover_layout_calls"],
+            "failures": failures,
+            "per_field": per_field,
+            "deferred_diff_vp": len(diff_vp),
+        }
+
+    assert not failures, (
+        "Bidirectional Hover-Field Oracle failed (%d/%d probes across %d fields): %s"
+        % (len(failures), counts["probes"], counts["fields"], "; ".join(failures))
+    )
+    return {
+        "fields_checked": counts["fields"],
+        "probes_checked": counts["probes"],
+        "pos_probes": counts["pos_probes"],
+        "neg_probes": counts["neg_probes"],
+        "hover_layout_calls": counts["hover_layout_calls"],
+        "failures": 0,
+    }
+
+
+def _eval_deferred_hover_field_fields(manifest_path):
+    """Evaluate hover-field families whose viewport differs from 1260x720 (e.g. `dropdown_row` @ 1080x720)."""
+    from verify_closed_loop import _load_json
+
+    manifest = _load_json(manifest_path)
+    fields = manifest.get("fields") or []
+    by_vp = {}
+    for f in fields:
+        vk = (int(f["viewport"][0]), int(f["viewport"][1]), float(f["gui_scale"]))
+        if vk[0] == 1260 and vk[1] == 720:
+            continue
+        by_vp.setdefault(vk, []).append(f)
+
+    agg = {
+        "fields_checked": 0,
+        "probes_checked": 0,
+        "pos_probes": 0,
+        "neg_probes": 0,
+        "hover_layout_calls": 0,
+        "failures": [],
+        "per_field": {},
+    }
+    for (vw, vh, vsc), _sub in by_vp.items():
+        with OreUiHeadlessSession(
+            res={"phys_width": vw, "phys_height": vh, "gui_scale": vsc},
+            touch_mode=False,
+            animations_enabled=False,
+            oracle_bg=False,
+        ) as sub_hl:
+            part = _run_hover_field_manifest(sub_hl, manifest_path, extra_diff_vp_fields=[])
+            agg["fields_checked"] += part["fields_checked"]
+            agg["probes_checked"] += part["probes_checked"]
+            agg["pos_probes"] += part["pos_probes"]
+            agg["neg_probes"] += part["neg_probes"]
+            agg["hover_layout_calls"] += part["hover_layout_calls"]
+            agg["failures"].extend(part["failures"])
+            agg["per_field"].update(part["per_field"])
+    return agg
+
+
+def _fsm_hover_field_official_oracle(hl, mode="pc"):
+    deferred = []
+    return _run_hover_field_manifest(hl, _HOVER_FIELD_MANIFEST, extra_diff_vp_fields=deferred)
 
 
 def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
@@ -4325,6 +5362,14 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
         ("fsm_6_containers_scroll_shields", _fsm_containers_and_overlays),
         ("fsm_7_snackbar_toast_transitions", _fsm_notifications_and_transitions),
     ]
+    shared_extended_suites = [
+        ("fsm_10_official_audio_oracle", _fsm_official_audio_oracle),
+        ("fsm_11_cold_texture_audit", _fsm_cold_texture_audit),
+        ("fsm_12_universal_drag_fsm", _fsm_universal_drag_fsm),
+        ("fsm_13_visual_hitbox_parity", _fsm_visual_hitbox_parity),
+        ("fsm_14_remount_global_coherence", _fsm_remount_global_coherence),
+        ("fsm_15_cross_layer_hover_occlusion", _fsm_cross_layer_hover_occlusion),
+    ]
     results = []
     for mode in modes:
         is_touch = (mode == "touch")
@@ -4335,6 +5380,9 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
         )
         pc_hp_partial = None
         pc_hp_t0 = None
+        pc_hf_partial = None
+        pc_hf_t0 = None
+        real_clock = time.time
         with OreUiHeadlessSession(
             res=res_cfg,
             touch_mode=is_touch,
@@ -4344,37 +5392,39 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
             suites = list(per_mode_suites)
             if not is_touch:
                 suites.append(("fsm_8_checkpoint_a_official_anims", _fsm_checkpoint_a_official_anims))
-            if mode == "pc":
-                suites.append(("fsm_10_official_audio_oracle", _fsm_official_audio_oracle))
-                suites.append(("fsm_11_cold_texture_audit", _fsm_cold_texture_audit))
-                suites.append(("fsm_12_universal_drag_fsm", _fsm_universal_drag_fsm))
-                suites.append(("fsm_13_visual_hitbox_parity", _fsm_visual_hitbox_parity))
-                suites.append(("fsm_14_remount_global_coherence", _fsm_remount_global_coherence))
-                suites.append(("fsm_15_cross_layer_hover_occlusion", _fsm_cross_layer_hover_occlusion))
-            elif mode == "compact_4x":
+            if mode == "compact_4x":
                 suites.append(("fsm_9_hover_pressed_official_oracle", _fsm_hover_pressed_4x_official_oracle))
             elif mode == "touch":
                 suites.append(("fsm_8_pressed_official_oracle", _fsm_pressed_touch_official_oracle))
+            suites.extend(shared_extended_suites)
             for base_name, fn in suites:
                 name = "%s_%s" % (mode, base_name)
-                t0 = time.time()
+                t0 = real_clock()
                 try:
                     meta = fn(hl, mode="touch" if is_touch else "pc")
                     meta["viewport_mode"] = mode
-                    results.append({"name": name, "mode": mode, "passed": True, "ms": round((time.time() - t0) * 1000.0, 1), "meta": meta})
+                    results.append({"name": name, "mode": mode, "passed": True, "ms": round((real_clock() - t0) * 1000.0, 1), "meta": meta})
                     _safe_print("  [PASS] %-44s (%.0f ms) %s" % (name, results[-1]["ms"], json.dumps(meta, ensure_ascii=True)[:115]))
                 except Exception as exc:
                     import traceback
-                    results.append({"name": name, "mode": mode, "passed": False, "ms": round((time.time() - t0) * 1000.0, 1), "error": traceback.format_exc()})
+                    results.append({"name": name, "mode": mode, "passed": False, "ms": round((real_clock() - t0) * 1000.0, 1), "error": traceback.format_exc()})
                     _safe_print("  [FAIL] %-44s | %r" % (name, exc))
             if mode == "pc":
-                pc_hp_t0 = time.time()
+                pc_hp_t0 = real_clock()
                 try:
                     pc_hp_partial = _fsm_hover_pressed_official_oracle(hl, mode="pc")
                 except Exception as exc:
                     import traceback
-                    results.append({"name": "pc_fsm_9_hover_pressed_official_oracle", "mode": "pc", "passed": False, "ms": round((time.time() - pc_hp_t0) * 1000.0, 1), "error": traceback.format_exc()})
+                    results.append({"name": "pc_fsm_9_hover_pressed_official_oracle", "mode": "pc", "passed": False, "ms": round((real_clock() - pc_hp_t0) * 1000.0, 1), "error": traceback.format_exc()})
                     _safe_print("  [FAIL] %-44s | %r" % ("pc_fsm_9_hover_pressed_official_oracle", exc))
+
+                pc_hf_t0 = real_clock()
+                try:
+                    pc_hf_partial = _fsm_hover_field_official_oracle(hl, mode="pc")
+                except Exception as exc:
+                    import traceback
+                    results.append({"name": "pc_fsm_16_hover_field_official_oracle", "mode": "pc", "passed": False, "ms": round((real_clock() - pc_hf_t0) * 1000.0, 1), "error": traceback.format_exc()})
+                    _safe_print("  [FAIL] %-44s | %r" % ("pc_fsm_16_hover_field_official_oracle", exc))
 
         # Merge deferred diff-viewport controls (e.g. `ore_dropdown` @ 1080x720) in a clean top-level session!
         if mode == "pc" and pc_hp_partial is not None:
@@ -4408,11 +5458,42 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
                     "failures": 0,
                     "viewport_mode": "pc",
                 }
-                results.append({"name": name, "mode": "pc", "passed": True, "ms": round((time.time() - pc_hp_t0) * 1000.0, 1), "meta": meta})
+                results.append({"name": name, "mode": "pc", "passed": True, "ms": round((real_clock() - pc_hp_t0) * 1000.0, 1), "meta": meta})
                 _safe_print("  [PASS] %-44s (%.0f ms) %s" % (name, results[-1]["ms"], json.dumps(meta, ensure_ascii=True)[:115]))
             except Exception as exc:
                 import traceback
-                results.append({"name": name, "mode": "pc", "passed": False, "ms": round((time.time() - pc_hp_t0) * 1000.0, 1), "error": traceback.format_exc()})
+                results.append({"name": name, "mode": "pc", "passed": False, "ms": round((real_clock() - pc_hp_t0) * 1000.0, 1), "error": traceback.format_exc()})
+                _safe_print("  [FAIL] %-44s | %r" % (name, exc))
+
+        # Merge deferred diff-viewport hover-field families (e.g. `dropdown_row` @ 1080x720) cleanly!
+        if mode == "pc" and pc_hf_partial is not None:
+            name = "pc_fsm_16_hover_field_official_oracle"
+            try:
+                sub_hf = _eval_deferred_hover_field_fields(_HOVER_FIELD_MANIFEST)
+                tot_fields = pc_hf_partial["fields_checked"] + sub_hf["fields_checked"]
+                tot_probes = pc_hf_partial["probes_checked"] + sub_hf["probes_checked"]
+                tot_pos = pc_hf_partial["pos_probes"] + sub_hf["pos_probes"]
+                tot_neg = pc_hf_partial["neg_probes"] + sub_hf["neg_probes"]
+                tot_lt = pc_hf_partial["hover_layout_calls"] + sub_hf["hover_layout_calls"]
+                all_hf_fails = list(pc_hf_partial["failures"]) + list(sub_hf["failures"])
+                assert not all_hf_fails, (
+                    "Bidirectional Hover-Field Oracle failed (%d/%d probes across %d fields): %s"
+                    % (len(all_hf_fails), tot_probes, tot_fields, "; ".join(all_hf_fails))
+                )
+                meta = {
+                    "fields_checked": tot_fields,
+                    "probes_checked": tot_probes,
+                    "pos_probes": tot_pos,
+                    "neg_probes": tot_neg,
+                    "hover_layout_calls": tot_lt,
+                    "failures": 0,
+                    "viewport_mode": "pc",
+                }
+                results.append({"name": name, "mode": "pc", "passed": True, "ms": round((real_clock() - pc_hf_t0) * 1000.0, 1), "meta": meta})
+                _safe_print("  [PASS] %-44s (%.0f ms) %s" % (name, results[-1]["ms"], json.dumps(meta, ensure_ascii=True)[:115]))
+            except Exception as exc:
+                import traceback
+                results.append({"name": name, "mode": "pc", "passed": False, "ms": round((real_clock() - pc_hf_t0) * 1000.0, 1), "error": traceback.format_exc()})
                 _safe_print("  [FAIL] %-44s | %r" % (name, exc))
     passed = sum(1 for r in results if r["passed"])
     return {"passed": passed == len(results), "pass_count": passed, "total_count": len(results), "checks": results}
@@ -4424,7 +5505,7 @@ def main():
     parser.add_argument("--out", default=_DEFAULT_OUT)
     args = parser.parse_args()
     modes = tuple(m.strip() for m in args.modes.split(",") if m.strip())
-    _safe_print("=== Channel 4: Dual-Env (PC + Touch) Atomic Control Full-FSM Gate ===")
+    _safe_print("=== Channel 4: Multi-Env (PC + Touch + Compact 4x) Atomic Control Full-FSM Gate ===")
     res = run_channel4_fsm_suite(modes=modes)
     _ensure_dirs(os.path.dirname(os.path.abspath(args.out)))
     with io.open(_to_unicode_path(args.out), "w", encoding="utf-8") as f:

@@ -2538,6 +2538,779 @@ def extract_anim_masks_dataset(
 
 
 # ---------------------------------------------------------------------------
+# Deliverable C: Generalized Bidirectional Hover-Field Oracle (`--only hover_field`)
+# ---------------------------------------------------------------------------
+HOVER_FIELD_MIN_CHANGED_PX = 16
+
+
+def compute_changed_bbox_in_roi(
+    arr_probe: np.ndarray,
+    arr_base: np.ndarray,
+    roi_phys: Sequence[int],
+    thr: int = DEFAULT_DIFF_THR,
+) -> Tuple[int, Optional[List[int]]]:
+    """Return `(changed_px, tight_bbox_phys)` in full-screen physical coordinates."""
+    if arr_probe.shape != arr_base.shape:
+        return -1, None
+    diff_mask = np.max(np.abs(arr_probe - arr_base), axis=2) > thr
+    changed_px = int(diff_mask.sum())
+    if changed_px == 0:
+        return 0, None
+    ys, xs = np.nonzero(diff_mask)
+    x0 = int(roi_phys[0]) + int(xs.min())
+    y0 = int(roi_phys[1]) + int(ys.min())
+    x1 = int(roi_phys[0]) + int(xs.max()) + 1
+    y1 = int(roi_phys[1]) + int(ys.max()) + 1
+    return changed_px, [x0, y0, x1 - x0, y1 - y0]
+
+
+def _read_enclosing_scroll_y_phys(page: Page, point_xy: Sequence[float]) -> float:
+    return float(
+        page.evaluate(
+            """([px, py]) => {
+                let el = document.elementFromPoint(px, py);
+                while (el) {
+                    if (el.getAttribute && el.getAttribute('data-testid') === 'scroll-view') {
+                        return el.scrollTop || 0;
+                    }
+                    if (el.scrollHeight > el.clientHeight + 2 && (el.scrollTop || 0) > 0) {
+                        return el.scrollTop || 0;
+                    }
+                    el = el.parentElement;
+                }
+                const svs = Array.from(document.querySelectorAll('[data-testid="scroll-view"]'));
+                const hit = svs.find(s => {
+                    const r = s.getBoundingClientRect();
+                    return px >= r.left && px <= r.right && py >= r.top && py <= r.bottom;
+                });
+                return hit ? (hit.scrollTop || 0) : 0;
+            }""",
+            [float(point_xy[0]), float(point_xy[1])],
+        )
+        or 0.0
+    )
+
+
+def _load_graph_manifest_state_ids(out_root: Path) -> set:
+    gm_path = out_root / "graph_manifest.json"
+    if not gm_path.is_file():
+        return set()
+    try:
+        data = json.loads(gm_path.read_text(encoding="utf-8"))
+    except Exception:
+        return set()
+    nodes = data.get("nodes") or []
+    return {str(n.get("state_id")) for n in nodes if isinstance(n, dict) and n.get("state_id")}
+
+
+def _hf_locate_slider_row(pg: Page, slider_index: int = 1) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(idx) => {
+            const roots = Array.from(document.querySelectorAll('.a36ae3737d4047cee5b2')).filter(
+                el => !el.classList.contains('disabled')
+            );
+            const root = roots[idx];
+            if (!root) return null;
+            const row = root.closest('.b9a5bc43d761ce775811') || root.parentElement;
+            const rr0 = row.getBoundingClientRect();
+            if (rr0.top < 52 || rr0.bottom > window.innerHeight - 16) {
+                row.scrollIntoView({block: 'center'});
+            }
+            const rr = row.getBoundingClientRect();
+            const sr = root.getBoundingClientRect();
+            const thumb = root.querySelector('.b56a0c7a0da1c91dfbf6');
+            const tr = thumb ? thumb.getBoundingClientRect() : sr;
+            const thumbCx = tr.left + tr.width * 0.5;
+            const thumbCy = tr.top + tr.height * 0.5;
+            // Pick a passive track point strictly on the track and >= 80px away from thumb center
+            let trackX = sr.left + Math.min(120, sr.width * 0.2);
+            if (Math.abs(trackX - thumbCx) < 80) {
+                trackX = sr.right - Math.min(120, sr.width * 0.2);
+            }
+            return {
+                disabled: root.classList.contains('disabled') || row.classList.contains('disabled'),
+                row_bbox: [rr.left, rr.top, rr.width, rr.height],
+                core_bbox: [sr.left, sr.top, sr.width, sr.height],
+                selector: `.a36ae3737d4047cee5b2[${idx}]`,
+                class_name: String(row.className || ''),
+                probes: [
+                    {name: 'thumb_center', pt: [thumbCx, thumbCy]},
+                    {name: 'track_passive', pt: [trackX, sr.top + sr.height * 0.5]},
+                    {name: 'row_title_area', pt: [rr.left + 80, rr.top + 22]},
+                ],
+            };
+        }""",
+        slider_index,
+    )
+    if not info:
+        raise RuntimeError(f"hover_field: could not locate slider_row index={slider_index}")
+    return info
+
+
+def _hf_locate_switch_row(pg: Page, testid: str) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(tid) => {
+            const row = document.querySelector(`[data-testid="${tid}"]`);
+            if (!row) return null;
+            const rr0 = row.getBoundingClientRect();
+            if (rr0.top < 52 || rr0.bottom > window.innerHeight - 16) {
+                row.scrollIntoView({block: 'center'});
+            }
+            const rr = row.getBoundingClientRect();
+            const thumb = row.querySelector('.c431258295b54ec7b905, .bbb543fbf538f7700cc8, .ae3534ec5c54f25dca8f');
+            const pill = thumb ? thumb.parentElement : (row.querySelector('.c88ae00c108872ae88d3') || row);
+            const pr = pill.getBoundingClientRect();
+            const isDis = row.classList.contains('disabled')
+                || row.getAttribute('aria-disabled') === 'true'
+                || !!row.querySelector('.disabled, .cac4cbbcf37fc8742f49');
+            const midX = Math.max(rr.left + 140, Math.min(pr.left - 48, rr.left + rr.width * 0.68));
+            return {
+                disabled: isDis,
+                row_bbox: [rr.left, rr.top, rr.width, rr.height],
+                core_bbox: [pr.left, pr.top, pr.width, pr.height],
+                selector: `[data-testid="${tid}"]`,
+                class_name: String(row.className || ''),
+                probes: [
+                    {name: 'switch_center', pt: [pr.left + pr.width * 0.5, pr.top + pr.height * 0.5]},
+                    {name: 'row_title_area', pt: [rr.left + 84, rr.top + Math.min(26, rr.height * 0.4)]},
+                    {name: 'row_middle_blank', pt: [midX, rr.top + rr.height * 0.5]},
+                ],
+            };
+        }""",
+        testid,
+    )
+    if not info:
+        raise RuntimeError(f"hover_field: could not locate switch row [data-testid={testid!r}]")
+    return info
+
+
+def _hf_locate_checkbox_row(pg: Page) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """() => {
+            const box = document.querySelector('.c4582a72af4df98e4d0d');
+            if (!box) return null;
+            const row = box.closest('[data-focusable-id]') || box.closest('.f23c35837ba49e5a930d') || box.parentElement;
+            const rr0 = row.getBoundingClientRect();
+            if (rr0.top < 52 || rr0.bottom > window.innerHeight - 16) {
+                row.scrollIntoView({block: 'center'});
+            }
+            const rr = row.getBoundingClientRect();
+            const br = box.getBoundingClientRect();
+            const isDis = row.classList.contains('disabled') || box.classList.contains('disabled');
+            return {
+                disabled: isDis,
+                row_bbox: [rr.left, rr.top, rr.width, rr.height],
+                core_bbox: [br.left, br.top, br.width, br.height],
+                selector: '.c4582a72af4df98e4d0d',
+                class_name: String(row.className || ''),
+                probes: [
+                    {name: 'checkbox_center', pt: [br.left + br.width * 0.5, br.top + br.height * 0.5]},
+                    {name: 'row_title_area', pt: [br.right + 72, rr.top + rr.height * 0.5]},
+                    {name: 'row_right_blank', pt: [rr.right - 48, rr.top + rr.height * 0.5]},
+                ],
+            };
+        }"""
+    )
+    if not info:
+        raise RuntimeError("hover_field: could not locate checkbox row (.c4582a72af4df98e4d0d)")
+    return info
+
+
+def _hf_locate_radio_row(pg: Page, language_label: str) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(lbl) => {
+            const rows = Array.from(document.querySelectorAll('.bd3b1f20f1ca575106e5'));
+            const row = rows.find(e => (e.textContent || '').trim() === lbl);
+            if (!row) return null;
+            const rr0 = row.getBoundingClientRect();
+            if (rr0.top < 52 || rr0.bottom > window.innerHeight - 16) {
+                row.scrollIntoView({block: 'center'});
+            }
+            const rr = row.getBoundingClientRect();
+            const ind = row.querySelector('.dbc5182f1ac677f923f3');
+            if (!ind) return null;
+            const ir = ind.getBoundingClientRect();
+            return {
+                disabled: row.classList.contains('disabled') || row.classList.contains('e86497e7e9ab599838f3'),
+                row_bbox: [rr.left, rr.top, rr.width, rr.height],
+                core_bbox: [ir.left, ir.top, ir.width, ir.height],
+                selector: `.bd3b1f20f1ca575106e5:has-text("${lbl}")`,
+                class_name: String(row.className || ''),
+                probes: [
+                    {name: 'indicator_center', pt: [ir.left + ir.width * 0.5, ir.top + ir.height * 0.5]},
+                    {name: 'row_title_area', pt: [ir.right + 68, rr.top + rr.height * 0.5]},
+                    {name: 'row_right_blank', pt: [rr.right - 48, rr.top + rr.height * 0.5]},
+                ],
+            };
+        }""",
+        language_label,
+    )
+    if not info:
+        raise RuntimeError(f"hover_field: could not locate radio row {language_label!r}")
+    return info
+
+
+def _hf_locate_dropdown_row(pg: Page, text: str) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(txt) => {
+            const btn = Array.from(document.querySelectorAll('.f788ea777bcda202844a')).find(
+                e => (e.textContent || '').includes(txt)
+            );
+            if (!btn) return null;
+            const row = btn.closest('.b9a5bc43d761ce775811') || btn.parentElement;
+            const rr0 = row.getBoundingClientRect();
+            if (rr0.top < 52 || rr0.bottom > window.innerHeight - 16) {
+                row.scrollIntoView({block: 'center'});
+            }
+            const rr = row.getBoundingClientRect();
+            const br = btn.getBoundingClientRect();
+            return {
+                disabled: btn.classList.contains('disabled') || row.classList.contains('disabled'),
+                row_bbox: [rr.left, rr.top, rr.width, rr.height],
+                core_bbox: [br.left, br.top, br.width, br.height],
+                selector: `.f788ea777bcda202844a:has-text("${txt}")`,
+                class_name: String(row.className || ''),
+                probes: [
+                    {name: 'dropdown_box_center', pt: [br.left + br.width * 0.5, br.top + br.height * 0.5]},
+                    {name: 'row_title_area', pt: [rr.left + 84, rr.top + Math.max(14, (br.top - rr.top) * 0.5)]},
+                ],
+            };
+        }""",
+        text,
+    )
+    if not info:
+        raise RuntimeError(f"hover_field: could not locate dropdown row containing {text!r}")
+    return info
+
+
+def _hf_locate_pack_row(pg: Page, pack_title: str) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(txt) => {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                if ((walker.currentNode.data || '').trim() !== txt) continue;
+                const leaf = walker.currentNode.parentElement;
+                const hdr = leaf.closest('[data-focusable-id]') || leaf.parentElement;
+                const row = hdr.parentElement || hdr;
+                const rr0 = row.getBoundingClientRect();
+                if (rr0.top < 52 || rr0.bottom > window.innerHeight - 16) {
+                    row.scrollIntoView({block: 'center'});
+                }
+                const rr = row.getBoundingClientRect();
+                const hr = hdr.getBoundingClientRect();
+                const btns = Array.from(row.querySelectorAll('[data-focusable-id]'));
+                const actBtn = btns.find(b => b !== hdr && b.getBoundingClientRect().width > 12);
+                const ar = actBtn ? actBtn.getBoundingClientRect() : null;
+                // Find chevron inside hdr (typically right-most small icon inside header)
+                const hdrImgs = Array.from(hdr.querySelectorAll('img')).map(im => im.getBoundingClientRect()).filter(r => r.width > 0);
+                hdrImgs.sort((a, b) => b.left - a.left);
+                const chev = hdrImgs.find(r => r.width <= 36 && r.left > hr.left + hr.width * 0.5);
+                const chevPt = chev
+                    ? [chev.left + chev.width * 0.5, chev.top + chev.height * 0.5]
+                    : [hr.right - 22, hr.top + hr.height * 0.5];
+                const lr = leaf.getBoundingClientRect();
+                const titlePt = [lr.left + Math.min(lr.width * 0.5, 80), lr.top + lr.height * 0.5];
+                const actPt = ar
+                    ? [ar.left + ar.width * 0.5, ar.top + ar.height * 0.5]
+                    : [rr.right - 34, rr.top + rr.height * 0.5];
+                return {
+                    disabled: hdr.classList.contains('disabled'),
+                    row_bbox: [rr.left, rr.top, rr.width, rr.height],
+                    core_bbox: [hr.left, hr.top, hr.width, hr.height],
+                    selector: `pack-row("${txt}")`,
+                    class_name: String(hdr.className || ''),
+                    probes: [
+                        {name: 'chevron_area', pt: chevPt},
+                        {name: 'row_title_area', pt: titlePt},
+                        {name: 'action_btn_area', pt: actPt},
+                    ],
+                };
+            }
+            return null;
+        }""",
+        pack_title,
+    )
+    if not info:
+        raise RuntimeError(f"hover_field: could not locate pack row {pack_title!r}")
+    return info
+
+
+def _hf_locate_textfield_row(pg: Page, index: int = 0) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(idx) => {
+            const boxes = Array.from(document.querySelectorAll('.e522c712a9f1ad2cd632')).filter(e => {
+                const r = e.getBoundingClientRect();
+                return r.width > 80 && r.height > 20;
+            });
+            const box = boxes[idx];
+            if (!box) return null;
+            const row = box.closest('.b9a5bc43d761ce775811') || box.parentElement;
+            const rr0 = row.getBoundingClientRect();
+            if (rr0.top < 52 || rr0.bottom > window.innerHeight - 16) {
+                row.scrollIntoView({block: 'center'});
+            }
+            const rr = row.getBoundingClientRect();
+            const br = box.getBoundingClientRect();
+            const isDis = box.classList.contains('disabled') || box.classList.contains('ca42d14eb4bf862989a1');
+            return {
+                disabled: isDis,
+                row_bbox: [rr.left, rr.top, rr.width, rr.height],
+                core_bbox: [br.left, br.top, br.width, br.height],
+                selector: `.e522c712a9f1ad2cd632[${idx}]`,
+                class_name: String(box.className || ''),
+                probes: [
+                    {name: 'input_box_center', pt: [br.left + br.width * 0.5, br.top + br.height * 0.5]},
+                    {name: 'row_title_area', pt: [rr.left + 84, rr.top + Math.max(14, (br.top - rr.top) * 0.5)]},
+                ],
+            };
+        }""",
+        index,
+    )
+    if not info:
+        raise RuntimeError(f"hover_field: could not locate textfield_row index={index}")
+    return info
+
+
+def _hf_locate_searchbar_row(pg: Page, testid: str = "搜索玩家") -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(tid) => {
+            const box = document.querySelector(`[data-testid="${tid}"]`);
+            if (!box) return null;
+            const row = box.parentElement || box;
+            const rr = row.getBoundingClientRect();
+            const br = box.getBoundingClientRect();
+            const isDis = box.classList.contains('disabled') || box.classList.contains('ca42d14eb4bf862989a1');
+            return {
+                disabled: isDis,
+                row_bbox: [rr.left, rr.top, rr.width, rr.height],
+                core_bbox: [br.left, br.top, br.width, br.height],
+                selector: `[data-testid="${tid}"]`,
+                class_name: String(box.className || ''),
+                probes: [
+                    {name: 'input_box_center', pt: [br.left + br.width * 0.5, br.top + br.height * 0.5]},
+                ],
+            };
+        }""",
+        testid,
+    )
+    if not info:
+        raise RuntimeError(f"hover_field: could not locate searchbar_row [data-testid={testid!r}]")
+    return info
+
+
+def _hf_locate_nav_item_row(pg: Page, label_text: str) -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(txt) => {
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            while (walker.nextNode()) {
+                if ((walker.currentNode.data || '').trim() !== txt) continue;
+                const leaf = walker.currentNode.parentElement;
+                const lr = leaf.getBoundingClientRect();
+                if (lr.width <= 0 || lr.height <= 0 || lr.left > 380) continue;
+                const row = leaf.closest('[data-focusable-id]') || leaf;
+                const rr0 = row.getBoundingClientRect();
+                if (rr0.top < 46 || rr0.bottom > window.innerHeight - 16) {
+                    row.scrollIntoView({block: 'center'});
+                }
+                const rr = row.getBoundingClientRect();
+                const lr2 = leaf.getBoundingClientRect();
+                const iconEl = row.querySelector('img, .f1cf63a33a644e24eafe');
+                const ir = iconEl ? iconEl.getBoundingClientRect() : null;
+                const iconPt = (ir && ir.width > 0)
+                    ? [ir.left + ir.width * 0.5, ir.top + ir.height * 0.5]
+                    : [rr.left + 26, rr.top + rr.height * 0.5];
+                return {
+                    disabled: row.classList.contains('disabled'),
+                    row_bbox: [rr.left, rr.top, rr.width, rr.height],
+                    core_bbox: [rr.left, rr.top, rr.width, rr.height],
+                    selector: `nav-item("${txt}")`,
+                    class_name: String(row.className || ''),
+                    probes: [
+                        {name: 'icon_area', pt: iconPt},
+                        {name: 'label_area', pt: [lr2.left + lr2.width * 0.5, lr2.top + lr2.height * 0.5]},
+                        {name: 'row_right_blank', pt: [rr.right - 36, rr.top + rr.height * 0.5]},
+                    ],
+                };
+            }
+            return null;
+        }""",
+        label_text,
+    )
+    if not info:
+        raise RuntimeError(f"hover_field: could not locate nav_item_row {label_text!r}")
+    return info
+
+
+def _hf_locate_social_player_row(pg: Page, player_name: str = "AlexCrafter") -> Dict[str, Any]:
+    info = pg.evaluate(
+        """(pname) => {
+            const actions = Array.from(document.querySelectorAll('.abb27f9cd9589982ca73'));
+            const mainAct = actions.find(a => (a.textContent || '').includes(pname));
+            if (!mainAct) return null;
+            const row = mainAct.parentElement || mainAct;
+            const addAct = row.querySelector('.b3e7614af64d64e2d852');
+            const rr = row.getBoundingClientRect();
+            const mr = mainAct.getBoundingClientRect();
+            const ar = addAct ? addAct.getBoundingClientRect() : null;
+            const probes = [
+                {name: 'main_card_area', pt: [mr.left + mr.width * 0.5, mr.top + mr.height * 0.5]},
+            ];
+            if (ar && ar.width > 0) {
+                probes.push({name: 'options_btn_area', pt: [ar.left + ar.width * 0.5, ar.top + ar.height * 0.5]});
+            }
+            return {
+                disabled: mainAct.classList.contains('disabled'),
+                row_bbox: [rr.left, rr.top, rr.width, rr.height],
+                core_bbox: [mr.left, mr.top, mr.width, mr.height],
+                selector: `.abb27f9cd9589982ca73:has-text("${pname}")`,
+                class_name: String(mainAct.className || ''),
+                probes,
+            };
+        }""",
+        player_name,
+    )
+    if not info:
+        raise RuntimeError(f"hover_field: could not locate social_player_row {player_name!r}")
+    return info
+
+
+def _capture_hover_field_entry(
+    browser: Browser,
+    base_url: str,
+    hf_root: Path,
+    graph_state_ids: set,
+    *,
+    field_id: str,
+    control_family: str,
+    state_id: str,
+    route: str,
+    label: str,
+    viewport: Tuple[int, int],
+    gui_scale: int,
+    diff_thr: int,
+    in_game: int = 0,
+    setup_action: Optional[str] = None,
+    setup_fn=None,
+    locate_fn=None,
+    expect_scroll_view: bool = True,
+    pad_px: int = 2,
+) -> Dict[str, Any]:
+    fdir = hf_root / field_id
+    fdir.mkdir(parents=True, exist_ok=True)
+    pg = make_notext_page(browser, viewport, touch=False)
+    park_xy = (viewport[0] * 0.5, 2.0)
+    try:
+        pg.goto(
+            build_url(
+                base_url,
+                route,
+                gui_scale=gui_scale,
+                input_method=2,
+                in_game=in_game,
+                animations=0,
+            ),
+            wait_until="domcontentloaded",
+        )
+        wait_ready(pg, expect_scroll_view=expect_scroll_view)
+        if setup_fn is not None:
+            setup_fn(pg)
+        pg.wait_for_timeout(120)
+        loc = locate_fn(pg)
+        pg.wait_for_timeout(80)
+        loc = locate_fn(pg)
+
+        row_bbox_phys = [round(float(v), 2) for v in loc["row_bbox"]]
+        core_bbox_phys = [round(float(v), 2) for v in loc["core_bbox"]]
+        roi_phys = clamp_roi_phys(row_bbox_phys, viewport, pad_px=pad_px)
+        clip = {"x": roi_phys[0], "y": roi_phys[1], "width": roi_phys[2], "height": roi_phys[3]}
+        row_center = (row_bbox_phys[0] + row_bbox_phys[2] * 0.5, row_bbox_phys[1] + row_bbox_phys[3] * 0.5)
+        scroll_y_phys = round(_read_enclosing_scroll_y_phys(pg, row_center), 2)
+        scroll_y_logical = round(scroll_y_phys / float(gui_scale), 3)
+
+        # Capture base.png with mouse parked at neutral top-center header
+        pg.mouse.move(park_xy[0], park_xy[1])
+        pg.wait_for_timeout(120)
+        pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        p_base = fdir / "base.png"
+        pg.screenshot(path=str(p_base), clip=clip)
+        arr_base = load_rgb_array(p_base)
+
+        raw_probes = list(loc["probes"]) + [{"name": "outside", "pt": [park_xy[0], park_xy[1]]}]
+        probes_out: List[Dict[str, Any]] = []
+        vw, vh = viewport
+        for pr in raw_probes:
+            pname = str(pr["name"])
+            px = max(1.0, min(float(vw - 2), float(pr["pt"][0])))
+            py = max(1.0, min(float(vh - 2), float(pr["pt"][1])))
+
+            # Reset hover state via neutral header before every non-outside probe so probes are memoryless;
+            # for 'outside', moving directly from the previous probe verifies hover-out cleanup too.
+            if pname != "outside":
+                pg.mouse.move(park_xy[0], park_xy[1])
+                pg.wait_for_timeout(50)
+            pg.mouse.move(px, py)
+            pg.wait_for_timeout(110)
+            pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+
+            p_probe = fdir / f"probe_{pname}.png"
+            pg.screenshot(path=str(p_probe), clip=clip)
+            arr_probe = load_rgb_array(p_probe)
+            changed_px, changed_bbox_phys = compute_changed_bbox_in_roi(arr_probe, arr_base, roi_phys, thr=diff_thr)
+            responds = bool(changed_px >= HOVER_FIELD_MIN_CHANGED_PX)
+            probes_out.append({
+                "name": pname,
+                "point_logical": rect_phys_to_logical([px, py], gui_scale),
+                "point_phys": [round(px, 2), round(py, 2)],
+                "responds_to_hover": responds,
+                "changed_px": int(changed_px),
+                "changed_bbox_phys": changed_bbox_phys,
+                "changed_bbox_logical": (
+                    rect_phys_to_logical(changed_bbox_phys, gui_scale) if changed_bbox_phys is not None else None
+                ),
+                "png": rel_repo_path(p_probe),
+            })
+
+        return {
+            "field_id": field_id,
+            "control_family": control_family,
+            "state_id": state_id,
+            "in_graph_manifest": state_id in graph_state_ids,
+            "setup_action": setup_action,
+            "route": route,
+            "in_game": in_game,
+            "input_method": 2,
+            "viewport": list(viewport),
+            "gui_scale": gui_scale,
+            "label": label,
+            "disabled": bool(loc["disabled"]),
+            "scroll_y": scroll_y_logical,
+            "scroll_y_phys": scroll_y_phys,
+            "selector": loc["selector"],
+            "class_name": loc.get("class_name", ""),
+            "row_bbox_phys": row_bbox_phys,
+            "row_bbox_logical": rect_phys_to_logical(row_bbox_phys, gui_scale),
+            "core_bbox_phys": core_bbox_phys,
+            "core_bbox_logical": rect_phys_to_logical(core_bbox_phys, gui_scale),
+            "roi_phys": roi_phys,
+            "roi_logical": rect_phys_to_logical(roi_phys, gui_scale),
+            "diff_threshold": diff_thr,
+            "min_changed_px": HOVER_FIELD_MIN_CHANGED_PX,
+            "base_png": rel_repo_path(p_base),
+            "probes": probes_out,
+        }
+    finally:
+        pg.close()
+
+
+def extract_hover_field_dataset(
+    browser: Browser,
+    base_url: str,
+    out_root: Path,
+    viewport: Tuple[int, int],
+    gui_scale: int,
+    diff_thr: int,
+) -> Dict[str, Any]:
+    """Extract bidirectional hover-field pixel oracle across every Checkpoint A composite/row control family."""
+    t0 = time.monotonic()
+    hf_root = out_root / "hover_field"
+    if hf_root.exists():
+        shutil.rmtree(hf_root, ignore_errors=True)
+    hf_root.mkdir(parents=True, exist_ok=True)
+    graph_state_ids = _load_graph_manifest_state_ids(out_root)
+
+    specs: List[Dict[str, Any]] = [
+        {
+            "field_id": "slider_row",
+            "control_family": "slider",
+            "state_id": "settings_main_audio",
+            "route": "/oreui-settings/audio",
+            "label": "OreSlider Continuous Row (音乐 70%)",
+            "locate_fn": lambda pg: _hf_locate_slider_row(pg, slider_index=1),
+        },
+        {
+            "field_id": "step_slider_row",
+            "control_family": "step_slider",
+            "state_id": "settings_main_general",
+            "route": "/oreui-settings/general",
+            "label": "OreStepSlider Row (GUI 缩放修正)",
+            "locate_fn": lambda pg: _hf_locate_slider_row(pg, slider_index=0),
+        },
+        {
+            "field_id": "switch_row_off",
+            "control_family": "switch",
+            "state_id": "settings_main_accessibility",
+            "route": "/oreui-settings/accessibility",
+            "label": "OreOptionPanel + OreSwitch OFF Row (UI 文本转语音输出)",
+            "locate_fn": lambda pg: _hf_locate_switch_row(pg, "settings-switch-acc-ui-tts"),
+        },
+        {
+            "field_id": "switch_row_on",
+            "control_family": "switch",
+            "state_id": "settings_main_accessibility",
+            "route": "/oreui-settings/accessibility",
+            "label": "OreOptionPanel + OreSwitch ON Row (启用界面动画)",
+            "locate_fn": lambda pg: _hf_locate_switch_row(pg, "settings-switch-acc-screen-anim"),
+        },
+        {
+            "field_id": "hardcore_switch_row",
+            "control_family": "hardcore_switch",
+            "state_id": "cnw_general",
+            "route": "/create-new-world/general",
+            "label": "HardcoreSwitch Row Enabled (CreateNewWorld General 极限)",
+            "locate_fn": lambda pg: _hf_locate_switch_row(pg, "hardcore-mode-toggle"),
+        },
+        {
+            "field_id": "hardcore_switch_row_disabled",
+            "control_family": "hardcore_switch",
+            "state_id": "ew_general",
+            "route": "/edit-world/world-2/general",
+            "label": "HardcoreSwitch Row Disabled (EditWorld General 极限)",
+            "locate_fn": lambda pg: _hf_locate_switch_row(pg, "hardcore-mode-toggle"),
+        },
+        {
+            "field_id": "checkbox_row",
+            "control_family": "checkbox",
+            "state_id": "player_report",
+            "route": "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100",
+            "label": "OreCheckbox Row (PlayerReport 确认勾选框)",
+            "expect_scroll_view": False,
+            "locate_fn": _hf_locate_checkbox_row,
+        },
+        {
+            "field_id": "radio_row",
+            "control_family": "radio",
+            "state_id": "settings_main_language",
+            "route": "/oreui-settings/language",
+            "label": "OreRadio Row Unselected (Settings Language English)",
+            "locate_fn": lambda pg: _hf_locate_radio_row(pg, "English (United States)"),
+        },
+        {
+            "field_id": "radio_row_selected",
+            "control_family": "radio",
+            "state_id": "settings_main_language",
+            "route": "/oreui-settings/language",
+            "label": "OreRadio Row Selected (Settings Language 简体中文)",
+            "locate_fn": lambda pg: _hf_locate_radio_row(pg, "简体中文 (中国)"),
+        },
+        {
+            "field_id": "dropdown_row",
+            "control_family": "dropdown",
+            "state_id": "ew_advanced_simdist_dropdown_2x_1080x720",
+            "route": "/edit-world/world-2/advanced",
+            "viewport": (1080, 720),
+            "setup_action": "scroll_right_bottom",
+            "setup_fn": _scroll_right_bottom,
+            "label": "OreDropdown Row (EditWorld Advanced 模拟距离 8 个区块 @2x 1080x720)",
+            "locate_fn": lambda pg: _hf_locate_dropdown_row(pg, "8 个区块"),
+        },
+        {
+            "field_id": "pack_row",
+            "control_family": "pack_row",
+            "state_id": "ew_resource_packs",
+            "route": "/edit-world/world-2/resource-packs",
+            "setup_action": "select_rp_active",
+            "setup_fn": _select_rp_active,
+            "label": "ResourcePackRow Active Row (Ore UI 高清界面包)",
+            "locate_fn": lambda pg: _hf_locate_pack_row(pg, "Ore UI 高清界面包"),
+        },
+        {
+            "field_id": "textfield_row",
+            "control_family": "textfield",
+            "state_id": "ew_general",
+            "route": "/edit-world/world-2/general",
+            "label": "OreTextField Row (EditWorld General 世界名称)",
+            "locate_fn": lambda pg: _hf_locate_textfield_row(pg, index=0),
+        },
+        {
+            "field_id": "searchbar_row",
+            "control_family": "searchbar",
+            "state_id": "social_drawer_search",
+            "route": "/edit-world/world-2/general",
+            "setup_action": "open_social_search_page",
+            "setup_fn": _open_social_search_page,
+            "label": "OreSearchBar Row (Social Drawer 搜索玩家)",
+            "locate_fn": lambda pg: _hf_locate_searchbar_row(pg, "搜索玩家"),
+        },
+        {
+            "field_id": "nav_item_row",
+            "control_family": "nav_item",
+            "state_id": "settings_main_accessibility",
+            "route": "/oreui-settings/accessibility",
+            "label": "Settings Sidebar NavItem Row Unselected (视频)",
+            "locate_fn": lambda pg: _hf_locate_nav_item_row(pg, "视频"),
+        },
+        {
+            "field_id": "social_player_row",
+            "control_family": "social_player_row",
+            "state_id": "social_drawer_tab1_people",
+            "route": "/edit-world/world-2/general",
+            "setup_action": "open_social_drawer",
+            "setup_fn": _open_social_drawer,
+            "label": "Social Drawer PlayerListItem Row (AlexCrafter pW.Action + pW.AdditionalAction)",
+            "locate_fn": lambda pg: _hf_locate_social_player_row(pg, "AlexCrafter"),
+        },
+    ]
+
+    entries: List[Dict[str, Any]] = []
+    for idx, sp in enumerate(specs, 1):
+        rec = _capture_hover_field_entry(
+            browser,
+            base_url,
+            hf_root,
+            graph_state_ids,
+            field_id=sp["field_id"],
+            control_family=sp["control_family"],
+            state_id=sp["state_id"],
+            route=sp["route"],
+            label=sp["label"],
+            viewport=sp.get("viewport", viewport),
+            gui_scale=gui_scale,
+            diff_thr=diff_thr,
+            in_game=sp.get("in_game", 0),
+            setup_action=sp.get("setup_action"),
+            setup_fn=sp.get("setup_fn"),
+            locate_fn=sp["locate_fn"],
+            expect_scroll_view=bool(sp.get("expect_scroll_view", True)),
+            pad_px=int(sp.get("pad_px", 2)),
+        )
+        entries.append(rec)
+        probe_summary = " | ".join(
+            f"{pr['name']}={'Y' if pr['responds_to_hover'] else 'N'}({pr['changed_px']}px)"
+            for pr in rec["probes"]
+        )
+        dis_s = " [DISABLED]" if rec["disabled"] else ""
+        print(f"  [hf {idx:02d}/{len(specs)}] {rec['field_id']:<28s}{dis_s} -> {probe_summary}", flush=True)
+
+    total_probes = sum(len(e["probes"]) for e in entries)
+    positive_probes = sum(1 for e in entries for pr in e["probes"] if pr["responds_to_hover"])
+    negative_probes = total_probes - positive_probes
+    manifest = {
+        "schema_version": "1.0",
+        "bedrock_version": "1.26.71",
+        "viewport": list(viewport),
+        "gui_scale": gui_scale,
+        "input_method": 2,
+        "env": "PC",
+        "locale": "zh_CN",
+        "no_text_css": "* {-webkit-text-fill-color: transparent !important; text-shadow: none !important}",
+        "diff_threshold": diff_thr,
+        "min_changed_px": HOVER_FIELD_MIN_CHANGED_PX,
+        "elapsed_seconds": round(time.monotonic() - t0, 2),
+        "stats": {
+            "fields_count": len(entries),
+            "total_probes": total_probes,
+            "positive_hover_probes": positive_probes,
+            "negative_hover_probes": negative_probes,
+            "total_pngs": len(entries) + total_probes,
+        },
+        "fields": entries,
+    }
+    mpath = hf_root / "manifest.json"
+    mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return manifest
+
+
+# ---------------------------------------------------------------------------
 # Strict Output Validator
 # ---------------------------------------------------------------------------
 def validate_outputs(out_root: Path, only: str, viewport: Tuple[int, int]) -> Dict[str, int]:
@@ -2610,6 +3383,24 @@ def validate_outputs(out_root: Path, only: str, viewport: Tuple[int, int]) -> Di
                 assert v["video_icon_motion_px"] > 0, "Expected >0 motion px in 视频 icon"
                 assert v["deselected_acc_icon_zero_glint_verified"] is True
 
+    if only in ("all", "hover_field"):
+        mp = out_root / "hover_field" / "manifest.json"
+        m = json.loads(mp.read_text(encoding="utf-8"))
+        json_count += 1
+        assert len(m["fields"]) >= 12, f"Expected >= 12 hover_field families, got {len(m['fields'])}"
+        for f in m["fields"]:
+            roi_sz = (int(f["roi_phys"][2]), int(f["roi_phys"][3]))
+            _check_png(f["base_png"], expect_size=roi_sz)
+            assert len(f["probes"]) >= 2, f"Expected >= 2 probes for {f['field_id']}"
+            outside_probes = [pr for pr in f["probes"] if pr["name"] == "outside"]
+            assert len(outside_probes) == 1, f"Missing 'outside' probe for {f['field_id']}"
+            assert outside_probes[0]["responds_to_hover"] is False, (
+                f"Expected outside probe to have responds_to_hover=False for {f['field_id']}, "
+                f"got changed_px={outside_probes[0]['changed_px']}"
+            )
+            for pr in f["probes"]:
+                _check_png(pr["png"], expect_size=roi_sz)
+
     return {"json_validated": json_count, "png_validated": png_count}
 
 
@@ -2622,7 +3413,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--only",
-        choices=("all", "hover_pressed", "hover_pressed_2x", "hover_pressed_4x", "hover_pressed_touch", "anim_masks"),
+        choices=(
+            "all",
+            "hover_pressed",
+            "hover_pressed_2x",
+            "hover_pressed_4x",
+            "hover_pressed_touch",
+            "anim_masks",
+            "hover_field",
+        ),
         default="all",
     )
     parser.add_argument("--out-dir", type=Path, default=OUT_ROOT)
@@ -2639,6 +3438,7 @@ def main() -> int:
     hp4x_summary = None
     hptch_summary = None
     am_summary = None
+    hf_summary = None
 
     with EphemeralHarnessServer() as srv:
         with sync_playwright() as p:
@@ -2679,6 +3479,15 @@ def main() -> int:
                     am_summary = extract_anim_masks_dataset(
                         browser, srv.base_url, args.out_dir, viewport, args.gui_scale, args.diff_threshold, args.dilate_px
                     )
+                if args.only in ("all", "hover_field"):
+                    print(
+                        f"[deliverable-c] Extracting Generalized Bidirectional Hover-Field Oracle "
+                        f"({viewport[0]}x{viewport[1]}@{args.gui_scale}x)...",
+                        flush=True,
+                    )
+                    hf_summary = extract_hover_field_dataset(
+                        browser, srv.base_url, args.out_dir, viewport, args.gui_scale, args.diff_threshold
+                    )
             finally:
                 browser.close()
 
@@ -2689,7 +3498,8 @@ def main() -> int:
         + (f" | hover_pressed_2x={hp_summary['stats']['controls_count']}" if hp_summary else "")
         + (f" | hover_pressed_4x={hp4x_summary['stats']['controls_count']}" if hp4x_summary else "")
         + (f" | hover_pressed_touch={hptch_summary['stats']['controls_count']}" if hptch_summary else "")
-        + (f" | anim_masks={am_summary['stats']['animations_count']}" if am_summary else ""),
+        + (f" | anim_masks={am_summary['stats']['animations_count']}" if am_summary else "")
+        + (f" | hover_field={hf_summary['stats']['fields_count']}" if hf_summary else ""),
         flush=True,
     )
     return 0

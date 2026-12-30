@@ -507,3 +507,37 @@
 - `pyreact-headless-mcui`：`cargo test --workspace` + Py2.7 `unittest`（含 C++ `0x6fd7b20` 穿透复现单测、`SetSelectControl`、`OnKeyPressInGame`、剪贴板 API）`100% PASS`；
 - `pyreact-ore-ui`：全量闭环（`Ch1 / Ch2 / Ch2B / Ch3A / Ch3B / Ch4 / Ch4B / Ch5 v4` + M1–M4 新增门禁 + `verify_primitive_parity.py` 纯后台 Win32 真机对拍 + `pytest` + `minecraft_py review`）`100% PASS`，帧率地板维持 `>= 80 FPS`（稳态 `>= 200 FPS`），真机退出后 `remaining_mc_procs=0`；
 - 双仓库按类别创建干净本地提交（绝不 `git push`），热重载真机与 `http://127.0.0.1:8765/` 实时预览供复测。
+
+---
+
+## 14. 阶段十四：验证方法论泛化闭环与 Switch 整行 Hover 修复（已定案并执行）
+
+> **触发复盘**：审计全部验证工具后确认，除主骨架（Ch1 无字逐像素、Ch2 文字几何、Ch2B 多视口几何、反副作用补集掩码、A1 6 原语对拍）已泛化外，多处近期门禁仍停留在“针对单次 Bug 的定点抽检”：
+> 1. **M2 仅覆盖 Slider 且仅测单向被动不亮**，漏掉了相反方向的真实缺陷——官方 Bedrock 1.26.71 (`PO + kg + SO`) 将整行挂在 `Qd` 上，悬浮/按压开关所在整行任意位置（含左侧文字与空白区）都会点亮右侧 `30×16` 开关滑块；我方 `OreOptionPanel + OreSwitch`、`OreToggleRow` 与带标题 `HardcoreSwitch` 未将整行 Hover/Press 转发至开关，导致仅悬停滑块本体才高亮；
+> 2. **M1 / M4 / R4 / Ch3A / Ch5 均为单案例或固定剧本**：M1 只测 `Settings` 的 1 个 Tab 淡入、M4 只测 1 张合成板 + 1 个真实弹窗、R4 只测 2 个写死设置项、Ch3A 只判 `after != before` 且静默跳过部分 `hit is None`、Ch5 写死 4 条跨 Board 边；
+> 3. **官方 CSS `:hover`/`.hovered`/`transition`/`@keyframes` 缺少源码级自动覆盖守卫**，且 `Ch2B` / `Ch4 (fsm_10~15)` 仅在 PC 模式下运行，未覆盖 `touch` 与 `compact_4x`；
+> 4. **“官方 ↔ 无头 ↔ 真机”缺最后一条渲染闭环腿**：`verify_netease311_parity.py` 尚未做真机 WGC 截图与同参数 Rust 无头渲染图的直接无字像素对拍。
+
+### 14.1 工程修复与 4 块高 ROI 方法论泛化（S1–S5）
+1. **S1（Switch / HardcoreSwitch / OreToggleRow 整行 Hover & Press 联动）**：
+   - 改造 `oreui/components/containers.py`（`OreOptionPanel`）、`oreui/components/inputs.py`（`OreToggleRow`）、`oreui/components/selection.py`（`OreSwitch` / `HardcoreSwitch`）及 `oreui/components/ddui.py` 开关行：通过零重排轻量 `rowHoverBridge` 将整行 `row_bg_btn` 的 `HoverIn/HoverOut/PressIn/PressOut` 同步至内部 `30×16` 开关（跨边缘无缝无闪、`HardcoreSwitch` 保持完整按压/开关音效、禁用态静默、M4 `global_hovered <= 1` 恒成立）。
+2. **S2（泛化 M2 双向“交互响应场”门禁 + 官方 CSS 交互/动效静态覆盖守卫）**：
+   - 新增 `tools/extract_interaction_css_manifest.py` → `docs/interaction_css_manifest.json`（支持 `--check`）：全量扫描官方 Bedrock 1.26.71 `hbui/index-*.css` 与 `index-*.js` 的 `:hover` / `.hovered` / `transition` / `@keyframes` 规则，确保 Checkpoint A 范围内 0 漏检；
+   - 升级 M2 为**通用双向交互响应场对拍（Bidirectional Hover-Field Oracle）**：在真实页面自动覆盖 `OreSlider`、`OreStepSlider`、`OreSwitch` 行、`HardcoreSwitch` 行、`OreCheckbox` 行、`OreRadio` 行、`OreDropdown`、`PackRow`、`OreTextField`、`OreSearchBar`，对每个复合控件采**核心区 / 同行外围区 / 外部空白**三类探针，双向比对官方 Chromium 与 Pyreact 的像素响应区间；补齐 `pc_fsm_9` 被跳过的文字变色校验。
+3. **S3（全图不变量泛化：M4 全覆层 / M1 全缓存容器 / R4 注册表重挂 / Ch3A 边后继校验）**：
+   - **M4 全覆层扫掠**：自动遍历全部真实覆层状态（创造模式弹窗、重置弹窗、删除世界弹窗、社交抽屉、模拟距离下拉 Portal、Gamma 子页）扫掠遮罩与上层按钮断言底层 Hover=0、全局 Hover≤1，叠加 `OreSnackbar`/`OreToast` 反向透传断言与 `OreUI.json` 覆层属性静态检查；
+   - **M1 通用 `OrePageCache` 驱逐门禁**：推广至 `SettingsTemplate(inGame=True)`、`SettingsTemplate(inGame=False)` 与 `EditWorldTemplate`，断言 `K = maxCached + 2` 驱逐回环后不重播首访淡入、已改 Store 值零回弹、无僵尸节点；
+   - **R4 注册表化重挂门禁**：从全局状态注册表自动驱动“改 → 卸 → 重挂 → 一致”；
+   - **Ch3A 边后继校验**：为 `controls_causal.json` 与 `verify_closed_loop.py` 补齐点击后目标状态方向/文本/覆层变更核对，收紧 `hit is None` 静默跳过口子。
+4. **S4（多环境矩阵补齐 + Ch5 自动全图边枚举）**：
+   - `Ch4`（`verify_control_fsm.py`）解除 `fsm_10~15` 仅限 PC 的限制，将适用门禁推广至 `touch` 与 `compact_4x`；
+   - `Ch2B`（`verify_closed_loop.py`）增加 `touch_mode=True` 多视口几何冲突扫描；
+   - `Ch5`（`verify_viewer_stress.py`）改为从 `headless_live_viewer.py` 的 `BOARD_SPECS` 动态枚举跨 Board 切换边，并新增高频输入框连打 burst 压测。
+5. **S5（补齐“真机渲染 ↔ 无头渲染”直接像素闭环腿）**：
+   - 升级 `tools/verify_netease311_parity.py`：引入进程集合隔离（`pre_mc_pids` / `own_proc_cleaned` / `leaked_mc_procs == 0`，不干扰已有用户游戏实例）；
+   - 新增**真机 WGC 截图 ↔ Rust 无头截图无字像素直接对拍**（在相同窗口客户区尺寸与 `gui_scale` 下对 `settings_acc`、`settings_video`、`edit_world_gen_social_tab1`、`edit_world_delete_modal` 隐藏文字层抓取真机 WGC 帧，与同参 Rust 软光栅直接比对色差与连通域），彻底封死“官方 ↔ 无头 ↔ 真机”三端闭环。
+
+### 14.2 验收标准
+- 全量门禁（`extract_interaction_css_manifest --check`、`Ch1 / Ch2 / Ch2B(PC+Touch) / Ch3A / Ch3B / Ch4(PC+Touch+4x) / Ch5`、`verify_primitive_parity.py`、`verify_netease311_parity.py` 含真机 WGC vs Rust 像素对拍、`pytest`、`test_ore_text_editor.py`、`minecraft_py review`）`100% PASS`；
+- 凡被泛化后的新自动验证机抓出的真问题均同步根治并复验通过；
+- 零触碰用户运行中游戏实例，重启 `http://127.0.0.1:8765/`，按类别创建本地提交（绝不 `git push`）。

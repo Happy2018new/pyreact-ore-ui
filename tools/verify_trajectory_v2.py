@@ -1211,6 +1211,442 @@ def _measure_non_bg_box(frame, bg_rgb, primary_rgb, shadow_rgb, gui_scale=2.0):
 
 
 # ---------------------------------------------------------------------------
+# Stage 14 Generalized M1 Gate: All Checkpoint A OrePageCache Eviction Invariance
+# ---------------------------------------------------------------------------
+
+def _verify_all_page_cache_evictions(hl, lt_cnt, _rec):
+    """Generalized M1 OrePageCache Eviction Invariance Gate across ALL Checkpoint A templates.
+
+    Covers:
+      1. `SettingsTemplate(initialTab="accessibility", inGame=True, maxCached=8)`
+         (1st-visit fade + store mutation `vid-hide-hand` + K=10 LRU eviction + revisit 0-fade &
+         frame-0 visibility & store preservation & <=maxCached zero-zombie + fresh-session remount)
+      2. `SettingsTemplate(initialTab="accessibility", inGame=False, maxCached=6)`
+         (1st-visit fade + store mutation `vid-hide-hand` + K=8 main-menu LRU eviction + revisit
+         0-fade & frame-0 visibility & store preservation & <=maxCached zero-zombie + fresh remount)
+      3. `EditWorldTemplate(worldId="world-2", initialTab="general")`
+         (hardcoded maxCached=8 over 7 tabs; verifies 1st-visit fade on `cheats`, store mutations
+         `gameMode` & `cheatsEnabled`, full 7-tab sweep, revisit 0-fade & frame-0 visibility &
+         store preservation & <=8 zero-zombie pages + fresh-session remount)
+    """
+    from oreui.core._page_cache import (
+        is_page_cache_eager_preload,
+        is_page_cache_incremental_preload,
+        set_page_cache_eager_preload,
+        set_page_cache_incremental_preload,
+    )
+    from oreui.templates.settings_screen import SettingsTemplate
+    from oreui.templates.worlds_edit import EditWorldTemplate
+    from verify_closed_loop import _scroll_right_pane
+
+    def _inspect_cached_pages():
+        containers = []
+        page_keys = []
+        vis_keys = []
+        for n in hl.all_nodes():
+            p = n.get("path") or ""
+            base = p.rsplit("/", 1)[-1]
+            if base.startswith("ore_cached_page_"):
+                containers.append(n)
+                pk = base.split("__", 1)[0]
+                page_keys.append(pk)
+                if _is_effectively_visible(n):
+                    vis_keys.append(pk)
+        return {
+            "count": len(containers),
+            "unique_keys": len(set(page_keys)),
+            "keys": sorted(set(page_keys)),
+            "visible_count": len(vis_keys),
+            "visible_keys": vis_keys,
+            "zero_zombies": bool(len(containers) == len(set(page_keys)) and len(vis_keys) == 1),
+        }
+
+    def _click_sidebar_tab(tab_label, settle_frames=3):
+        lsvs = [
+            n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
+            if _node_rect_logical(n)[0] < 80.0 and _node_rect_logical(n)[2] < 240.0
+        ]
+        lsv_ctrl = (
+            hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
+            if lsvs else None
+        )
+        hit = None
+        for sp_y in (0.0, 70.0, 140.0, 210.0, 280.0, 350.0, 420.0):
+            all_cands = [
+                t for t in _find_text(hl, tab_label, max_x=200.0)
+                if 28.0 <= float(t.get("y", 0.0)) <= 338.0
+            ]
+            # Prefer real OreSideMenu item buttons (`sm_item_*`) so section headers like "通用" are never clicked!
+            sm_cands = [t for t in all_cands if "/sm_item_" in (t.get("native_path") or "")]
+            if sm_cands:
+                hit = sm_cands[0]
+                break
+            if lsv_ctrl is not None and hasattr(lsv_ctrl, "SetScrollViewPos"):
+                lsv_ctrl.SetScrollViewPos(sp_y)
+                hl.step_frames(1)
+        if hit is None:
+            raise AssertionError("Could not locate sidebar tab %r" % (tab_label,))
+        tx, ty = hl.logical_to_phys(hit["x"] + hit["w"] * 0.5, hit["y"] + hit["h"] * 0.5)
+        hl.click_phys(tx, ty, settle_frames=settle_frames)
+        hl.session.move_mouse(630.0, 2.0)
+
+    def _sample_page_first_visit_fade(page_key):
+        page_token = "ore_cached_page_%s__" % page_key
+        lt_cnt[0] = 0
+        alphas = []
+        last_vis = True
+        for _fi in range(34):
+            vs = hl.find_nodes(
+                lambda n: page_token in (n.get("path") or "")
+                and "sv_fade_veil__" in (n.get("path") or "")
+            )
+            if vs:
+                vp = vs[0]["path"]
+                a = _ctrl_alpha(hl, vp)
+                if a is not None:
+                    alphas.append(round(a, 3))
+                last_vis = _is_effectively_visible(vs[0])
+            hl.step_frames(1)
+        return alphas, last_vis, lt_cnt[0]
+
+    def _is_valid_fade_in(alphas, end_vis, lt_calls):
+        return bool(
+            len(alphas) >= 20
+            and alphas[0] > 0.50
+            and alphas[-1] <= 0.01
+            and (not end_vis)
+            and len(set(alphas)) >= 10
+            and lt_calls == 0
+        )
+
+    def _sample_revisit_no_fade(page_key, expected_text, min_x=200.0, require_unmounted_veil=True):
+        page_token = "ore_cached_page_%s__" % page_key
+        revisit_veil_max = 0
+        revisit_active_veil_max = 0
+        revisit_max_veil_alpha = 0.0
+        revisit_page_mounted = False
+        revisit_content_visible = False
+        for _fi in range(6):
+            rv = hl.find_nodes(
+                lambda n: page_token in (n.get("path") or "")
+                and "sv_fade_veil__" in (n.get("path") or "")
+            )
+            if len(rv) > revisit_veil_max:
+                revisit_veil_max = len(rv)
+            active_cnt = 0
+            for vn in rv:
+                va = float(_ctrl_alpha(hl, vn["path"]) or 0.0)
+                if va > revisit_max_veil_alpha:
+                    revisit_max_veil_alpha = va
+                if _is_effectively_visible(vn) or va > 0.01:
+                    active_cnt += 1
+            if active_cnt > revisit_active_veil_max:
+                revisit_active_veil_max = active_cnt
+            if _fi == 0:
+                revisit_page_mounted = len(
+                    hl.find_nodes(lambda n: page_token in (n.get("path") or "") and _is_effectively_visible(n))
+                ) > 0
+                revisit_content_visible = bool(_find_text(hl, expected_text, min_x=min_x))
+            hl.step_frames(1)
+        no_replay = (revisit_veil_max == 0) if require_unmounted_veil else (
+            revisit_active_veil_max == 0 and revisit_max_veil_alpha <= 0.01
+        )
+        return {
+            "veil_max": revisit_veil_max,
+            "active_veil_max": revisit_active_veil_max,
+            "max_veil_alpha": round(revisit_max_veil_alpha, 4),
+            "page_mounted_f0": revisit_page_mounted,
+            "content_visible_f0": revisit_content_visible,
+            "ok": bool(no_replay and revisit_page_mounted and revisit_content_visible),
+        }
+
+    def _find_switch_state(path_substr, max_y=None):
+        btns = []
+        for n in hl.find_nodes(lambda x: path_substr in (x.get("path") or "") and _is_effectively_visible(x)):
+            if n.get("type") != "button":
+                continue
+            r = _node_rect_logical(n)
+            if 24.0 <= r[2] <= 36.0 and 12.0 <= r[3] <= 20.0:
+                if max_y is None or r[1] <= float(max_y):
+                    btns.append((r[1], n))
+        if not btns:
+            return None, None
+        btns.sort(key=lambda pair: pair[0])
+        btn = btns[0][1]
+        prefix = (btn.get("path") or "") + "/"
+        is_on = None
+        for n in hl.find_nodes(lambda x: (x.get("path") or "").startswith(prefix) and _is_effectively_visible(x)):
+            tex = str(n.get("texture") or "")
+            if "switch_on" in tex:
+                is_on = True
+                break
+            if "switch_off" in tex:
+                is_on = False
+                break
+        return is_on, btn
+
+    def _run_settings_eviction_case(in_game, max_cached, evict_tabs):
+        # 1. Mount SettingsTemplate(initialTab="accessibility", inGame=..., maxCached=...)
+        hl.push_element(hl.pyreact.Panel(style=hl.pyreact.Style(width="100%", height="100%")), settle_frames=2)
+        hl.push_element(
+            SettingsTemplate(initialTab="accessibility", inGame=in_game, maxCached=max_cached),
+            settle_frames=38,
+        )
+
+        # 2. 1st visit to "video" -> MUST play 500ms fade-in once with 0 layout_tree
+        _click_sidebar_tab("视频", settle_frames=1)
+        v1_alphas, v1_end_vis, v1_lt = _sample_page_first_visit_fade("video")
+        v1_ok = _is_valid_fade_in(v1_alphas, v1_end_vis, v1_lt)
+
+        # 3. Mutate store setting `vid-hide-hand` (False -> True) on "video"
+        _scroll_right_pane(hl, pos_logical=120.0)
+        sw_before, sw_btn = _find_switch_state("cw_bl_vid_hide_hand__")
+        mutated_ok = False
+        if sw_before is False and sw_btn is not None:
+            hl.click_phys(*hl.node_center_phys(sw_btn), settle_frames=20)
+            hl.session.move_mouse(630.0, 2.0)
+            sw_after, _ = _find_switch_state("cw_bl_vid_hide_hand__")
+            mutated_ok = (sw_after is True)
+
+        # 4. Visit K = maxCached + 2 distinct tabs so "video" is strictly evicted from LRU
+        max_live_pages = 0
+        all_zero_zombies = True
+        for tlbl in evict_tabs:
+            _click_sidebar_tab(tlbl, settle_frames=3)
+            pg = _inspect_cached_pages()
+            if pg["count"] > max_live_pages:
+                max_live_pages = pg["count"]
+            if (not pg["zero_zombies"]) or (pg["count"] > max_cached):
+                all_zero_zombies = False
+
+        video_nodes_before_revisit = hl.find_nodes(
+            lambda n: "ore_cached_page_video__" in (n.get("path") or "")
+        )
+        evicted_ok = (len(video_nodes_before_revisit) == 0)
+
+        # 5. Revisit "video" after eviction -> assert 0 fade replay, f0 visible, store preserved, <= maxCached
+        _click_sidebar_tab("视频", settle_frames=1)
+        rev = _sample_revisit_no_fade("video", "校准", min_x=200.0)
+        pg_revisit = _inspect_cached_pages()
+        if pg_revisit["count"] > max_live_pages:
+            max_live_pages = pg_revisit["count"]
+        cache_bound_ok = bool(
+            all_zero_zombies
+            and pg_revisit["zero_zombies"]
+            and pg_revisit["count"] <= max_cached
+            and max_live_pages <= max_cached
+        )
+        _scroll_right_pane(hl, pos_logical=120.0)
+        sw_revisit, _ = _find_switch_state("cw_bl_vid_hide_hand__")
+        store_preserved = bool(mutated_ok and sw_revisit is True)
+
+        # 6. Remount fresh SettingsTemplate -> new session MUST fade-in once & start with clean default store
+        hl.push_element(hl.pyreact.Panel(style=hl.pyreact.Style(width="100%", height="100%")), settle_frames=2)
+        hl.push_element(
+            SettingsTemplate(initialTab="accessibility", inGame=in_game, maxCached=max_cached),
+            settle_frames=38,
+        )
+        _click_sidebar_tab("视频", settle_frames=1)
+        fresh_alphas, fresh_end_vis, fresh_lt = _sample_page_first_visit_fade("video")
+        fresh_ok = _is_valid_fade_in(fresh_alphas, fresh_end_vis, fresh_lt)
+        _scroll_right_pane(hl, pos_logical=120.0)
+        sw_fresh, _ = _find_switch_state("cw_bl_vid_hide_hand__")
+        fresh_store_isolated = (sw_fresh is False)
+
+        passed = bool(
+            v1_ok
+            and evicted_ok
+            and rev["ok"]
+            and store_preserved
+            and cache_bound_ok
+            and fresh_ok
+            and fresh_store_isolated
+        )
+        return {
+            "passed": passed,
+            "in_game": bool(in_game),
+            "max_cached": int(max_cached),
+            "visited_k_tabs": len(evict_tabs),
+            "v1_start": v1_alphas[0] if v1_alphas else None,
+            "v1_end": v1_alphas[-1] if v1_alphas else None,
+            "v1_ok": v1_ok,
+            "evicted_video_nodes": len(video_nodes_before_revisit),
+            "revisit_veil_nodes": rev["veil_max"],
+            "revisit_content_f0": rev["content_visible_f0"],
+            "store_mutated_before_evict": mutated_ok,
+            "store_state_preserved": store_preserved,
+            "cached_page_count": pg_revisit["count"],
+            "max_live_page_count": max_live_pages,
+            "zero_zombie_pages": cache_bound_ok,
+            "fresh_start": fresh_alphas[0] if fresh_alphas else None,
+            "fresh_end": fresh_alphas[-1] if fresh_alphas else None,
+            "fresh_ok": fresh_ok,
+            "fresh_store_isolated": fresh_store_isolated,
+        }
+
+    def _run_edit_world_page_cache_case():
+        ew_max_cached = 8  # EditWorldTemplate configures OrePageCache(maxCached=8) across 7 tabs
+        survival_desc = "探索自己建造、收集、制作的神秘世界，与怪物战斗。"
+
+        hl.push_element(hl.pyreact.Panel(style=hl.pyreact.Style(width="100%", height="100%")), settle_frames=2)
+        hl.push_element(EditWorldTemplate(worldId="world-2", initialTab="general"), settle_frames=38)
+
+        # 1. Mutate `gameMode` on "general" (Creative=1 -> Survival=0)
+        gm_before_survival = bool(_find_text(hl, survival_desc, min_x=200.0))
+        surv_hits = _find_text(hl, "生存", min_x=200.0)
+        assert surv_hits, "Could not locate 生存 segmented button on EditWorld general tab"
+        sh = surv_hits[0]
+        hl.click_phys(*hl.logical_to_phys(sh["x"] + sh["w"] * 0.5, sh["y"] + sh["h"] * 0.5), settle_frames=6)
+        hl.session.move_mouse(630.0, 2.0)
+        gm_mutated = (not gm_before_survival) and bool(_find_text(hl, survival_desc, min_x=200.0))
+
+        # 2. 1st visit to "cheats" -> MUST play 500ms fade-in once with 0 layout_tree
+        _click_sidebar_tab("无敌模式", settle_frames=1)
+        ch_v1_alphas, ch_v1_end_vis, ch_v1_lt = _sample_page_first_visit_fade("cheats")
+        ch_v1_ok = _is_valid_fade_in(ch_v1_alphas, ch_v1_end_vis, ch_v1_lt)
+
+        # 3. Mutate `cheatsEnabled` on "cheats" (False -> True)
+        ch_before, ch_btn = _find_switch_state("ore_cached_page_cheats__", max_y=80.0)
+        ch_mutated = False
+        if ch_before is False and ch_btn is not None:
+            hl.click_phys(*hl.node_center_phys(ch_btn), settle_frames=20)
+            hl.session.move_mouse(630.0, 2.0)
+            ch_after, _ = _find_switch_state("ore_cached_page_cheats__", max_y=80.0)
+            ch_mutated = (ch_after is True)
+
+        # 4. Sweep ALL remaining 5 EditWorld tabs (all 7 tabs visited) & verify <= maxCached + zero zombies
+        remaining_tabs = ("高级", "多人游戏", "资源包", "行为包", "实验性游戏内容")
+        max_live_pages = 0
+        all_zero_zombies = True
+        for tlbl in remaining_tabs:
+            _click_sidebar_tab(tlbl, settle_frames=3)
+            pg = _inspect_cached_pages()
+            if pg["count"] > max_live_pages:
+                max_live_pages = pg["count"]
+            if (not pg["zero_zombies"]) or (pg["count"] > ew_max_cached):
+                all_zero_zombies = False
+
+        # 5. Revisit "general" -> 0 active fade replay, f0 visible, `gameMode==0` preserved, <=8 zero zombies
+        _click_sidebar_tab("通用", settle_frames=1)
+        rev_gen = _sample_revisit_no_fade("general", "世界名称", min_x=200.0, require_unmounted_veil=False)
+        gm_preserved = bool(gm_mutated and _find_text(hl, survival_desc, min_x=200.0))
+        pg_gen = _inspect_cached_pages()
+
+        # 6. Revisit "cheats" -> 0 active fade replay, f0 visible, `cheatsEnabled==True` preserved, <=8 zero zombies
+        _click_sidebar_tab("无敌模式", settle_frames=1)
+        rev_ch = _sample_revisit_no_fade("cheats", "无敌模式", min_x=200.0, require_unmounted_veil=False)
+        ch_revisit, _ = _find_switch_state("ore_cached_page_cheats__", max_y=80.0)
+        ch_preserved = bool(ch_mutated and ch_revisit is True)
+        pg_ch = _inspect_cached_pages()
+        if pg_ch["count"] > max_live_pages:
+            max_live_pages = pg_ch["count"]
+        cache_bound_ok = bool(
+            all_zero_zombies
+            and pg_gen["zero_zombies"]
+            and pg_ch["zero_zombies"]
+            and pg_ch["count"] == 7
+            and max_live_pages <= ew_max_cached
+        )
+
+        # 7. Remount fresh EditWorldTemplate -> new session plays 1st-visit fade on "cheats" & clean store
+        hl.push_element(hl.pyreact.Panel(style=hl.pyreact.Style(width="100%", height="100%")), settle_frames=2)
+        hl.push_element(EditWorldTemplate(worldId="world-2", initialTab="general"), settle_frames=38)
+        _click_sidebar_tab("无敌模式", settle_frames=1)
+        ch_fresh_alphas, ch_fresh_end_vis, ch_fresh_lt = _sample_page_first_visit_fade("cheats")
+        ch_fresh_ok = _is_valid_fade_in(ch_fresh_alphas, ch_fresh_end_vis, ch_fresh_lt)
+        ch_fresh_sw, _ = _find_switch_state("ore_cached_page_cheats__", max_y=80.0)
+        fresh_store_isolated = (ch_fresh_sw is False)
+
+        passed = bool(
+            ch_v1_ok
+            and rev_gen["ok"]
+            and rev_ch["ok"]
+            and gm_preserved
+            and ch_preserved
+            and cache_bound_ok
+            and ch_fresh_ok
+            and fresh_store_isolated
+        )
+        return {
+            "passed": passed,
+            "max_cached": ew_max_cached,
+            "total_tabs_visited": 7,
+            "supports_max_cached_prop": False,
+            "cheats_v1_start": ch_v1_alphas[0] if ch_v1_alphas else None,
+            "cheats_v1_end": ch_v1_alphas[-1] if ch_v1_alphas else None,
+            "cheats_v1_ok": ch_v1_ok,
+            "revisit_general_active_veils": rev_gen["active_veil_max"],
+            "revisit_general_veil_alpha": rev_gen["max_veil_alpha"],
+            "revisit_general_content_f0": rev_gen["content_visible_f0"],
+            "revisit_cheats_active_veils": rev_ch["active_veil_max"],
+            "revisit_cheats_veil_alpha": rev_ch["max_veil_alpha"],
+            "revisit_cheats_content_f0": rev_ch["content_visible_f0"],
+            "game_mode_preserved": gm_preserved,
+            "cheats_enabled_preserved": ch_preserved,
+            "cached_page_count": pg_ch["count"],
+            "max_live_page_count": max_live_pages,
+            "zero_zombie_pages": cache_bound_ok,
+            "fresh_cheats_start": ch_fresh_alphas[0] if ch_fresh_alphas else None,
+            "fresh_cheats_end": ch_fresh_alphas[-1] if ch_fresh_alphas else None,
+            "fresh_ok": ch_fresh_ok,
+            "fresh_store_isolated": fresh_store_isolated,
+        }
+
+    prev_inc = is_page_cache_incremental_preload()
+    prev_eager = is_page_cache_eager_preload()
+    set_page_cache_incremental_preload(False)
+    set_page_cache_eager_preload(False)
+    try:
+        ingame_res = _run_settings_eviction_case(
+            in_game=True,
+            max_cached=8,
+            evict_tabs=("键盘和鼠标", "控制器", "轻触", "队伍", "通用", "音频", "全局资源", "语言", "存储", "账户"),
+        )
+        main_res = _run_settings_eviction_case(
+            in_game=False,
+            max_cached=6,
+            evict_tabs=("键盘和鼠标", "控制器", "轻触", "队伍", "通用", "音频", "全局资源", "语言"),
+        )
+        ew_res = _run_edit_world_page_cache_case()
+
+        all_passed = bool(ingame_res["passed"] and main_res["passed"] and ew_res["passed"])
+
+        # Preserve exact legacy check name `SettingsTab_EvictionRevisit_NoFadeReplay` + existing fields
+        # alongside generalized per-template fields so downstream parsers stay 100% compatible.
+        _rec("SettingsTab_EvictionRevisit_NoFadeReplay", "ScrollView_FirstVisit_500ms_FadeIn", ingame_res["passed"], {
+            "v1_start": ingame_res["v1_start"],
+            "v1_end": ingame_res["v1_end"],
+            "evicted_video_nodes": ingame_res["evicted_video_nodes"],
+            "revisit_veil_nodes": ingame_res["revisit_veil_nodes"],
+            "revisit_content_f0": ingame_res["revisit_content_f0"],
+            "fresh_start": ingame_res["fresh_start"],
+            "fresh_end": ingame_res["fresh_end"],
+            "visited_k_tabs": ingame_res["visited_k_tabs"],
+            "max_cached": ingame_res["max_cached"],
+            "cached_page_count": ingame_res["cached_page_count"],
+            "max_live_page_count": ingame_res["max_live_page_count"],
+            "zero_zombie_pages": ingame_res["zero_zombie_pages"],
+            "store_state_preserved": ingame_res["store_state_preserved"],
+            "fresh_store_isolated": ingame_res["fresh_store_isolated"],
+            "templates_verified": 3,
+            "all_templates_passed": all_passed,
+        })
+        _rec("SettingsMainMenu_EvictionRevisit_NoFadeReplay", "ScrollView_FirstVisit_500ms_FadeIn", main_res["passed"], main_res)
+        _rec("EditWorld_PageCache_Revisit_Invariance", "ScrollView_FirstVisit_500ms_FadeIn", ew_res["passed"], ew_res)
+
+        return {
+            "passed": all_passed,
+            "templates_verified": 3,
+            "settings_ingame_max8": ingame_res,
+            "settings_main_max6": main_res,
+            "edit_world_max8": ew_res,
+        }
+    finally:
+        set_page_cache_incremental_preload(prev_inc)
+        set_page_cache_eager_preload(prev_eager)
+
+
+# ---------------------------------------------------------------------------
 # Full-Trajectory 60Hz Equivalence Suite (ALL 18 Animated ch3b_test_ids!)
 # ---------------------------------------------------------------------------
 
@@ -1703,134 +2139,8 @@ def run_channel3b_trajectory_v2():
                 "layout_tree_calls": fv_lt,
             })
 
-            # --- 9b. M1 Gate: SettingsTab_EvictionRevisit_NoFadeReplay (Real-Game maxCached=8 LRU Eviction Loop!) ---
-            from oreui.core._page_cache import (
-                is_page_cache_eager_preload,
-                is_page_cache_incremental_preload,
-                set_page_cache_eager_preload,
-                set_page_cache_incremental_preload,
-            )
-
-            def _click_ingame_sidebar_tab(tab_label, settle_frames=3):
-                lsvs = [
-                    n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
-                    if _node_rect_logical(n)[0] < 80.0
-                ]
-                lsv_ctrl = (
-                    hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
-                    if lsvs else None
-                )
-                hit = None
-                for sp_y in (0.0, 70.0, 140.0, 210.0, 280.0, 350.0, 420.0):
-                    cands = [
-                        t for t in _find_text(hl, tab_label, max_x=200.0)
-                        if 28.0 <= float(t.get("y", 0.0)) <= 338.0
-                    ]
-                    if cands:
-                        hit = cands[0]
-                        break
-                    if lsv_ctrl is not None and hasattr(lsv_ctrl, "SetScrollViewPos"):
-                        lsv_ctrl.SetScrollViewPos(sp_y)
-                        hl.step_frames(1)
-                if hit is None:
-                    raise AssertionError("Could not locate in-game sidebar tab %r" % (tab_label,))
-                tx, ty = hl.logical_to_phys(hit["x"] + hit["w"] * 0.5, hit["y"] + hit["h"] * 0.5)
-                hl.click_phys(tx, ty, settle_frames=settle_frames)
-                hl.session.move_mouse(630.0, 2.0)
-
-            def _sample_video_first_visit_fade():
-                lt_cnt[0] = 0
-                alphas = []
-                last_vis = True
-                for _fi in range(34):
-                    vs = hl.find_nodes(
-                        lambda n: "ore_cached_page_video__" in (n.get("path") or "")
-                        and "sv_fade_veil__" in (n.get("path") or "")
-                    )
-                    if vs:
-                        vp = vs[0]["path"]
-                        a = _ctrl_alpha(hl, vp)
-                        if a is not None:
-                            alphas.append(round(a, 3))
-                        last_vis = _is_effectively_visible(vs[0])
-                    hl.step_frames(1)
-                return alphas, last_vis, lt_cnt[0]
-
-            prev_inc = is_page_cache_incremental_preload()
-            prev_eager = is_page_cache_eager_preload()
-            set_page_cache_incremental_preload(False)
-            set_page_cache_eager_preload(False)
-            try:
-                # 1-2. Mount SettingsTemplate(inGame=True, maxCached=8) starting on accessibility (exact real-game config)
-                hl.push_element(SettingsTemplate(initialTab="accessibility", inGame=True, maxCached=8), settle_frames=38)
-
-                # 3. 1st visit to "video" -> MUST play 500ms fade-in (sv_fade_veil mounted & fades smoothly to hidden)
-                _click_ingame_sidebar_tab("视频", settle_frames=1)
-                ev_v1_alphas, ev_v1_end_vis, ev_v1_lt = _sample_video_first_visit_fade()
-                v1_ok = (
-                    len(ev_v1_alphas) >= 20
-                    and ev_v1_alphas[0] > 0.50
-                    and ev_v1_alphas[-1] <= 0.01
-                    and (not ev_v1_end_vis)
-                    and len(set(ev_v1_alphas)) >= 10
-                    and ev_v1_lt == 0
-                )
-
-                # 4. Visit K = maxCached + 2 = 10 more distinct tabs so "video" is strictly evicted from LRU!
-                evict_tabs = ("键盘和鼠标", "控制器", "轻触", "队伍", "通用", "音频", "全局资源", "语言", "存储", "账户")
-                for tlbl in evict_tabs:
-                    _click_ingame_sidebar_tab(tlbl, settle_frames=3)
-                video_nodes_before_revisit = hl.find_nodes(
-                    lambda n: "ore_cached_page_video__" in (n.get("path") or "")
-                )
-                evicted_ok = (len(video_nodes_before_revisit) == 0)
-
-                # 5. Revisit "video" after eviction -> assert 0 sv_fade_veil nodes mounted (instant steady frame!)
-                _click_ingame_sidebar_tab("视频", settle_frames=1)
-                revisit_veil_max = 0
-                for _fi in range(6):
-                    rv = hl.find_nodes(
-                        lambda n: "ore_cached_page_video__" in (n.get("path") or "")
-                        and "sv_fade_veil__" in (n.get("path") or "")
-                    )
-                    if len(rv) > revisit_veil_max:
-                        revisit_veil_max = len(rv)
-                    if _fi == 0:
-                        revisit_page_mounted = len(
-                            hl.find_nodes(lambda n: "ore_cached_page_video__" in (n.get("path") or "") and _is_effectively_visible(n))
-                        ) > 0
-                        revisit_content_visible = bool(_find_text(hl, "校准", min_x=200.0))
-                    hl.step_frames(1)
-                revisit_ok = (revisit_veil_max == 0 and revisit_page_mounted and revisit_content_visible)
-
-                # 6. Remount a fresh SettingsTemplate(inGame=True, maxCached=8) -> new session MUST fade-in once!
-                hl.push_element(hl.pyreact.Panel(style=hl.pyreact.Style(width="100%", height="100%")), settle_frames=2)
-                hl.push_element(SettingsTemplate(initialTab="accessibility", inGame=True, maxCached=8), settle_frames=38)
-                _click_ingame_sidebar_tab("视频", settle_frames=1)
-                ev_fresh_alphas, ev_fresh_end_vis, ev_fresh_lt = _sample_video_first_visit_fade()
-                fresh_ok = (
-                    len(ev_fresh_alphas) >= 20
-                    and ev_fresh_alphas[0] > 0.50
-                    and ev_fresh_alphas[-1] <= 0.01
-                    and (not ev_fresh_end_vis)
-                    and len(set(ev_fresh_alphas)) >= 10
-                    and ev_fresh_lt == 0
-                )
-
-                ok_m1 = bool(v1_ok and evicted_ok and revisit_ok and fresh_ok)
-                _rec("SettingsTab_EvictionRevisit_NoFadeReplay", "ScrollView_FirstVisit_500ms_FadeIn", ok_m1, {
-                    "v1_start": ev_v1_alphas[0] if ev_v1_alphas else None,
-                    "v1_end": ev_v1_alphas[-1] if ev_v1_alphas else None,
-                    "evicted_video_nodes": len(video_nodes_before_revisit),
-                    "revisit_veil_nodes": revisit_veil_max,
-                    "revisit_content_f0": revisit_content_visible,
-                    "fresh_start": ev_fresh_alphas[0] if ev_fresh_alphas else None,
-                    "fresh_end": ev_fresh_alphas[-1] if ev_fresh_alphas else None,
-                    "visited_k_tabs": len(evict_tabs),
-                })
-            finally:
-                set_page_cache_incremental_preload(prev_inc)
-                set_page_cache_eager_preload(prev_eager)
+            # --- 9b. Generalized M1 Gate: OrePageCache Eviction Invariance across ALL Checkpoint A Templates ---
+            m1_page_cache_res = _verify_all_page_cache_evictions(hl, lt_cnt, _rec)
 
             # --- 10. OreHighlightIcon_500ms_steps8 + OreHighlightIcon_Deselect_ZeroGlint! ---
             ref_gl = _load_traj("OreHighlightIcon_500ms_steps8")
@@ -2469,6 +2779,7 @@ def run_channel3b_trajectory_v2():
         "complement_anti_side_effect": complement_res,
         "steady_state_convergence": conv_res,
         "compact_4x_dynamic": compact_res,
+        "page_cache_eviction_gate": m1_page_cache_res,
     }
 
 

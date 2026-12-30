@@ -913,30 +913,116 @@ def _run_channel2_text_gate(hl, node_meta, use_allowlist):
 # Channel 3A: Causal Dead-Control Detector
 # ---------------------------------------------------------------------------
 
-def _snapshot_causal_sig(hl, callback_log, sound_count):
-    """Fast structural + rendered pixel + sound signature to detect if a click mutated Pyreact."""
-    texts = tuple(
-        (t["text"], round(t["x"], 1), round(t["y"], 1), t["occluded"])
-        for t in _collect_ore_text_nodes(hl)
-    )
-    frame = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
-    rgba = frame["rgba"]
-    pix_hash = hash(rgba[::16]) if isinstance(rgba, (str, bytes)) else hash(bytes(rgba[::16]))
-    return (len(callback_log), int(sound_count), texts, pix_hash)
+def _collect_causal_text_sets(hl, tree=None):
+    """Return `(texts_sig, vis_texts, mounted_texts)` in a single Fiber walk for Ch3A edge checks."""
+    from oreui.tokens.typography import layout_text
+
+    if tree is None:
+        tree = hl.dump_tree()
+    by_path, _parent_of, clip_rect_of, eff_layer_of = _index_tree_with_parents(tree)
+    vp_w = float(hl.res["phys_width"]) / float(hl.gui_scale)
+    vp_h = float(hl.res["phys_height"]) / float(hl.gui_scale)
+    scrim_layer = _detect_overlay_scrim_layer(by_path, eff_layer_of, vp_w, vp_h)
+
+    host = hl.pyreact.host._ACTIVE_HOST[0]
+    if host is None and hl.pyreact.navigator.top is not None:
+        host = hl.pyreact.navigator.top._host
+    if host is None or host._root_fiber is None:
+        return ((), set(), {})
+
+    texts_sig = []
+    vis_texts = set()
+    mounted_counts = {}
+
+    def _walk_fiber(fiber):
+        if fiber is None or not getattr(fiber, "_mounted", False):
+            return
+        pstate = getattr(fiber, "primitive_state", None) or {}
+        sig = pstate.get("ore_text_paint")
+        npath = getattr(fiber, "native_path", None)
+        if sig is not None and npath and npath in by_path:
+            node = by_path[npath]
+            if _is_effectively_visible(node):
+                (
+                    tval, family, bold, spacing, line_h, font_sz,
+                    _box_w, _box_h, _rgb, alpha, align, _shadow,
+                    single_line, ellipsis, gscale,
+                ) = sig[:15]
+                text_str = tval.strip()
+                if text_str and alpha > 0.01:
+                    layer = eff_layer_of.get(npath, 0)
+                    occluded = (scrim_layer is not None and layer < scrim_layer)
+                    norm_txt = _normalize_text_for_match(text_str)
+                    if not occluded and norm_txt:
+                        mounted_counts[norm_txt] = mounted_counts.get(norm_txt, 0) + 1
+                    gx, gy, gw, gh = _node_rect_logical(node)
+                    clip = clip_rect_of.get(npath) or (0.0, 0.0, vp_w, vp_h)
+                    cx0 = max(0.0, clip[0])
+                    cy0 = max(0.0, clip[1])
+                    cx1 = min(vp_w, clip[0] + clip[2])
+                    cy1 = min(vp_h, clip[1] + clip[3])
+                    eff_max_w = (gw if ellipsis else None) if single_line else gw
+                    _pieces, widths = layout_text(
+                        tval, font_sz, width=eff_max_w, spacing=spacing,
+                        font_family=family, bold=bold, gui_scale=gscale,
+                        single_line=single_line, ellipsis=ellipsis,
+                    )
+                    ink_w = max(widths) if widths else 0.0
+                    line_count = max(1, len(widths))
+                    ink_h = line_count * float(line_h)
+                    draw_x = gx
+                    if align == hl.pyreact.TextAlignment.center:
+                        draw_x = gx + (gw - ink_w) * 0.5
+                    elif align == hl.pyreact.TextAlignment.right:
+                        draw_x = gx + (gw - ink_w)
+                    vis_w = min(draw_x + ink_w, cx1) - max(draw_x, cx0)
+                    vis_h = min(gy + ink_h, cy1) - max(gy, cy0)
+                    if vis_w > 1.0 and vis_h > 1.0:
+                        texts_sig.append((text_str, round(draw_x, 1), round(gy, 1), bool(occluded)))
+                        if not occluded and norm_txt:
+                            vis_texts.add(norm_txt)
+        for ch in getattr(fiber, "child_fibers", None) or ():
+            _walk_fiber(ch)
+
+    _walk_fiber(host._root_fiber)
+    return (tuple(texts_sig), vis_texts, mounted_counts)
 
 
-def _hit_interactive_at_phys(hl, px, py):
+def _snapshot_causal_sig(hl, callback_log, sound_count, need_pixels=True, tree=None):
+    """Structured structural + full-frame pixel + sound signature for Ch3A edge-target verification."""
+    texts_sig, vis_texts, mounted_counts = _collect_causal_text_sets(hl, tree=tree)
+    pix_hash = None
+    if need_pixels:
+        frame = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+        rgba = frame["rgba"]
+        # Hash full RGBA buffer (no ::16 stride!) so 1-2px text carets & thin borders never slip between samples.
+        pix_hash = hash(rgba) if isinstance(rgba, (str, bytes)) else hash(bytes(rgba))
+    return {
+        "cb_count": len(callback_log),
+        "callbacks": list(callback_log),
+        "sound_count": int(sound_count),
+        "texts_sig": texts_sig,
+        "vis_texts": vis_texts,
+        "mounted_counts": mounted_counts,
+        "pix_hash": pix_hash,
+    }
+
+
+def _hit_interactive_at_phys(hl, px, py, tree_index=None):
     """Return top-most visible interactive Pyreact node ('button'/'slider'/'edit_box') covering (px, py)."""
     scale = float(hl.gui_scale)
     lx = float(px) / scale
     ly = float(py) / scale
     ht = hl.session.hit_test(lx, ly)
     if isinstance(ht, dict) and ht.get("path"):
-        hit_node = hl.node_by_path(ht["path"])
+        hit_node = tree_index[0].get(ht["path"]) if tree_index is not None else hl.node_by_path(ht["path"])
         if hit_node is not None and hit_node.get("type") in ("button", "slider", "edit_box") and _is_effectively_visible(hit_node):
             return hit_node
-    tree = hl.dump_tree()
-    by_path, _parent_of, _clip_of, layer_of = _index_tree_with_parents(tree)
+    if tree_index is not None:
+        by_path, _parent_of, _clip_of, layer_of = tree_index
+    else:
+        tree = hl.dump_tree()
+        by_path, _parent_of, _clip_of, layer_of = _index_tree_with_parents(tree)
     hits = []
     for path, n in by_path.items():
         if n.get("type") not in ("button", "slider", "edit_box") or not _is_effectively_visible(n):
@@ -953,25 +1039,92 @@ def _hit_interactive_at_phys(hl, px, py):
     return hits[0][2]
 
 
-def _is_already_selected_sidebar_tab(hl, cx, cy, kind, text):
+def _find_disabled_control_in_bbox(hl, bx, by, bw, bh, tree_index=None):
+    """Return a visible disabled interactive control whose center falls inside official `bbox_px`."""
+    scale = float(hl.gui_scale)
+    lx0 = float(bx) / scale - 2.0
+    ly0 = float(by) / scale - 2.0
+    lx1 = float(bx + bw) / scale + 2.0
+    ly1 = float(by + bh) / scale + 2.0
+    if tree_index is not None:
+        by_path, _parent_of, _clip_of, layer_of = tree_index
+    else:
+        by_path, _parent_of, _clip_of, layer_of = _index_tree_with_parents(hl.dump_tree())
+    vp_w = float(hl.res["phys_width"]) / scale
+    vp_h = float(hl.res["phys_height"]) / scale
+    scrim_layer = _detect_overlay_scrim_layer(by_path, layer_of, vp_w, vp_h)
+    for path, n in by_path.items():
+        if n.get("type") not in ("button", "slider", "edit_box"):
+            continue
+        if not _is_effectively_visible(n) or n.get("enabled") is not False:
+            continue
+        if scrim_layer is not None and layer_of.get(path, 0) < scrim_layer:
+            continue
+        x, y, w, h = _node_rect_logical(n)
+        if w <= 0.5 or h <= 0.5:
+            continue
+        ncx = x + w * 0.5
+        ncy = y + h * 0.5
+        if lx0 <= ncx <= lx1 and ly0 <= ncy <= ly1:
+            return n
+    return None
+
+
+def _is_static_focus_wrapper(ctrl, scale):
+    """Return True strictly for non-interactive static focus wrappers (plain labels/headings with 0 functional DOM delta)."""
+    kind = ctrl.get("kind") or ""
+    testid = (ctrl.get("testid") or "").strip()
+    text = (ctrl.get("text") or "").strip()
+    route_before = ctrl.get("route_before") or ""
+    route_after = ctrl.get("route_after") or ""
+    route_changed = bool(ctrl.get("route_changed") or (route_after and route_before and route_after != route_before))
+    if testid or route_changed or (not text):
+        return False
+    if ctrl.get("new_texts") or ctrl.get("removed_texts"):
+        return False
+    if abs(int(ctrl.get("dom_count_delta") or 0)) > 3:
+        return False
+    if kind == "interactive":
+        return True
+    # Chromium's `r.left < 405` sidebar_tab heuristic can misfire on centered fullscreen slider captions (e.g. Gamma)
+    # whose logical box is far right of the sidebar (x > 100) and wider than any sidebar (> 230 logical px).
+    if kind == "sidebar_tab":
+        bbox = ctrl.get("bbox_px") or [0, 0, 0, 0]
+        lx = float(bbox[0]) / float(scale)
+        lw = float(bbox[2]) / float(scale)
+        if lx > 100.0 and lw > 230.0:
+            return True
+    return False
+
+
+def _is_in_scope_checkpoint_a_route(route):
+    r = route or ""
+    return r.startswith("/edit-world/world-2/") or r.startswith("/oreui-settings/")
+
+
+def _is_already_selected_sidebar_tab(hl, cx, cy, kind, text, hit=None, tree_index=None):
+    by_path = tree_index[0] if tree_index is not None else None
+    if hit is None:
+        hit = _hit_interactive_at_phys(hl, cx, cy, tree_index=tree_index)
     if kind == "tab":
         # Active OreTabBar tab renders `tab_selected` skin and intentionally has onClick=None, sound=None
-        hit = _hit_interactive_at_phys(hl, cx, cy)
         if hit is not None:
-            def_node = hl.node_by_path((hit.get("path") or "") + "/default")
+            def_path = (hit.get("path") or "") + "/default"
+            def_node = by_path.get(def_path) if by_path is not None else hl.node_by_path(def_path)
             if def_node is not None and "tab_selected" in str(def_node.get("texture") or ""):
                 return True
         return False
     if kind not in ("sidebar_tab", "interactive"):
         return False
     # NativeOreNavSelected sets `/default/mid_fill` visible=True strictly on the active sidebar tab
-    hit = _hit_interactive_at_phys(hl, cx, cy)
     if hit is not None:
-        mid = hl.node_by_path((hit.get("path") or "") + "/default/mid_fill")
+        mid_path = (hit.get("path") or "") + "/default/mid_fill"
+        mid = by_path.get(mid_path) if by_path is not None else hl.node_by_path(mid_path)
         if mid is not None and _is_effectively_visible(mid):
             return True
         # Already-selected OreRadio intentionally has repeat_select_silent=True (G8b audio manifest)
-        def_node = hl.node_by_path((hit.get("path") or "") + "/default")
+        def_path = (hit.get("path") or "") + "/default"
+        def_node = by_path.get(def_path) if by_path is not None else hl.node_by_path(def_path)
         if def_node is not None and "radio_on" in str(def_node.get("texture") or ""):
             return True
     if kind != "sidebar_tab":
@@ -995,24 +1148,28 @@ def _is_esc_dismissible_state(base_sid):
 
 
 def _probe_esc_dismissal(hl, node_meta):
-    """G7: Verify Esc (`key_press(27, True)`) dismisses modal / drawer / dropdown / gamma subpage."""
+    """G7: Verify Esc (`key_press(27, True)`) visually/structurally dismisses modal / drawer / dropdown / gamma subpage."""
     base_sid = node_meta.get("base_state_id") or node_meta["state_id"]
     if not _is_esc_dismissible_state(base_sid):
         return None
     cb_log = []
     _setup_checkpoint_a_state(hl, node_meta, callback_log=cb_log)
     hl.clear_sounds()
-    before = _snapshot_causal_sig(hl, cb_log, 0)
+    before = _snapshot_causal_sig(hl, cb_log, 0, need_pixels=True)
     hl.session.key_press(27, True)
     hl.session.key_press(27, False)
     hl.step_frames(6)
     _park_mouse(hl)
     snd_cnt = len(hl.sounds())
-    after = _snapshot_causal_sig(hl, cb_log, snd_cnt)
-    dismissed = (after != before)
+    after = _snapshot_causal_sig(hl, cb_log, snd_cnt, need_pixels=True)
+    texts_changed = (after["texts_sig"] != before["texts_sig"])
+    pix_changed = (after["pix_hash"] != before["pix_hash"])
+    dismissed = bool(texts_changed or pix_changed)
     return {
         "tested": True,
         "dismissed": dismissed,
+        "texts_changed": texts_changed,
+        "pix_changed": pix_changed,
         "sounds": snd_cnt,
     }
 
@@ -1074,17 +1231,43 @@ def _probe_pc_wheel_scrollability(hl, node_meta):
     }
 
 
-def _run_channel3_causal_probe(hl, node_meta):
-    """Click every live interactive control where Official Harness mutated DOM and assert Pyreact mutates,
-    plus G7 Esc dismissal (modals/drawers/dropdowns/gamma) and PC wheel scrollability checks."""
+_STATEFUL_VISUAL_KINDS = set([
+    "switch", "checkbox", "radio", "slider", "segmented_toggle",
+    "dropdown", "accordion", "modal_trigger", "drawer_trigger",
+    "menu_trigger", "modal_or_subpage_trigger", "tab", "sidebar_tab",
+])
+
+
+def _run_channel3_causal_probe(hl, node_meta, use_allowlist=True):
+    """Edge-target coherent causal probe for every live Official-mutating control, plus G7 Esc & wheel checks."""
     causal_rel = (node_meta.get("files") or {}).get("controls_causal_json")
     controls = _load_json(os.path.join(_OREUI_REPO, causal_rel)) if causal_rel else []
     vp_px_w = float(node_meta["viewport"][0])
     vp_px_h = float(node_meta["viewport"][1])
+    scale = float(hl.gui_scale)
+    base_sid = node_meta.get("base_state_id") or node_meta["state_id"]
 
     tested = []
     dead_controls = []
+    hit_misses = []
+    skipped_controls = []
+    skipped_by_reason = {}
     seen_targets = set()
+
+    def _record_skip(reason, ctrl, bbox_px):
+        skipped_by_reason[reason] = skipped_by_reason.get(reason, 0) + 1
+        skipped_controls.append({
+            "reason": reason,
+            "kind": ctrl.get("kind") or "",
+            "testid": ctrl.get("testid") or "",
+            "text": ctrl.get("text") or "",
+            "bbox_px": bbox_px,
+        })
+
+    needs_setup = True
+    cb_log = []
+    base_tree_index = None
+    base_before = None
 
     for ctrl in controls:
         if not ctrl.get("probed") or not ctrl.get("dom_changed") or ctrl.get("disabled"):
@@ -1101,37 +1284,159 @@ def _run_channel3_causal_probe(hl, node_meta):
             continue
         seen_targets.add(coord_key)
 
-        cb_log = []
-        _setup_checkpoint_a_state(hl, node_meta, callback_log=cb_log)
+        if needs_setup:
+            cb_log = []
+            _setup_checkpoint_a_state(hl, node_meta, callback_log=cb_log)
+            base_tree = hl.dump_tree()
+            base_tree_index = _index_tree_with_parents(base_tree)
+            if base_before is None:
+                base_before = _snapshot_causal_sig(hl, cb_log, 0, need_pixels=True, tree=base_tree)
+            needs_setup = False
+
         kind = ctrl.get("kind") or ""
-        hit = _hit_interactive_at_phys(hl, cx, cy)
-        # Skip non-interactive static focus wrappers (e.g. <div tabindex> titles) and locked/aria-disabled rows
-        if hit is None and kind in ("interactive", "switch", "sidebar_tab"):
+        bbox_r = [round(bx, 1), round(by, 1), round(bw, 1), round(bh, 1)]
+        hit = _hit_interactive_at_phys(hl, cx, cy, tree_index=base_tree_index)
+        if hit is None:
+            if _find_disabled_control_in_bbox(hl, bx, by, bw, bh, tree_index=base_tree_index) is not None:
+                _record_skip("disabled_in_bbox", ctrl, bbox_r)
+                continue
+            if use_allowlist and base_sid == "ew_resource_packs_tech_details":
+                _record_skip("external_legacy_bridge", ctrl, bbox_r)
+                continue
+            if _is_static_focus_wrapper(ctrl, scale):
+                _record_skip("static_focus_wrapper", ctrl, bbox_r)
+                continue
+            miss_entry = {
+                "testid": ctrl.get("testid") or "",
+                "text": ctrl.get("text") or "",
+                "kind": kind,
+                "bbox_px": bbox_r,
+                "click_px": [round(cx, 1), round(cy, 1)],
+                "mutated": False,
+                "reason": "hit_miss",
+            }
+            tested.append(miss_entry)
+            hit_misses.append(miss_entry)
+            dead_controls.append(miss_entry)
             continue
-        if hit is not None and hit.get("enabled") is False:
+
+        if hit.get("enabled") is False:
+            _record_skip("disabled_hit", ctrl, bbox_r)
             continue
-        # Clicking an already-selected sidebar tab is intentionally a silent no-op (no focus ring in PC/Touch)
-        if _is_already_selected_sidebar_tab(hl, cx, cy, kind, ctrl.get("text") or ""):
+        # Clicking an already-selected sidebar tab/radio/tab is intentionally a silent no-op
+        if _is_already_selected_sidebar_tab(
+            hl, cx, cy, kind, ctrl.get("text") or "", hit=hit, tree_index=base_tree_index,
+        ):
+            _record_skip("already_selected", ctrl, bbox_r)
             continue
-        # For sliders centered at 50%, click 25% along the track so a 50%-default slider moves!
+
+        hit_name = hit.get("name") or ""
+        hit_path = hit.get("path") or ""
+        is_slider = (
+            kind == "slider"
+            or hit.get("type") == "slider"
+            or hit_name in ("ore_thumb_sensor", "ore_drag_sensor")
+        )
+        # When hitting the slider thumb directly (50%-default slider), click 25% along the track so it actually moves!
         click_x, click_y = cx, cy
-        if hit is not None and hit.get("type") == "slider":
+        if hit.get("type") == "slider" or hit_name == "ore_thumb_sensor":
             click_x = bx + bw * 0.25
 
         hl.clear_sounds()
-        before = _snapshot_causal_sig(hl, cb_log, 0)
+        before = base_before
         hl.click_phys(click_x, click_y, settle_frames=6)
         _park_mouse(hl)
+        needs_setup = True
         snd_cnt = len(hl.sounds())
-        after = _snapshot_causal_sig(hl, cb_log, snd_cnt)
-        mutated = (after != before)
+        # First inspect texts & callbacks; only rasterize pixels when visible text sig didn't already mutate.
+        after = _snapshot_causal_sig(hl, cb_log, snd_cnt, need_pixels=False)
+        vis_texts_changed = (after["texts_sig"] != before["texts_sig"])
+        if not vis_texts_changed:
+            frame = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+            rgba = frame["rgba"]
+            after["pix_hash"] = hash(rgba) if isinstance(rgba, (str, bytes)) else hash(bytes(rgba))
+
+        cb_changed = (after["cb_count"] != before["cb_count"])
+        b_cnt = before["mounted_counts"]
+        a_cnt = after["mounted_counts"]
+        py_added = set(t for t, c in a_cnt.items() if c > b_cnt.get(t, 0)) | (after["vis_texts"] - before["vis_texts"])
+        py_removed = set(t for t, c in b_cnt.items() if c > a_cnt.get(t, 0)) | (before["vis_texts"] - after["vis_texts"])
+        mounted_texts_changed = bool(py_added or py_removed)
+        texts_changed = bool(vis_texts_changed or mounted_texts_changed)
+        pix_changed = True if vis_texts_changed else (after["pix_hash"] != before["pix_hash"])
+
+        off_route_before = ctrl.get("route_before") or ""
+        off_route_after = ctrl.get("route_after") or ""
+        off_route_changed = bool(
+            ctrl.get("route_changed")
+            or (off_route_after and off_route_before and off_route_after != off_route_before)
+        )
+        off_dom_delta = int(ctrl.get("dom_count_delta") or 0)
+        off_new = set(
+            _normalize_text_for_match(x)
+            for x in (ctrl.get("new_texts") or [])
+            if _normalize_text_for_match(x)
+        )
+        off_rem = set(
+            _normalize_text_for_match(x)
+            for x in (ctrl.get("removed_texts") or [])
+            if _normalize_text_for_match(x)
+        )
+        text_overlap = bool((py_added & off_new) or (py_removed & off_rem))
+
+        fail_reason = None
+        if off_route_changed:
+            if not (texts_changed or cb_changed):
+                fail_reason = "route_change_no_target_mutation"
+            elif _is_in_scope_checkpoint_a_route(off_route_after) and (off_new or off_rem) and (not text_overlap):
+                fail_reason = "route_target_text_mismatch"
+        elif off_new or off_rem:
+            is_single_locale_lang_radio = (
+                use_allowlist
+                and base_sid == "settings_main_language"
+                and abs(off_dom_delta) <= 5
+                and "cw_op_language_options" in hit_path
+            )
+            if is_single_locale_lang_radio:
+                if not pix_changed:
+                    fail_reason = "language_radio_no_visual_mutation"
+            else:
+                if not texts_changed:
+                    fail_reason = "expected_modal_or_text_delta_missing"
+                elif not text_overlap:
+                    fail_reason = "text_delta_target_mismatch"
+        elif (kind in _STATEFUL_VISUAL_KINDS) or is_slider or hit_name == "ore_input_sensor" or hit.get("type") == "edit_box":
+            if not (pix_changed or texts_changed):
+                fail_reason = "sound_only_no_visual_mutation" if snd_cnt > 0 else "no_visual_mutation"
+        elif abs(off_dom_delta) > 3:
+            if not (pix_changed or texts_changed or cb_changed):
+                fail_reason = "sound_only_no_dom_mutation" if snd_cnt > 0 else "no_dom_mutation"
+        else:
+            if not (pix_changed or texts_changed or cb_changed or snd_cnt > 0):
+                fail_reason = "no_mutation"
+
+        mutated = (fail_reason is None)
         entry = {
             "testid": ctrl.get("testid") or "",
             "text": ctrl.get("text") or "",
             "kind": kind,
+            "bbox_px": bbox_r,
             "click_px": [round(click_x, 1), round(click_y, 1)],
             "mutated": mutated,
+            "texts_changed": texts_changed,
+            "pix_changed": pix_changed,
+            "cb_changed": cb_changed,
+            "sounds": snd_cnt,
         }
+        if fail_reason is not None:
+            entry["reason"] = fail_reason
+            entry["route_before"] = off_route_before
+            entry["route_after"] = off_route_after
+            entry["off_dom_delta"] = off_dom_delta
+            entry["off_new_texts"] = (ctrl.get("new_texts") or [])[:6]
+            entry["off_rem_texts"] = (ctrl.get("removed_texts") or [])[:6]
+            entry["py_added_texts"] = sorted(list(py_added))[:6]
+            entry["py_removed_texts"] = sorted(list(py_removed))[:6]
         tested.append(entry)
         if not mutated:
             dead_controls.append(entry)
@@ -1141,14 +1446,24 @@ def _run_channel3_causal_probe(hl, node_meta):
     esc_ok = (esc_res is None or bool(esc_res.get("dismissed")))
     wheel_ok = (wheel_res is None or bool(wheel_res.get("moved")))
     if not esc_ok:
-        dead_controls.append({"testid": "esc_dismiss", "text": "ESC", "kind": "keyboard", "mutated": False})
+        dead_controls.append({
+            "testid": "esc_dismiss", "text": "ESC", "kind": "keyboard",
+            "mutated": False, "reason": "esc_no_visual_dismissal", "esc": esc_res,
+        })
     if not wheel_ok:
-        dead_controls.append({"testid": "wheel_scroll", "text": "WHEEL", "kind": "scroll", "mutated": False, "wheel": wheel_res})
+        dead_controls.append({
+            "testid": "wheel_scroll", "text": "WHEEL", "kind": "scroll",
+            "mutated": False, "reason": "wheel_no_scroll", "wheel": wheel_res,
+        })
 
     return {
         "passed": (len(dead_controls) == 0),
         "probed_count": len(tested),
         "dead_count": len(dead_controls),
+        "hit_miss_count": len(hit_misses),
+        "skipped_count": len(skipped_controls),
+        "skipped_by_reason": skipped_by_reason,
+        "hit_misses": hit_misses,
         "dead_controls": dead_controls,
         "esc_dismiss": esc_res,
         "wheel_scroll": wheel_res,
@@ -1912,8 +2227,8 @@ def _mount_ch2b_page(hl, page_kind, page_arg):
             _click_text(hl, "重置为默认", exact=True, min_x_logical=min_x_right, settle_frames=4)
 
 
-def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS):
-    """Run Algorithm A4 across all 45 reachable pages x 6 viewports in pure layout mode (0 PNG raster)."""
+def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS, envs=("pc", "touch")):
+    """Run Algorithm A4 across all 45 reachable pages x 6 viewports x envs (PC + Touch) in pure layout mode."""
     pages = []
     for tab in _CH2B_SETTINGS_MAIN_TABS:
         pages.append(("settings_main", tab, "settings_main__%s" % tab))
@@ -1931,51 +2246,75 @@ def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS):
     checks_total = 0
     checks_passed = 0
     per_viewport = {}
+    per_env = {}
 
-    for (lw, lh, scale) in viewports:
-        phys_w = int(round(float(lw) * float(scale)))
-        phys_h = int(round(float(lh) * float(scale)))
-        vp_label = "%dx%d@%.0fx" % (lw, lh, scale)
-        vp_pass = 0
-        vp_fail = 0
-        vp_err = 0
-        with OreUiHeadlessSession(
-            res={"phys_width": phys_w, "phys_height": phys_h, "gui_scale": float(scale)},
-            touch_mode=False,
-            animations_enabled=False,
-            oracle_bg=False,
-        ) as hl:
-            for (pkind, parg, pid) in pages:
-                checks_total += 1
-                try:
-                    _mount_ch2b_page(hl, pkind, parg)
-                    res = _audit_page_geometry(hl, pid, vp_label)
-                    if res["passed"]:
-                        checks_passed += 1
-                        vp_pass += 1
-                    else:
-                        vp_fail += 1
-                        for v in res["violations"]:
-                            all_violations.append(v)
-                            rname = v["rule"]
-                            by_rule[rname] = by_rule.get(rname, 0) + 1
-                except Exception as exc:
-                    import traceback
-                    vp_err += 1
-                    errors.append({
-                        "page": pid,
-                        "viewport": vp_label,
-                        "error": traceback.format_exc(),
-                    })
-        per_viewport[vp_label] = {
-            "passed": vp_pass,
-            "failed": vp_fail,
-            "errors": vp_err,
-            "total": len(pages),
+    for env_name in envs:
+        is_touch = (str(env_name).lower() == "touch")
+        env_pass = 0
+        env_fail = 0
+        env_err = 0
+        env_viols = 0
+        for (lw, lh, scale) in viewports:
+            phys_w = int(round(float(lw) * float(scale)))
+            phys_h = int(round(float(lh) * float(scale)))
+            vp_label = "%dx%d@%.0fx" % (lw, lh, scale)
+            env_vp_label = "%s[%s]" % (vp_label, env_name)
+            env_vp_key = "%s:%s" % (env_name, vp_label)
+            vp_pass = 0
+            vp_fail = 0
+            vp_err = 0
+            with OreUiHeadlessSession(
+                res={"phys_width": phys_w, "phys_height": phys_h, "gui_scale": float(scale)},
+                touch_mode=is_touch,
+                animations_enabled=False,
+                oracle_bg=False,
+            ) as hl:
+                for (pkind, parg, pid) in pages:
+                    checks_total += 1
+                    try:
+                        _mount_ch2b_page(hl, pkind, parg)
+                        res = _audit_page_geometry(hl, pid, env_vp_label)
+                        if res["passed"]:
+                            checks_passed += 1
+                            vp_pass += 1
+                            env_pass += 1
+                        else:
+                            vp_fail += 1
+                            env_fail += 1
+                            for v in res["violations"]:
+                                v["env"] = env_name
+                                all_violations.append(v)
+                                env_viols += 1
+                                rname = v["rule"]
+                                by_rule[rname] = by_rule.get(rname, 0) + 1
+                    except Exception:
+                        import traceback
+                        vp_err += 1
+                        env_err += 1
+                        errors.append({
+                            "env": env_name,
+                            "page": pid,
+                            "viewport": vp_label,
+                            "error": traceback.format_exc(),
+                        })
+            per_viewport[env_vp_key] = {
+                "env": env_name,
+                "viewport": vp_label,
+                "passed": vp_pass,
+                "failed": vp_fail,
+                "errors": vp_err,
+                "total": len(pages),
+            }
+            _safe_print("  [Ch2B] %-5s %-14s | %d / %d PASS (fail=%d, err=%d)" % (
+                env_name, vp_label, vp_pass, len(pages), vp_fail, vp_err,
+            ))
+        per_env[env_name] = {
+            "passed": env_pass,
+            "failed": env_fail,
+            "errors": env_err,
+            "violation_count": env_viols,
+            "total": len(pages) * len(viewports),
         }
-        _safe_print("  [Ch2B] %-14s | %d / %d PASS (fail=%d, err=%d)" % (
-            vp_label, vp_pass, len(pages), vp_fail, vp_err,
-        ))
 
     if all_violations:
         _safe_print("  [Ch2B] Violations by rule: %s (total=%d)" % (
@@ -1990,6 +2329,7 @@ def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS):
     return {
         "passed": (len(all_violations) == 0 and len(errors) == 0),
         "elapsed_seconds": round(time.time() - t0, 2),
+        "envs": list(envs),
         "page_count": len(pages),
         "viewport_count": len(viewports),
         "checks_passed": checks_passed,
@@ -1997,6 +2337,7 @@ def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS):
         "violation_count": len(all_violations),
         "error_count": len(errors),
         "by_rule": by_rule,
+        "per_env": per_env,
         "per_viewport": per_viewport,
         "violations": all_violations,
         "errors": errors,
@@ -2123,7 +2464,9 @@ def main():
                                 or (int(n.get("input_method", 2)) != 1)
                             )
                             if has_causal_work:
-                                st_res["channel3_causal"] = _run_channel3_causal_probe(hl, n)
+                                st_res["channel3_causal"] = _run_channel3_causal_probe(
+                                    hl, n, use_allowlist=use_allowlist,
+                                )
                     except Exception as exc:
                         import traceback
                         st_res["error"] = traceback.format_exc()
@@ -2142,6 +2485,10 @@ def main():
                     )) if c2 else "-"
                     if c3:
                         extras = []
+                        if c3.get("hit_miss_count"):
+                            extras.append("miss=%d" % c3["hit_miss_count"])
+                        if c3.get("skipped_count"):
+                            extras.append("skip=%d" % c3["skipped_count"])
                         if c3.get("esc_dismiss") is not None:
                             extras.append("esc=%s" % ("OK" if c3["esc_dismiss"]["dismissed"] else "FAIL"))
                         if c3.get("wheel_scroll") is not None:
@@ -2157,11 +2504,18 @@ def main():
                         _safe_print("  [%s] %-42s | Ch1=%-22s | Ch2=%-36s | Ch3=%s" % (
                             "PASS" if ok_all else "FAIL", sid, p1, p2, p3,
                         ))
+                        if c3 and not c3["passed"]:
+                            for dc in (c3.get("dead_controls") or [])[:6]:
+                                _safe_print("      [Ch3A-FAIL] reason=%s kind=%s tid=%r text=%r bbox=%s" % (
+                                    dc.get("reason", "unknown"), dc.get("kind", ""),
+                                    dc.get("testid", ""), (dc.get("text") or "")[:40], dc.get("bbox_px"),
+                                ))
                     report["states"][sid] = st_res
 
     if "geom" in ch_set:
-        _safe_print("=== Channel 2B (A4): Multi-Viewport Pure-Layout Geometric Conflict Gate ===")
-        geom_res = run_channel2b_geom_gate()
+        geom_envs = ("pc",) if args.env == "pc" else (("touch",) if args.env == "touch" else ("pc", "touch"))
+        _safe_print("=== Channel 2B (A4): Multi-Viewport Pure-Layout Geometric Conflict Gate (envs=%s) ===" % ",".join(geom_envs))
+        geom_res = run_channel2b_geom_gate(envs=geom_envs)
         report["geom_audit"] = geom_res
 
     if "anim" in ch_set:
@@ -2199,6 +2553,14 @@ def main():
     c2_list = [s["channel2_text"] for s in st_vals if "channel2_text" in s]
     c3_list = [s["channel3_causal"] for s in st_vals if "channel3_causal" in s]
     err_count = sum(1 for s in st_vals if "error" in s)
+    ch3_probed_total = sum(int(x.get("probed_count", 0)) for x in c3_list)
+    ch3_dead_total = sum(int(x.get("dead_count", 0)) for x in c3_list)
+    ch3_hit_miss_total = sum(int(x.get("hit_miss_count", 0)) for x in c3_list)
+    ch3_skipped_total = sum(int(x.get("skipped_count", 0)) for x in c3_list)
+    ch3_skipped_by_reason = {}
+    for x in c3_list:
+        for rk, rv in (x.get("skipped_by_reason") or {}).items():
+            ch3_skipped_by_reason[rk] = ch3_skipped_by_reason.get(rk, 0) + int(rv)
     report["summary"] = {
         "elapsed_seconds": round(time.time() - t_start, 2),
         "states_run": len(st_vals),
@@ -2210,6 +2572,11 @@ def main():
         "ch2b_geom_pass": bool(report["geom_audit"]["passed"]) if report["geom_audit"] else None,
         "ch3_causal_pass": sum(1 for x in c3_list if x["passed"]),
         "ch3_causal_total": len(c3_list),
+        "ch3_causal_probed_total": ch3_probed_total,
+        "ch3_causal_dead_total": ch3_dead_total,
+        "ch3_causal_hit_miss_total": ch3_hit_miss_total,
+        "ch3_causal_skipped_total": ch3_skipped_total,
+        "ch3_causal_skipped_by_reason": ch3_skipped_by_reason,
         "ch3_anim_pass": bool(report["animation_audit"]["passed"]) if report["animation_audit"] else None,
         "ch4_fsm_pass": bool(report["fsm_audit"]["passed"]) if report["fsm_audit"] else None,
         "ch5_viewer_pass": bool(report["viewer_stress"]["passed"]) if report["viewer_stress"] else None,
@@ -2225,14 +2592,25 @@ def main():
         report["summary"]["ch2_pass"], report["summary"]["ch2_total"],
     ))
     if report["geom_audit"] is not None:
-        _safe_print("  Ch2B Geom (45p x 6vp, A4):    %d / %d PASS (violations=%d, errors=%d)" % (
-            report["geom_audit"]["checks_passed"],
-            report["geom_audit"]["checks_total"],
-            report["geom_audit"]["violation_count"],
-            report["geom_audit"]["error_count"],
+        ga = report["geom_audit"]
+        env_desc = "+".join(ga.get("envs") or ["pc"])
+        _safe_print("  Ch2B Geom (%dp x %dvp x %s, A4): %d / %d PASS (violations=%d, errors=%d)" % (
+            ga["page_count"],
+            ga["viewport_count"],
+            env_desc,
+            ga["checks_passed"],
+            ga["checks_total"],
+            ga["violation_count"],
+            ga["error_count"],
         ))
-    _safe_print("  Ch3A Causal Dead-Controls:    %d / %d PASS" % (
-        report["summary"]["ch3_causal_pass"], report["summary"]["ch3_causal_total"],
+    _safe_print("  Ch3A Causal Edge-Coherence:   %d / %d PASS (probed=%d, fail=%d, hit_miss=%d, skipped=%d %s)" % (
+        report["summary"]["ch3_causal_pass"],
+        report["summary"]["ch3_causal_total"],
+        ch3_probed_total,
+        ch3_dead_total,
+        ch3_hit_miss_total,
+        ch3_skipped_total,
+        json.dumps(ch3_skipped_by_reason, ensure_ascii=True),
     ))
     if report["animation_audit"] is not None:
         _safe_print("  Ch3B v2 Trajectory & Toast:   %d / %d PASS (ToastOracle=%s, Manifest=%s)" % (

@@ -1,0 +1,3411 @@
+{
+  "schema_version": "1.0",
+  "bedrock_version": "1.26.71",
+  "sources": {
+    "hbui_css": "index-9694a7298a901e20d2f8.css",
+    "hbui_js": "index-a4f182116a64afbf2657.js",
+    "animation_manifest": "docs/animation_manifest.json",
+    "hover_pressed_manifest": ".runtime/closed_loop_oracle/hover_pressed/manifest.json",
+    "hover_field_manifest": ".runtime/closed_loop_oracle/hover_field/manifest.json"
+  },
+  "qd_state_discovery": {
+    "runtime_state_classes": {
+      "hovered": "hovered",
+      "pressed": "pressed",
+      "disabled": "disabled",
+      "selected": "selected",
+      "focused": "focused"
+    },
+    "qd_verified_in_js": true,
+    "hover_class_hashes": {
+      "a3a3e4cd30cffc521dee": [
+        "classNameHovered@literal@379346"
+      ],
+      "a46c9c508fa10b5f4b3a": [
+        "classNameHovered@B_@705603"
+      ],
+      "b99e3e2641b6ec1d1b97": [
+        "classNameHovered@P_@704803"
+      ],
+      "bbb1d9190cfcad51d50c": [
+        "classNameHovered@literal@1005166"
+      ],
+      "dcb274811c2195fa6287": [
+        "classNameHovered@literal@412581"
+      ],
+      "e5eaf3b38009873582d6": [
+        "classNameHovered@Cse(local)@1555723",
+        "classNameHovered@Cse(local)@1556626"
+      ],
+      "f480724ed45949a793b8": [
+        "classNameHovered@literal@675094"
+      ],
+      "f6ba3f4896db233fd003": [
+        "classNameHovered@C(local)@1613938"
+      ],
+      "f829fe742a82bfafedb3": [
+        "classNameHovered@literal@1339831"
+      ]
+    },
+    "pressed_class_hashes": {
+      "a7ae4600c828be4684d8": [
+        "classNamePressed@literal@902174"
+      ],
+      "aa774b05edc36b6b9cad": [
+        "classNamePressed@P(local)@1613976"
+      ],
+      "b3ace28413bf3b73306b": [
+        "classNamePressed@zZ.pressed@1081326"
+      ],
+      "b7e39eb98ff9a554de72": [
+        "classNamePressed@__@705623"
+      ],
+      "bf34fed5b5baf36da417": [
+        "classNamePressed@Ote@1339810"
+      ],
+      "c88a1db8c444e2b461d6": [
+        "classNamePressed@literal@412621"
+      ],
+      "caa7713b620a56fca5ba": [
+        "classNamePressed@LN@595904"
+      ],
+      "cb9a650d07add0199a8e": [
+        "classNamePressed@zX(local)@932984"
+      ],
+      "cd7d17c9fc3d7f0fe172": [
+        "classNamePressed@Sse(local)@1555765",
+        "classNamePressed@Sse@1556668"
+      ],
+      "d0af48e73c5124b65356": [
+        "Mg.elevatedAndPressed"
+      ],
+      "d82e5d78a22cf3c330e3": [
+        "classNameElevatedAndPressed@Lg.elevatedAndPressed@392185"
+      ],
+      "e2ef666410de8f4c5ef5": [
+        "classNamePressed@TB(local)@675074"
+      ],
+      "fb5a7e49fd3999ea4689": [
+        "classNamePressed@T_@704843"
+      ],
+      "fd8049c9b3a9b9388402": [
+        "classNamePressed@literal@1615576"
+      ]
+    }
+  },
+  "cross_check_inventory": {
+    "animation_ch3b_test_ids_count": 19,
+    "hover_pressed_controls_count": 31,
+    "hover_field_families_count": 15
+  },
+  "summary": {
+    "total_rules": 183,
+    "hover_rules_count": 25,
+    "active_pressed_rules_count": 47,
+    "transition_rules_count": 59,
+    "animation_rules_count": 31,
+    "keyframes_rules_count": 22,
+    "checkpoint_a_rules": 94,
+    "checkpoint_a_bound_rules": 94,
+    "out_of_scope_rules": 89,
+    "unmapped_count": 0,
+    "unbound_checkpoint_a_count": 0
+  },
+  "rules": [
+    {
+      "id": "kf_01_b1654eb8",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes b1654eb809784a4e33f5",
+      "raw_rule": "@keyframes b1654eb809784a4e33f5{0%{transform:translate(0rem)}25%{transform:translate(0.4rem)}75%{transform:translate(-0.4rem)}to{transform:translate(0rem)}}",
+      "js_component_hint": "BaseTextField (eg.HORIZONTAL_SHAKE invalid input shake) [ns=Link,BaseTextField]",
+      "js_offset": 369275,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreTextField_200ms_shake",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "200ms horizontal invalid-input shake (0 -> +0.4rem -> -0.4rem -> 0) in Settings/EditWorld text fields.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_02_f3c305f9",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes f3c305f9317b1739caed",
+      "raw_rule": "@keyframes f3c305f9317b1739caed{0%{transform:translateX(100%)}to{transform:translateX(0%)}}",
+      "js_component_hint": "ScreenTransition gC (slide forward enter: 100% -> 0%)",
+      "js_offset": 495677,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "400ms ease subpage forward enter slide (Settings -> Gamma, EditWorld -> Technical Details).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_03_a37329e0",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes a37329e011e75916a0ee",
+      "raw_rule": "@keyframes a37329e011e75916a0ee{0%{transform:translateX(0%)}to{transform:translateX(-100%)}}",
+      "js_component_hint": "ScreenTransition gC (slide forward exit: 0% -> -100%)",
+      "js_offset": 495677,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "400ms ease subpage forward exit slide.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_04_ae9f567e",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes ae9f567e245aff30a546",
+      "raw_rule": "@keyframes ae9f567e245aff30a546{0%{transform:translateX(-100%)}to{transform:translateX(0%)}}",
+      "js_component_hint": "ScreenTransition gC (slide back enter: -100% -> 0%)",
+      "js_offset": 495703,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "400ms ease subpage back enter slide.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_05_f1263ceb",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes f1263cebdc5de48da926",
+      "raw_rule": "@keyframes f1263cebdc5de48da926{0%{transform:translateX(0%)}to{transform:translateX(100%)}}",
+      "js_component_hint": "ScreenTransition gC (slide back exit: 0% -> 100%)",
+      "js_offset": 495729,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "400ms ease subpage back exit slide (Gamma -> Settings, TechDetails -> EditWorld).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_06_a105b6f3",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes a105b6f3afff8c19e69f",
+      "raw_rule": "@keyframes a105b6f3afff8c19e69f{0%{left:0rem}25%{left:0.6rem;width:4rem}50%{left:2.8rem;width:3.2rem}75%{left:2.6rem}to{left:2.8rem}}",
+      "js_component_hint": "OreSwitch (toggleTopOnAnimated switch-toggle-top-animation-on)",
+      "js_offset": 605543,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSwitch_250ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "250ms 5-stop step-start stretch-bounce left/width transition when toggling switch ON.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_07_fb3f380f",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes fb3f380ff3fe1a7abdde",
+      "raw_rule": "@keyframes fb3f380ff3fe1a7abdde{0%{right:0rem}25%{right:0.6rem;width:4rem}50%{right:2.8rem;width:3.2rem}75%{right:2.6rem}to{right:2.8rem}}",
+      "js_component_hint": "OreSwitch (toggleTopOffAnimated switch-toggle-top-animation-off)",
+      "js_offset": 605587,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSwitch_250ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "250ms 5-stop step-start stretch-bounce right/width transition when toggling switch OFF.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_08_caa327c0",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes caa327c01ef79259bfeb",
+      "raw_rule": "@keyframes caa327c01ef79259bfeb{0%{background-position:0% 0}to{background-position:100% 0}}",
+      "js_component_hint": "SpriteSheet qO / OreHighlightIcon eA & HardcoreSwitch smoke [ns=ProgressSpinnerModal,ProfanityWarningModalRoute]",
+      "js_offset": 619380,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreHighlightIcon_500ms_steps8",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Spritesheet background-position 0%->100% driving sidebar icon glint (500ms steps(8)) and Hardcore smoke (1000ms steps(10)).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_09_aa551411",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes aa5514116d943573e5e0",
+      "raw_rule": "@keyframes aa5514116d943573e5e0{0%{transform:translateY(0)}6%{transform:translateY(-20%)}8%{transform:translateY(10%)}12%{transform:translateY(-5%)}16%,to{transform:translateY(0)}}",
+      "js_component_hint": "SocialDrawer InviteItem r$ (data-testid=invite-item bounce) [ns=InviteItem.narration,InviteItem.inputLegend,InviteItem.party; testid=invite-item,invite-item-accept,invite-item-ignore]",
+      "js_offset": 870596,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "SocialInvite_Bounce_2100ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "2100ms infinite periodic bounce (2s delay, 0/6/8/12/16% stops) on animated Social Drawer invite item.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_10_a2d3b186",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes a2d3b186c67e8a4ecabb",
+      "raw_rule": "@keyframes a2d3b186c67e8a4ecabb{50%{transform:translateY(-0.6rem)}to{transform:translate(0rem)}}",
+      "js_component_hint": "NewPlayerPathRoute character doll selection bounce [ns=NewPlayerPathRoute.SkipButton,Common.narration,Toggle]",
+      "js_offset": 1078410,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /new-player-path character selection route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_11_ebcf1cf4",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes ebcf1cf4b3087d60b986",
+      "raw_rule": "@keyframes ebcf1cf4b3087d60b986{0%{opacity:0}to{opacity:1}}",
+      "js_component_hint": "MainMenu route transition Uee (mainMenuFade enter)",
+      "js_offset": 1316689,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu route transition (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_12_a4dd9da8",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes a4dd9da8d33dfca6c5d5",
+      "raw_rule": "@keyframes a4dd9da8d33dfca6c5d5{0%{opacity:1}to{opacity:0}}",
+      "js_component_hint": "MainMenu route transition Uee (mainMenuFade exit)",
+      "js_offset": 1316716,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu route transition (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_13_e3203094",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes e32030947eed41ef6218",
+      "raw_rule": "@keyframes e32030947eed41ef6218{0%{opacity:0}to{opacity:1}}",
+      "js_component_hint": "PlayerAvatarsOnlineInWorld Qte (world list online avatars fade) [ns=PlayerAvatarsOnlineInWorld]",
+      "js_offset": 1341488,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on Play/Worlds/Realms world cards (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_14_cc5ff268",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes cc5ff268d8706e7e3d7b",
+      "raw_rule": "@keyframes cc5ff268d8706e7e3d7b{0%{transform:translateX(0.2rem)}to{background-color:#6e6f70;transform:translateX(-0.8rem)}}",
+      "js_component_hint": "Settings KeybindCapture Xme (left chevron oscillate) [ns=Settings,Settings.inputBindingButton]",
+      "js_offset": 1642395,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "KeybindCapture_Chevron_Anim",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "800ms alternate infinite steps(2) (400ms delay) left chevron indicator while listening for keybind in Settings Keyboard & Mouse.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_15_c99acadf",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes c99acadf06ce73a36fdd",
+      "raw_rule": "@keyframes c99acadf06ce73a36fdd{0%{transform:translateX(-0.2rem)}to{background-color:#6e6f70;transform:translateX(0.8rem)}}",
+      "js_component_hint": "Settings KeybindCapture Xme (right chevron oscillate) [ns=Settings,Settings.inputBindingButton]",
+      "js_offset": 1642395,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "KeybindCapture_Chevron_Anim",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "800ms alternate infinite steps(2) (400ms delay) right chevron indicator while listening for keybind in Settings Keyboard & Mouse.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_16_c0e8f968",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes c0e8f968f8879b460b7e",
+      "raw_rule": "@keyframes c0e8f968f8879b460b7e{0%{border-color:#eb572b}49%{border-color:#eb572b}50%{border-color:#c3290e}74%{border-color:#c3290e}75%{border-color:#600707}99%{border-color:#600707}to{border-color:#1e1e1f}}",
+      "js_component_hint": "EditWorld/CreateNewWorld HardcoreSwitch WorldImage _ge (ember border pulse) [ns=CreateNewWorldSideMenu,EditWorld,TrialModeModal; testid=edit-thumbnail-button,trial-mode-modal-buy-minecraft]",
+      "js_offset": 1688494,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "HardcoreSwitch_800ms_pulse",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "800ms linear 4-color ember border flash (#eb572b -> #c3290e -> #600707 -> #1e1e1f) when Hardcore mode toggles ON.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_17_b5c53d4b",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes b5c53d4b7fa7e177a520",
+      "raw_rule": "@keyframes b5c53d4b7fa7e177a520{0%{transform:translateY(-7.5vh)}to{transform:translateY(0)}}",
+      "js_component_hint": "PreStartScreen newPlayerPathLanding hero slide-down [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427017,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_18_d3350f58",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes d3350f5821e009cedeb7",
+      "raw_rule": "@keyframes d3350f5821e009cedeb7{0%{opacity:0}to{opacity:1}}",
+      "js_component_hint": "PreStartScreen newPlayerPathLanding hero fade-in [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427017,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_19_ac95ea7c",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes ac95ea7c5b6de6563ffe",
+      "raw_rule": "@keyframes ac95ea7c5b6de6563ffe{0%{opacity:0;transform:translateX(-50%) scale(0.7)}to{opacity:1;transform:translateX(-50%) scale(1)}}",
+      "js_component_hint": "PreStartScreen splash text pop-in [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427098,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_20_f978fb39",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes f978fb396b06b7bba9a2",
+      "raw_rule": "@keyframes f978fb396b06b7bba9a2{0%{transform:translateX(-50%) scale(1)}10%{transform:translateX(-50%) scale(1.04)}20%{transform:translateX(-50%) scale(1)}30%{transform:translateX(-50%) scale(1.03)}40%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.03)}60%{transform:translateX(-50%) scale(1)}70%{transform:translateX(-50%) scale(1.03)}80%{transform:translateX(-50%) scale(1)}90%{transform:translateX(-50%) scale(1.03)}to{transform:translateX(-50%) scale(1)}}",
+      "js_component_hint": "PreStartScreen splash text idle pulse [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427071,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_21_cc21c032",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes cc21c0324e4421e6436b",
+      "raw_rule": "@keyframes cc21c0324e4421e6436b{0%{opacity:0}to{opacity:1}}",
+      "js_component_hint": "PreStartScreen brandMoment content fade-in [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment,AddFriendSideMenu.narration; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2429296,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "kf_22_e1a2a8b7",
+      "categories": [
+        "keyframes"
+      ],
+      "css_name_or_selector": "@keyframes e1a2a8b7b844e0fa2fb8",
+      "raw_rule": "@keyframes e1a2a8b7b844e0fa2fb8{0%{opacity:1}to{opacity:0}}",
+      "js_component_hint": "PreStartScreen brandMoment content fade-out [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2429215,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_001_3f4ecbd0",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ef189058575a7f01048f .f2bb989b06e886e3e559",
+      "raw_rule": ".ef189058575a7f01048f .f2bb989b06e886e3e559{background:#aaaaaa;height:8rem;position:absolute;transition-property:opacity;width:0.8rem;z-index:4}",
+      "js_component_hint": "TouchScrollbar nf (vertical thumb opacity transition property) [testid=mouse-scrollbar]",
+      "js_offset": 351625,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Vertical Touch scrollbar thumb opacity transition (0s show via .b190ef7e, 2s fade-out via .c5ead432).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_002_f3c0c2ac",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ff1fe6a65b8a8d609e34 .f2bb989b06e886e3e559",
+      "raw_rule": ".ff1fe6a65b8a8d609e34 .f2bb989b06e886e3e559{background:#aaaaaa;transition-property:opacity;width:100%;z-index:4}",
+      "js_component_hint": "TouchScrollbar nf (horizontal thumb opacity transition property) [testid=mouse-scrollbar]",
+      "js_offset": 351651,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Horizontal Touch scrollbar thumb opacity transition (0s show / 2s fade-out).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_003_0ac4e802",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ff1fe6a65b8a8d609e34 .b190ef7e4fe4244959a5",
+      "raw_rule": ".ff1fe6a65b8a8d609e34 .b190ef7e4fe4244959a5{opacity:0.9;transition-duration:0s}",
+      "js_component_hint": "TouchScrollbar nf (horizontal active/show 0s) [testid=mouse-scrollbar]",
+      "js_offset": 351651,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Horizontal Touch scrollbar instant 0s reveal to opacity 0.9 on touch/scroll.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_004_940c8879",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ff1fe6a65b8a8d609e34 .c5ead43212c3b0359be9",
+      "raw_rule": ".ff1fe6a65b8a8d609e34 .c5ead43212c3b0359be9{opacity:0;transition-duration:2s}",
+      "js_component_hint": "TouchScrollbar nf (horizontal idle fade-out 2s) [testid=mouse-scrollbar]",
+      "js_offset": 351651,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Horizontal Touch scrollbar 2000ms opacity fade-out from 0.9 to 0.0 when scroll ends.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_005_c659d098",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ef189058575a7f01048f .b190ef7e4fe4244959a5",
+      "raw_rule": ".ef189058575a7f01048f .b190ef7e4fe4244959a5{opacity:0.9;transition-duration:0s}",
+      "js_component_hint": "TouchScrollbar nf (vertical active/show 0s) [testid=mouse-scrollbar]",
+      "js_offset": 351625,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Vertical Touch scrollbar instant 0s reveal to opacity 0.9 on touch/scroll.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_006_771ab1e6",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ef189058575a7f01048f .c5ead43212c3b0359be9",
+      "raw_rule": ".ef189058575a7f01048f .c5ead43212c3b0359be9{opacity:0;transition-duration:2s}",
+      "js_component_hint": "TouchScrollbar nf (vertical idle fade-out 2s) [testid=mouse-scrollbar]",
+      "js_offset": 351625,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "TouchScrollbar_2s_FadeOut",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Vertical Touch scrollbar 2000ms opacity fade-out from 0.9 to 0.0 when scroll ends.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_007_fd235354",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".dce4cdccf7cdebbedc22",
+      "raw_rule": ".dce4cdccf7cdebbedc22{transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "js_component_hint": "ScrollView hf / Cf (first-visit 500ms ease-out content fade-in / spinner fade-out)",
+      "js_offset": 353615,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "ScrollView_FirstVisit_500ms_FadeIn",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "First-visit 500ms ease-out opacity transition inside ScrollView (hf + lA); cached subsequent visits render at constant opacity 1.0.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_008_b6493971",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".d53c2a2f4574a8294e3a,.fcc45c954c024f0f0edc",
+      "raw_rule": ".d53c2a2f4574a8294e3a,.fcc45c954c024f0f0edc{animation-fill-mode:both;height:100%;left:0;position:absolute;top:0}",
+      "js_component_hint": "Modal overlay/wrapper base class (animation-fill-mode:both, no @keyframes bound) [testid=empty-focusable]",
+      "js_offset": 362106,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_close",
+      "hover_field_id": null,
+      "explicit_rationale": "modal_static_fill_mode_no_keyframes",
+      "rationale": "Modal wrapper/overlay specifies animation-fill-mode:both only; Bedrock 1.26.71 binds zero @keyframes to Checkpoint A modal open/close.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_009_a3b33f8d",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".b544d94a041b664d9fb0",
+      "raw_rule": ".b544d94a041b664d9fb0{animation-duration:200ms;animation-iteration-count:1;animation-name:b1654eb809784a4e33f5}",
+      "js_component_hint": "Animation binding -> BaseTextField (eg.HORIZONTAL_SHAKE invalid input shake) [ns=Link,BaseTextField] [ns=Link,BaseTextField]",
+      "js_offset": 369275,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreTextField_200ms_shake",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes b1654eb809784a4e33f5: 200ms horizontal invalid-input shake (0 -> +0.4rem -> -0.4rem -> 0) in Settings/EditWorld text fields.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_010_ce2e4a51",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".e522c712a9f1ad2cd632.a3a3e4cd30cffc521dee",
+      "raw_rule": ".e522c712a9f1ad2cd632.a3a3e4cd30cffc521dee{border-image-outset:var(--baseTextFieldHoveredBorderImageOutset);border-image-slice:var(--baseTextFieldHoveredBorderImageSlice);border-image-source:var(--baseTextFieldHoveredBorderImageSource);border-image-width:var(--baseTextFieldHoveredBorderImageWidth)}",
+      "js_component_hint": "BaseTextField hovered border-image (menus-theme maps hovered == default)",
+      "js_offset": 379262,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "ore_textfield_default_hover_focused",
+      "hover_field_id": "textfield_row",
+      "explicit_rationale": null,
+      "rationale": "Verified 0px visual hover diff on both OreTextField and OreSearchBar because official menus-theme sets --baseTextFieldHoveredBorderImageSource identical to default.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_011_60fdf72f",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".a30be7cf93c8325fc9ee:hover,.e74df34bbe84aa7bb133:hover",
+      "raw_rule": ".a30be7cf93c8325fc9ee:hover,.e74df34bbe84aa7bb133:hover{background-color:var(--baseTextFieldClearButtonHoverBackgroundColor)}",
+      "js_component_hint": "BaseTextField/SearchBar Clear Button (:hover background-color)",
+      "js_offset": 378880,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "ore_searchbar_clear",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "SearchBar clear (X) button hover fill (--baseTextFieldClearButtonHoverBackgroundColor = #48494a).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_012_0073e998",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".a30be7cf93c8325fc9ee:active,.e74df34bbe84aa7bb133:active",
+      "raw_rule": ".a30be7cf93c8325fc9ee:active,.e74df34bbe84aa7bb133:active{background-color:var(--baseTextFieldClearButtonPressedBackgroundColor)}",
+      "js_component_hint": "BaseTextField/SearchBar Clear Button (:active background-color)",
+      "js_offset": 378880,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "ore_searchbar_clear",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "SearchBar clear (X) button pressed fill (--baseTextFieldClearButtonPressedBackgroundColor = #242425).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_013_01ba525f",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".d82e5d78a22cf3c330e3",
+      "raw_rule": ".d82e5d78a22cf3c330e3{margin-top:0.4rem;padding-bottom:0}",
+      "js_component_hint": "Elevated Pressable Button Lg.elevatedAndPressed (2px press sink margin-top:0.4rem)",
+      "js_offset": 384353,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_primary",
+      "hover_field_id": null,
+      "explicit_rationale": "synced_native_bevel",
+      "rationale": "2px button face depression on press across Primary/Destructive/Realms/Dropdown/CloseDark buttons, verified by Ch4 hover_pressed ROI oracle.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_014_3b2a382c",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".d82e5d78a22cf3c330e3.eda16dccc59b819e5216:before",
+      "raw_rule": ".d82e5d78a22cf3c330e3.eda16dccc59b819e5216:before{top:-0.6rem}",
+      "js_component_hint": "Elevated Pressable Button Lg.elevatedAndPressed focus ring :before top:-0.6rem",
+      "js_offset": 384311,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_primary",
+      "hover_field_id": null,
+      "explicit_rationale": "cohtml_native_focus_only",
+      "rationale": "CoHTML keyboard/gamepad focus outline pseudo-element vertical offset when elevated button is pressed.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_015_41cf4944",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".f788ea777bcda202844a.d0af48e73c5124b65356",
+      "raw_rule": ".f788ea777bcda202844a.d0af48e73c5124b65356{margin-top:0;padding-bottom:0}",
+      "js_component_hint": "Elevated Pressable Box Mg.box.elevatedAndPressed (margin-top:0;padding-bottom:0)",
+      "js_offset": 384455,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_primary",
+      "hover_field_id": null,
+      "explicit_rationale": "synced_native_bevel",
+      "rationale": "Collapses bottom 2px shadow padding when elevated pressable button is depressed.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_016_8ab675e7",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".af6ad01c65ecda6576cd.dcb274811c2195fa6287>.f57ec2e97674c0e073c4",
+      "raw_rule": ".af6ad01c65ecda6576cd.dcb274811c2195fa6287>.f57ec2e97674c0e073c4{top:-0.4rem}",
+      "js_component_hint": "ButtonIcon.Keyboard OE clickable input-legend glyph hover (top:-0.4rem) [ns=ButtonIcon.Keyboard]",
+      "js_offset": 412228,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Clickable bottom keyboard/gamepad input legend bar (LE) — not rendered in Checkpoint A PC mouse UI.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_017_f4c67ba2",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".af6ad01c65ecda6576cd.c88a1db8c444e2b461d6>.f57ec2e97674c0e073c4",
+      "raw_rule": ".af6ad01c65ecda6576cd.c88a1db8c444e2b461d6>.f57ec2e97674c0e073c4{top:0.2rem}",
+      "js_component_hint": "ButtonIcon.Keyboard OE clickable input-legend glyph pressed (top:0.2rem) [ns=ButtonIcon.Keyboard]",
+      "js_offset": 412228,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Clickable bottom keyboard/gamepad input legend bar (LE) — not rendered in Checkpoint A PC mouse UI.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_018_4bb96063",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".a0dc8cbfa12576e4777f",
+      "raw_rule": ".a0dc8cbfa12576e4777f{bottom:0;left:0;opacity:0;pointer-events:none;position:absolute;right:0;top:0;transition:opacity 275ms ease-out}",
+      "js_component_hint": "Drawer scrim overlay (275ms ease-out opacity) [ns=ErrorModal]",
+      "js_offset": 491120,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_open",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Social Drawer backdrop scrim 275ms ease-out opacity fade on open and close.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_019_ef16f8d2",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".a0dc8cbfa12576e4777f.ce3de3b187108505cd19",
+      "raw_rule": ".a0dc8cbfa12576e4777f.ce3de3b187108505cd19{transition:none}",
+      "js_component_hint": "Drawer scrim overlay (skipAnimation / animations disabled -> transition:none) [ns=ErrorModal]",
+      "js_offset": 488204,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_open",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Disables Drawer scrim transition (0ms instant) when screen animations are disabled.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_020_a870046b",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".a6c4a14704bcbad77a95",
+      "raw_rule": ".a6c4a14704bcbad77a95{flex:1;opacity:0;pointer-events:none;transition:opacity 275ms ease-out;visibility:hidden}",
+      "js_component_hint": "Drawer companion panel (275ms ease-out opacity) [ns=ErrorModal]",
+      "js_offset": 491286,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_open",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Drawer companion slot 275ms ease-out opacity fade synced with drawer open/close.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_021_2877c0b6",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".a6c4a14704bcbad77a95.ce3de3b187108505cd19",
+      "raw_rule": ".a6c4a14704bcbad77a95.ce3de3b187108505cd19{transition:none}",
+      "js_component_hint": "Drawer companion panel (animations disabled -> transition:none) [ns=ErrorModal]",
+      "js_offset": 488204,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_open",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Disables Drawer companion transition when screen animations are disabled.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_022_ff0cd012",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".cecbf049509edc3932a7.b44f4784d7458000927b",
+      "raw_rule": ".cecbf049509edc3932a7.b44f4784d7458000927b{transform:translate(0%);transition:transform 275ms ease-in-out}",
+      "js_component_hint": "Drawer panel open (transform 275ms ease-in-out) [ns=ErrorModal]",
+      "js_offset": 488178,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_open",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Social Drawer slide-in X transform over 275ms ease-in-out.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_023_ffddb800",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".cecbf049509edc3932a7.f8222d36a063efa1d6c8",
+      "raw_rule": ".cecbf049509edc3932a7.f8222d36a063efa1d6c8{opacity:0;transition:transform 275ms ease-in-out,opacity 0ms 275ms}",
+      "js_component_hint": "Drawer panel close (transform 275ms ease-in-out, opacity 0ms 275ms) [ns=ErrorModal]",
+      "js_offset": 488230,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_close",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Social Drawer slide-out X transform over 275ms ease-in-out followed by delayed 0ms opacity hide.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_024_5f4c43a3",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".cecbf049509edc3932a7.ce3de3b187108505cd19",
+      "raw_rule": ".cecbf049509edc3932a7.ce3de3b187108505cd19{transition:none}",
+      "js_component_hint": "Drawer panel (animations disabled -> transition:none) [ns=ErrorModal]",
+      "js_offset": 488204,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreDrawer_275ms_close",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Disables Drawer panel slide transition (0ms instant) when screen animations are disabled.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_025_02f78d79",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".de995424ad7009319244.f36bb4857a90a5e5fb94",
+      "raw_rule": ".de995424ad7009319244.f36bb4857a90a5e5fb94{animation:f3c305f9317b1739caed 0.4s forwards}",
+      "js_component_hint": "Animation binding -> ScreenTransition gC (slide forward enter: 100% -> 0%)",
+      "js_offset": 495677,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes f3c305f9317b1739caed: 400ms ease subpage forward enter slide (Settings -> Gamma, EditWorld -> Technical Details).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_026_5dba6abb",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".de995424ad7009319244.c2a010bbde68683398f9",
+      "raw_rule": ".de995424ad7009319244.c2a010bbde68683398f9{animation:a37329e011e75916a0ee 0.4s forwards}",
+      "js_component_hint": "Animation binding -> ScreenTransition gC (slide forward exit: 0% -> -100%)",
+      "js_offset": 495677,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes a37329e011e75916a0ee: 400ms ease subpage forward exit slide.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_027_28c946bf",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".fc70d5d376de6830b891.f36bb4857a90a5e5fb94",
+      "raw_rule": ".fc70d5d376de6830b891.f36bb4857a90a5e5fb94{animation:ae9f567e245aff30a546 0.4s forwards}",
+      "js_component_hint": "Animation binding -> ScreenTransition gC (slide back enter: -100% -> 0%)",
+      "js_offset": 495703,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes ae9f567e245aff30a546: 400ms ease subpage back enter slide.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_028_3776f407",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".fc70d5d376de6830b891.c2a010bbde68683398f9",
+      "raw_rule": ".fc70d5d376de6830b891.c2a010bbde68683398f9{animation:f1263cebdc5de48da926 0.4s forwards}",
+      "js_component_hint": "Animation binding -> ScreenTransition gC (slide back exit: 0% -> 100%)",
+      "js_offset": 495729,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSubpageSlide_400ms_Gamma",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes f1263cebdc5de48da926: 400ms ease subpage back exit slide (Gamma -> Settings, TechDetails -> EditWorld).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_029_83eac0a1",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".caa7713b620a56fca5ba",
+      "raw_rule": ".caa7713b620a56fca5ba{align-items:center;cursor:default;height:4.4rem;margin-top:0.4rem;max-height:4.4rem;padding-bottom:0rem}",
+      "js_component_hint": "TabBar FN pressed/selected tab geometry (height:4.4rem;margin-top:0.4rem) [ns=TabBar]",
+      "js_offset": 592517,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "ore_tab_unselected",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Depressed geometry for pressed/active tabs in Resource Packs (活跃/可用) and Social Drawer (People/Party).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_030_f881735e",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".caa7713b620a56fca5ba:before",
+      "raw_rule": ".caa7713b620a56fca5ba:before{top:-0.6rem}",
+      "js_component_hint": "TabBar FN pressed tab focus ring :before top:-0.6rem [ns=TabBar]",
+      "js_offset": 592517,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "ore_tab_unselected",
+      "hover_field_id": null,
+      "explicit_rationale": "cohtml_native_focus_only",
+      "rationale": "CoHTML keyboard/gamepad focus ring offset on pressed TabBar tab.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_031_acc1d735",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".caa7713b620a56fca5ba .cba4a8c02e1eb1bb379d",
+      "raw_rule": ".caa7713b620a56fca5ba .cba4a8c02e1eb1bb379d{height:0}",
+      "js_component_hint": "TabBar FN pressed tab bottom bevel shadow collapse (height:0) [ns=TabBar]",
+      "js_offset": 592517,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "ore_tab_unselected",
+      "hover_field_id": null,
+      "explicit_rationale": "synced_native_bevel",
+      "rationale": "Collapses bottom shadow strip when TabBar tab is pressed or selected.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_032_d2556252",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".caa7713b620a56fca5ba.ce00fc8d9ffe2e7c81a7",
+      "raw_rule": ".caa7713b620a56fca5ba.ce00fc8d9ffe2e7c81a7{height:var(--tabBarTabPressedCondensedHeight)}",
+      "js_component_hint": "TabBar FN condensed pressed tab height (--tabBarTabPressedCondensedHeight) [ns=TabBar]",
+      "js_offset": 592517,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "ore_tab_social_unselected",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Condensed tab bar pressed height used in Social Drawer sub-tabs.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_033_78ce2049",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".dac7904e45a40d8e2340",
+      "raw_rule": ".dac7904e45a40d8e2340{overflow:hidden;transition:height 100ms linear}",
+      "js_component_hint": "Accordion RO collapsible body (collapse height 100ms linear) [ns=Accordion,SwitchAccordion; testid=accordion-pressable]",
+      "js_offset": 614314,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "ResourcePackRow_100ms_collapse",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "100ms linear height collapse shared by Accordion and expandable pack rows in EditWorld Resource/Behavior Packs.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_034_9a6816c7",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".e0da8998fafdf089b881",
+      "raw_rule": ".e0da8998fafdf089b881{transition-duration:225ms;transition-timing-function:cubic-bezier(0.34,1.56,0.64,1)}",
+      "js_component_hint": "Accordion RO expanded body (expand 225ms cubic-bezier(0.34,1.56,0.64,1)) [ns=Accordion,SwitchAccordion; testid=accordion-pressable]",
+      "js_offset": 614341,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "ResourcePackRow_225ms_expand",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "225ms spring overshoot cubic-bezier(0.34,1.56,0.64,1) height expand in Accordion (EditWorld Resource Packs Available -> Owned).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_035_2ad75c43",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".ae3534ec5c54f25dca8f,.db00f48fecb12aa0056f",
+      "raw_rule": ".ae3534ec5c54f25dca8f,.db00f48fecb12aa0056f{animation-duration:250ms;animation-fill-mode:forwards;animation-iteration-count:1;animation-timing-function:step-start}",
+      "js_component_hint": "OreSwitch toggleTopOnAnimated/OffAnimated shared timing (250ms step-start forwards)",
+      "js_offset": 605543,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSwitch_250ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Shared 250ms step-start animation timing for OreSwitch ON/OFF stretch-bounce keyframes.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_036_7c7a8795",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".ae3534ec5c54f25dca8f",
+      "raw_rule": ".ae3534ec5c54f25dca8f{animation-name:a105b6f3afff8c19e69f}",
+      "js_component_hint": "Animation binding -> OreSwitch (toggleTopOnAnimated switch-toggle-top-animation-on)",
+      "js_offset": 605543,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSwitch_250ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes a105b6f3afff8c19e69f: 250ms 5-stop step-start stretch-bounce left/width transition when toggling switch ON.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_037_e1cc78bc",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".db00f48fecb12aa0056f",
+      "raw_rule": ".db00f48fecb12aa0056f{animation-name:fb3f380ff3fe1a7abdde}",
+      "js_component_hint": "Animation binding -> OreSwitch (toggleTopOffAnimated switch-toggle-top-animation-off)",
+      "js_offset": 605587,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSwitch_250ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes fb3f380ff3fe1a7abdde: 250ms 5-stop step-start stretch-bounce right/width transition when toggling switch OFF.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_038_0ce6febc",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".f1cf63a33a644e24eafe",
+      "raw_rule": ".f1cf63a33a644e24eafe{animation-fill-mode:forwards;background-repeat:no-repeat;overflow:hidden}",
+      "js_component_hint": "SpriteSheet qO / OreHighlightIcon (animation-fill-mode:forwards) [ns=ProgressSpinnerModal,ProfanityWarningModalRoute]",
+      "js_offset": 618974,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreHighlightIcon_500ms_steps8",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Holds final spritesheet frame after 500ms steps(8) sidebar glint or Hardcore smoke animation.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_039_94d2e287",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".f480724ed45949a793b8",
+      "raw_rule": ".f480724ed45949a793b8{border-bottom-width:var(--tabBarNeutralHoveredBorderBottomWidth);border-image-outset:var(--tabBarNeutralHoveredBorderImageOutset);border-image-slice:var(--tabBarNeutralHoveredBorderImageSlice);border-image-source:var(--tabBarNeutralHoveredBorderImageSource);border-image-width:var(--tabBarNeutralHoveredBorderImageWidth);border-left-width:var(--tabBarNeutralHoveredBorderLeftWidth);border-right-width:var(--tabBarNeutralHoveredBorderRightWidth);border-top-width:var(--tabBarNeutralHoveredBorderTopWidth)}",
+      "js_component_hint": "SocialDrawerChat ChatRail TabBar kB/IB hovered border-image [ns=ChatRail,JoinRealmsServerError.noPlatformSubscription]",
+      "js_offset": 675112,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Party/Realm ChatRail tab bar (SocialDrawerChat) — disabled/unmounted in Checkpoint A Social Drawer.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_040_b818135f",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".e2ef666410de8f4c5ef5",
+      "raw_rule": ".e2ef666410de8f4c5ef5{align-items:center;border-bottom-width:var(--tabBarNeutralPressedBorderBottomWidth);border-image-outset:var(--tabBarNeutralPressedBorderImageOutset);border-image-slice:var(--tabBarNeutralPressedBorderImageSlice);border-image-source:var(--tabBarNeutralPressedBorderImageSource);border-image-width:var(--tabBarNeutralPressedBorderImageWidth);border-left-width:var(--tabBarNeutralPressedBorderLeftWidth);border-right-width:var(--tabBarNeutralPressedBorderRightWidth);border-top-width:var(--tabBarNeutralPressedBorderTopWidth);cursor:pointer;height:4rem;margin-top:0.4rem;max-height:4.4rem}",
+      "js_component_hint": "SocialDrawerChat ChatRail TabBar kB/IB pressed border-image [ns=ChatRail]",
+      "js_offset": 673334,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Party/Realm ChatRail tab bar (SocialDrawerChat) — disabled/unmounted in Checkpoint A Social Drawer.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_041_351192e2",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".e2ef666410de8f4c5ef5.c7d53cc2e61eee28ceec",
+      "raw_rule": ".e2ef666410de8f4c5ef5.c7d53cc2e61eee28ceec{border-bottom-width:var(--tabBarNeutralPressedFocusedBorderBottomWidth);border-image-outset:var(--tabBarNeutralPressedFocusedBorderImageOutset);border-image-slice:var(--tabBarNeutralPressedFocusedBorderImageSlice);border-image-source:var(--tabBarNeutralPressedFocusedBorderImageSource);border-image-width:var(--tabBarNeutralPressedFocusedBorderImageWidth);border-left-width:var(--tabBarNeutralPressedFocusedBorderLeftWidth);border-right-width:var(--tabBarNeutralPressedFocusedBorderRightWidth);border-top-width:var(--tabBarNeutralPressedFocusedBorderTopWidth);z-index:1}",
+      "js_component_hint": "SocialDrawerChat ChatRail TabBar kB/IB pressed+focused border-image [ns=ChatRail,JoinRealmsServerError.noPlatformSubscription]",
+      "js_offset": 673334,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Party/Realm ChatRail tab bar (SocialDrawerChat) — disabled/unmounted in Checkpoint A Social Drawer.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_042_57bbee3b",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".e2ef666410de8f4c5ef5.c7d53cc2e61eee28ceec .e4243f56d98d2451f320",
+      "raw_rule": ".e2ef666410de8f4c5ef5.c7d53cc2e61eee28ceec .e4243f56d98d2451f320{bottom:-0.4rem}",
+      "js_component_hint": "SocialDrawerChat ChatRail TabBar kB/IB pressed+focused indicator offset [ns=ChatRail,JoinRealmsServerError.noPlatformSubscription]",
+      "js_offset": 673334,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Party/Realm ChatRail tab bar (SocialDrawerChat) — disabled/unmounted in Checkpoint A Social Drawer.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_043_b6886e5e",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".b99e3e2641b6ec1d1b97",
+      "raw_rule": ".b99e3e2641b6ec1d1b97{border-bottom-width:var(--listItemActionHoveredBorderBottomWidth);border-image-outset:var(--listItemActionHoveredBorderImageOutset);border-image-slice:var(--listItemActionHoveredBorderImageSlice);border-image-source:var(--listItemActionHoveredBorderImageSource);border-image-width:var(--listItemActionHoveredBorderImageWidth);border-left-width:var(--listItemActionHoveredBorderLeftWidth);border-right-width:var(--listItemActionHoveredBorderRightWidth);border-top-width:var(--listItemActionHoveredBorderTopWidth)}",
+      "js_component_hint": "ListItem pW.Action hovered border-image (Social Drawer PlayerListItem & Settings StorageListItem)",
+      "js_offset": 698622,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": "social_player_row",
+      "explicit_rationale": null,
+      "rationale": "Hover border-image on Social Drawer player rows (main_card_area) and Storage list rows.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_044_e68235bb",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".fb5a7e49fd3999ea4689",
+      "raw_rule": ".fb5a7e49fd3999ea4689{border-bottom-width:var(--listItemActionPressedBorderBottomWidth);border-image-outset:var(--listItemActionPressedBorderImageOutset);border-image-slice:var(--listItemActionPressedBorderImageSlice);border-image-source:var(--listItemActionPressedBorderImageSource);border-image-width:var(--listItemActionPressedBorderImageWidth);border-left-width:var(--listItemActionPressedBorderLeftWidth);border-right-width:var(--listItemActionPressedBorderRightWidth);border-top-width:var(--listItemActionPressedBorderTopWidth)}",
+      "js_component_hint": "ListItem pW.Action pressed border-image (Social Drawer PlayerListItem & Settings StorageListItem)",
+      "js_offset": 698648,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": "social_player_row",
+      "explicit_rationale": "synced_native_bevel",
+      "rationale": "Pressed border-image on Social Drawer player rows & Storage list rows (pack_cell / listItemAction pressed skin).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_045_dcb6638a",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".fb5a7e49fd3999ea4689.e4aea6f276b14dbd815a",
+      "raw_rule": ".fb5a7e49fd3999ea4689.e4aea6f276b14dbd815a{border-bottom-width:var(--listItemActionPressedFocusedBorderBottomWidth);border-image-outset:var(--listItemActionPressedFocusedBorderImageOutset);border-image-slice:var(--listItemActionPressedFocusedBorderImageSlice);border-image-source:var(--listItemActionPressedFocusedBorderImageSource);border-image-width:var(--listItemActionPressedFocusedBorderImageWidth);border-left-width:var(--listItemActionPressedFocusedBorderLeftWidth);border-right-width:var(--listItemActionPressedFocusedBorderRightWidth);border-top-width:var(--listItemActionPressedFocusedBorderTopWidth);z-index:2}",
+      "js_component_hint": "ListItem pW.Action pressed+focused border-image",
+      "js_offset": 698648,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": "social_player_row",
+      "explicit_rationale": "cohtml_native_focus_only",
+      "rationale": "Combined pressed+focused border-image for keyboard/gamepad focus on ListItem.Action.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_046_b7d028ff",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".a46c9c508fa10b5f4b3a",
+      "raw_rule": ".a46c9c508fa10b5f4b3a{border-bottom-width:var(--listItemAdditionalActionHoveredBorderBottomWidth);border-image-outset:var(--listItemAdditionalActionHoveredBorderImageOutset);border-image-slice:var(--listItemAdditionalActionHoveredBorderImageSlice);border-image-source:var(--listItemAdditionalActionHoveredBorderImageSource);border-image-width:var(--listItemAdditionalActionHoveredBorderImageWidth);border-left-width:var(--listItemAdditionalActionHoveredBorderLeftWidth);border-right-width:var(--listItemAdditionalActionHoveredBorderRightWidth);border-top-width:var(--listItemAdditionalActionHoveredBorderTopWidth)}",
+      "js_component_hint": "ListItem pW.AdditionalAction hovered border-image (Social Drawer '...' options & Storage info btn)",
+      "js_offset": 699331,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": "social_player_row",
+      "explicit_rationale": null,
+      "rationale": "Independent hover border-image on trailing ListItem.AdditionalAction button (options_btn_area).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_047_6991089f",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".b7e39eb98ff9a554de72",
+      "raw_rule": ".b7e39eb98ff9a554de72{border-bottom-width:var(--listItemAdditionalActionPressedBorderBottomWidth);border-image-outset:var(--listItemAdditionalActionPressedBorderImageOutset);border-image-slice:var(--listItemAdditionalActionPressedBorderImageSlice);border-image-source:var(--listItemAdditionalActionPressedBorderImageSource);border-image-width:var(--listItemAdditionalActionPressedBorderImageWidth);border-left-width:var(--listItemAdditionalActionPressedBorderLeftWidth);border-right-width:var(--listItemAdditionalActionPressedBorderRightWidth);border-top-width:var(--listItemAdditionalActionPressedBorderTopWidth)}",
+      "js_component_hint": "ListItem pW.AdditionalAction pressed border-image",
+      "js_offset": 699357,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": "social_player_row",
+      "explicit_rationale": "synced_native_bevel",
+      "rationale": "Pressed border-image on trailing ListItem.AdditionalAction button (Social Drawer '...' options & Storage info).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_048_d294fa39",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".b7e39eb98ff9a554de72.d5e5c62108db80f870ee",
+      "raw_rule": ".b7e39eb98ff9a554de72.d5e5c62108db80f870ee{border-bottom-width:var(--listItemAdditionalActionPressedFocusedBorderBottomWidth);border-image-outset:var(--listItemAdditionalActionPressedFocusedBorderImageOutset);border-image-slice:var(--listItemAdditionalActionPressedFocusedBorderImageSlice);border-image-source:var(--listItemAdditionalActionPressedFocusedBorderImageSource);border-image-width:var(--listItemAdditionalActionPressedFocusedBorderImageWidth);border-left-width:var(--listItemAdditionalActionPressedFocusedBorderLeftWidth);border-right-width:var(--listItemAdditionalActionPressedFocusedBorderRightWidth);border-top-width:var(--listItemAdditionalActionPressedFocusedBorderTopWidth);z-index:2}",
+      "js_component_hint": "ListItem pW.AdditionalAction pressed+focused border-image",
+      "js_offset": 699357,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": "social_player_row",
+      "explicit_rationale": "cohtml_native_focus_only",
+      "rationale": "Combined pressed+focused border-image for keyboard/gamepad focus on ListItem.AdditionalAction.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_049_9c5feb6f",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".b639fc0e88dd01e5c8b4",
+      "raw_rule": ".b639fc0e88dd01e5c8b4{animation-delay:2s;animation-duration:2100ms;animation-iteration-count:infinite;animation-name:aa5514116d943573e5e0;animation-timing-function:linear}",
+      "js_component_hint": "Animation binding -> SocialDrawer InviteItem r$ (data-testid=invite-item bounce) [ns=InviteItem.narration,InviteItem.inputLegend,InviteItem.party; testid=invite-item,invite-item-accept,invite-item-ignore] [ns=InviteItem.narration,InviteItem.inputLegend,InviteItem.party; testid=invite-item,invite-item-accept,invite-item-ignore]",
+      "js_offset": 870596,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "SocialInvite_Bounce_2100ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes aa5514116d943573e5e0: 2100ms infinite periodic bounce (2s delay, 0/6/8/12/16% stops) on animated Social Drawer invite item.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_050_1a2fbba0",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".a1bbe33c72b24b702ddc.d8b669df59e6b33c140c",
+      "raw_rule": ".a1bbe33c72b24b702ddc.d8b669df59e6b33c140c{height:0;transition:height forwards 300ms ease-in}",
+      "js_component_hint": "SocialDrawer InviteBanner collapsed (height 300ms ease-in) [ns=InviteItem.game]",
+      "js_offset": 874179,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "SocialInvite_Bounce_2100ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Social Drawer invite banner 300ms ease-in collapse transition alongside invite-item periodic bounce.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_051_e91998ab",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".a1bbe33c72b24b702ddc.bd8e2a59a97415286665",
+      "raw_rule": ".a1bbe33c72b24b702ddc.bd8e2a59a97415286665{height:var(--inviteContentHeight);transition:height forwards 300ms ease-out 100ms}",
+      "js_component_hint": "SocialDrawer InviteBanner visible (height 300ms ease-out 100ms delay) [ns=InviteItem.game]",
+      "js_offset": 874156,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "SocialInvite_Bounce_2100ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Social Drawer invite banner 300ms ease-out height expand transition (100ms delay).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_052_603e5893",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".a1bbe33c72b24b702ddc .ebf3b4f764e2652bea2b",
+      "raw_rule": ".a1bbe33c72b24b702ddc .ebf3b4f764e2652bea2b{left:0;position:absolute;top:calc(var(--inviteContentHeight)*-1);transition:top forwards 300ms ease-out;width:100%}",
+      "js_component_hint": "SocialDrawer InviteBanner inner slide (top 300ms ease-out) [ns=InviteItem.game,SocialDrawer]",
+      "js_offset": 874204,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "SocialInvite_Bounce_2100ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Social Drawer invite banner inner content 300ms ease-out top slide transition.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_053_428e027c",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".fb1cdfcc107a5fef86a8",
+      "raw_rule": ".fb1cdfcc107a5fef86a8{align-items:center;bottom:0;justify-content:center;left:0;opacity:1;position:absolute;right:0;top:0;transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out;z-index:1}",
+      "js_component_hint": "AchievementDetails W$/z$ loading spinner overlay (500ms opacity ease-out) [ns=Window,DescriptionList,AchievementDetails]",
+      "js_offset": 887691,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /achievements route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_054_9c597cc5",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ec9b392c07ed5cf6ab91",
+      "raw_rule": ".ec9b392c07ed5cf6ab91{transition:transform 50ms ease-out;width:100%;z-index:1}",
+      "js_component_hint": "Card/Button pressable surface wV (transform 50ms ease-out) [ns=Achievements.layoutButton,Card,AchievementListItem; testid=achievements-layout-button]",
+      "js_offset": 902109,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "synced_native_bevel_2px",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": "synced_native_bevel",
+      "rationale": "Button/card 2px press depression is synced instantaneously to NetEase native ButtonComponent /pressed bevel texture so label and 3D bevel never desynchronize mid-press; verified by Ch4 pressed-state pixel gate.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_055_a98b9c6c",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".c5ea9c5c22d25fa54165",
+      "raw_rule": ".c5ea9c5c22d25fa54165{bottom:-0.2rem;left:0.2rem;position:absolute;right:-0.2rem;top:0;transition:transform 50ms ease-out}",
+      "js_component_hint": "Card/Button drop shadow wV (transform 50ms ease-out) [ns=Card,AchievementListItem; testid=achievements-layout-button]",
+      "js_offset": 902714,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "synced_native_bevel_2px",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": "synced_native_bevel",
+      "rationale": "Drop-shadow 50ms transform paired with .ec9b392c07ed5cf6ab91; synced synchronously to native 9-slice /pressed bevel texture to prevent shadow-to-face tearing.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_056_ff436965",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".ec9b392c07ed5cf6ab91.a7ae4600c828be4684d8",
+      "raw_rule": ".ec9b392c07ed5cf6ab91.a7ae4600c828be4684d8{transform:translate(0)}",
+      "js_component_hint": "Card wV pressed transform:translate(0) (Achievements/Screenshots/MainMenu/Servers/Realms/Marketplace/SeedTemplates) [ns=Achievements.layoutButton,Card,AchievementListItem; testid=achievements-layout-button]",
+      "js_offset": 902109,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Card wV is never mounted on any Checkpoint A route (only Achievements, Profile Screenshots, MainMenu, Servers, Realms, Marketplace, SeedTemplates).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_057_35a77964",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".ec9b392c07ed5cf6ab91.a7ae4600c828be4684d8.ec1b636e23f3e7fd590d",
+      "raw_rule": ".ec9b392c07ed5cf6ab91.a7ae4600c828be4684d8.ec1b636e23f3e7fd590d{margin-top:0.4rem}",
+      "js_component_hint": "Card wV elevated pressed margin-top:0.4rem [ns=Achievements.layoutButton,Card,AchievementListItem; testid=achievements-layout-button,achievements-filter-button]",
+      "js_offset": 901172,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Card wV is outside Checkpoint A routes.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_058_13935478",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".ec9b392c07ed5cf6ab91.a7ae4600c828be4684d8.ec1b636e23f3e7fd590d~.c5ea9c5c22d25fa54165",
+      "raw_rule": ".ec9b392c07ed5cf6ab91.a7ae4600c828be4684d8.ec1b636e23f3e7fd590d~.c5ea9c5c22d25fa54165{top:0.4rem}",
+      "js_component_hint": "Card wV elevated pressed sibling drop-shadow top:0.4rem [ns=Achievements.layoutButton,Card,AchievementListItem; testid=achievements-layout-button,achievements-filter-button]",
+      "js_offset": 901172,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Card wV is outside Checkpoint A routes.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_059_fe2cfac2",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".a7ae4600c828be4684d8 .d78224c3fee2aec8ab8f",
+      "raw_rule": ".a7ae4600c828be4684d8 .d78224c3fee2aec8ab8f{height:0rem}",
+      "js_component_hint": "Card wV pressed inner shadow collapse (height:0rem) [ns=Achievements.layoutButton,Card,AchievementListItem; testid=achievements-layout-button]",
+      "js_offset": 902192,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Card wV is outside Checkpoint A routes.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_060_bb65cee1",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".a7ae4600c828be4684d8 .ea49ef6ae9d367b4b0ca",
+      "raw_rule": ".a7ae4600c828be4684d8 .ea49ef6ae9d367b4b0ca{height:0.4rem}",
+      "js_component_hint": "Card wV pressed bottom spacer (height:0.4rem) [ns=Achievements.layoutButton,Card,AchievementListItem; testid=achievements-layout-button]",
+      "js_offset": 902192,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Card wV is outside Checkpoint A routes.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_061_74bae801",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".a7ae4600c828be4684d8.ec1b636e23f3e7fd590d .ea49ef6ae9d367b4b0ca",
+      "raw_rule": ".a7ae4600c828be4684d8.ec1b636e23f3e7fd590d .ea49ef6ae9d367b4b0ca{height:0rem}",
+      "js_component_hint": "Card wV elevated pressed bottom spacer collapse (height:0rem) [ns=Achievements.layoutButton,Card,AchievementListItem; testid=achievements-layout-button,achievements-filter-button]",
+      "js_offset": 901172,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Card wV is outside Checkpoint A routes.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_062_ee2deba2",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ab0fff4b61eabb7130f5",
+      "raw_rule": ".ab0fff4b61eabb7130f5{align-items:center;bottom:0;justify-content:center;left:0;opacity:1;position:absolute;right:0;top:0;transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out;z-index:1}",
+      "js_component_hint": "AchievementsSummary DV spinner overlay (500ms opacity ease-out) [ns=AchievementListItem,AchievementsSummary]",
+      "js_offset": 905336,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /achievements summary route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_063_3991f9cd",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".f14f117a42c5071db91e.cb9a650d07add0199a8e,.f14f117a42c5071db91e.cb9a650d07add0199a8e.a6ef07179d77c13d8638",
+      "raw_rule": ".f14f117a42c5071db91e.cb9a650d07add0199a8e,.f14f117a42c5071db91e.cb9a650d07add0199a8e.a6ef07179d77c13d8638{cursor:default;flex:1;margin-top:0.4rem}",
+      "js_component_hint": "Toggle / SegmentedControl GX pressed/selected margin-top:0.4rem [ns=PlayerPermissionsRoute.SideMenu,Toggle; testid=toggle]",
+      "js_offset": 932005,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "ore_segmented_unselected",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "2px pressed/selected face depression in OreSegmentedControl (生存/创造, Difficulty, Camera, etc.).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_064_37570ef2",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".f14f117a42c5071db91e.cb9a650d07add0199a8e:before",
+      "raw_rule": ".f14f117a42c5071db91e.cb9a650d07add0199a8e:before{top:-0.6rem}",
+      "js_component_hint": "Toggle / SegmentedControl GX pressed focus ring :before top:-0.6rem [ns=PlayerPermissionsRoute.SideMenu,Toggle; testid=toggle]",
+      "js_offset": 932005,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "ore_segmented_unselected",
+      "hover_field_id": null,
+      "explicit_rationale": "cohtml_native_focus_only",
+      "rationale": "CoHTML keyboard/gamepad focus ring vertical offset on pressed/selected segment.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_065_3cb02627",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".cb9a650d07add0199a8e .da157b4b552e316102c4,.f8d18fda1c6266b97b7d .da157b4b552e316102c4",
+      "raw_rule": ".cb9a650d07add0199a8e .da157b4b552e316102c4,.f8d18fda1c6266b97b7d .da157b4b552e316102c4{height:0}",
+      "js_component_hint": "Toggle / SegmentedControl GX pressed/disabled bottom shadow collapse (height:0) [ns=PlayerPermissionsRoute.SideMenu,Toggle; testid=toggle]",
+      "js_offset": 932005,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "ore_segmented_unselected",
+      "hover_field_id": null,
+      "explicit_rationale": "synced_native_bevel",
+      "rationale": "Collapses segment bottom shadow lip when pressed, selected, or disabled.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_066_f42e9cff",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".f50997f179e48cf61853",
+      "raw_rule": ".f50997f179e48cf61853{animation-fill-mode:both;bottom:0;flex-direction:column;height:100%;left:0;position:absolute;right:0;top:0;z-index:100}",
+      "js_component_hint": "WideAnnouncementModal container (animation-fill-mode:both) [ns=AnnouncementModalRoute,WideAnnouncementModal,WideAnnouncementModal.narration]",
+      "js_offset": 995570,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on WideAnnouncementModal (marketing/announcement route outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_067_24e94b3e",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".a8eb62ba271a579c0cb1",
+      "raw_rule": ".a8eb62ba271a579c0cb1{align-items:stretch;animation-fill-mode:both;height:100%;justify-content:center;left:0;padding-bottom:1.2rem;padding-top:1.2rem;position:absolute;top:0;width:100%;z-index:101}",
+      "js_component_hint": "WideAnnouncementModal inner layout (animation-fill-mode:both) [ns=AnnouncementModalRoute,WideAnnouncementModal,WideAnnouncementModal.narration]",
+      "js_offset": 995665,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on WideAnnouncementModal (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_068_a33b94c2",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".bbb1d9190cfcad51d50c",
+      "raw_rule": ".bbb1d9190cfcad51d50c{cursor:default}",
+      "js_component_hint": "Patchnote narration focusable block hovered (cursor:default) [ns=Patchnote.narration]",
+      "js_offset": 1005184,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /patch-notes route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_069_42863b84",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": "div.e6f8bca39fecc4a0f88e.b3ace28413bf3b73306b",
+      "raw_rule": "div.e6f8bca39fecc4a0f88e.b3ace28413bf3b73306b{background-color:#112f0b;margin-top:0.4rem;padding-bottom:0rem}",
+      "js_component_hint": "NewPlayerPathRoute.CharacterSelector zZ.thumbnail pressed [ns=Toggle,NewPlayerPathRoute.CharacterSelector]",
+      "js_offset": 1080256,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /new-player-path CharacterSelector route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_070_7379b086",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".b3ace28413bf3b73306b .cfec8334ec7613f05e1d",
+      "raw_rule": ".b3ace28413bf3b73306b .cfec8334ec7613f05e1d{height:0}",
+      "js_component_hint": "NewPlayerPathRoute.CharacterSelector zZ pressed edge collapse [ns=Toggle,NewPlayerPathRoute.CharacterSelector]",
+      "js_offset": 1080375,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /new-player-path CharacterSelector route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_071_02a86530",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".b3ace28413bf3b73306b .a3cc8b73898d799088f0",
+      "raw_rule": ".b3ace28413bf3b73306b .a3cc8b73898d799088f0{border-bottom-color:#3c8527;border-left-color:#3c8527;border-right-color:#3c8527;border-top-color:#3c8527}",
+      "js_component_hint": "NewPlayerPathRoute.CharacterSelector zZ pressed reflection border [ns=Toggle,NewPlayerPathRoute.CharacterSelector]",
+      "js_offset": 1080375,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /new-player-path CharacterSelector route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_072_adafb5b6",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".a394ac9f38a76e8154d8",
+      "raw_rule": ".a394ac9f38a76e8154d8{animation-duration:0.25s;animation-timing-function:ease-out;height:100%;position:absolute;width:100%}",
+      "js_component_hint": "NewPlayerPathRoute character doll bounce shared timing (0.25s ease-out) [ns=NewPlayerPathRoute.SkipButton,Common.narration,Toggle]",
+      "js_offset": 1079047,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /new-player-path character selection route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_073_ce056fec",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".fbba005302a51ef7154c .a394ac9f38a76e8154d8",
+      "raw_rule": ".fbba005302a51ef7154c .a394ac9f38a76e8154d8{animation-name:a2d3b186c67e8a4ecabb}",
+      "js_component_hint": "Animation binding -> NewPlayerPathRoute character doll selection bounce [ns=NewPlayerPathRoute.SkipButton,Common.narration,Toggle] [ns=NewPlayerPathRoute.SkipButton,Common.narration,Toggle]",
+      "js_offset": 1078410,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes a2d3b186c67e8a4ecabb: Only mounted on /new-player-path character selection route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_074_5f203990",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".b7585076afea217609d0",
+      "raw_rule": ".b7585076afea217609d0{align-items:center;border-bottom-width:0.2rem;border-left-width:0.2rem;border-right-width:0.2rem;border-top-width:0.2rem;cursor:auto;justify-content:center;transition:transform 50ms ease-out;width:100%;z-index:1}",
+      "js_component_hint": "ScreenshotGalleryItem pressable tile (transform 50ms ease-out) [ns=ScreenshotGalleryItem,ScreenshotGalleryItem.narration]",
+      "js_offset": 1126141,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /profile/screenshots route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_075_d5f8f151",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".a5cd7cebe15b66ff4ea8,.db27406151565e5eff65",
+      "raw_rule": ".a5cd7cebe15b66ff4ea8,.db27406151565e5eff65{animation-fill-mode:both;height:100%;left:0;position:absolute;top:0}",
+      "js_component_hint": "ScreenshotDetailsLayout modal overlay/wrapper (animation-fill-mode:both) [ns=ScreenshotDetailsLayout,ScreenshotDetailsLayout.narration,ScreenshotDeleteModal; testid=fullImageModalCloseButtonTestId,screenshotDeleteModalDeleteButton; screen=ScreenshotShowcase]",
+      "js_offset": 1145547,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /profile/screenshots route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_076_25a3bbd5",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".c8484639bcafb45089bf",
+      "raw_rule": ".c8484639bcafb45089bf{--transitionDuration:0.8s;--easing:cubic-bezier(0.19,1,0.22,1);flex:0 1 auto;flex-direction:column;flex-wrap:nowrap;gap:0.8rem;opacity:1;transform:translateY(0rem);transition-duration:var(--transitionDuration);transition-property:opacity,transform;transition-timing-function:var(--easing)}",
+      "js_component_hint": "MainMenu D8 Play/Marketplace buttons container (opacity,transform 0.8s var(--easing)) [ns=MainMenu.RealmsButton,MainMenu,MainMenu.SettingsButton; testid=animated-marketplace-button,static-marketplace-button,realms-button]",
+      "js_offset": 1228904,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_077_1bb4d251",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".c8484639bcafb45089bf.a035e4426640ea5ef87a",
+      "raw_rule": ".c8484639bcafb45089bf.a035e4426640ea5ef87a{--transitionDuration:0.5s;--easing:cubic-bezier(0.215,0.61,0.355,1);align-items:center;flex-direction:row}",
+      "js_component_hint": "MainMenu D8 button container variant (--transitionDuration 0.5s) [ns=MainMenu.RealmsButton,MainMenu,MainMenu.SettingsButton; testid=animated-marketplace-button,static-marketplace-button,realms-button]",
+      "js_offset": 1227923,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_078_7db571b6",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".c8484639bcafb45089bf.d99bdcbc735a2cd9636b",
+      "raw_rule": ".c8484639bcafb45089bf.d99bdcbc735a2cd9636b{--transitionDuration:0.3s;--easing:cubic-bezier(0.215,0.61,0.355,1);opacity:0}",
+      "js_component_hint": "MainMenu D8 button container variant (--transitionDuration 0.3s) [ns=MainMenu.RealmsButton,MainMenu,MainMenu.SettingsButton; testid=animated-marketplace-button,static-marketplace-button,realms-button]",
+      "js_offset": 1227975,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_079_1341f84c",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".c8484639bcafb45089bf.e41206926c008e78161a",
+      "raw_rule": ".c8484639bcafb45089bf.e41206926c008e78161a{transition-property:none}",
+      "js_component_hint": "MainMenu D8 button container drag/disable override (transition-property:none) [ns=MainMenu.RealmsButton,MainMenu,MainMenu.SettingsButton; testid=animated-marketplace-button,static-marketplace-button,realms-button]",
+      "js_offset": 1228001,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_080_a665c190",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".c7c964926dce084375a8",
+      "raw_rule": ".c7c964926dce084375a8{opacity:0;position:relative;transition-duration:0.3s;transition-property:opacity;transition-timing-function:ease-out;z-index:-1}",
+      "js_component_hint": "MainMenu PaperDoll opacity fade (0.3s ease-out)",
+      "js_offset": 1236618,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu PaperDoll widget (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_081_e1a39bcc",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".dd724f3a322f2bcb379c",
+      "raw_rule": ".dd724f3a322f2bcb379c{margin-bottom:0.4rem;opacity:1;transition-duration:150ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "js_component_hint": "MainMenu DiscoverySection header fade (150ms opacity ease-out) [ns=MainMenu.DiscoverySection,MainMenu.ClientDrivenRecentlyPlayedFab.noWorlds; testid=discovery-section-header]",
+      "js_offset": 1248727,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_082_8dd7ff72",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".dd724f3a322f2bcb379c.e4eb99c5270169f8163e",
+      "raw_rule": ".dd724f3a322f2bcb379c.e4eb99c5270169f8163e{transition-property:none}",
+      "js_component_hint": "MainMenu DiscoverySection header override (transition-property:none) [ns=MainMenu.DiscoverySection,MainMenu.ClientDrivenRecentlyPlayedFab.noWorlds; testid=discovery-section-header]",
+      "js_offset": 1248727,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_083_63012600",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".b9db9745b546d2caaff8",
+      "raw_rule": ".b9db9745b546d2caaff8{opacity:0;transition-duration:0.4s;transition-property:opacity;transition-timing-function:var(--discoveryEasing)}",
+      "js_component_hint": "MainMenu Discovery content opacity (0.4s var(--discoveryEasing)) [ns=MainMenu.Discovery; testid=discovery-layout-content,discovery-retry-button,discovery-platform-sign-in-button]",
+      "js_offset": 1298772,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_084_d79393e3",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".a511c10ec97537284baa",
+      "raw_rule": ".a511c10ec97537284baa{--discoveryEasing:cubic-bezier(0.215,0.61,0.355,1);transition-behavior:allow-discrete;height:100vh;left:0;pointer-events:none;position:absolute;top:0;transition-delay:0.3s;transition-property:pointer-events;width:100%;z-index:1}",
+      "js_component_hint": "MainMenu Discovery pointer-events allow-discrete (0.3s delay) [ns=MainMenu.Discovery,MainMenu.ButtonNext; testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1304891,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_085_b33a4f97",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".a511c10ec97537284baa.e78227aa1e748edf62d6",
+      "raw_rule": ".a511c10ec97537284baa.e78227aa1e748edf62d6{pointer-events:auto;transition-delay:0s}",
+      "js_component_hint": "MainMenu Discovery pointer-events active (0s delay) [ns=MainMenu.Discovery,MainMenu.ButtonNext; testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1300716,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_086_d0af388c",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".aa1efe0e0bf1e39ae830",
+      "raw_rule": ".aa1efe0e0bf1e39ae830{--transitionDuration:0.3s;align-self:center;max-width:132.8rem;padding-left:2.4rem;padding-right:2.4rem;position:absolute;top:0.2rem;transition-duration:var(--transitionDuration);transition-property:transform;transition-timing-function:var(--discoveryEasing);width:100%}",
+      "js_component_hint": "MainMenu Discovery drawer transform (0.3s var(--discoveryEasing)) [testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1305387,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_087_e6074416",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".aa1efe0e0bf1e39ae830.e78227aa1e748edf62d6",
+      "raw_rule": ".aa1efe0e0bf1e39ae830.e78227aa1e748edf62d6{--transitionDuration:0.4s}",
+      "js_component_hint": "MainMenu Discovery drawer active (--transitionDuration 0.4s) [ns=MainMenu.Discovery; testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1300716,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_088_e7a702ae",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ad5d9fa190f586003d03",
+      "raw_rule": ".ad5d9fa190f586003d03{background-color:rgba(0,0,0,0.3);bottom:0;left:0;opacity:0;position:absolute;right:0;top:0;transition-duration:0.3s;transition-property:opacity;transition-timing-function:var(--discoveryEasing)}",
+      "js_component_hint": "MainMenu Discovery scrim opacity (0.3s var(--discoveryEasing)) [ns=MainMenu.ButtonNext; testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1305118,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_089_62f22547",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".aa1efe0e0bf1e39ae830.e65c25f0613a82599224,.ad5d9fa190f586003d03.e65c25f0613a82599224",
+      "raw_rule": ".aa1efe0e0bf1e39ae830.e65c25f0613a82599224,.ad5d9fa190f586003d03.e65c25f0613a82599224{transition-property:none}",
+      "js_component_hint": "MainMenu Discovery manual drag override (transition-property:none) [ns=MainMenu.ButtonNext,MainMenu.Discovery; testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1300770,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_090_7152bdea",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".bbafb3072e420249f76e",
+      "raw_rule": ".bbafb3072e420249f76e{transition-behavior:allow-discrete;margin-right:-1.6rem;opacity:1;transition-duration:0.2s;transition-property:opacity,visibility;transition-timing-function:ease-out;visibility:visible}",
+      "js_component_hint": "MainMenu Discovery scrollbar opacity/visibility (0.2s ease-out) [testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1306214,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu Discovery area (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_091_4f5b5d22",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".e9125ab74ca19f0095e7",
+      "raw_rule": ".e9125ab74ca19f0095e7{transition-behavior:allow-discrete;align-items:flex-start;flex:1 1 0;transition-delay:0.8s;transition-property:visibility;visibility:hidden}",
+      "js_component_hint": "MainMenu top buttons visibility allow-discrete (0.8s delay)",
+      "js_offset": 1315089,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_092_627e5cc5",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".e9125ab74ca19f0095e7.cb3954d874fe2f534e8a",
+      "raw_rule": ".e9125ab74ca19f0095e7.cb3954d874fe2f534e8a{transition-delay:0s;visibility:visible}",
+      "js_component_hint": "MainMenu top buttons visibility active (0s delay) [testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1307377,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_093_1c0ed304",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".b2b2170eff541dcc4be7",
+      "raw_rule": ".b2b2170eff541dcc4be7{align-self:flex-end;flex:1;flex-basis:0;opacity:1;transition:opacity 0.3s ease-in-out}",
+      "js_component_hint": "MainMenu PaperDoll wrapper opacity (0.3s ease-in-out)",
+      "js_offset": 1315974,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_094_1b60f4f1",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".b2b2170eff541dcc4be7.ff87fec91d49899e91fe",
+      "raw_rule": ".b2b2170eff541dcc4be7.ff87fec91d49899e91fe{transition-property:none}",
+      "js_component_hint": "MainMenu PaperDoll wrapper drag override (transition-property:none) [testid=discovery-loading-spinner,discovery-scroll-view-container,discovery-scroll-view-spinner]",
+      "js_offset": 1307431,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /main-menu route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_095_257b386f",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".a39605e936f2b7461378",
+      "raw_rule": ".a39605e936f2b7461378{animation:ebcf1cf4b3087d60b986 0.4s ease-out backwards}",
+      "js_component_hint": "Animation binding -> MainMenu route transition Uee (mainMenuFade enter)",
+      "js_offset": 1316689,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes ebcf1cf4b3087d60b986: Only mounted on /main-menu route transition (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_096_cc2eda26",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".dad8fd717e392420f942",
+      "raw_rule": ".dad8fd717e392420f942{animation:a4dd9da8d33dfca6c5d5 0.4s ease-out forwards}",
+      "js_component_hint": "Animation binding -> MainMenu route transition Uee (mainMenuFade exit)",
+      "js_offset": 1316716,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes a4dd9da8d33dfca6c5d5: Only mounted on /main-menu route transition (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_097_c5379032",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".f829fe742a82bfafedb3",
+      "raw_rule": ".f829fe742a82bfafedb3{border-bottom-width:var(--tabBarNeutralHoveredBorderBottomWidth);border-image-outset:var(--tabBarNeutralHoveredBorderImageOutset);border-image-slice:var(--tabBarNeutralHoveredBorderImageSlice);border-image-source:var(--tabBarNeutralHoveredBorderImageSource);border-image-width:var(--tabBarNeutralHoveredBorderImageWidth);border-left-width:var(--tabBarNeutralHoveredBorderLeftWidth);border-right-width:var(--tabBarNeutralHoveredBorderRightWidth);border-top-width:var(--tabBarNeutralHoveredBorderTopWidth)}",
+      "js_component_hint": "Play Screen TabBar Lte/Fte hovered border-image (play-screen-tab-bar-all/realms/servers) [ns=TabBar,PlayerAvatarsOnlineInWorld]",
+      "js_offset": 1339849,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /play Worlds/Realms/Servers screen (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_098_7c03af73",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".bf34fed5b5baf36da417",
+      "raw_rule": ".bf34fed5b5baf36da417{align-items:center;border-bottom-width:var(--tabBarNeutralPressedBorderBottomWidth);border-image-outset:var(--tabBarNeutralPressedBorderImageOutset);border-image-slice:var(--tabBarNeutralPressedBorderImageSlice);border-image-source:var(--tabBarNeutralPressedBorderImageSource);border-image-width:var(--tabBarNeutralPressedBorderImageWidth);border-left-width:var(--tabBarNeutralPressedBorderLeftWidth);border-right-width:var(--tabBarNeutralPressedBorderRightWidth);border-top-width:var(--tabBarNeutralPressedBorderTopWidth);cursor:default;height:4.4rem;margin-top:0.4rem;max-height:4.4rem}",
+      "js_component_hint": "Play Screen TabBar Lte/Fte pressed border-image [ns=ConnectionErrorRoute.details,TabBar; screen=CommunicationErrorDetails]",
+      "js_offset": 1336772,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /play Worlds/Realms/Servers screen (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_099_066472ba",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".bf34fed5b5baf36da417.edad1e6828925bfd551b",
+      "raw_rule": ".bf34fed5b5baf36da417.edad1e6828925bfd551b{border-bottom-width:var(--tabBarNeutralPressedFocusedBorderBottomWidth);border-image-outset:var(--tabBarNeutralPressedFocusedBorderImageOutset);border-image-slice:var(--tabBarNeutralPressedFocusedBorderImageSlice);border-image-source:var(--tabBarNeutralPressedFocusedBorderImageSource);border-image-width:var(--tabBarNeutralPressedFocusedBorderImageWidth);border-left-width:var(--tabBarNeutralPressedFocusedBorderLeftWidth);border-right-width:var(--tabBarNeutralPressedFocusedBorderRightWidth);border-top-width:var(--tabBarNeutralPressedFocusedBorderTopWidth);z-index:1}",
+      "js_component_hint": "Play Screen TabBar Lte/Fte pressed+focused border-image [ns=ConnectionErrorRoute.details,TabBar,PlayerAvatarsOnlineInWorld; screen=CommunicationErrorDetails]",
+      "js_offset": 1336772,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /play Worlds/Realms/Servers screen (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_100_91ef36a0",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".bf34fed5b5baf36da417.edad1e6828925bfd551b .f4dcc17cf5bbf89c982f",
+      "raw_rule": ".bf34fed5b5baf36da417.edad1e6828925bfd551b .f4dcc17cf5bbf89c982f{bottom:-0.4rem}",
+      "js_component_hint": "Play Screen TabBar Lte/Fte pressed+focused active underline offset [ns=ConnectionErrorRoute.details,TabBar,PlayerAvatarsOnlineInWorld; screen=CommunicationErrorDetails]",
+      "js_offset": 1336772,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /play Worlds/Realms/Servers screen (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_101_4660e4e6",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".bf34fed5b5baf36da417.c6d539f79d54bd07ac6f",
+      "raw_rule": ".bf34fed5b5baf36da417.c6d539f79d54bd07ac6f{height:var(--tabBarTabPressedCondensedHeight)}",
+      "js_component_hint": "Play Screen TabBar Lte/Fte condensed pressed height [ns=ConnectionErrorRoute.details,TabBar; screen=CommunicationErrorDetails]",
+      "js_offset": 1336772,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on /play Worlds/Realms/Servers screen (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_102_c2ff6299",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".c9d2eee29f1f3dff930a",
+      "raw_rule": ".c9d2eee29f1f3dff930a{transition-duration:200ms;transition-property:opacity;transition-timing-function:ease-out}",
+      "js_component_hint": "PlayerAvatarsOnlineInWorld Qte loading opacity (200ms ease-out) [ns=PlayerAvatarsOnlineInWorld]",
+      "js_offset": 1341450,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on Play/Worlds/Realms world cards (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_103_f7425688",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".d549550730783594a8a9",
+      "raw_rule": ".d549550730783594a8a9{animation-duration:200ms;animation-name:e32030947eed41ef6218}",
+      "js_component_hint": "Animation binding -> PlayerAvatarsOnlineInWorld Qte (world list online avatars fade) [ns=PlayerAvatarsOnlineInWorld] [ns=PlayerAvatarsOnlineInWorld]",
+      "js_offset": 1341488,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes e32030947eed41ef6218: Only mounted on Play/Worlds/Realms world cards (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_104_287f1e48",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".cd7d17c9fc3d7f0fe172 .df6d6ef948c2dadb865e,.cd7d17c9fc3d7f0fe172.f3b5444ec79ac82f5ef7",
+      "raw_rule": ".cd7d17c9fc3d7f0fe172 .df6d6ef948c2dadb865e,.cd7d17c9fc3d7f0fe172.f3b5444ec79ac82f5ef7{background-color:#313233}",
+      "js_component_hint": "DetailedCard / TemplateCard kse pressed background #313233 [ns=StartFromTemplateRoute.SideMenu,SideMenu,StartFromTemplateRoute.useTemplateOperations]",
+      "js_offset": 1554624,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on StartFromTemplateRoute / TemplateCard (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_105_9ffe952a",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".d01bd84b4838bfb9d7de.e5eaf3b38009873582d6",
+      "raw_rule": ".d01bd84b4838bfb9d7de.e5eaf3b38009873582d6{border-bottom-width:var(--detailedCardActionHoveredBorderBottomWidth);border-image-outset:var(--detailedCardActionHoveredBorderImageOutset);border-image-slice:var(--detailedCardActionHoveredBorderImageSlice);border-image-source:var(--detailedCardActionHoveredBorderImageSource);border-image-width:var(--detailedCardActionHoveredBorderImageWidth);border-left-width:var(--detailedCardActionHoveredBorderLeftWidth);border-right-width:var(--detailedCardActionHoveredBorderRightWidth);border-top-width:var(--detailedCardActionHoveredBorderTopWidth)}",
+      "js_component_hint": "DetailedCard / TemplateCard kse.Action hovered border-image [ns=StartFromTemplateRoute.useTemplateOperations,Card,StartFromTemplateRoute.SideMenu]",
+      "js_offset": 1554651,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on StartFromTemplateRoute / TemplateCard (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_106_f74475f1",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".d01bd84b4838bfb9d7de.cd7d17c9fc3d7f0fe172",
+      "raw_rule": ".d01bd84b4838bfb9d7de.cd7d17c9fc3d7f0fe172{border-bottom-width:var(--detailedCardActionPressedBorderBottomWidth);border-image-outset:var(--detailedCardActionPressedBorderImageOutset);border-image-slice:var(--detailedCardActionPressedBorderImageSlice);border-image-source:var(--detailedCardActionPressedBorderImageSource);border-image-width:var(--detailedCardActionPressedBorderImageWidth);border-left-width:var(--detailedCardActionPressedBorderLeftWidth);border-right-width:var(--detailedCardActionPressedBorderRightWidth);border-top-width:var(--detailedCardActionPressedBorderTopWidth)}",
+      "js_component_hint": "DetailedCard / TemplateCard kse.Action pressed border-image [ns=StartFromTemplateRoute.SideMenu,SideMenu,StartFromTemplateRoute.useTemplateOperations]",
+      "js_offset": 1554624,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on StartFromTemplateRoute / TemplateCard (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_107_5c3bbe81",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".d01bd84b4838bfb9d7de.cd7d17c9fc3d7f0fe172.b16d6bbf79d611e217b5",
+      "raw_rule": ".d01bd84b4838bfb9d7de.cd7d17c9fc3d7f0fe172.b16d6bbf79d611e217b5{border-bottom-width:var(--detailedCardActionPressedFocusedBorderBottomWidth);border-image-outset:var(--detailedCardActionPressedFocusedBorderImageOutset);border-image-slice:var(--detailedCardActionPressedFocusedBorderImageSlice);border-image-source:var(--detailedCardActionPressedFocusedBorderImageSource);border-image-width:var(--detailedCardActionPressedFocusedBorderImageWidth);border-left-width:var(--detailedCardActionPressedFocusedBorderLeftWidth);border-right-width:var(--detailedCardActionPressedFocusedBorderRightWidth);border-top-width:var(--detailedCardActionPressedFocusedBorderTopWidth)}",
+      "js_component_hint": "DetailedCard / TemplateCard kse.Action pressed+focused border-image [ns=StartFromTemplateRoute.SideMenu,SideMenu,StartFromTemplateRoute.useTemplateOperations]",
+      "js_offset": 1554624,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on StartFromTemplateRoute / TemplateCard (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_108_f8da12c1",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".f3b5444ec79ac82f5ef7.e5eaf3b38009873582d6",
+      "raw_rule": ".f3b5444ec79ac82f5ef7.e5eaf3b38009873582d6{border-bottom-width:var(--detailedCardAdditionalActionHoveredBorderBottomWidth);border-image-outset:var(--detailedCardAdditionalActionHoveredBorderImageOutset);border-image-slice:var(--detailedCardAdditionalActionHoveredBorderImageSlice);border-image-source:var(--detailedCardAdditionalActionHoveredBorderImageSource);border-image-width:var(--detailedCardAdditionalActionHoveredBorderImageWidth);border-left-width:var(--detailedCardAdditionalActionHoveredBorderLeftWidth);border-right-width:var(--detailedCardAdditionalActionHoveredBorderRightWidth);border-top-width:var(--detailedCardAdditionalActionHoveredBorderTopWidth)}",
+      "js_component_hint": "DetailedCard / TemplateCard kse.AdditionalAction hovered border-image [ns=StartFromTemplateRoute.SideMenu,SideMenu,StartFromTemplateRoute.useTemplateOperations]",
+      "js_offset": 1554651,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on StartFromTemplateRoute / TemplateCard (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_109_0ddb1a5e",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".f3b5444ec79ac82f5ef7.cd7d17c9fc3d7f0fe172",
+      "raw_rule": ".f3b5444ec79ac82f5ef7.cd7d17c9fc3d7f0fe172{border-bottom-width:var(--detailedCardAdditionalActionPressedBorderBottomWidth);border-image-outset:var(--detailedCardAdditionalActionPressedBorderImageOutset);border-image-slice:var(--detailedCardAdditionalActionPressedBorderImageSlice);border-image-source:var(--detailedCardAdditionalActionPressedBorderImageSource);border-image-width:var(--detailedCardAdditionalActionPressedBorderImageWidth);border-left-width:var(--detailedCardAdditionalActionPressedBorderLeftWidth);border-right-width:var(--detailedCardAdditionalActionPressedBorderRightWidth);border-top-width:var(--detailedCardAdditionalActionPressedBorderTopWidth)}",
+      "js_component_hint": "DetailedCard / TemplateCard kse.AdditionalAction pressed border-image [ns=StartFromTemplateRoute.SideMenu,SideMenu,StartFromTemplateRoute.useTemplateOperations]",
+      "js_offset": 1554624,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on StartFromTemplateRoute / TemplateCard (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_110_fbba1394",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".f3b5444ec79ac82f5ef7.cd7d17c9fc3d7f0fe172.b16d6bbf79d611e217b5",
+      "raw_rule": ".f3b5444ec79ac82f5ef7.cd7d17c9fc3d7f0fe172.b16d6bbf79d611e217b5{border-bottom-width:var(--detailedCardAdditionalActionPressedFocusedBorderBottomWidth);border-image-outset:var(--detailedCardAdditionalActionPressedFocusedBorderImageOutset);border-image-slice:var(--detailedCardAdditionalActionPressedFocusedBorderImageSlice);border-image-source:var(--detailedCardAdditionalActionPressedFocusedBorderImageSource);border-image-width:var(--detailedCardAdditionalActionPressedFocusedBorderImageWidth);border-left-width:var(--detailedCardAdditionalActionPressedFocusedBorderLeftWidth);border-right-width:var(--detailedCardAdditionalActionPressedFocusedBorderRightWidth);border-top-width:var(--detailedCardAdditionalActionPressedFocusedBorderTopWidth)}",
+      "js_component_hint": "DetailedCard / TemplateCard kse.AdditionalAction pressed+focused border-image [ns=StartFromTemplateRoute.SideMenu,SideMenu,StartFromTemplateRoute.useTemplateOperations]",
+      "js_offset": 1554624,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on StartFromTemplateRoute / TemplateCard (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_111_987ed569",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".a59967ed887660e248f0.d7ef52eeb20654e9f680:hover .c57140f454442b24deed",
+      "raw_rule": ".a59967ed887660e248f0.d7ef52eeb20654e9f680:hover .c57140f454442b24deed{visibility:visible}",
+      "js_component_hint": "Settings internal UI debug wrapper cue.infoOnHover (:hover -> visibility:visible) [testid=settings-debug-component; screen=StartFromTemplate]",
+      "js_offset": 1600628,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Gated by vanilla.menus.settingsUiDebugQuery.isUiDebugModeEnabled (developer debug inspector, inactive in retail Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_112_69ca66b3",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".e9764c098d500252f372:hover:after",
+      "raw_rule": ".e9764c098d500252f372:hover:after{background-color:rgba(0,255,255,0.15)}",
+      "js_component_hint": "Settings internal UI debug depth-0 tint (:hover:after rgba(0,255,255,0.15)) [testid=settings-debug-component]",
+      "js_offset": 1600924,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Gated by settingsUiDebugQuery.isUiDebugModeEnabled (internal debug overlay).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_113_07d67b9e",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".a0a009a3d6c05544c0df:hover:after",
+      "raw_rule": ".a0a009a3d6c05544c0df:hover:after{background:rgba(0,204,204,0.15)}",
+      "js_component_hint": "Settings internal UI debug depth-1 tint (:hover:after rgba(0,204,204,0.15)) [testid=settings-debug-component]",
+      "js_offset": 1600995,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Gated by settingsUiDebugQuery.isUiDebugModeEnabled (internal debug overlay).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_114_b6b5bda5",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".ec0d1efb7c8fe3d63434:hover:after",
+      "raw_rule": ".ec0d1efb7c8fe3d63434:hover:after{background:rgba(0,153,153,0.15)}",
+      "js_component_hint": "Settings internal UI debug depth-2 tint (:hover:after rgba(0,153,153,0.15)) [testid=settings-debug-component]",
+      "js_offset": 1601066,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Gated by settingsUiDebugQuery.isUiDebugModeEnabled (internal debug overlay).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_115_c7535ed6",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".f9c2b39c3f6e22688f97:hover:after",
+      "raw_rule": ".f9c2b39c3f6e22688f97:hover:after{background:rgba(0,102,102,0.15)}",
+      "js_component_hint": "Settings internal UI debug depth-3 tint (:hover:after rgba(0,102,102,0.15)) [testid=settings-debug-component]",
+      "js_offset": 1601137,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Gated by settingsUiDebugQuery.isUiDebugModeEnabled (internal debug overlay).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_116_b2fd51ef",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".a8b8aad9e97c28d0cdb2:hover:after",
+      "raw_rule": ".a8b8aad9e97c28d0cdb2:hover:after{background:rgba(0,51,51,0.15)}",
+      "js_component_hint": "Settings internal UI debug depth-4 tint (:hover:after rgba(0,51,51,0.15)) [testid=settings-debug-component]",
+      "js_offset": 1601208,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Gated by settingsUiDebugQuery.isUiDebugModeEnabled (internal debug overlay).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_117_bacbb2c9",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".ebbdc47a2dc3822f7c65:after,.ebbdc47a2dc3822f7c65:hover:after",
+      "raw_rule": ".ebbdc47a2dc3822f7c65:after,.ebbdc47a2dc3822f7c65:hover:after{display:none}",
+      "js_component_hint": "Settings internal UI debug disableBackground (:hover:after display:none) [testid=settings-debug-component]",
+      "js_offset": 1601287,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Gated by settingsUiDebugQuery.isUiDebugModeEnabled (internal debug overlay).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_118_57c8e1e5",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".ea177ddf9570a0b9e479.a07f74aeedffd32d6036.aa774b05edc36b6b9cad",
+      "raw_rule": ".ea177ddf9570a0b9e479.a07f74aeedffd32d6036.aa774b05edc36b6b9cad{margin-top:0}",
+      "js_component_hint": "Settings Pressable rme elevated pressed margin-top:0 [ns=Settings]",
+      "js_offset": 1613330,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_secondary",
+      "hover_field_id": null,
+      "explicit_rationale": "synced_native_bevel",
+      "rationale": "Settings panel button (校准 / 重置为默认) elevated pressed margin reset synced to native bevel.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_119_64cee19c",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".a90d04dbb91482f6457f.f6ba3f4896db233fd003",
+      "raw_rule": ".a90d04dbb91482f6457f.f6ba3f4896db233fd003{border-bottom-width:var(--pressableNeutralHoveredBorderBottomWidth);border-image-outset:var(--pressableNeutralHoveredBorderImageOutset);border-image-slice:var(--pressableNeutralHoveredBorderImageSlice);border-image-source:var(--pressableNeutralHoveredBorderImageSource);border-image-width:var(--pressableNeutralHoveredBorderImageWidth);border-left-width:var(--pressableNeutralHoveredBorderLeftWidth);border-right-width:var(--pressableNeutralHoveredBorderRightWidth);border-top-width:var(--pressableNeutralHoveredBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme neutral flat hovered border-image [ns=Settings]",
+      "js_offset": 1613569,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_secondary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme neutral flat hover border-image variant (shared OreButton neutral hover skin).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_120_d930f879",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".a90d04dbb91482f6457f.aa774b05edc36b6b9cad",
+      "raw_rule": ".a90d04dbb91482f6457f.aa774b05edc36b6b9cad{border-bottom-width:var(--pressableNeutralPressedBorderBottomWidth);border-image-outset:var(--pressableNeutralPressedBorderImageOutset);border-image-slice:var(--pressableNeutralPressedBorderImageSlice);border-image-source:var(--pressableNeutralPressedBorderImageSource);border-image-width:var(--pressableNeutralPressedBorderImageWidth);border-left-width:var(--pressableNeutralPressedBorderLeftWidth);border-right-width:var(--pressableNeutralPressedBorderRightWidth);border-top-width:var(--pressableNeutralPressedBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme neutral flat pressed border-image [ns=Settings]",
+      "js_offset": 1613569,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_secondary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme neutral flat pressed border-image variant (shared OreButton neutral pressed skin).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_121_ee07ea30",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".a90d04dbb91482f6457f.a07f74aeedffd32d6036.f6ba3f4896db233fd003",
+      "raw_rule": ".a90d04dbb91482f6457f.a07f74aeedffd32d6036.f6ba3f4896db233fd003{border-bottom-width:var(--pressableElevatedNeutralHoveredBorderBottomWidth);border-image-outset:var(--pressableElevatedNeutralHoveredBorderImageOutset);border-image-slice:var(--pressableElevatedNeutralHoveredBorderImageSlice);border-image-source:var(--pressableElevatedNeutralHoveredBorderImageSource);border-image-width:var(--pressableElevatedNeutralHoveredBorderImageWidth);border-left-width:var(--pressableElevatedNeutralHoveredBorderLeftWidth);border-right-width:var(--pressableElevatedNeutralHoveredBorderRightWidth);border-top-width:var(--pressableElevatedNeutralHoveredBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme neutral elevated hovered border-image [ns=Settings]",
+      "js_offset": 1613355,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_secondary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme neutral elevated hover border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_122_b6204693",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".a90d04dbb91482f6457f.a07f74aeedffd32d6036.aa774b05edc36b6b9cad",
+      "raw_rule": ".a90d04dbb91482f6457f.a07f74aeedffd32d6036.aa774b05edc36b6b9cad{border-bottom-width:var(--pressableElevatedNeutralPressedBorderBottomWidth);border-image-outset:var(--pressableElevatedNeutralPressedBorderImageOutset);border-image-slice:var(--pressableElevatedNeutralPressedBorderImageSlice);border-image-source:var(--pressableElevatedNeutralPressedBorderImageSource);border-image-width:var(--pressableElevatedNeutralPressedBorderImageWidth);border-left-width:var(--pressableElevatedNeutralPressedBorderLeftWidth);border-right-width:var(--pressableElevatedNeutralPressedBorderRightWidth);border-top-width:var(--pressableElevatedNeutralPressedBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme neutral elevated pressed border-image [ns=Settings]",
+      "js_offset": 1613355,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_secondary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme neutral elevated pressed border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_123_37b8735d",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".f53db75c249a35c47258.f6ba3f4896db233fd003",
+      "raw_rule": ".f53db75c249a35c47258.f6ba3f4896db233fd003{border-bottom-width:var(--pressablePrimaryHoveredBorderBottomWidth);border-image-outset:var(--pressablePrimaryHoveredBorderImageOutset);border-image-slice:var(--pressablePrimaryHoveredBorderImageSlice);border-image-source:var(--pressablePrimaryHoveredBorderImageSource);border-image-width:var(--pressablePrimaryHoveredBorderImageWidth);border-left-width:var(--pressablePrimaryHoveredBorderLeftWidth);border-right-width:var(--pressablePrimaryHoveredBorderRightWidth);border-top-width:var(--pressablePrimaryHoveredBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme primary flat hovered border-image [ns=Settings]",
+      "js_offset": 1613407,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_primary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme primary flat hover border-image variant (shared OreButton primary hover skin).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_124_723cf495",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".f53db75c249a35c47258.aa774b05edc36b6b9cad",
+      "raw_rule": ".f53db75c249a35c47258.aa774b05edc36b6b9cad{border-bottom-width:var(--pressablePrimaryPressedBorderBottomWidth);border-image-outset:var(--pressablePrimaryPressedBorderImageOutset);border-image-slice:var(--pressablePrimaryPressedBorderImageSlice);border-image-source:var(--pressablePrimaryPressedBorderImageSource);border-image-width:var(--pressablePrimaryPressedBorderImageWidth);border-left-width:var(--pressablePrimaryPressedBorderLeftWidth);border-right-width:var(--pressablePrimaryPressedBorderRightWidth);border-top-width:var(--pressablePrimaryPressedBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme primary flat pressed border-image [ns=Settings]",
+      "js_offset": 1613407,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_primary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme primary flat pressed border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_125_a3caf8f9",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".f53db75c249a35c47258.a07f74aeedffd32d6036.f6ba3f4896db233fd003",
+      "raw_rule": ".f53db75c249a35c47258.a07f74aeedffd32d6036.f6ba3f4896db233fd003{border-bottom-width:var(--pressableElevatedPrimaryHoveredBorderBottomWidth);border-image-outset:var(--pressableElevatedPrimaryHoveredBorderImageOutset);border-image-slice:var(--pressableElevatedPrimaryHoveredBorderImageSlice);border-image-source:var(--pressableElevatedPrimaryHoveredBorderImageSource);border-image-width:var(--pressableElevatedPrimaryHoveredBorderImageWidth);border-left-width:var(--pressableElevatedPrimaryHoveredBorderLeftWidth);border-right-width:var(--pressableElevatedPrimaryHoveredBorderRightWidth);border-top-width:var(--pressableElevatedPrimaryHoveredBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme primary elevated hovered border-image [ns=Settings]",
+      "js_offset": 1613355,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_primary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme primary elevated hover border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_126_38877cc3",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".f53db75c249a35c47258.a07f74aeedffd32d6036.aa774b05edc36b6b9cad",
+      "raw_rule": ".f53db75c249a35c47258.a07f74aeedffd32d6036.aa774b05edc36b6b9cad{border-bottom-width:var(--pressableElevatedPrimaryPressedBorderBottomWidth);border-image-outset:var(--pressableElevatedPrimaryPressedBorderImageOutset);border-image-slice:var(--pressableElevatedPrimaryPressedBorderImageSlice);border-image-source:var(--pressableElevatedPrimaryPressedBorderImageSource);border-image-width:var(--pressableElevatedPrimaryPressedBorderImageWidth);border-left-width:var(--pressableElevatedPrimaryPressedBorderLeftWidth);border-right-width:var(--pressableElevatedPrimaryPressedBorderRightWidth);border-top-width:var(--pressableElevatedPrimaryPressedBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme primary elevated pressed border-image [ns=Settings]",
+      "js_offset": 1613355,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_primary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme primary elevated pressed border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_127_c777a1b7",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".ebc4cea261e004d136e0.f6ba3f4896db233fd003",
+      "raw_rule": ".ebc4cea261e004d136e0.f6ba3f4896db233fd003{border-bottom-width:var(--pressableSecondaryHoveredBorderBottomWidth);border-image-outset:var(--pressableSecondaryHoveredBorderImageOutset);border-image-slice:var(--pressableSecondaryHoveredBorderImageSlice);border-image-source:var(--pressableSecondaryHoveredBorderImageSource);border-image-width:var(--pressableSecondaryHoveredBorderImageWidth);border-left-width:var(--pressableSecondaryHoveredBorderLeftWidth);border-right-width:var(--pressableSecondaryHoveredBorderRightWidth);border-top-width:var(--pressableSecondaryHoveredBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme secondary flat hovered border-image [ns=Settings]",
+      "js_offset": 1613461,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_secondary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme secondary flat hover border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_128_7f2ea25d",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".ebc4cea261e004d136e0.aa774b05edc36b6b9cad",
+      "raw_rule": ".ebc4cea261e004d136e0.aa774b05edc36b6b9cad{border-bottom-width:var(--pressableSecondaryPressedBorderBottomWidth);border-image-outset:var(--pressableSecondaryPressedBorderImageOutset);border-image-slice:var(--pressableSecondaryPressedBorderImageSlice);border-image-source:var(--pressableSecondaryPressedBorderImageSource);border-image-width:var(--pressableSecondaryPressedBorderImageWidth);border-left-width:var(--pressableSecondaryPressedBorderLeftWidth);border-right-width:var(--pressableSecondaryPressedBorderRightWidth);border-top-width:var(--pressableSecondaryPressedBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme secondary flat pressed border-image [ns=Settings]",
+      "js_offset": 1613461,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_secondary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme secondary flat pressed border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_129_5f231682",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".ebc4cea261e004d136e0.a07f74aeedffd32d6036.f6ba3f4896db233fd003",
+      "raw_rule": ".ebc4cea261e004d136e0.a07f74aeedffd32d6036.f6ba3f4896db233fd003{border-bottom-width:var(--pressableElevatedSecondaryHoveredBorderBottomWidth);border-image-outset:var(--pressableElevatedSecondaryHoveredBorderImageOutset);border-image-slice:var(--pressableElevatedSecondaryHoveredBorderImageSlice);border-image-source:var(--pressableElevatedSecondaryHoveredBorderImageSource);border-image-width:var(--pressableElevatedSecondaryHoveredBorderImageWidth);border-left-width:var(--pressableElevatedSecondaryHoveredBorderLeftWidth);border-right-width:var(--pressableElevatedSecondaryHoveredBorderRightWidth);border-top-width:var(--pressableElevatedSecondaryHoveredBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme secondary elevated hovered border-image (校准 / 重置为默认) [ns=Settings]",
+      "js_offset": 1613355,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_secondary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Directly observed on Settings Video `校准` (btn_secondary) hover_pressed ROI oracle.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_130_5ad9d954",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".ebc4cea261e004d136e0.a07f74aeedffd32d6036.aa774b05edc36b6b9cad",
+      "raw_rule": ".ebc4cea261e004d136e0.a07f74aeedffd32d6036.aa774b05edc36b6b9cad{border-bottom-width:var(--pressableElevatedSecondaryPressedBorderBottomWidth);border-image-outset:var(--pressableElevatedSecondaryPressedBorderImageOutset);border-image-slice:var(--pressableElevatedSecondaryPressedBorderImageSlice);border-image-source:var(--pressableElevatedSecondaryPressedBorderImageSource);border-image-width:var(--pressableElevatedSecondaryPressedBorderImageWidth);border-left-width:var(--pressableElevatedSecondaryPressedBorderLeftWidth);border-right-width:var(--pressableElevatedSecondaryPressedBorderRightWidth);border-top-width:var(--pressableElevatedSecondaryPressedBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme secondary elevated pressed border-image (校准 / 重置为默认) [ns=Settings]",
+      "js_offset": 1613355,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_secondary",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Directly observed on Settings Video `校准` (btn_secondary) hover_pressed ROI oracle.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_131_5c23b794",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".c7015fa149236aafd1d4.f6ba3f4896db233fd003",
+      "raw_rule": ".c7015fa149236aafd1d4.f6ba3f4896db233fd003{border-bottom-width:var(--pressableDestructiveHoveredBorderBottomWidth);border-image-outset:var(--pressableDestructiveHoveredBorderImageOutset);border-image-slice:var(--pressableDestructiveHoveredBorderImageSlice);border-image-source:var(--pressableDestructiveHoveredBorderImageSource);border-image-width:var(--pressableDestructiveHoveredBorderImageWidth);border-left-width:var(--pressableDestructiveHoveredBorderLeftWidth);border-right-width:var(--pressableDestructiveHoveredBorderRightWidth);border-top-width:var(--pressableDestructiveHoveredBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme destructive flat hovered border-image [ns=Settings]",
+      "js_offset": 1613517,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_destructive",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme destructive flat hover border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_132_2116a070",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".c7015fa149236aafd1d4.aa774b05edc36b6b9cad",
+      "raw_rule": ".c7015fa149236aafd1d4.aa774b05edc36b6b9cad{border-bottom-width:var(--pressableDestructivePressedBorderBottomWidth);border-image-outset:var(--pressableDestructivePressedBorderImageOutset);border-image-slice:var(--pressableDestructivePressedBorderImageSlice);border-image-source:var(--pressableDestructivePressedBorderImageSource);border-image-width:var(--pressableDestructivePressedBorderImageWidth);border-left-width:var(--pressableDestructivePressedBorderLeftWidth);border-right-width:var(--pressableDestructivePressedBorderRightWidth);border-top-width:var(--pressableDestructivePressedBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme destructive flat pressed border-image [ns=Settings]",
+      "js_offset": 1613517,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_destructive",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme destructive flat pressed border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_133_c9d7f623",
+      "categories": [
+        "hover"
+      ],
+      "css_name_or_selector": ".c7015fa149236aafd1d4.a07f74aeedffd32d6036.f6ba3f4896db233fd003",
+      "raw_rule": ".c7015fa149236aafd1d4.a07f74aeedffd32d6036.f6ba3f4896db233fd003{border-bottom-width:var(--pressableElevatedDestructiveHoveredBorderBottomWidth);border-image-outset:var(--pressableElevatedDestructiveHoveredBorderImageOutset);border-image-slice:var(--pressableElevatedDestructiveHoveredBorderImageSlice);border-image-source:var(--pressableElevatedDestructiveHoveredBorderImageSource);border-image-width:var(--pressableElevatedDestructiveHoveredBorderImageWidth);border-left-width:var(--pressableElevatedDestructiveHoveredBorderLeftWidth);border-right-width:var(--pressableElevatedDestructiveHoveredBorderRightWidth);border-top-width:var(--pressableElevatedDestructiveHoveredBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme destructive elevated hovered border-image [ns=Settings]",
+      "js_offset": 1613355,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_destructive",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme destructive elevated hover border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_134_845a5933",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".c7015fa149236aafd1d4.a07f74aeedffd32d6036.aa774b05edc36b6b9cad",
+      "raw_rule": ".c7015fa149236aafd1d4.a07f74aeedffd32d6036.aa774b05edc36b6b9cad{border-bottom-width:var(--pressableElevatedDestructivePressedBorderBottomWidth);border-image-outset:var(--pressableElevatedDestructivePressedBorderImageOutset);border-image-slice:var(--pressableElevatedDestructivePressedBorderImageSlice);border-image-source:var(--pressableElevatedDestructivePressedBorderImageSource);border-image-width:var(--pressableElevatedDestructivePressedBorderImageWidth);border-left-width:var(--pressableElevatedDestructivePressedBorderLeftWidth);border-right-width:var(--pressableElevatedDestructivePressedBorderRightWidth);border-top-width:var(--pressableElevatedDestructivePressedBorderTopWidth)}",
+      "js_component_hint": "Settings Pressable rme destructive elevated pressed border-image [ns=Settings]",
+      "js_offset": 1613355,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_destructive",
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Settings rme destructive elevated pressed border-image variant.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_135_b0d9a967",
+      "categories": [
+        "active_pressed"
+      ],
+      "css_name_or_selector": ".fd8049c9b3a9b9388402",
+      "raw_rule": ".fd8049c9b3a9b9388402{height:4.4rem}",
+      "js_component_hint": "Settings rme button wrapper pressed height:4.4rem (fe33d705 / async-modal-cancel-button) [ns=Settings; testid=async-modal-title,async-modal-description,async-modal-cancel-button]",
+      "js_offset": 1615594,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": "btn_secondary",
+      "hover_field_id": null,
+      "explicit_rationale": "synced_native_bevel",
+      "rationale": "Collapses 4.8rem elevated Settings/AsyncModal button height to 4.4rem (-2px) on press.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_136_af7f8f06",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".bc02cfcafc8021de1e33",
+      "raw_rule": ".bc02cfcafc8021de1e33{height:1.2rem;left:0;margin-left:-1.6rem;margin-right:-1.6rem;right:0;transition-property:clip-path;transition-timing-function:cubic-bezier(0.39,1.34,0.66,1.02);z-index:1}",
+      "js_component_hint": "BaseSlider Cme track overlay (clip-path 0.3s cubic-bezier(0.39,1.34,0.66,1.02)) [ns=Slider]",
+      "js_offset": 1625056,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSlider_PC_TrackClick",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Slider active track fill clip-path 300ms spring transition (PC track-click & Touch drag).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_137_9cfdc993",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".b56a0c7a0da1c91dfbf6,.bc02cfcafc8021de1e33",
+      "raw_rule": ".b56a0c7a0da1c91dfbf6,.bc02cfcafc8021de1e33{border-bottom-width:0.2rem;border-left-width:0.2rem;border-right-width:0.2rem;border-top-width:0.2rem;position:absolute;transition-duration:0.3s}",
+      "js_component_hint": "BaseSlider Cme thumb & track overlay shared duration (0.3s) [ns=Slider]",
+      "js_offset": 1625056,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSlider_Touch_Drag_300ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Shared 300ms spring duration for Slider thumb and filled progress bar on PC track-click, stepped release snap, and Touch drag.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_138_dc176a21",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".b56a0c7a0da1c91dfbf6",
+      "raw_rule": ".b56a0c7a0da1c91dfbf6{height:3.2rem;transform:translateX(-50%);transition-property:left;transition-timing-function:cubic-bezier(0.39,1.34,0.66,1.02);width:3.2rem;z-index:2}",
+      "js_component_hint": "BaseSlider Cme thumb (left 0.3s cubic-bezier(0.39,1.34,0.66,1.02)) [ns=Slider]",
+      "js_offset": 1625322,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSlider_PC_TrackClick",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Slider thumb left-position 300ms spring transition with overshoot cubic-bezier(0.39,1.34,0.66,1.02).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_139_8d15d678",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".a039c6aff207de36af8c .b56a0c7a0da1c91dfbf6,.a039c6aff207de36af8c .bc02cfcafc8021de1e33",
+      "raw_rule": ".a039c6aff207de36af8c .b56a0c7a0da1c91dfbf6,.a039c6aff207de36af8c .bc02cfcafc8021de1e33{transition-duration:0s;transition-timing-function:linear}",
+      "js_component_hint": "BaseSlider Cme PC mouse drag override (0s linear, class mme=de && isLastInputMouse) [ns=Settings,BaseSlider,Slider; testid=async-modal-title,async-modal-description,async-modal-cancel-button]",
+      "js_offset": 1617285,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "OreSlider_PC_Drag_0ms",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Active ONLY when isDragging && isLastInputMouse: forces 0ms linear direct-follow during PC mouse drag while Touch drag retains 300ms spring.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_140_a06eff53",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".d9e60f04726fb3cdc116",
+      "raw_rule": ".d9e60f04726fb3cdc116{animation-delay:400ms;animation-direction:alternate;animation-duration:800ms;animation-fill-mode:backwards;animation-iteration-count:infinite;animation-timing-function:steps(2)}",
+      "js_component_hint": "Settings KeybindCapture Xme chevron shared timing (800ms 400ms alternate infinite steps(2)) [ns=Settings,Settings.inputBindingButton]",
+      "js_offset": 1642395,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "KeybindCapture_Chevron_Anim",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Shared chevron oscillation timing inherited by .eba88926 and .a7852df8 during keybind capture.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_141_73716d53",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".a7852df8ffad2b17e86f",
+      "raw_rule": ".a7852df8ffad2b17e86f{animation-name:c99acadf06ce73a36fdd;transform:translateX(-0.2rem)}",
+      "js_component_hint": "Animation binding -> Settings KeybindCapture Xme (right chevron oscillate) [ns=Settings,Settings.inputBindingButton] [ns=Settings,Settings.inputBindingButton]",
+      "js_offset": 1643828,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "KeybindCapture_Chevron_Anim",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes c99acadf06ce73a36fdd: 800ms alternate infinite steps(2) (400ms delay) right chevron indicator while listening for keybind in Settings Keyboard & Mouse.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_142_07d87529",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".eba88926b0e82a8b8e00",
+      "raw_rule": ".eba88926b0e82a8b8e00{animation-name:cc5ff268d8706e7e3d7b;transform:translateX(0.2rem)}",
+      "js_component_hint": "Animation binding -> Settings KeybindCapture Xme (left chevron oscillate) [ns=Settings,Settings.inputBindingButton] [ns=Settings,Settings.inputBindingButton]",
+      "js_offset": 1643771,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "KeybindCapture_Chevron_Anim",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes cc5ff268d8706e7e3d7b: 800ms alternate infinite steps(2) (400ms delay) left chevron indicator while listening for keybind in Settings Keyboard & Mouse.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_143_3546e796",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ea01f37659eeb024aec6:after,.ea01f37659eeb024aec6:before",
+      "raw_rule": ".ea01f37659eeb024aec6:after,.ea01f37659eeb024aec6:before{content:\"\";opacity:0;position:absolute;transition:opacity 300ms,box-shadow 0ms 300ms}",
+      "js_component_hint": "HardcoreSwitch WorldImage _ge pseudo-elements (opacity 300ms, box-shadow 0ms 300ms) [ns=CreateNewWorldSideMenu,EditWorld,TrialModeModal; testid=edit-thumbnail-button,trial-mode-modal-buy-minecraft]",
+      "js_offset": 1688471,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "HardcoreSwitch_800ms_pulse",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Hardcore world thumbnail red overlay fade-out over 300ms when disabling Hardcore.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_144_9ca6bdd6",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".e7e811db456f8cd6a36e:after,.e7e811db456f8cd6a36e:before",
+      "raw_rule": ".e7e811db456f8cd6a36e:after,.e7e811db456f8cd6a36e:before{opacity:1;transition:opacity 0ms}",
+      "js_component_hint": "HardcoreSwitch WorldImage _ge enabled state (opacity 0ms instant) [ns=CreateNewWorldSideMenu,EditWorld,TrialModeModal; testid=edit-thumbnail-button,trial-mode-modal-buy-minecraft]",
+      "js_offset": 1688494,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "HardcoreSwitch_800ms_pulse",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Hardcore world thumbnail instant 0ms opacity reveal on enabling Hardcore.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_145_48a7c709",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".e771f5b653881f46f3cd:after",
+      "raw_rule": ".e771f5b653881f46f3cd:after{box-shadow:0 0 0 0.2rem rgba(255,255,255,0.8);transition:box-shadow 0ms linear}",
+      "js_component_hint": "HardcoreSwitch WorldImage _ge animated border base (box-shadow 0ms linear) [ns=CreateNewWorldSideMenu,EditWorld,TrialModeModal; testid=edit-thumbnail-button,trial-mode-modal-buy-minecraft]",
+      "js_offset": 1688517,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "HardcoreSwitch_800ms_pulse",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Hardcore world thumbnail border box-shadow reset before 800ms pulse.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_146_85cdff54",
+      "categories": [
+        "transition",
+        "animation"
+      ],
+      "css_name_or_selector": ".e7e811db456f8cd6a36e.e771f5b653881f46f3cd:after",
+      "raw_rule": ".e7e811db456f8cd6a36e.e771f5b653881f46f3cd:after{animation-duration:800ms;animation-fill-mode:forwards;animation-name:c0e8f968f8879b460b7e;animation-timing-function:linear;box-shadow:0 0 0 0.2rem rgba(255,255,255,0);transition:box-shadow 400ms linear 400ms}",
+      "js_component_hint": "HardcoreSwitch WorldImage _ge ember pulse + 400ms delayed shadow (800ms linear + box-shadow 400ms linear 400ms) [ns=CreateNewWorldSideMenu,EditWorld,TrialModeModal; testid=edit-thumbnail-button,trial-mode-modal-buy-minecraft]",
+      "js_offset": 1688494,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "HardcoreSwitch_800ms_pulse",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Combines 800ms border-color keyframe pulse (c0e8f968) with 400ms linear box-shadow transition delayed by 400ms.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_147_a7bf0d6b",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".e0ca0eff2869297588cd",
+      "raw_rule": ".e0ca0eff2869297588cd{overflow:hidden;transition:height 100ms linear}",
+      "js_component_hint": "EditWorld ResourcePackRow expandableWrapper (collapse height 100ms linear) [ns=CreateNewWorld.resourcePacksPlatformLockedModal]",
+      "js_offset": 1743393,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "ResourcePackRow_100ms_collapse",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "EditWorld Resource/Behavior Pack row 100ms linear height collapse.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_148_d4585377",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ca937db2fafe42d3e545",
+      "raw_rule": ".ca937db2fafe42d3e545{transition-duration:225ms;transition-timing-function:cubic-bezier(0.34,1.56,0.64,1)}",
+      "js_component_hint": "EditWorld ResourcePackRow expanded (expand 225ms cubic-bezier(0.34,1.56,0.64,1)) [ns=CreateNewWorld.resourcePacksPlatformLockedModal]",
+      "js_offset": 1743425,
+      "scope": "checkpoint_a",
+      "ch3b_test_id": "ResourcePackRow_225ms_expand",
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "EditWorld Resource/Behavior Pack row 225ms spring overshoot height expand.",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_149_9a403845",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".d4e38a295ed7a669478b",
+      "raw_rule": ".d4e38a295ed7a669478b{overflow:hidden;transition:height 100ms linear}",
+      "js_component_hint": "Realms SavesScreen SaveListItem collapse (height 100ms linear) [ns=Realms.RealmsHub.SavesScreen.RestoreConfirmModal,Realms.RealmsHub.SavesScreen.SaveListItem,Realms.RealmsHub.SavesScreen; testid=restore-save-confirm-button,restore-save-cancel-button]",
+      "js_offset": 2072140,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on Realms SavesScreen route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_150_884fb90c",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".e38ca5530992b5ef088e",
+      "raw_rule": ".e38ca5530992b5ef088e{transition-duration:225ms;transition-timing-function:cubic-bezier(0.34,1.56,0.64,1)}",
+      "js_component_hint": "Realms SavesScreen SaveListItem expand (225ms cubic-bezier(0.34,1.56,0.64,1)) [ns=Realms.RealmsHub.SavesScreen.DeleteConfirmModal,Realms.RealmsHub.SavesScreen.RestoreConfirmModal,Realms.RealmsHub.SavesScreen.SaveListItem; testid=cancel-download-confirm-button,delete-save-cancel-button,delete-save-confirm-button]",
+      "js_offset": 2071136,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on Realms SavesScreen route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_151_5b692752",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".bd1daca04aaaa3281547",
+      "raw_rule": ".bd1daca04aaaa3281547{align-items:center;bottom:0;justify-content:center;left:0;opacity:1;position:absolute;right:0;top:0;transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out;z-index:1}",
+      "js_component_hint": "Realms ChooseRealmRoute loading overlay (500ms opacity ease-out) [ns=ChooseRealmRoute,RealmsStories.settings]",
+      "js_offset": 2230494,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on Realms ChooseRealm route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_152_d4f2f783",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".ba53eb91b386c80c985b",
+      "raw_rule": ".ba53eb91b386c80c985b{align-items:center;bottom:0;justify-content:center;left:0;opacity:1;position:absolute;right:0;top:0;transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out;z-index:1}",
+      "js_component_hint": "RealmsStoriesSettings loading overlay (500ms opacity ease-out) [ns=PrivacyAndOnlineSafetyModal; testid=moderation-button]",
+      "js_offset": 2235186,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on Realms Stories Settings route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_153_337d99e1",
+      "categories": [
+        "transition"
+      ],
+      "css_name_or_selector": ".e393f1dbca4a701f8ab1",
+      "raw_rule": ".e393f1dbca4a701f8ab1{align-items:center;bottom:0;justify-content:center;left:0;opacity:1;position:absolute;right:0;top:0;transition-duration:500ms;transition-property:opacity;transition-timing-function:ease-out;z-index:1}",
+      "js_component_hint": "Realms ChooseSlotRoute loading overlay (500ms opacity ease-out) [ns=ChooseSlotRoute,Realms.MemberSettings.Modals]",
+      "js_offset": 2312188,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on Realms ChooseSlot route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_154_1e03f574",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".ec2b93093ffd74567e5e",
+      "raw_rule": ".ec2b93093ffd74567e5e{animation-delay:1.5s;animation-duration:1s,0.7s;animation-fill-mode:backwards;animation-name:b5c53d4b7fa7e177a520,d3350f5821e009cedeb7;animation-timing-function:cubic-bezier(0.25,1,0.5,1),cubic-bezier(0.11,0,0.5,0)}",
+      "js_component_hint": "Animation binding -> PreStartScreen newPlayerPathLanding hero slide-down [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options] [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427017,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes b5c53d4b7fa7e177a520, d3350f5821e009cedeb7: Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_155_a0391c8c",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".e4a091dcfbf2120bec27",
+      "raw_rule": ".e4a091dcfbf2120bec27{animation-duration:2.4s;animation-iteration-count:infinite;animation-name:f978fb396b06b7bba9a2;animation-timing-function:ease-in-out}",
+      "js_component_hint": "Animation binding -> PreStartScreen splash text idle pulse [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options] [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427071,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes f978fb396b06b7bba9a2: Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_156_9541ac27",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".ef51f4431a3019bb3af8",
+      "raw_rule": ".ef51f4431a3019bb3af8{animation-delay:2.5s,2.85s;animation-duration:0.35s,2.4s;animation-fill-mode:backwards,none;animation-iteration-count:1,infinite;animation-name:ac95ea7c5b6de6563ffe,f978fb396b06b7bba9a2;animation-timing-function:cubic-bezier(0.34,1.56,0.64,1),ease-in-out}",
+      "js_component_hint": "Animation binding -> PreStartScreen splash text pop-in [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options] [ns=PreStartScreen.newPlayerPathLanding; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2427098,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes ac95ea7c5b6de6563ffe, f978fb396b06b7bba9a2: Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_157_0aad5e38",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".a88ec817850fa894093a",
+      "raw_rule": ".a88ec817850fa894093a{animation-duration:0.4s;animation-fill-mode:forwards;animation-name:e1a2a8b7b844e0fa2fb8;animation-timing-function:ease-out}",
+      "js_component_hint": "Animation binding -> PreStartScreen brandMoment content fade-out [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options] [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2429215,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes e1a2a8b7b844e0fa2fb8: Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_158_e7cadf7a",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".c262913581262c3d8b41",
+      "raw_rule": ".c262913581262c3d8b41{align-items:center;animation-duration:0.5s;animation-name:cc21c0324e4421e6436b;animation-timing-function:ease-out;display:flex;flex-direction:column;gap:1.6rem;opacity:1;padding-top:19.2rem}",
+      "js_component_hint": "Animation binding -> PreStartScreen brandMoment content fade-in [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment,AddFriendSideMenu.narration; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options] [ns=PreStartScreen.brandMoment,AddFriendSideMenu.narration,AddFriendSideMenu; testid=brand-moment,brand-moment-loading]",
+      "js_offset": 2431157,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes cc21c0324e4421e6436b: Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_159_d6e156da",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".aa714eba04e6bffb2a90",
+      "raw_rule": ".aa714eba04e6bffb2a90{animation-duration:0.4s;animation-name:e1a2a8b7b844e0fa2fb8;animation-timing-function:ease-out;opacity:0}",
+      "js_component_hint": "Animation binding -> PreStartScreen brandMoment content fade-out [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options] [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2429269,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes e1a2a8b7b844e0fa2fb8: Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_160_653b5b3c",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".bc983db1d41f46fd1899 .f2d81cbd9e844c11c587",
+      "raw_rule": ".bc983db1d41f46fd1899 .f2d81cbd9e844c11c587{animation-duration:0.4s;animation-name:cc21c0324e4421e6436b;animation-timing-function:ease-out}",
+      "js_component_hint": "Animation binding -> PreStartScreen brandMoment content fade-in [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment,AddFriendSideMenu.narration; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options] [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment,AddFriendSideMenu.narration; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2429296,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Binds @keyframes cc21c0324e4421e6436b: Only mounted on PreStartScreen / brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    },
+    {
+      "id": "css_161_f9df6302",
+      "categories": [
+        "animation"
+      ],
+      "css_name_or_selector": ".b7ab232359a983721dd8 .c262913581262c3d8b41,.b7ab232359a983721dd8 .f2d81cbd9e844c11c587",
+      "raw_rule": ".b7ab232359a983721dd8 .c262913581262c3d8b41,.b7ab232359a983721dd8 .f2d81cbd9e844c11c587{animation:none}",
+      "js_component_hint": "PreStartScreen brandMoment skip-animation override (animation:none) [ns=PreStartScreen.newPlayerPathLanding,PreStartScreen.brandMoment,AddFriendSideMenu.narration; testid=new-player-path-landing,new-player-path-landing-get-started,new-player-path-landing-more-options]",
+      "js_offset": 2429323,
+      "scope": "out_of_scope",
+      "ch3b_test_id": null,
+      "hover_pressed_cid": null,
+      "hover_field_id": null,
+      "explicit_rationale": null,
+      "rationale": "Only mounted on PreStartScreen brandMoment route (outside Checkpoint A).",
+      "source_file": "index-9694a7298a901e20d2f8.css",
+      "registry_mapped": true
+    }
+  ]
+}
