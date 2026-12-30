@@ -1219,12 +1219,15 @@ def _fsm_inputs(hl, mode="pc"):
                 ),
                 pr.Panel(
                     key="sb_1", style=pr.Style(width="100%"),
-                    children=OreSearchBar(value=s, placeholder="搜索...", onChange=lambda v: (vals.__setitem__("s", v), set_s(v))),
+                    children=OreSearchBar(
+                        value=s, placeholder="搜索...", showIcon=True,
+                        onChange=lambda v: (vals.__setitem__("s", v), set_s(v)),
+                    ),
                 ),
                 pr.Panel(
                     key="ta_1", style=pr.Style(width="100%"),
                     children=OreTextArea(
-                        label="多行", value=ta, height=40.0,
+                        label="多行", value=ta, height=40.0, role="neutral90",
                         onChange=lambda v: (vals.__setitem__("ta", v), set_ta(v)),
                     ),
                 ),
@@ -1290,6 +1293,33 @@ def _fsm_inputs(hl, mode="pc"):
     assert _find_ore_text(hl, text="测试ABC"), "NativeOreFieldText did not render live typed '测试ABC' while focused!"
     assert_visual_native_parity(hl, "fsm5_%s_focused_typed" % mode)
 
+    # 2b. Ctrl+A selection highlight -> renders official Cohtml opaque #458FF9 (69,143,249) and hides caret!
+    hl.session.key_press(17, True)   # Ctrl down
+    hl.session.key_press(65, True)   # A down
+    hl.session.key_press(65, False)
+    hl.session.key_press(17, False)
+    hl.step_frames(2)
+    assert not _is_effectively_visible(hl.node_by_path(tf_owner + "/centering_panel/clipper_panel/caret")), (
+        "Caret must hide while text is selected!"
+    )
+    sel_n = hl.node_by_path(tf_owner + "/centering_panel/clipper_panel/selection_layer/sel0")
+    assert sel_n is not None and _is_effectively_visible(sel_n), "Ctrl+A selection rect sel0 not visible!"
+    sgx, sgy, sgw, sgh = _node_rect_logical(sel_n)
+    assert sgw > 15.0 and sgh >= 13.5, "Selection rect geometry unexpected: %r" % ((sgx, sgy, sgw, sgh),)
+    fr_sel = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+    # Sample top band of selection rect (above glyph ink) -> exact Cohtml #458FF9 (69, 143, 249)
+    spx = min(int(fr_sel["width"]) - 1, max(0, int((sgx + 4.0) * sc_f)))
+    spy = min(int(fr_sel["height"]) - 1, max(0, int((sgy + 1.5) * sc_f)))
+    soff = (spy * int(fr_sel["width"]) + spx) * 4
+    s_rgb = (ord(fr_sel["rgba"][soff]), ord(fr_sel["rgba"][soff + 1]), ord(fr_sel["rgba"][soff + 2]))
+    assert abs(s_rgb[0] - 69) <= 4 and abs(s_rgb[1] - 143) <= 4 and abs(s_rgb[2] - 249) <= 4, (
+        "Selection highlight pixel expected official Cohtml #458FF9 (69,143,249), got %r at (%d,%d)" % (s_rgb, spx, spy)
+    )
+    _tap_vk(39)  # ArrowRight collapses selection to end and restores caret
+    assert _is_effectively_visible(hl.node_by_path(tf_owner + "/centering_panel/clipper_panel/caret")), (
+        "Caret did not restore after collapsing selection!"
+    )
+
     # 3. ArrowLeft (VK 37) x3 + insert "X" -> "测试XABC", then Backspace -> "测试ABC"!
     for _ in range(3):
         _tap_vk(37)
@@ -1337,9 +1367,15 @@ def _fsm_inputs(hl, mode="pc"):
     assert not _is_effectively_visible(hl.node_by_path(tf_owner + "/ore_native_receiver")), "1-click external button failed to hide ore_native_receiver!"
     dyn_meta = _assert_dynamic_text_geometry(hl, ["名称", "测试ABC123", "只读"], label="fsm5_inputs_cjk_ascii")
 
-    # 7. OreSearchBar clear 'x' button clears "红石" -> "" cleanly & readOnly tf_ro stays isolated (0 edit_box)
+    # 7. OreSearchBar clear 'x' button clears "红石" -> "" cleanly, hides 'x', restores magnifying glass
+    #    on idle empty state, and hides magnifying glass + restores padLeft=7 on focus; readOnly tf_ro stays isolated!
     ro_ebs = hl.find_nodes(lambda n: n.get("type") == "edit_box" and "tf_ro__" in (n.get("path") or ""))
     assert len(ro_ebs) == 0, "ReadOnly OreTextField wrongly mounted an edit_box!"
+    sb_sensor = _find_input_sensor(hl, "sb_1")
+    assert sb_sensor is not None, "Missing sb_1 ore_input_sensor!"
+    sb_owner = sb_sensor["path"].rsplit("/ore_input_sensor", 1)[0]
+    sb_icons = hl.find_nodes(lambda n: "sb_search_icon__" in (n.get("path") or "") and n.get("type") == "image")
+    assert sb_icons and (not _is_effectively_visible(sb_icons[0])), "Magnifying glass must be hidden while search text is non-empty!"
     clr_btns = hl.find_nodes(
         lambda n: n.get("type") == "button"
         and _is_effectively_visible(n)
@@ -1349,14 +1385,44 @@ def _fsm_inputs(hl, mode="pc"):
     assert clr_btns, "Missing OreSearchBar clear button inside sb_1__"
     hl.click_phys(*hl.node_center_phys(clr_btns[0]), settle_frames=4)
     assert vals["s"] == "" and vals["ro"] == "只读", "SearchBar clear failed: vals=%r" % (vals,)
+    clr_after = hl.find_nodes(
+        lambda n: n.get("type") == "button"
+        and _is_effectively_visible(n)
+        and "sb_1__" in (n.get("path") or "")
+        and (not (n.get("path") or "").endswith("/ore_input_sensor"))
+    )
+    assert len(clr_after) == 0, "OreSearchBar clear button must hide when empty!"
+    sb_icon_idle = hl.node_by_path(sb_icons[0]["path"])
+    assert sb_icon_idle is not None and _is_effectively_visible(sb_icon_idle), "Magnifying glass must reappear when empty & idle!"
+    sb_clip_idle = hl.node_by_path(sb_owner + "/centering_panel/clipper_panel")
+    sb_box = _node_rect_logical(hl.node_by_path(sb_owner))
+    assert abs((_node_rect_logical(sb_clip_idle)[0] - sb_box[0]) - 23.0) <= 0.6, "Empty idle SearchBar padLeft expected 23.0"
+    # Clicking empty SearchBar to edit must hide magnifying glass & restore padLeft=7.0!
+    hl.click_phys(*hl.node_center_phys(sb_sensor), settle_frames=2)
+    sb_icon_edit = hl.node_by_path(sb_icons[0]["path"])
+    assert sb_icon_edit is not None and (not _is_effectively_visible(sb_icon_edit)), "Magnifying glass must hide when editing!"
+    sb_clip_edit = hl.node_by_path(sb_owner + "/centering_panel/clipper_panel")
+    assert abs((_node_rect_logical(sb_clip_edit)[0] - sb_box[0]) - 7.0) <= 0.6, "Focused SearchBar padLeft expected 7.0"
 
-    # 8. OreTextArea multiline input: type "行1", Enter, type "行2" -> ArrowUp -> insert "!" on line 1!
+    # 8. OreTextArea (role='neutral90') multiline input: check recessed #242425 fill & 8px line-height caret!
     ta_sensor = _find_input_sensor(hl, "ta_1")
     assert ta_sensor is not None, "Missing ta_1 ore_input_sensor!"
     ta_owner = ta_sensor["path"].rsplit("/ore_input_sensor", 1)[0]
     hl.click_phys(*hl.node_center_phys(ta_sensor), settle_frames=2)
     assert not _is_effectively_visible(hl.node_by_path(ta_owner + "/focused")), "ta_1 white focus ring must stay hidden during mouse-click edit!"
-    assert _is_effectively_visible(hl.node_by_path(ta_owner + "/centering_panel/clipper_panel/caret")), "ta_1 caret not visible!"
+    ta_car = hl.node_by_path(ta_owner + "/centering_panel/clipper_panel/caret")
+    assert ta_car is not None and _is_effectively_visible(ta_car), "ta_1 caret not visible!"
+    _tcx, _tcy, _tcw, tch = _node_rect_logical(ta_car)
+    assert abs(tch - 8.0) <= 0.25, "OreTextArea caret height expected official 8.0px (line-height: 100%%), got %.2f" % tch
+    ta_box = _node_rect_logical(hl.node_by_path(ta_owner))
+    fr_ta = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+    tpx = min(int(fr_ta["width"]) - 1, max(0, int((ta_box[0] + ta_box[2] - 12.0) * sc_f)))
+    tpy = min(int(fr_ta["height"]) - 1, max(0, int((ta_box[1] + ta_box[3] * 0.5) * sc_f)))
+    toff = (tpy * int(fr_ta["width"]) + tpx) * 4
+    ta_rgb = (ord(fr_ta["rgba"][toff]), ord(fr_ta["rgba"][toff + 1]), ord(fr_ta["rgba"][toff + 2]))
+    assert abs(ta_rgb[0] - 36) <= 3 and abs(ta_rgb[1] - 36) <= 3 and abs(ta_rgb[2] - 37) <= 3, (
+        "neutral90 OreTextArea fill expected #242425 (36,36,37), got %r" % (ta_rgb,)
+    )
     assert getattr(host, "_ore_focused_input_path", None) == ta_owner, "ta_1 not focused!"
     _type_chars(("行", "1"))
     _tap_vk(13, text="\n")

@@ -385,8 +385,16 @@ def test_oreui_json_and_pyreactbase_contracts():
     assert ore["input_receiver@PyreactBase.input"]["enabled_newline"] is False
     assert ore["multiline_input_receiver@PyreactBase.input"]["visible"] is False
     assert ore["multiline_input_receiver@PyreactBase.input"]["enabled_newline"] is True
-    assert ore["input_sel_rect"]["color"] == [0.16, 0.45, 0.92]
-    assert ore["input_sel_rect"]["alpha"] == 0.65
+    sel_col = ore["input_sel_rect"]["color"]
+    assert len(sel_col) == 3
+    assert abs(sel_col[0] - 69.0 / 255.0) < 1e-6
+    assert abs(sel_col[1] - 143.0 / 255.0) < 1e-6
+    assert abs(sel_col[2] - 249.0 / 255.0) < 1e-6
+    assert ore["input_sel_rect"]["alpha"] == 1.0
+
+    from oreui.tokens.skins_manifest import SKINS
+    assert "field_recessed_default" in SKINS
+    assert "field_recessed_focused" in SKINS
 
     for host_key in ("input@PyreactBase.panel", "search_input@PyreactBase.panel", "multiline_input@PyreactBase.panel"):
         ctrls = ore[host_key]["controls"]
@@ -433,6 +441,7 @@ def test_input_primitive_full_lifecycle_and_paired_unlisten():
             self.gpos = (0.0, 0.0)
             self.size = (0.0, 0.0)
             self.text = ""
+            self.sprite = None
             self.touch_enabled = True
             self.callbacks = {}
 
@@ -453,6 +462,12 @@ def test_input_primitive_full_lifecycle_and_paired_unlisten():
 
         def SetTouchEnable(self, e):
             self.touch_enabled = bool(e)
+
+        def SetSprite(self, sp):
+            self.sprite = sp
+
+        def asImage(self):
+            return self if self.kind == "image" else None
 
         def asButton(self):
             return self if self.kind == "button" else None
@@ -621,6 +636,38 @@ def test_input_primitive_full_lifecycle_and_paired_unlisten():
         assert (path + "/ore_native_receiver", True) in host._selected
         assert rec["editor"].caret == 2
         assert rec["guard_buf"] == _PC_GUARD_CANDIDATES[0]
+
+        # Official Cohtml 500ms symmetric blink constants
+        assert inp_mod._CARET_HOLD_S == 0.50 and inp_mod._CARET_BLINK_S == 0.50
+
+        # Official Cohtml sub_18034B724 right-edge -1 physical px caret clamp
+        import math
+        from oreui.core.metrics import get_gui_scale
+        orig_clip_w = rec["editor"].clipper_w
+        rec["editor"].set_value(u"WWWW", reset_history=False)
+        exact_w = float(rec["editor"].lines[0].offset(4))
+        rec["editor"].configure(clipper_w=exact_w)
+        rec["editor"].scroll_x = 0.0
+        rec["editor"].caret = 4
+        rec["editor"].anchor = 4
+        inp_mod._sync_caret(host, path, rec)
+        sc_now = max(1.0, float(get_gui_scale()))
+        exp_x = (math.floor(exact_w * sc_now) - 1.0) / sc_now
+        assert abs(caret_ctrl.pos[0] - exp_x) <= 1e-4 and (caret_ctrl.pos[0] + caret_ctrl.size[0]) <= exact_w + 0.01, (
+            "Expected right-edge -1 phys px clamp %.4f (scale=%.1f), got %r" % (exp_x, sc_now, caret_ctrl.pos)
+        )
+        rec["editor"].configure(clipper_w=orig_clip_w)
+        rec["editor"].set_value(u"Hi世界", reset_history=True)
+        rec["editor"].caret = 2
+        rec["editor"].anchor = 2
+
+        # Official neutral90 recessed role skin switch
+        props_n90 = dict(props, role="neutral90")
+        NativeOreInput.apply_props(host, fiber, host.GetBaseUIControl(path), props, props_n90)
+        assert host.GetBaseUIControl(path + "/default").sprite == "textures/pyreact_ore/skin/field_recessed_default"
+        assert host.GetBaseUIControl(path + "/focused").sprite == "textures/pyreact_ore/skin/field_recessed_focused"
+        NativeOreInput.apply_props(host, fiber, host.GetBaseUIControl(path), props_n90, props)
+        assert host.GetBaseUIControl(path + "/default").sprite == "textures/pyreact_ore/skin/field_default"
 
         # Simulate Post-IME CJK commit ("中") via receiver + BF_EditChanged
         recv = host.GetBaseUIControl(path + "/ore_native_receiver")

@@ -97,11 +97,11 @@
     "keep_ratio": false,
     "texture": "textures/ui/white_bg",
     "color": [
-      0.16,
-      0.45,
-      0.92
+      0.27058823529411763,
+      0.5607843137254902,
+      0.9764705882352941
     ],
-    "alpha": 0.65
+    "alpha": 1.0
   },
   "input_sensor@PyreactBase.button": {
     "$focus_enabled": false,

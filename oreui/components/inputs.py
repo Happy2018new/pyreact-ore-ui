@@ -28,6 +28,7 @@ from ..core._joined import NativeOreJoinedRow
 from ..core._motion import use_horizontal_shake
 from ..core._portal import (
     OrePortal,
+    blur_focused_input,
     has_portal_host,
     measure_control_global_rect,
     pop_dropdown_dismiss,
@@ -605,6 +606,7 @@ def OreTextField(value=None, onChange=None, placeholder="", style=None, **option
             value=cur_text,
             placeholder=ph_str,
             maxLength=options.get("maxLength", None),
+            role=options.get("role", "neutral80"),
             fontSize=8.0,
             lineHeight=14.0,
             letterSpacing=0.0,
@@ -659,12 +661,12 @@ def OreTextArea(value=None, onChange=None, placeholder="", style=None, **options
     display_str = cur_text if has_text else ph_str
     if not editable:
         field_el = NativeOreReadOnlyMultilineInput(
-            style=pr.Style(width="100%", height=height, paddingTop=2.0),
+            style=pr.Style(width="100%", height=height, paddingTop=5.0),
             children=NativeOreText(
                 content=display_str,
                 color=palette_color("border_light"),
                 fontSize=8.0,
-                lineHeight=10.0,
+                lineHeight=8.0,
                 letterSpacing=0.0,
                 fontFamily=OreFont.pixel,
                 singleLine=False,
@@ -676,8 +678,9 @@ def OreTextArea(value=None, onChange=None, placeholder="", style=None, **options
             value=cur_text,
             placeholder=ph_str,
             maxLength=options.get("maxLength", None),
+            role=options.get("role", "neutral80"),
             fontSize=8.0,
-            lineHeight=10.0,
+            lineHeight=8.0,
             letterSpacing=0.0,
             fontFamily=OreFont.pixel,
             textColor=palette_color("white"),
@@ -689,12 +692,12 @@ def OreTextArea(value=None, onChange=None, placeholder="", style=None, **options
             onBlur=options.get("onBlur", None),
             onSubmit=options.get("onSubmit", None),
             onReject=partial(_on_field_reject, set_reject_seq, options.get("onReject", None)),
-            style=pr.Style(width="100%", height=height, paddingTop=2.0),
+            style=pr.Style(width="100%", height=height, paddingTop=5.0),
             children=NativeOreFieldText(
                 content=display_str,
                 color=palette_color("white" if has_text else "text_dim"),
                 fontSize=8.0,
-                lineHeight=10.0,
+                lineHeight=8.0,
                 letterSpacing=0.0,
                 fontFamily=OreFont.pixel,
                 singleLine=False,
@@ -758,7 +761,9 @@ def OreTextFieldWithButton(value=None, onChange=None, buttonLabel="", onButtonCl
     return _wrap_field_chrome(row, disabled, wrap_opts, style)
 
 
-def _clear_search(uncontrolled, set_val, on_change, on_clear):
+def _clear_search(uncontrolled, set_val, set_focused, on_change, on_clear):
+    set_focused(False)
+    blur_focused_input()
     if uncontrolled:
         set_val("")
     if callable(on_change):
@@ -767,12 +772,26 @@ def _clear_search(uncontrolled, set_val, on_change, on_clear):
         on_clear()
 
 
+def _on_search_focus(set_focused, user_cb):
+    set_focused(True)
+    if callable(user_cb):
+        user_cb()
+
+
+def _on_search_blur(set_focused, user_cb, val):
+    set_focused(False)
+    if callable(user_cb):
+        user_cb(val)
+
+
 def _build_search_input_prim(cur_text, ph_str, disabled, height, change_cb, cfg):
     display_str = cur_text if cur_text else ph_str
-    pad_left = 23.0 if cfg.get("show_icon") else 7.0
+    pad_left = 23.0 if cfg.get("show_ph_icon") else 7.0
+    pad_right = 19.0 if cfg.get("has_clear") else 7.0
     if disabled:
         return NativeOreReadOnlySearchInput(
             padLeft=pad_left,
+            padRight=pad_right,
             style=pr.Style(flexGrow=1, flexShrink=1, height=height, justifyContent=pr.JustifyContent.center),
             children=NativeOreText(
                 content=display_str, color=palette_color("border_light"),
@@ -784,7 +803,9 @@ def _build_search_input_prim(cur_text, ph_str, disabled, height, change_cb, cfg)
         value=cur_text,
         placeholder=ph_str,
         maxLength=cfg.get("max_len"),
+        role=cfg.get("role", "neutral80"),
         padLeft=pad_left,
+        padRight=pad_right,
         fontSize=8.0,
         lineHeight=14.0,
         letterSpacing=0.0,
@@ -809,6 +830,7 @@ def _build_search_input_prim(cur_text, ph_str, disabled, height, change_cb, cfg)
 def OreSearchBar(value=None, onChange=None, placeholder="搜索...", style=None, **options):
     """Bedrock `24px` recessed `NativeOreSearchInput` with optional magnifying glass & clear button."""
     internal_val, set_internal_val = pr.use_state(to_text_str(options.get("defaultValue", "")))
+    is_focused, set_is_focused = pr.use_state(False)
     reject_seq, set_reject_seq = pr.use_state(0)
     uncontrolled = value is None
     cur_text = internal_val if uncontrolled else _coerce_field_str(value)
@@ -816,6 +838,10 @@ def OreSearchBar(value=None, onChange=None, placeholder="搜索...", style=None,
     height = float(options.get("height", LAYOUT["input_height"]))
     ph_str = to_text_str(placeholder)
     show_icon = bool(options.get("showIcon", False))
+    # Official Bedrock 1.26.71 `BaseTextField` (`vg`): placeholderIcon hides together with
+    # placeholder whenever `value != ""` or actively editing (`is_focused`), restoring `padLeft=7`.
+    show_ph_icon = show_icon and (not cur_text) and (not is_focused)
+    has_clear = (not disabled) and bool(options.get("showClear", True)) and bool(cur_text)
     shake_ref = pr.use_ref(None)
     use_horizontal_shake(reject_seq, shake_ref, enabled=bool(reject_seq))
 
@@ -825,9 +851,11 @@ def OreSearchBar(value=None, onChange=None, placeholder="搜索...", style=None,
         partial(_on_text_change, uncontrolled, set_internal_val, onChange, max_len),
         {
             "max_len": max_len,
-            "show_icon": show_icon,
-            "on_focus": options.get("onFocus", None),
-            "on_blur": options.get("onBlur", None),
+            "role": options.get("role", "neutral80"),
+            "show_ph_icon": show_ph_icon,
+            "has_clear": has_clear,
+            "on_focus": partial(_on_search_focus, set_is_focused, options.get("onFocus", None)),
+            "on_blur": partial(_on_search_blur, set_is_focused, options.get("onBlur", None)),
             "on_submit": options.get("onSubmit", None),
             "on_reject": partial(_on_field_reject, set_reject_seq, options.get("onReject", None)),
         },
@@ -847,6 +875,7 @@ def OreSearchBar(value=None, onChange=None, placeholder="搜索...", style=None,
                         width=12.0,
                         height=12.0,
                         zIndex=8,
+                        visible=show_ph_icon,
                     ),
                 )
             )
@@ -862,7 +891,9 @@ def OreSearchBar(value=None, onChange=None, placeholder="搜索...", style=None,
                     "pressed": "searchbar_clear_pressed",
                     "disabled": "searchbar_clear_disabled",
                 },
-                onClick=partial(_clear_search, uncontrolled, set_internal_val, onChange, options.get("onClear", None)),
+                onClick=partial(
+                    _clear_search, uncontrolled, set_internal_val, set_is_focused, onChange, options.get("onClear", None),
+                ),
                 style=pr.Style(
                     position=pr.Position.absolute,
                     right=7.0 - 0.5 / get_gui_scale(),

@@ -18,6 +18,7 @@ Implements Section 13 (R4) of `docs/STEP7_HEADLESS_EXECUTION_PLAN.md`:
     read-only/disabled inputs as `PanelPrimitive` with zero `text_edit_box`.
 """
 
+import math
 import time
 
 from ..tokens.typography import OreFont, text_value
@@ -71,8 +72,18 @@ _KEY_REPEAT_DELAY = 0.32
 _KEY_REPEAT_INTERVAL = 0.048
 _DBLCLICK_WINDOW = 0.36
 _DBLCLICK_DIST = 4.0
-_CARET_HOLD_S = 0.58
-_CARET_BLINK_S = 0.52
+# Official Bedrock 1.26.71 Cohtml (`sub_1803D3368` / `sub_180456280`): symmetric 500ms blink.
+_CARET_HOLD_S = 0.50
+_CARET_BLINK_S = 0.50
+
+_ROLE_DEFAULT_SPRITES = {
+    "neutral80": "textures/pyreact_ore/skin/field_default",
+    "neutral90": "textures/pyreact_ore/skin/field_recessed_default",
+}
+_ROLE_FOCUSED_SPRITES = {
+    "neutral80": "textures/pyreact_ore/skin/field_focused",
+    "neutral90": "textures/pyreact_ore/skin/field_recessed_focused",
+}
 
 
 def _is_pc_platform():
@@ -193,7 +204,7 @@ def _resolve_text_top_offset(host, rec):
         if applied is not None and len(applied) >= 4:
             return float(applied[3])
     if rec.get("multiline"):
-        return 2.0
+        return 5.0
     lh = float(rec.get("line_height", 14.0))
     ch = float(rec.get("clip_h", 23.0))
     return max(0.0, (ch - lh) * 0.5)
@@ -223,6 +234,38 @@ def _sync_selection_rects(host, native_path, rec):
         ctrl.SetSize((rw, rh))
 
 
+def _apply_input_clip_geometry(host, native_path, rec, pad_left, pad_right):
+    """Apply `clipper_panel` / `selection_layer` / `text_layer` padding without scheduling layout."""
+    frame_w = rec.get("frame_w")
+    frame_h = rec.get("frame_h")
+    if frame_w is None or frame_h is None:
+        return False
+    clip_w = max(1.0, float(frame_w) - float(pad_left) - float(pad_right))
+    clip_h = max(1.0, float(frame_h) - 1.0)
+    clip = _NATIVE.get_control(host, native_path + "/centering_panel/clipper_panel")
+    if clip is not None:
+        clip.SetSize((clip_w, clip_h))
+        clip.SetPosition((float(pad_left), 1.0))
+    sel_layer = _NATIVE.get_control(host, native_path + "/centering_panel/clipper_panel/selection_layer")
+    if sel_layer is not None:
+        sel_layer.SetSize((clip_w, clip_h))
+        sel_layer.SetPosition((0.0, 0.0))
+    txt_layer = _NATIVE.get_control(host, native_path + "/centering_panel/clipper_panel/text_layer")
+    if txt_layer is not None:
+        txt_layer.SetSize((clip_w, clip_h))
+    rec["pad_left"] = float(pad_left)
+    rec["pad_right"] = float(pad_right)
+    rec["clip_w"] = clip_w
+    rec["clip_h"] = clip_h
+    rec["editor"].configure(
+        clipper_w=clip_w,
+        clipper_h=clip_h,
+        text_top_offset=_resolve_text_top_offset(host, rec),
+        gui_scale=get_gui_scale(),
+    )
+    return True
+
+
 def _sync_caret(host, native_path, rec):
     caret_ctrl = _NATIVE.get_control(host, native_path + "/centering_panel/clipper_panel/caret")
     if caret_ctrl is None:
@@ -233,7 +276,13 @@ def _sync_caret(host, native_path, rec):
         scale = max(1.0, float(get_gui_scale()))
         cx, cy, ch = editor.caret_rect()
         caret_w = 1.001 / scale
-        caret_ctrl.SetPosition((snap_physical_px(cx, scale), snap_physical_px(cy, scale)))
+        px_x = snap_physical_px(cx, scale)
+        # Official Cohtml `sub_18034B724` (0x18034bf2d): when caret reaches the right edge
+        # (`caret_x >= floor(content_w + scroll_x)`), shift left by 1 physical px so it never clips.
+        right_edge_phys = math.floor(float(editor.clipper_w) * scale)
+        if right_edge_phys >= 1.0 and (cx * scale) >= (right_edge_phys - 1e-3):
+            px_x = max(0.0, (right_edge_phys - 1.0) / scale)
+        caret_ctrl.SetPosition((px_x, snap_physical_px(cy, scale)))
         caret_ctrl.SetSize((caret_w, ch))
     if rec.get("_caret_visible") != show:
         rec["_caret_visible"] = show
@@ -252,9 +301,23 @@ def _sync_input_visuals(host, native_path, rec, force_text=False):
     show_nav_ring = bool(rec.get("nav_selected")) and (not focused) and (not disabled)
 
     def_ctrl = _NATIVE.get_control(host, native_path + "/default")
+    foc_ctrl = _NATIVE.get_control(host, native_path + "/focused")
+    role = rec.get("role", "neutral80")
+    if role not in _ROLE_DEFAULT_SPRITES:
+        role = "neutral80"
+    if rec.get("_skin_role") != role:
+        rec["_skin_role"] = role
+        if def_ctrl is not None and hasattr(def_ctrl, "asImage"):
+            d_img = def_ctrl.asImage()
+            if d_img is not None and hasattr(d_img, "SetSprite"):
+                d_img.SetSprite(_ROLE_DEFAULT_SPRITES[role])
+        if foc_ctrl is not None and hasattr(foc_ctrl, "asImage"):
+            f_img = foc_ctrl.asImage()
+            if f_img is not None and hasattr(f_img, "SetSprite"):
+                f_img.SetSprite(_ROLE_FOCUSED_SPRITES[role])
+
     if def_ctrl is not None:
         def_ctrl.SetVisible(not disabled, False)
-    foc_ctrl = _NATIVE.get_control(host, native_path + "/focused")
     if foc_ctrl is not None:
         foc_ctrl.SetVisible(show_nav_ring, False)
     lck_ctrl = _NATIVE.get_control(host, native_path + "/locked")
@@ -857,10 +920,13 @@ class _OreEditableInputBase(_BaseInputPrimitive):
         native_path = fiber.native_path
         disabled = bool(next_props.get("disabled", False))
         font_sz = float(next_props.get("fontSize", 8.0))
-        line_h = float(next_props.get("lineHeight", 10.0 if self.is_multiline else 14.0))
+        line_h = float(next_props.get("lineHeight", 8.0 if self.is_multiline else 14.0))
         letter_sp = float(next_props.get("letterSpacing", 0.0))
         font_fam = next_props.get("fontFamily", OreFont.pixel)
         max_len = next_props.get("maxLength")
+        role = next_props.get("role", "neutral80") or "neutral80"
+        pad_left = float(next_props.get("padLeft", 7.0))
+        pad_right = float(next_props.get("padRight", 19.0 if self.is_search else 7.0))
         placeholder_u = text_value(next_props.get("placeholder", u""))
         text_color = next_props.get("textColor") or _PR.Color(1.0, 1.0, 1.0, 1.0)
         ph_color = next_props.get("placeholderColor") or _PR.Color(177.0 / 255.0, 178.0 / 255.0, 181.0 / 255.0, 1.0)
@@ -885,6 +951,8 @@ class _OreEditableInputBase(_BaseInputPrimitive):
                 "multiline": self.is_multiline,
                 "focused": False,
                 "disabled": disabled,
+                "role": role,
+                "_skin_role": "neutral80",
                 "pointer_active": False,
                 "drag_selecting": False,
                 "reselect_pending": False,
@@ -896,6 +964,8 @@ class _OreEditableInputBase(_BaseInputPrimitive):
                 "last_click_y": -999.0,
                 "guard_buf": u"",
                 "guard_str": _MOBILE_GUARD,
+                "pad_left": pad_left,
+                "pad_right": pad_right,
                 "clip_w": 120.0,
                 "clip_h": 23.0,
                 "line_height": line_h,
@@ -907,6 +977,8 @@ class _OreEditableInputBase(_BaseInputPrimitive):
 
         rec["fiber"] = fiber
         rec["disabled"] = disabled
+        role_changed = (rec.get("role") != role)
+        rec["role"] = role
         rec["line_height"] = line_h
         rec["placeholder_u"] = placeholder_u
         rec["text_color"] = text_color
@@ -929,6 +1001,13 @@ class _OreEditableInputBase(_BaseInputPrimitive):
         if disabled and rec.get("focused"):
             _blur_input_rec(host, native_path, rec, trigger_submit=False)
 
+        pad_changed = (
+            abs(float(rec.get("pad_left", pad_left)) - pad_left) > 1e-4
+            or abs(float(rec.get("pad_right", pad_right)) - pad_right) > 1e-4
+        )
+        if pad_changed:
+            _apply_input_clip_geometry(host, native_path, rec, pad_left, pad_right)
+
         val_prop = next_props.get("value")
         val_changed = False
         if val_prop is not None:
@@ -937,48 +1016,37 @@ class _OreEditableInputBase(_BaseInputPrimitive):
             host._input_values[native_path] = rec["editor"].value_utf8()
 
         _bind_input_sensor(host, fiber, disabled)
-        if prev_props is None or val_changed or rec.get("focused") or disabled:
-            _sync_input_visuals(host, native_path, rec, force_text=val_changed)
+        if prev_props is None or val_changed or pad_changed or role_changed or rec.get("focused") or disabled:
+            _sync_input_visuals(host, native_path, rec, force_text=(val_changed or pad_changed))
 
     def apply_layout(self, host, node):
         native_path = node.fiber.native_path
         props = node.fiber.props or {}
         pad_left = float(props.get("padLeft", 7.0))
         pad_right = float(props.get("padRight", 19.0 if self.is_search else 7.0))
-        clip_w = max(1.0, float(node.frame_w) - pad_left - pad_right)
-        clip_h = max(1.0, float(node.frame_h) - 1.0)
 
         foc_ctrl = _NATIVE.get_control(host, native_path + "/focused")
         if foc_ctrl is not None:
             foc_ctrl.SetPosition((-1.0, -1.0))
             foc_ctrl.SetSize((float(node.frame_w) + 2.0, float(node.frame_h) + 2.0))
 
-        clip = _NATIVE.get_control(host, native_path + "/centering_panel/clipper_panel")
-        if clip is not None:
-            clip.SetSize((clip_w, clip_h))
-            clip.SetPosition((pad_left, 1.0))
-        sel_layer = _NATIVE.get_control(host, native_path + "/centering_panel/clipper_panel/selection_layer")
-        if sel_layer is not None:
-            sel_layer.SetSize((clip_w, clip_h))
-            sel_layer.SetPosition((0.0, 0.0))
-        txt_layer = _NATIVE.get_control(host, native_path + "/centering_panel/clipper_panel/text_layer")
-        if txt_layer is not None:
-            txt_layer.SetSize((clip_w, clip_h))
-
         rec = getattr(host, "_ore_input_records", {}).get(native_path)
         if rec is not None:
-            rec["clip_w"] = clip_w
-            rec["clip_h"] = clip_h
-            rec["editor"].configure(
-                clipper_w=clip_w,
-                clipper_h=clip_h,
-                text_top_offset=_resolve_text_top_offset(host, rec),
-                gui_scale=get_gui_scale(),
-            )
+            rec["frame_w"] = float(node.frame_w)
+            rec["frame_h"] = float(node.frame_h)
+            _apply_input_clip_geometry(host, native_path, rec, pad_left, pad_right)
+            txt_layer = _NATIVE.get_control(host, native_path + "/centering_panel/clipper_panel/text_layer")
             if rec.get("focused") or rec.get("has_edited"):
                 _sync_input_visuals(host, native_path, rec)
             elif txt_layer is not None:
                 txt_layer.SetPosition((0.0, 0.0))
+        else:
+            clip_w = max(1.0, float(node.frame_w) - pad_left - pad_right)
+            clip_h = max(1.0, float(node.frame_h) - 1.0)
+            clip = _NATIVE.get_control(host, native_path + "/centering_panel/clipper_panel")
+            if clip is not None:
+                clip.SetSize((clip_w, clip_h))
+                clip.SetPosition((pad_left, 1.0))
 
     def unmount(self, host, fiber):
         native_path = fiber.native_path

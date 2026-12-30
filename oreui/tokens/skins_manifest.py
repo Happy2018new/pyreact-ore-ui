@@ -56,6 +56,8 @@ SKINS = {
     'field_disabled': {'src': 'textures/pyreact_ore/skin/field_disabled', 'width': 12, 'height': 12, 'slices': (2, 2, 3, 2)},
     'field_focused': {'src': 'textures/pyreact_ore/skin/field_focused', 'width': 14, 'height': 14, 'slices': (2, 2, 4, 2)},
     'field_hover': {'src': 'textures/pyreact_ore/skin/field_hover', 'width': 12, 'height': 12, 'slices': (2, 2, 3, 2)},
+    'field_recessed_default': {'src': 'textures/pyreact_ore/skin/field_recessed_default', 'width': 12, 'height': 12, 'slices': (2, 2, 3, 2)},
+    'field_recessed_focused': {'src': 'textures/pyreact_ore/skin/field_recessed_focused', 'width': 14, 'height': 14, 'slices': (2, 2, 4, 2)},
     'furnace_arrow_empty': {'src': 'textures/pyreact_ore/skin/furnace_arrow_empty', 'width': 22, 'height': 16, 'slices': None},
     'furnace_arrow_full': {'src': 'textures/pyreact_ore/skin/furnace_arrow_full', 'width': 22, 'height': 16, 'slices': None},
     'furnace_flame_empty': {'src': 'textures/pyreact_ore/skin/furnace_flame_empty', 'width': 14, 'height': 14, 'slices': None},

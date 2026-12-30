@@ -825,6 +825,20 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     ffd.rectangle((2, 2, 11, 3), fill=(36, 36, 37, 255))
     _save_skin("field_focused", ff, slices=(2, 2, 4, 2))
 
+    # Official `neutral90` indented-setting recessed variants (`baseTextField_recessed_default` /
+    # `baseTextField_recessed_focused`): 1px `#1e1e1f` border + 2px `#1e1e1f` top recessed shadow
+    # over `#242425` `(36, 36, 37)` fill.
+    frd = Image.new("RGBA", (12, 12), (30, 30, 31, 255))
+    frdd = ImageDraw.Draw(frd)
+    frdd.rectangle((1, 3, 10, 10), fill=(36, 36, 37, 255))
+    _save_skin("field_recessed_default", frd, slices=(2, 2, 3, 2))
+
+    frf = Image.new("RGBA", (14, 14), (255, 255, 255, 255))
+    frfd = ImageDraw.Draw(frf)
+    frfd.rectangle((1, 1, 12, 12), fill=(30, 30, 31, 255))
+    frfd.rectangle((2, 4, 11, 11), fill=(36, 36, 37, 255))
+    _save_skin("field_recessed_focused", frf, slices=(2, 2, 4, 2))
+
     # 8. Header, Dividers, Scrollbar & Shadows
     # Header surface (21px #e6e8eb + 1px #ebedef subtle edge + 2px #b1b2b5 bottom lip -> slices=(1,1,1,3) on 8x8)
     hdr = Image.new("RGBA", (8, 8), (230, 232, 235, 255))
@@ -1351,8 +1365,10 @@ def build_oreui_json() -> dict:
             "visible": False,
             "keep_ratio": False,
             "texture": "textures/ui/white_bg",
-            "color": [0.16, 0.45, 0.92],
-            "alpha": 0.65,
+            # Official Bedrock 1.26.71 Cohtml default `selection-background-color = 0x458FF9FF`
+            # (`rgba(69, 143, 249, 1.0)` opaque blue behind `#ffffff` text, `sub_1800E3AA4`).
+            "color": [69.0 / 255.0, 143.0 / 255.0, 249.0 / 255.0],
+            "alpha": 1.0,
         },
         "input_sensor@PyreactBase.button": {
             "$focus_enabled": False,
