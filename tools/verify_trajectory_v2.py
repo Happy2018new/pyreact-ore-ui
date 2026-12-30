@@ -1703,6 +1703,135 @@ def run_channel3b_trajectory_v2():
                 "layout_tree_calls": fv_lt,
             })
 
+            # --- 9b. M1 Gate: SettingsTab_EvictionRevisit_NoFadeReplay (Real-Game maxCached=8 LRU Eviction Loop!) ---
+            from oreui.core._page_cache import (
+                is_page_cache_eager_preload,
+                is_page_cache_incremental_preload,
+                set_page_cache_eager_preload,
+                set_page_cache_incremental_preload,
+            )
+
+            def _click_ingame_sidebar_tab(tab_label, settle_frames=3):
+                lsvs = [
+                    n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
+                    if _node_rect_logical(n)[0] < 80.0
+                ]
+                lsv_ctrl = (
+                    hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
+                    if lsvs else None
+                )
+                hit = None
+                for sp_y in (0.0, 70.0, 140.0, 210.0, 280.0, 350.0, 420.0):
+                    cands = [
+                        t for t in _find_text(hl, tab_label, max_x=200.0)
+                        if 28.0 <= float(t.get("y", 0.0)) <= 338.0
+                    ]
+                    if cands:
+                        hit = cands[0]
+                        break
+                    if lsv_ctrl is not None and hasattr(lsv_ctrl, "SetScrollViewPos"):
+                        lsv_ctrl.SetScrollViewPos(sp_y)
+                        hl.step_frames(1)
+                if hit is None:
+                    raise AssertionError("Could not locate in-game sidebar tab %r" % (tab_label,))
+                tx, ty = hl.logical_to_phys(hit["x"] + hit["w"] * 0.5, hit["y"] + hit["h"] * 0.5)
+                hl.click_phys(tx, ty, settle_frames=settle_frames)
+                hl.session.move_mouse(630.0, 2.0)
+
+            def _sample_video_first_visit_fade():
+                lt_cnt[0] = 0
+                alphas = []
+                last_vis = True
+                for _fi in range(34):
+                    vs = hl.find_nodes(
+                        lambda n: "ore_cached_page_video__" in (n.get("path") or "")
+                        and "sv_fade_veil__" in (n.get("path") or "")
+                    )
+                    if vs:
+                        vp = vs[0]["path"]
+                        a = _ctrl_alpha(hl, vp)
+                        if a is not None:
+                            alphas.append(round(a, 3))
+                        last_vis = _is_effectively_visible(vs[0])
+                    hl.step_frames(1)
+                return alphas, last_vis, lt_cnt[0]
+
+            prev_inc = is_page_cache_incremental_preload()
+            prev_eager = is_page_cache_eager_preload()
+            set_page_cache_incremental_preload(False)
+            set_page_cache_eager_preload(False)
+            try:
+                # 1-2. Mount SettingsTemplate(inGame=True, maxCached=8) starting on accessibility (exact real-game config)
+                hl.push_element(SettingsTemplate(initialTab="accessibility", inGame=True, maxCached=8), settle_frames=38)
+
+                # 3. 1st visit to "video" -> MUST play 500ms fade-in (sv_fade_veil mounted & fades smoothly to hidden)
+                _click_ingame_sidebar_tab("视频", settle_frames=1)
+                ev_v1_alphas, ev_v1_end_vis, ev_v1_lt = _sample_video_first_visit_fade()
+                v1_ok = (
+                    len(ev_v1_alphas) >= 20
+                    and ev_v1_alphas[0] > 0.50
+                    and ev_v1_alphas[-1] <= 0.01
+                    and (not ev_v1_end_vis)
+                    and len(set(ev_v1_alphas)) >= 10
+                    and ev_v1_lt == 0
+                )
+
+                # 4. Visit K = maxCached + 2 = 10 more distinct tabs so "video" is strictly evicted from LRU!
+                evict_tabs = ("键盘和鼠标", "控制器", "轻触", "队伍", "通用", "音频", "全局资源", "语言", "存储", "账户")
+                for tlbl in evict_tabs:
+                    _click_ingame_sidebar_tab(tlbl, settle_frames=3)
+                video_nodes_before_revisit = hl.find_nodes(
+                    lambda n: "ore_cached_page_video__" in (n.get("path") or "")
+                )
+                evicted_ok = (len(video_nodes_before_revisit) == 0)
+
+                # 5. Revisit "video" after eviction -> assert 0 sv_fade_veil nodes mounted (instant steady frame!)
+                _click_ingame_sidebar_tab("视频", settle_frames=1)
+                revisit_veil_max = 0
+                for _fi in range(6):
+                    rv = hl.find_nodes(
+                        lambda n: "ore_cached_page_video__" in (n.get("path") or "")
+                        and "sv_fade_veil__" in (n.get("path") or "")
+                    )
+                    if len(rv) > revisit_veil_max:
+                        revisit_veil_max = len(rv)
+                    if _fi == 0:
+                        revisit_page_mounted = len(
+                            hl.find_nodes(lambda n: "ore_cached_page_video__" in (n.get("path") or "") and _is_effectively_visible(n))
+                        ) > 0
+                        revisit_content_visible = bool(_find_text(hl, "校准", min_x=200.0))
+                    hl.step_frames(1)
+                revisit_ok = (revisit_veil_max == 0 and revisit_page_mounted and revisit_content_visible)
+
+                # 6. Remount a fresh SettingsTemplate(inGame=True, maxCached=8) -> new session MUST fade-in once!
+                hl.push_element(hl.pyreact.Panel(style=hl.pyreact.Style(width="100%", height="100%")), settle_frames=2)
+                hl.push_element(SettingsTemplate(initialTab="accessibility", inGame=True, maxCached=8), settle_frames=38)
+                _click_ingame_sidebar_tab("视频", settle_frames=1)
+                ev_fresh_alphas, ev_fresh_end_vis, ev_fresh_lt = _sample_video_first_visit_fade()
+                fresh_ok = (
+                    len(ev_fresh_alphas) >= 20
+                    and ev_fresh_alphas[0] > 0.50
+                    and ev_fresh_alphas[-1] <= 0.01
+                    and (not ev_fresh_end_vis)
+                    and len(set(ev_fresh_alphas)) >= 10
+                    and ev_fresh_lt == 0
+                )
+
+                ok_m1 = bool(v1_ok and evicted_ok and revisit_ok and fresh_ok)
+                _rec("SettingsTab_EvictionRevisit_NoFadeReplay", "ScrollView_FirstVisit_500ms_FadeIn", ok_m1, {
+                    "v1_start": ev_v1_alphas[0] if ev_v1_alphas else None,
+                    "v1_end": ev_v1_alphas[-1] if ev_v1_alphas else None,
+                    "evicted_video_nodes": len(video_nodes_before_revisit),
+                    "revisit_veil_nodes": revisit_veil_max,
+                    "revisit_content_f0": revisit_content_visible,
+                    "fresh_start": ev_fresh_alphas[0] if ev_fresh_alphas else None,
+                    "fresh_end": ev_fresh_alphas[-1] if ev_fresh_alphas else None,
+                    "visited_k_tabs": len(evict_tabs),
+                })
+            finally:
+                set_page_cache_incremental_preload(prev_inc)
+                set_page_cache_eager_preload(prev_eager)
+
             # --- 10. OreHighlightIcon_500ms_steps8 + OreHighlightIcon_Deselect_ZeroGlint! ---
             ref_gl = _load_traj("OreHighlightIcon_500ms_steps8")
             ref_gl_anim = [float(y) for p, y in zip(ref_gl["phases"], ref_gl["y_ref"]) if p in ("anim", "post_settle")]
@@ -1870,14 +1999,22 @@ def run_channel3b_trajectory_v2():
                 )
 
             hl.push_element(_ShakeDemo(), settle_frames=6)
-            ebs0 = hl.find_nodes(lambda n: n.get("type") == "edit_box" and _is_effectively_visible(n))
+            ebs0 = hl.find_nodes(
+                lambda n: n.get("type") == "button"
+                and (n.get("path") or "").endswith("/ore_input_sensor")
+                and _is_effectively_visible(n)
+            )
             base_sh_x = round(_node_rect_logical(ebs0[0])[0], 2)
             tb = _find_text(hl, "触发")[0]
             hl.click_phys(*hl.logical_to_phys(tb["x"] + tb["w"] * 0.5, tb["y"] + tb["h"] * 0.5), settle_frames=1)
             lt_cnt[0] = 0
             sh_dxs = []
             for _ in range(14):
-                ebs = hl.find_nodes(lambda n: n.get("type") == "edit_box" and _is_effectively_visible(n))
+                ebs = hl.find_nodes(
+                    lambda n: n.get("type") == "button"
+                    and (n.get("path") or "").endswith("/ore_input_sensor")
+                    and _is_effectively_visible(n)
+                )
                 if ebs:
                     sh_dxs.append(round(_node_rect_logical(ebs[0])[0] - base_sh_x, 2))
                 hl.step_frames(1)

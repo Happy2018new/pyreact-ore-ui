@@ -248,7 +248,7 @@ def assert_visual_native_parity(hl, label="parity"):
                     )
         counts["sliders"] += 1
 
-    # 2. Every live editable NativeOreInput: displayed OreFieldText matches GetEditText()
+    # 2. Every live editable NativeOreInput (R4 three-layer): editor <-> displayed OreFieldText & focus parity
     field_text_by_parent = {}
     if getattr(host, "_root_fiber", None) is not None:
         def _collect_field_texts(fiber):
@@ -264,8 +264,36 @@ def assert_visual_native_parity(hl, label="parity"):
                 _collect_field_texts(ch)
         _collect_field_texts(host._root_fiber)
 
+    for path, rec in list(getattr(host, "_ore_input_records", {}).items()):
+        inp_node = by_path.get(path)
+        if inp_node is None or not _is_effectively_visible(inp_node):
+            continue
+        is_foc = bool(rec.get("focused")) and (not bool(rec.get("disabled")))
+        foc_node = by_path.get(path + "/focused")
+        if foc_node is not None:
+            assert bool(foc_node.get("visible", False)) == is_foc, (
+                "%s: input %s focused border desync (visible=%r != focused=%r)"
+                % (label, path, foc_node.get("visible"), is_foc)
+            )
+        recv_node = by_path.get(path + "/ore_native_receiver")
+        if recv_node is not None:
+            assert bool(recv_node.get("visible", False)) == is_foc, (
+                "%s: input %s ore_native_receiver visibility desync (visible=%r != focused=%r)"
+                % (label, path, recv_node.get("visible"), is_foc)
+            )
+        ed = rec.get("editor")
+        if ed is not None and path in field_text_by_parent and ed.value != "" and (not rec.get("multiline")):
+            disp_txt = field_text_by_parent[path]
+            assert disp_txt == ed.value, (
+                "%s: input %s displayed OreFieldText split-brain (displayed=%r != editor=%r)"
+                % (label, path, disp_txt, ed.value)
+            )
+        counts["inputs"] += 1
+
     for path, node in by_path.items():
         if node.get("type") != "edit_box" or not _is_effectively_visible(node):
+            continue
+        if path.endswith("/ore_native_receiver"):
             continue
         ctrl = host.GetBaseUIControl(path)
         eb = ctrl.asTextEditBox() if (ctrl is not None and hasattr(ctrl, "asTextEditBox")) else None
@@ -908,6 +936,124 @@ def _fsm_sliders(hl, mode="pc"):
         assert s_vals and s_vals[-1] == 3, "Stepped slider expected 3, got %r" % (s_vals,)
         assert_visual_native_parity(hl, "fsm3_%s_step" % mode)
 
+        # Scenario F (M2 — Composite Control Sub-Region Partition Oracle for OreSlider & OreStepSlider in PC mode)
+        m2_meta = {}
+        if not is_touch:
+            s_px = float(hl.gui_scale)
+
+            def _verify_slider_partition(sl_path_cur, move_to_norm, tag):
+                _park(hl)
+                sl_n = hl.node_by_path(sl_path_cur)
+                assert sl_n is not None, "%s: slider node missing" % tag
+                sgx, sgy, sgw, sgh = _node_rect_logical(sl_n)
+                scy = sgy + sgh * 0.5
+
+                def _check_active_vs_passive(phase_tag):
+                    ts = hl.node_by_path(sl_path_cur + "/ore_thumb_sensor")
+                    vt = hl.node_by_path(sl_path_cur + "/slider_bar_default/ore_vis_thumb")
+                    assert ts is not None and vt is not None, "%s.%s: missing ore_thumb_sensor/ore_vis_thumb" % (tag, phase_tag)
+                    tx_g, ty_g, tw, th = _node_rect_logical(ts)
+                    assert abs(tw - 16.0) <= 0.5 and abs(th - 16.0) <= 0.5, (
+                        "%s.%s: thumb sensor expected 16x16, got %.1fx%.1f" % (tag, phase_tag, tw, th)
+                    )
+                    _park(hl)
+                    f_base = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+                    c_base = _crop_rgba_bytes(
+                        f_base, int(sgx * s_px), int(sgy * s_px), int((sgx + sgw) * s_px), int((sgy + sgh) * s_px)
+                    )
+
+                    # 1. Passive non-thumb track points strictly outside [tx_g - 2, tx_g + 18]
+                    passive_xs = []
+                    if tx_g - 2.0 >= sgx + 6.0:
+                        passive_xs.append(sgx + 4.0)
+                    if tx_g + 18.0 <= sgx + sgw - 6.0:
+                        passive_xs.append(sgx + sgw - 4.0)
+                    assert passive_xs, "%s.%s: no passive track point available (tx=%.1f, gx=%.1f, gw=%.1f)" % (
+                        tag, phase_tag, tx_g, sgx, sgw,
+                    )
+                    for plx in passive_xs:
+                        hl.session.move_mouse(*hl.logical_to_phys(plx, scy))
+                        hl.step_frames(1)
+                        hb = hl.node_by_path(sl_path_cur + "/slider_bar_hover")
+                        assert hb is None or (not _is_effectively_visible(hb)), (
+                            "%s.%s: M2 FAIL passive track hover at x=%.1f lit slider_bar_hover! (thumb=[%.1f..%.1f])"
+                            % (tag, phase_tag, plx, tx_g, tx_g + 16.0)
+                        )
+                        f_p = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+                        c_p = _crop_rgba_bytes(
+                            f_p, int(sgx * s_px), int(sgy * s_px), int((sgx + sgw) * s_px), int((sgy + sgh) * s_px)
+                        )
+                        d_p = _diff_pixel_count(c_base, c_p, thr=2)
+                        assert d_p == 0, "%s.%s: M2 FAIL passive track point x=%.1f had %d diff px" % (tag, phase_tag, plx, d_p)
+
+                    # 2. Active 16x16 thumb center -> slider_bar_hover visible + thumb_hover sprite + 0 diff outside thumb bbox!
+                    tcx, tcy = tx_g + tw * 0.5, ty_g + th * 0.5
+                    hl.session.move_mouse(*hl.logical_to_phys(tcx, tcy))
+                    hl.step_frames(1)
+                    hb = hl.node_by_path(sl_path_cur + "/slider_bar_hover")
+                    assert hb is not None and _is_effectively_visible(hb), (
+                        "%s.%s: M2 FAIL thumb center (%.1f, %.1f) did not show slider_bar_hover!" % (tag, phase_tag, tcx, tcy)
+                    )
+                    ht = hl.node_by_path(sl_path_cur + "/slider_bar_hover/ore_vis_thumb_hover")
+                    ht_tex = str((ht or {}).get("texture") or "")
+                    assert "thumb_hover" in ht_tex, "%s.%s: expected thumb_hover sprite, got %r" % (tag, phase_tag, ht_tex)
+                    f_h = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+                    thumb_diff = _diff_pixel_count(
+                        _crop_rgba_bytes(f_base, int(tx_g * s_px), int(ty_g * s_px), int((tx_g + tw) * s_px), int((ty_g + th) * s_px)),
+                        _crop_rgba_bytes(f_h, int(tx_g * s_px), int(ty_g * s_px), int((tx_g + tw) * s_px), int((ty_g + th) * s_px)),
+                        thr=2,
+                    )
+                    assert thumb_diff > 0, "%s.%s: thumb hover did not change thumb pixels!" % (tag, phase_tag)
+                    # Check track/progress strictly outside thumb bbox [tx_g - 1, tx_g + 17] has 0 pixel diff!
+                    if tx_g - 1.0 > sgx + 1.0:
+                        d_left = _diff_pixel_count(
+                            _crop_rgba_bytes(f_base, int(sgx * s_px), int(sgy * s_px), int((tx_g - 1.0) * s_px), int((sgy + sgh) * s_px)),
+                            _crop_rgba_bytes(f_h, int(sgx * s_px), int(sgy * s_px), int((tx_g - 1.0) * s_px), int((sgy + sgh) * s_px)),
+                            thr=2,
+                        )
+                        assert d_left == 0, "%s.%s: M2 FAIL left track outside thumb changed %d px on thumb hover!" % (tag, phase_tag, d_left)
+                    if tx_g + tw + 1.0 < sgx + sgw - 1.0:
+                        d_right = _diff_pixel_count(
+                            _crop_rgba_bytes(f_base, int((tx_g + tw + 1.0) * s_px), int(sgy * s_px), int((sgx + sgw) * s_px), int((sgy + sgh) * s_px)),
+                            _crop_rgba_bytes(f_h, int((tx_g + tw + 1.0) * s_px), int(sgy * s_px), int((sgx + sgw) * s_px), int((sgy + sgh) * s_px)),
+                            thr=2,
+                        )
+                        assert d_right == 0, "%s.%s: M2 FAIL right track outside thumb changed %d px on thumb hover!" % (tag, phase_tag, d_right)
+                    _park(hl)
+                    return (tcx, tcy, tx_g, thumb_diff)
+
+                old_cx, old_cy, old_tx, td0 = _check_active_vs_passive("before_move")
+
+                # Click track to move thumb to a new distant value -> settle -> old thumb pos MUST now be passive, new thumb active!
+                hl.click_phys(*_slider_norm_phys(hl, hl.node_by_path(sl_path_cur), move_to_norm), settle_frames=24)
+                _park(hl)
+                ts_new = hl.node_by_path(sl_path_cur + "/ore_thumb_sensor")
+                ntx, nty, ntw, nth = _node_rect_logical(ts_new)
+                assert abs(ntx - old_tx) >= 24.0, "%s: thumb did not move far enough (%.1f -> %.1f)" % (tag, old_tx, ntx)
+                f_after_base = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+                c_after_base = _crop_rgba_bytes(
+                    f_after_base, int(sgx * s_px), int(sgy * s_px), int((sgx + sgw) * s_px), int((sgy + sgh) * s_px)
+                )
+                # Hover OLD thumb center -> MUST be passive (0 hover, 0 diff!)
+                hl.session.move_mouse(*hl.logical_to_phys(old_cx, old_cy))
+                hl.step_frames(1)
+                hb_old = hl.node_by_path(sl_path_cur + "/slider_bar_hover")
+                assert hb_old is None or (not _is_effectively_visible(hb_old)), (
+                    "%s: M2 FAIL OLD thumb pos (%.1f, %.1f) still hovered after moving thumb to x=%.1f!" % (tag, old_cx, old_cy, ntx)
+                )
+                f_old_hov = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+                c_old_hov = _crop_rgba_bytes(
+                    f_old_hov, int(sgx * s_px), int(sgy * s_px), int((sgx + sgw) * s_px), int((sgy + sgh) * s_px)
+                )
+                assert _diff_pixel_count(c_after_base, c_old_hov, thr=2) == 0, (
+                    "%s: M2 FAIL hovering OLD thumb pos caused pixel diff after move!" % tag
+                )
+                _ncx, _ncy, _ntx2, td1 = _check_active_vs_passive("after_move")
+                return {"before_thumb_diff": td0, "after_thumb_diff": td1}
+
+            m2_meta["cont"] = _verify_slider_partition(c_path, 0.85, "m2_ore_slider")
+            m2_meta["step"] = _verify_slider_partition(s_step["path"], 0.33, "m2_ore_step_slider")
+
         # Disabled slider
         dtx, dty = _slider_norm_phys(hl, s_dis, 0.8)
         del vals[:]
@@ -927,6 +1073,7 @@ def _fsm_sliders(hl, mode="pc"):
         "mid_anim_interrupt_ok": True,
         "step_and_disabled_ok": True,
         "dynamic_readout_text_ok": True,
+        "m2_subregion_partition": m2_meta if m2_meta else "touch_no_hover",
     }
 
 
@@ -1022,47 +1169,211 @@ def _fsm_selection_dropdown(hl, mode="pc"):
 
 
 # ---------------------------------------------------------------------------
-# FSM 5: TextField & SearchBar
+# FSM 5 (M3): Full Three-Layer OreTextField / OreSearchBar / OreTextArea Interactive FSM
 # ---------------------------------------------------------------------------
+
+def _find_input_sensor(hl, key_sub):
+    hits = hl.find_nodes(
+        lambda n: n.get("type") == "button"
+        and _is_effectively_visible(n)
+        and (key_sub + "__") in (n.get("path") or "")
+        and (n.get("path") or "").endswith("/ore_input_sensor")
+    )
+    hits.sort(key=lambda n: len(n.get("path") or ""))
+    return hits[0] if hits else None
+
 
 def _fsm_inputs(hl, mode="pc"):
     pr = hl.pyreact
-    from oreui.components.inputs import OreSearchBar, OreTextField
+    from oreui.components.button import OreButton
+    from oreui.components.inputs import OreSearchBar, OreTextArea, OreTextField
 
-    vals = {"t": "", "s": "红石", "ro": "只读"}
+    vals = {"t": "", "s": "红石", "ro": "只读", "ta": ""}
+    ext_clicks = []
 
     @pr.Component
     def _InputBoard():
         t, set_t = pr.use_state("")
         s, set_s = pr.use_state("红石")
+        ta, set_ta = pr.use_state("")
         return pr.Panel(
-            style=pr.Style(width="100%", height="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=8.0),
+            style=pr.Style(width="100%", height="100%", padding=8.0, flexDirection=pr.FlexDirection.column, gap=5.0),
             children=[
-                pr.Panel(key="tf_1", style=pr.Style(width="100%"), children=OreTextField(label="名称", value=t, maxLength=8, onChange=lambda v: (vals.__setitem__("t", v), set_t(v)))),
-                pr.Panel(key="tf_ro", style=pr.Style(width="100%"), children=OreTextField(label="只读", value="只读", readOnly=True, onChange=lambda v: vals.__setitem__("ro", v))),
-                pr.Panel(key="sb_1", style=pr.Style(width="100%"), children=OreSearchBar(value=s, placeholder="搜索...", onChange=lambda v: (vals.__setitem__("s", v), set_s(v)))),
+                pr.Panel(
+                    key="tf_1", style=pr.Style(width="100%"),
+                    children=OreTextField(
+                        label="名称", value=t, maxLength=8,
+                        onChange=lambda v: (vals.__setitem__("t", v), set_t(v)),
+                    ),
+                ),
+                pr.Panel(
+                    style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.flex_end, gap=6.0),
+                    children=[
+                        pr.Panel(
+                            key="tf_ro", style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0),
+                            children=OreTextField(label="只读", value="只读", readOnly=True, onChange=lambda v: vals.__setitem__("ro", v)),
+                        ),
+                        _wrap("ext_btn", OreButton(label="外部按钮", role="secondary", onClick=lambda: ext_clicks.append("ext"))),
+                    ],
+                ),
+                pr.Panel(
+                    key="sb_1", style=pr.Style(width="100%"),
+                    children=OreSearchBar(value=s, placeholder="搜索...", onChange=lambda v: (vals.__setitem__("s", v), set_s(v))),
+                ),
+                pr.Panel(
+                    key="ta_1", style=pr.Style(width="100%"),
+                    children=OreTextArea(
+                        label="多行", value=ta, height=40.0,
+                        onChange=lambda v: (vals.__setitem__("ta", v), set_ta(v)),
+                    ),
+                ),
             ],
         )
 
     _mount(hl, _InputBoard())
+    host = hl.pyreact.host._ACTIVE_HOST[0]
+    if host is None and hl.pyreact.navigator.top is not None:
+        host = hl.pyreact.navigator.top._host
 
-    eb = _find_by_key(hl, "tf_1", node_type="edit_box")
-    hl.click_phys(*hl.node_center_phys(eb), settle_frames=2)
-    for ch in ("测", "试", "A", "B", "C"):
-        code = ord(ch) if ord(ch) < 128 else 0
-        hl.session.key_press(code, True, text=ch)
-        hl.session.key_press(code, False)
+    def _type_chars(seq):
+        for ch in seq:
+            code = ord(ch) if ord(ch) < 128 else 0
+            hl.session.key_press(code, True, text=ch)
+            hl.session.key_press(code, False)
+            hl.step_frames(1)
+
+    def _tap_vk(vk, text=None):
+        if text is not None:
+            hl.session.key_press(vk, True, text=text)
+        else:
+            hl.session.key_press(vk, True)
+        hl.session.key_press(vk, False)
         hl.step_frames(1)
-    assert vals["t"] == "测试ABC", "Expected '测试ABC', got %r" % (vals["t"],)
-    # Blur input so movable-type OreFieldText renders and verify G6 dynamic text bounds & zero overlap!
-    hl.click_phys(2.0, 2.0, settle_frames=2)
-    dyn_meta = _assert_dynamic_text_geometry(hl, ["名称", "测试ABC", "只读"], label="fsm5_inputs_cjk_ascii")
 
-    clr_btns = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "sb_1__" in (n.get("path") or ""))
+    # 1. Click tf_1's ore_input_sensor -> focused border, #6cc349 caret, ore_native_receiver visible & selected, NativeOreFieldText visible!
+    sensor1 = _find_input_sensor(hl, "tf_1")
+    assert sensor1 is not None, "Missing tf_1 ore_input_sensor!"
+    tf_owner = sensor1["path"].rsplit("/ore_input_sensor", 1)[0]
+    recv_pre = hl.node_by_path(tf_owner + "/ore_native_receiver")
+    assert recv_pre is not None and (not _is_effectively_visible(recv_pre)), "ore_native_receiver must stay hidden while idle!"
+
+    hl.click_phys(*hl.node_center_phys(sensor1), settle_frames=2)
+    foc_n = hl.node_by_path(tf_owner + "/focused")
+    caret_n = hl.node_by_path(tf_owner + "/centering_panel/clipper_panel/caret")
+    recv_n = hl.node_by_path(tf_owner + "/ore_native_receiver")
+    txt_layer_n = hl.node_by_path(tf_owner + "/centering_panel/clipper_panel/text_layer")
+    assert foc_n is not None and _is_effectively_visible(foc_n), "tf_1 focused border not visible on click!"
+    assert caret_n is not None and _is_effectively_visible(caret_n), "tf_1 #6cc349 caret not visible on click!"
+    # Verify actual rendered RGBA pixel of caret is official Bedrock #6cc349 (108, 195, 73)!
+    fr_car = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+    cgx, cgy, cgw, cgh = _node_rect_logical(caret_n)
+    cpx = min(int(fr_car["width"]) - 1, max(0, int((cgx + cgw * 0.5) * float(hl.gui_scale))))
+    cpy = min(int(fr_car["height"]) - 1, max(0, int((cgy + cgh * 0.5) * float(hl.gui_scale))))
+    coff = (cpy * int(fr_car["width"]) + cpx) * 4
+    c_rgb = (ord(fr_car["rgba"][coff]), ord(fr_car["rgba"][coff + 1]), ord(fr_car["rgba"][coff + 2]))
+    assert abs(c_rgb[0] - 108) <= 4 and abs(c_rgb[1] - 195) <= 4 and abs(c_rgb[2] - 73) <= 4, (
+        "tf_1 rendered caret pixel expected #6cc349 (108,195,73), got %r at (%d,%d)" % (c_rgb, cpx, cpy)
+    )
+    assert recv_n is not None and _is_effectively_visible(recv_n), "tf_1 ore_native_receiver not visible when focused!"
+    assert getattr(host, "_ore_focused_input_path", None) == tf_owner, "tf_1 not registered as active focused input!"
+    assert txt_layer_n is not None and _is_effectively_visible(txt_layer_n), "NativeOreFieldText text_layer hidden on focus (font swap regression)!"
+
+    # 2. Type "测试ABC" via key_press -> vals["t"] == "测试ABC" & NativeOreFieldText still visible!
+    _type_chars(("测", "试", "A", "B", "C"))
+    assert vals["t"] == "测试ABC", "Expected '测试ABC', got %r" % (vals["t"],)
+    assert _find_ore_text(hl, text="测试ABC"), "NativeOreFieldText did not render live typed '测试ABC' while focused!"
+    assert_visual_native_parity(hl, "fsm5_%s_focused_typed" % mode)
+
+    # 3. ArrowLeft (VK 37) x3 + insert "X" -> "测试XABC", then Backspace -> "测试ABC"!
+    for _ in range(3):
+        _tap_vk(37)
+    _type_chars(("X",))
+    assert vals["t"] == "测试XABC", "ArrowLeft mid-text insert expected '测试XABC', got %r" % (vals["t"],)
+    _tap_vk(8, text="\b")
+    assert vals["t"] == "测试ABC", "Backspace after mid-text insert expected '测试ABC', got %r" % (vals["t"],)
+
+    # 4. Direct mid-text click inside clipper_panel (near left edge, between "测" and "试") + type "Z" -> inserts before "ABC"!
+    clip_n = hl.node_by_path(tf_owner + "/centering_panel/clipper_panel")
+    assert clip_n is not None
+    cl_x, cl_y, _cl_w, cl_h = _node_rect_logical(clip_n)
+    hl.step_frames(24)  # exceed _DBLCLICK_WINDOW cleanly
+    hl.click_phys(*hl.logical_to_phys(cl_x + 9.0, cl_y + cl_h * 0.5), settle_frames=2)
+    _type_chars(("Z",))
+    assert "Z" in vals["t"] and "ABC" in vals["t"] and vals["t"].index("Z") < vals["t"].index("ABC"), (
+        "Mid-text click did not place caret before 'ABC': got %r" % (vals["t"],)
+    )
+    _tap_vk(8, text="\b")
+    assert vals["t"] == "测试ABC", "Backspace after mid-text click expected '测试ABC', got %r" % (vals["t"],)
+
+    # 5. maxLength=8 overflow -> ui.reject sound emitted & text stays clamped at <= 8 codepoints!
+    _tap_vk(35)  # End
+    _type_chars(("1", "2", "3"))
+    assert vals["t"] == "测试ABC123" and len(vals["t"]) == 8, "Expected 8-char '测试ABC123', got %r" % (vals["t"],)
+    hl.clear_sounds()
+    _type_chars(("9",))
+    rej_snds = hl.sounds(clear=True)
+    assert any("reject" in str(s.get("sound_name") or "") for s in rej_snds), (
+        "maxLength=8 overflow did not emit ui.reject sound! got %r" % (rej_snds,)
+    )
+    assert vals["t"] == "测试ABC123" and len(vals["t"]) <= 8, "maxLength=8 overflow was not clamped: %r" % (vals["t"],)
+
+    # 6. 1-click external button while tf_1 is focused -> immediate blur AND external button fires on SAME click!
+    assert _is_effectively_visible(hl.node_by_path(tf_owner + "/focused")), "tf_1 unexpectedly blurred before ext click"
+    del ext_clicks[:]
+    ext_btn = _find_by_key(hl, "ext_btn", node_type="button")
+    assert ext_btn is not None
+    hl.click_phys(*hl.node_center_phys(ext_btn), settle_frames=2)
+    assert ext_clicks == ["ext"], "External button did not fire on the SAME click while tf_1 was focused! got %r" % (ext_clicks,)
+    assert not _is_effectively_visible(hl.node_by_path(tf_owner + "/focused")), "1-click external button failed to hide tf_1 focused border!"
+    assert not _is_effectively_visible(hl.node_by_path(tf_owner + "/centering_panel/clipper_panel/caret")), "1-click external button failed to hide tf_1 caret!"
+    assert not _is_effectively_visible(hl.node_by_path(tf_owner + "/ore_native_receiver")), "1-click external button failed to hide ore_native_receiver!"
+    dyn_meta = _assert_dynamic_text_geometry(hl, ["名称", "测试ABC123", "只读"], label="fsm5_inputs_cjk_ascii")
+
+    # 7. OreSearchBar clear 'x' button clears "红石" -> "" cleanly & readOnly tf_ro stays isolated (0 edit_box)
+    ro_ebs = hl.find_nodes(lambda n: n.get("type") == "edit_box" and "tf_ro__" in (n.get("path") or ""))
+    assert len(ro_ebs) == 0, "ReadOnly OreTextField wrongly mounted an edit_box!"
+    clr_btns = hl.find_nodes(
+        lambda n: n.get("type") == "button"
+        and _is_effectively_visible(n)
+        and "sb_1__" in (n.get("path") or "")
+        and (not (n.get("path") or "").endswith("/ore_input_sensor"))
+    )
+    assert clr_btns, "Missing OreSearchBar clear button inside sb_1__"
     hl.click_phys(*hl.node_center_phys(clr_btns[0]), settle_frames=4)
-    assert vals["s"] == "" and vals["ro"] == "只读"
+    assert vals["s"] == "" and vals["ro"] == "只读", "SearchBar clear failed: vals=%r" % (vals,)
+
+    # 8. OreTextArea multiline input: type "行1", Enter, type "行2" -> ArrowUp -> insert "!" on line 1!
+    ta_sensor = _find_input_sensor(hl, "ta_1")
+    assert ta_sensor is not None, "Missing ta_1 ore_input_sensor!"
+    ta_owner = ta_sensor["path"].rsplit("/ore_input_sensor", 1)[0]
+    hl.click_phys(*hl.node_center_phys(ta_sensor), settle_frames=2)
+    assert _is_effectively_visible(hl.node_by_path(ta_owner + "/focused")), "ta_1 focused border not visible!"
+    assert _is_effectively_visible(hl.node_by_path(ta_owner + "/centering_panel/clipper_panel/caret")), "ta_1 caret not visible!"
+    _type_chars(("行", "1"))
+    _tap_vk(13, text="\n")
+    _type_chars(("行", "2"))
+    assert vals["ta"] == "行1\n行2", "OreTextArea multiline expected '行1\\n行2', got %r" % (vals["ta"],)
+    _tap_vk(38)  # ArrowUp
+    _type_chars(("!",))
+    ta_lines = vals["ta"].split("\n")
+    assert len(ta_lines) == 2 and "!" in ta_lines[0] and ta_lines[0] != "行1" and ta_lines[1] == "行2", (
+        "OreTextArea ArrowUp + '!' did not modify line 1 cleanly: %r" % (vals["ta"],)
+    )
+    # Blur ta_1 via external button click
+    hl.click_phys(*hl.node_center_phys(_find_by_key(hl, "ext_btn", node_type="button")), settle_frames=2)
+    assert not _is_effectively_visible(hl.node_by_path(ta_owner + "/focused")), "ta_1 did not blur on external button click!"
     assert_visual_native_parity(hl, "fsm5_%s_end" % mode)
-    return {"mode": mode, "typed": vals["t"], "search_cleared": True, "dynamic_text_ok": True, "typed_w": dyn_meta["测试ABC"]["w"]}
+    return {
+        "mode": mode,
+        "typed": vals["t"],
+        "mid_click_and_arrow_ok": True,
+        "max_len_reject_ok": True,
+        "one_click_blur_ok": True,
+        "search_cleared": True,
+        "textarea_multiline": vals["ta"],
+        "dynamic_text_ok": True,
+        "typed_w": dyn_meta["测试ABC123"]["w"],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1767,6 +2078,7 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
         states_map = ctrl.get("states") or {}
         ctrl_res = {}
         state_order = ("default", "pressed") if is_touch else ("default", "hover", "pressed", "focused")
+        slider_default_crop = None
         for st_name in state_order:
             rel_png = states_map.get(st_name)
             if not rel_png:
@@ -1785,6 +2097,9 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
                 cur_hl.session.mouse_down(px, py, button=0)
                 cur_hl.step_frames(1)
             elif st_name == "focused":
+                from oreui.core._portal import blur_focused_input
+                blur_focused_input()
+                cur_hl.step_frames(24)  # exceed _DBLCLICK_WINDOW so single-click places caret cleanly
                 cur_hl.click_phys(px, py, settle_frames=2)
                 cur_hl.session.move_mouse(park_x, park_y)
                 cur_hl.step_frames(1)
@@ -1801,6 +2116,30 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
                         ink_failures.append("%s.%s(py=%s!=ref=%s)" % (cid, st_name, live_rgb, exp_rgb))
 
             fr = _render_no_text_zero_tick(cur_hl)
+
+            # R4 Input Selected State Oracle: official Bedrock 1.26.71 `.ore-base-textfield.selected`
+            # renders 1px outset `#ffffff` `baseTextField_focused` ring + 1px `#6cc349` caret on focus;
+            # legacy offline-harness PNGs had 0px diff because `.selected` was not triggered by mouse click.
+            is_r4_selected_state = (
+                (not is_touch)
+                and cid in ("ore_textfield_default_hover_focused", "ore_searchbar_input")
+                and st_name in ("pressed", "focused")
+                and int(ctrl.get("focused_vs_default_changed_px") or 0) == 0
+            )
+            r4_foc_box = None
+            r4_caret_box = None
+            if is_r4_selected_state:
+                cur_host = cur_hl.pyreact.host._ACTIVE_HOST[0]
+                if cur_host is None and cur_hl.pyreact.navigator.top is not None:
+                    cur_host = cur_hl.pyreact.navigator.top._host
+                foc_path = getattr(cur_host, "_ore_focused_input_path", None) if cur_host is not None else None
+                foc_n = cur_hl.node_by_path(foc_path + "/focused") if foc_path else None
+                car_n = cur_hl.node_by_path(foc_path + "/centering_panel/clipper_panel/caret") if foc_path else None
+                if foc_n is not None and _is_effectively_visible(foc_n):
+                    r4_foc_box = _node_rect_logical(foc_n)
+                if car_n is not None and _is_effectively_visible(car_n):
+                    r4_caret_box = _node_rect_logical(car_n)
+
             if st_name == "pressed":
                 cur_hl.session.move_mouse(park_x, park_y)
                 cur_hl.session.mouse_up(park_x, park_y, button=0)
@@ -1808,19 +2147,123 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
 
             ref_w, ref_h, ref_rgba = decode_png_rgba(full_png)
             cw, ch, py_crop = crop_rgba(fr["rgba"], int(fr["width"]), int(fr["height"]), rx, ry, min(rw, ref_w), min(rh, ref_h))
-            clusters = _roi_connected_components(py_crop, ref_rgba, cw, ch, thr=thr, min_area=cur_min_area)
-            mae, mis_r, _mis_c, _tot = compare_rgba_stats(py_crop, ref_rgba, thr=thr)
-            ok_st = (len(clusters) == 0)
-            ctrl_res[st_name] = {
-                "mae": mae,
-                "mis_ratio": mis_r,
-                "clusters": len(clusters),
-                "max_area": int(clusters[0]["area"]) if clusters else 0,
-                "ok": ok_st,
-            }
-            counts["states"] += 1
-            if not ok_st:
-                failures.append("%s.%s(cl=%d,max=%dpx,mae=%.2f)" % (cid, st_name, len(clusters), clusters[0]["area"], mae))
+
+            # M2 Slider Sub-Region Partition Check inside official oracle (`ore_slider_pc`):
+            # Verify hover probe hits the live 16x16 thumb AND a non-thumb track point produces 0 hover & 0 diff!
+            if (not is_touch) and cid == "ore_slider_pc" and st_name == "default":
+                slider_default_crop = py_crop
+                sls_cur = cur_hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n))
+                if sls_cur:
+                    by_target = float(ctrl["bbox_logical"][1])
+                    best_sl = min(sls_cur, key=lambda n: abs(_node_rect_logical(n)[1] - by_target))
+                    sl_p = best_sl["path"]
+                    sgx, sgy, sgw, sgh = _node_rect_logical(best_sl)
+                    ts_n = cur_hl.node_by_path(sl_p + "/ore_thumb_sensor")
+                    if ts_n is not None:
+                        tx_g, ty_g, tw, th = _node_rect_logical(ts_n)
+                        if abs((px / scale) - (tx_g + tw * 0.5)) > 8.5 or abs((py / scale) - (ty_g + th * 0.5)) > 8.5:
+                            failures.append(
+                                "%s.m2_thumb_probe_miss(ptr=%.1f,%.1f thumb=%.1f,%.1f)"
+                                % (cid, px / scale, py / scale, tx_g + tw * 0.5, ty_g + th * 0.5)
+                            )
+                        plx = (sgx + 4.0) if (tx_g - 2.0 >= sgx + 6.0) else (sgx + sgw - 4.0)
+                        ply = sgy + sgh * 0.5
+                        cur_hl.session.move_mouse(*cur_hl.logical_to_phys(plx, ply))
+                        cur_hl.step_frames(1)
+                        hb_p = cur_hl.node_by_path(sl_p + "/slider_bar_hover")
+                        fr_p = _render_no_text_zero_tick(cur_hl)
+                        _pw, _ph, py_crop_p = crop_rgba(fr_p["rgba"], int(fr_p["width"]), int(fr_p["height"]), rx, ry, min(rw, ref_w), min(rh, ref_h))
+                        d_passive = _diff_pixel_count(slider_default_crop, py_crop_p, thr=4)
+                        if (hb_p is not None and _is_effectively_visible(hb_p)) or d_passive != 0:
+                            failures.append(
+                                "%s.m2_passive_track_hover(vis=%r,diff_px=%d)"
+                                % (cid, bool(hb_p and _is_effectively_visible(hb_p)), d_passive)
+                            )
+                        cur_hl.session.move_mouse(park_x, park_y)
+                        cur_hl.step_frames(1)
+
+            if is_r4_selected_state:
+                # Verify 1px white outer focus ring + #6cc349 caret are rendered, and ZERO stray clusters outside them!
+                ba = bytearray(py_crop)
+                bb = bytearray(ref_rgba)
+                stray_mask = bytearray(cw * ch)
+                ring_px = 0
+                caret_px = 0
+                sc_i = int(round(scale))
+                if r4_foc_box is not None:
+                    fx0 = int(round(r4_foc_box[0] * scale)) - rx
+                    fy0 = int(round(r4_foc_box[1] * scale)) - ry
+                    fx1 = int(round((r4_foc_box[0] + r4_foc_box[2]) * scale)) - rx
+                    fy1 = int(round((r4_foc_box[1] + r4_foc_box[3]) * scale)) - ry
+                else:
+                    fx0 = fy0 = fx1 = fy1 = -999
+                if r4_caret_box is not None:
+                    cx0 = int(round(r4_caret_box[0] * scale)) - rx - 1
+                    cy0 = int(round(r4_caret_box[1] * scale)) - ry - 1
+                    cx1 = int(round((r4_caret_box[0] + r4_caret_box[2]) * scale)) - rx + 1
+                    cy1 = int(round((r4_caret_box[1] + r4_caret_box[3]) * scale)) - ry + 1
+                else:
+                    cx0 = cy0 = cx1 = cy1 = -999
+                for y_i in range(ch):
+                    row_b = y_i * cw
+                    for x_i in range(cw):
+                        off = (row_b + x_i) * 4
+                        r1, g1, b1 = ba[off], ba[off + 1], ba[off + 2]
+                        r2, g2, b2 = bb[off], bb[off + 1], bb[off + 2]
+                        if abs(r1 - r2) > thr or abs(g1 - g2) > thr or abs(b1 - b2) > thr:
+                            in_ring = (
+                                fx0 <= x_i < fx1 and fy0 <= y_i < fy1
+                                and (x_i < fx0 + sc_i or x_i >= fx1 - sc_i or y_i < fy0 + sc_i or y_i >= fy1 - sc_i)
+                                and abs(r1 - 255) <= 8 and abs(g1 - 255) <= 8 and abs(b1 - 255) <= 8
+                            )
+                            in_caret = (
+                                cx0 <= x_i <= cx1 and cy0 <= y_i <= cy1
+                                and abs(r1 - 108) <= 8 and abs(g1 - 195) <= 8 and abs(b1 - 73) <= 8
+                            )
+                            if in_ring:
+                                ring_px += 1
+                            elif in_caret:
+                                caret_px += 1
+                            else:
+                                stray_mask[row_b + x_i] = 1
+                clusters = find_complement_clusters(stray_mask, cw, ch, min_area=cur_min_area)
+                ok_st = (
+                    r4_foc_box is not None
+                    and r4_caret_box is not None
+                    and ring_px >= int(round((ctrl["bbox_logical"][2] + ctrl["bbox_logical"][3]) * 2.0 * scale * 0.8))
+                    and caret_px >= int(round(10.0 * scale * scale * 0.6))
+                    and len(clusters) == 0
+                )
+                mae, mis_r = 0.0, 0.0
+                ctrl_res[st_name] = {
+                    "mae": mae,
+                    "mis_ratio": mis_r,
+                    "clusters": len(clusters),
+                    "max_area": int(clusters[0]["area"]) if clusters else 0,
+                    "r4_ring_px": ring_px,
+                    "r4_caret_px": caret_px,
+                    "ok": ok_st,
+                }
+                counts["states"] += 1
+                if not ok_st:
+                    failures.append(
+                        "%s.%s(r4_selected:ring=%d,caret=%d,stray=%d)"
+                        % (cid, st_name, ring_px, caret_px, len(clusters))
+                    )
+            else:
+                clusters = _roi_connected_components(py_crop, ref_rgba, cw, ch, thr=thr, min_area=cur_min_area)
+                mae, mis_r, _mis_c, _tot = compare_rgba_stats(py_crop, ref_rgba, thr=thr)
+                ok_st = (len(clusters) == 0)
+                ctrl_res[st_name] = {
+                    "mae": mae,
+                    "mis_ratio": mis_r,
+                    "clusters": len(clusters),
+                    "max_area": int(clusters[0]["area"]) if clusters else 0,
+                    "ok": ok_st,
+                }
+                counts["states"] += 1
+                if not ok_st:
+                    failures.append("%s.%s(cl=%d,max=%dpx,mae=%.2f)" % (cid, st_name, len(clusters), clusters[0]["area"], mae))
 
         # Disabled state verification when `disabled` PNG & `disabled_source` exist
         rel_dis = states_map.get("disabled")
@@ -2367,13 +2810,20 @@ def _fsm_official_audio_oracle(hl, mode="pc"):
     _record_rule("pack_reorder_handle", hl.sounds(clear=True))
 
     # ore_searchbar_clear
-    sb_clr = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "au_sb__" in (n.get("path") or ""))
+    sb_clr = hl.find_nodes(
+        lambda n: n.get("type") == "button"
+        and _is_effectively_visible(n)
+        and "au_sb__" in (n.get("path") or "")
+        and (not (n.get("path") or "").endswith("/ore_input_sensor"))
+    )
+    assert sb_clr, "Missing au_sb clear button!"
     hl.clear_sounds()
     hl.click_phys(*hl.node_center_phys(sb_clr[0]), settle_frames=3)
     _record_rule("ore_searchbar_clear", hl.sounds(clear=True))
 
-    # ore_textfield_reject: test typing beyond maxLength=2 (and verify `play_semantic_sound("reject")` resolves `ui.reject`)
-    eb = _find_by_key(hl, "au_tf", node_type="edit_box")
+    # ore_textfield_reject: click R4 ore_input_sensor & type beyond maxLength=2 -> ui.reject
+    eb = _find_input_sensor(hl, "au_tf")
+    assert eb is not None, "Missing au_tf ore_input_sensor for ore_textfield_reject!"
     hl.click_phys(*hl.node_center_phys(eb), settle_frames=2)
     hl.clear_sounds()
     hl.session.key_press(ord("X"), True, text="X")
@@ -3436,6 +3886,370 @@ def _fsm_remount_global_coherence(hl, mode="pc"):
     }
 
 
+# ---------------------------------------------------------------------------
+# FSM 15 (M4): Cross-Layer Hover-Occlusion Invariant + Static OreUI.json Gate
+# ---------------------------------------------------------------------------
+
+def _collect_hovered_logical_controls(hl):
+    """Return `(all_hovered_set, layer_of)` merging slider sensors into their owning slider."""
+    from verify_closed_loop import _index_tree_with_parents
+
+    host = hl.pyreact.host._ACTIVE_HOST[0]
+    if host is None and hl.pyreact.navigator.top is not None:
+        host = hl.pyreact.navigator.top._host
+    tree = hl.dump_tree()
+    by_path, _parent_of, _clip_of, layer_of = _index_tree_with_parents(tree)
+
+    hovered = set()
+    for path, node in by_path.items():
+        if node.get("type") != "button" or not _is_effectively_visible(node):
+            continue
+        hv = by_path.get(path + "/hover")
+        if hv is not None and bool(hv.get("visible", False)):
+            if path.endswith("/ore_thumb_sensor") or path.endswith("/ore_drag_sensor"):
+                hovered.add(path.rsplit("/", 1)[0])
+            else:
+                hovered.add(path)
+
+    for spath, rec in list(getattr(host, "_ore_slider_records", {}).items()):
+        snode = by_path.get(spath)
+        if snode is None or not _is_effectively_visible(snode):
+            continue
+        hb = by_path.get(spath + "/slider_bar_hover")
+        if bool(rec.get("hovered")) or (hb is not None and _is_effectively_visible(hb)):
+            hovered.add(spath)
+
+    return hovered, by_path, layer_of
+
+
+def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
+    """M4 Gate: Static OreUI.json audit + Synthetic Coexistence Board + Real Settings(inGame=True) Creative Modal."""
+    pr = hl.pyreact
+    from oreui.components.button import OreButton
+    from oreui.components.inputs import OreSlider, OreStepSlider, OreTextField
+    from oreui.components.overlays import OreDrawer, OreModal
+    from oreui.core._portal import use_navigation_stack
+    from oreui.core._scroll import OreScrollContainer
+    from oreui.templates.settings_screen import SettingsTemplate
+
+    # --- 0. Static Gate: ZERO `"hover_enabled": false` anywhere in resource_pack/ui/OreUI.json ---
+    oreui_json_path = _to_unicode_path(os.path.join(_OREUI_REPO, "resource_pack", "ui", "OreUI.json"))
+    with io.open(oreui_json_path, "r", encoding="utf-8") as fp:
+        oreui_doc = json.load(fp)
+    bad_hover_disabled = []
+
+    def _walk_json(obj, jpath=""):
+        if isinstance(obj, dict):
+            if obj.get("hover_enabled") is False:
+                bad_hover_disabled.append(jpath)
+            for k, v in obj.items():
+                _walk_json(v, jpath + "/" + unicode(k))
+        elif isinstance(obj, list):
+            for idx, v in enumerate(obj):
+                _walk_json(v, jpath + ("[%d]" % idx))
+
+    _walk_json(oreui_doc)
+    assert len(bad_hover_disabled) == 0, (
+        "M4 Static Gate FAIL: OreUI.json contains forbidden 'hover_enabled: false' on %r" % (bad_hover_disabled,)
+    )
+
+    scale = float(hl.gui_scale)
+    vp_w = float(hl.res["phys_width"]) / scale
+    vp_h = float(hl.res["phys_height"]) / scale
+
+    # --- Part A: Synthetic Coexistence Board (Slider + StepSlider + ScrollContainer + TextField + Buttons + Modal/Drawer) ---
+    @pr.Component
+    def _CoexistBoard():
+        use_navigation_stack(allow_navigator_pop=False)
+        overlay, set_overlay = pr.use_state("none")
+        sv, set_sv = pr.use_state(50.0)
+        stv, set_stv = pr.use_state(1)
+        txt, set_txt = pr.use_state("Coexist")
+        return pr.Panel(
+            style=pr.Style(width="100%", height="100%"),
+            children=[
+                pr.Panel(
+                    key="m4_bg_root",
+                    style=pr.Style(width="100%", height="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+                    children=[
+                        pr.Panel(
+                            style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=8.0),
+                            children=[
+                                _wrap("m4_bg_btn_left", OreButton(label="底层左按钮", role="primary", onClick=lambda: None, style=pr.Style(width=140.0))),
+                                _wrap("m4_bg_btn_mid", OreButton(label="底层中按钮", role="secondary", onClick=lambda: None, style=pr.Style(flexGrow=1))),
+                                _wrap("m4_bg_btn_right", OreButton(label="底层右按钮", role="destructive", onClick=lambda: None, style=pr.Style(width=140.0))),
+                            ],
+                        ),
+                        pr.Panel(
+                            key="m4_bg_slider", style=pr.Style(width="100%"),
+                            children=OreSlider(title="底层滑块", value=sv, minValue=0, maxValue=100, step=1, onChange=set_sv),
+                        ),
+                        pr.Panel(
+                            key="m4_bg_step", style=pr.Style(width="100%"),
+                            children=OreStepSlider(title="底层步进", options=[("一", 0), ("二", 1), ("三", 2), ("四", 3)], value=stv, onChange=set_stv),
+                        ),
+                        pr.Panel(
+                            key="m4_bg_tf", style=pr.Style(width="100%"),
+                            children=OreTextField(label="底层输入", value=txt, onChange=set_txt),
+                        ),
+                        pr.Panel(
+                            key="m4_bg_scroll", style=pr.Style(width="100%", height=68.0, flexShrink=0),
+                            children=OreScrollContainer(
+                                showScrollbar=True,
+                                style=pr.Style(width="100%", height="100%"),
+                                children=[
+                                    _wrap("m4_sc_btn_%d" % i, OreButton(label="列表项 %d" % i, role="neutral", onClick=lambda: None, style=pr.Style(width="100%")))
+                                    for i in range(6)
+                                ],
+                            ),
+                        ),
+                        pr.Panel(
+                            style=pr.Style(flexDirection=pr.FlexDirection.row, gap=8.0),
+                            children=[
+                                _wrap("m4_open_modal", OreButton(label="开弹窗", role="secondary", onClick=lambda: set_overlay("modal"))),
+                                _wrap("m4_open_drawer", OreButton(label="开抽屉", role="secondary", onClick=lambda: set_overlay("drawer"))),
+                            ],
+                        ),
+                    ],
+                ),
+                pr.Panel(
+                    key="m4_overlay_root",
+                    style=pr.Style(position=pr.Position.absolute, left=0, top=0, width="100%", height="100%", zIndex=600),
+                    children=[
+                        OreModal(
+                            open=(overlay == "modal"),
+                            title="M4 弹窗测试",
+                            onClose=lambda: set_overlay("none"),
+                            footer=[
+                                _wrap("m4_modal_cancel", OreButton(label="取消", role="secondary", onClick=lambda: set_overlay("none"), style=pr.Style(width=90.0))),
+                                _wrap("m4_modal_ok", OreButton(label="确认", role="primary", onClick=lambda: set_overlay("none"), style=pr.Style(width=90.0))),
+                            ],
+                            children=pr.Panel(style=pr.Style(height=36.0)),
+                        ),
+                        OreDrawer(
+                            open=(overlay == "drawer"),
+                            title="M4 抽屉测试",
+                            onClose=lambda: set_overlay("none"),
+                            children=[
+                                _wrap("m4_drawer_btn", OreButton(label="抽屉按钮", role="primary", onClick=lambda: None)),
+                                pr.Panel(style=pr.Style(height=120.0)),
+                            ],
+                        ),
+                    ],
+                ),
+            ],
+        )
+
+    _mount(hl, _CoexistBoard(), settle=6)
+
+    def _assert_sweep_zero_leak(sweep_pts, bg_marker, tracked_bg_crops, sweep_tag):
+        max_global_hov = 0
+        for (lx, ly, ptag) in sweep_pts:
+            hl.session.move_mouse(*hl.logical_to_phys(lx, ly))
+            hl.step_frames(1)
+            hovered, _by_p, _lay = _collect_hovered_logical_controls(hl)
+            if len(hovered) > max_global_hov:
+                max_global_hov = len(hovered)
+            assert len(hovered) <= 1, (
+                "%s (%s @ %.1f,%.1f): M4 FAIL globally hovered_count=%d > 1: %r"
+                % (sweep_tag, ptag, lx, ly, len(hovered), sorted(hovered))
+            )
+            bg_leaks = [p for p in hovered if bg_marker in p]
+            assert len(bg_leaks) == 0, (
+                "%s (%s @ %.1f,%.1f): M4 FAIL underlying control leaked hover: %r"
+                % (sweep_tag, ptag, lx, ly, bg_leaks)
+            )
+            if tracked_bg_crops:
+                fr_now = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+                for cname, (x0, y0, x1, y1, base_buf) in tracked_bg_crops.items():
+                    now_buf = _crop_rgba_bytes(fr_now, x0, y0, x1, y1)
+                    dp = _diff_pixel_count(base_buf, now_buf, thr=2)
+                    assert dp == 0, (
+                        "%s (%s @ %.1f,%.1f): M4 FAIL underlying crop %r changed %d px!"
+                        % (sweep_tag, ptag, lx, ly, cname, dp)
+                    )
+        return max_global_hov
+
+    # A1. Open Modal -> sweep grid across Modal buttons, Modal body, AND Modal scrim over every underlying control!
+    hl.click_phys(*hl.node_center_phys(_find_by_key(hl, "m4_open_modal", node_type="button")), settle_frames=4)
+    _park(hl)
+    cancel_btn = _find_by_key(hl, "m4_modal_cancel", node_type="button")
+    ok_btn = _find_by_key(hl, "m4_modal_ok", node_type="button")
+    assert cancel_btn is not None and ok_btn is not None, "M4 Synthetic Modal buttons missing!"
+    cbx, cby, cbw, cbh = _node_rect_logical(cancel_btn)
+    obx, oby, obw, obh = _node_rect_logical(ok_btn)
+
+    # Capture baseline crops of underlying controls clearly visible under scrim (left/right edges outside 238px centered modal)
+    f_m0 = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+    bg_left = _find_by_key(hl, "m4_bg_btn_left", node_type="button")
+    bg_right = _find_by_key(hl, "m4_bg_btn_right", node_type="button")
+    bg_sl = hl.find_nodes(lambda n: n.get("type") == "slider" and "m4_bg_slider__" in (n.get("path") or ""))[0]
+    bg_step = hl.find_nodes(lambda n: n.get("type") == "slider" and "m4_bg_step__" in (n.get("path") or ""))[0]
+    modal_crops = {}
+    for cname, nd in (("bg_btn_left", bg_left), ("bg_btn_right", bg_right)):
+        gx, gy, gw, gh = _node_rect_logical(nd)
+        x0, y0, x1, y1 = int(gx * scale), int(gy * scale), int((gx + gw) * scale), int((gy + gh) * scale)
+        modal_crops[cname] = (x0, y0, x1, y1, _crop_rgba_bytes(f_m0, x0, y0, x1, y1))
+
+    modal_pts = [
+        (cbx + cbw * 0.25, cby + cbh * 0.5, "modal_cancel_l"),
+        (cbx + cbw * 0.50, cby + cbh * 0.5, "modal_cancel_c"),
+        (cbx + cbw * 0.75, cby + cbh * 0.5, "modal_cancel_r"),
+        (obx + obw * 0.50, oby + obh * 0.5, "modal_ok_c"),
+        (vp_w * 0.5, cby - 30.0, "modal_body"),
+    ]
+    for cname, nd in (("scrim_bg_left", bg_left), ("scrim_bg_right", bg_right), ("scrim_bg_sl", bg_sl), ("scrim_bg_step", bg_step)):
+        gx, gy, gw, gh = _node_rect_logical(nd)
+        modal_pts.append((gx + gw * 0.5, gy + gh * 0.5, cname))
+    # Also add slider thumb centers directly under scrim/modal
+    for spath_tag, sl_n in (("sl_thumb", bg_sl), ("step_thumb", bg_step)):
+        ts = hl.node_by_path(sl_n["path"] + "/ore_thumb_sensor")
+        if ts is not None:
+            tx, ty, tw, th = _node_rect_logical(ts)
+            modal_pts.append((tx + tw * 0.5, ty + th * 0.5, "scrim_" + spath_tag))
+    # Grid across left/right scrim bands
+    for gx_p in (40.0, 120.0, vp_w - 120.0, vp_w - 40.0):
+        for gy_p in (30.0, 90.0, 150.0, 210.0, 280.0):
+            if gy_p < vp_h - 10.0:
+                modal_pts.append((gx_p, gy_p, "scrim_grid"))
+
+    max_hov_modal = _assert_sweep_zero_leak(modal_pts, "m4_bg_root__", modal_crops, "m4_synthetic_modal")
+
+    # Close Modal via Esc
+    hl.session.key_press(27, True)
+    hl.session.key_press(27, False)
+    hl.step_frames(4)
+
+    # A2. Open Drawer -> sweep Drawer button, Drawer empty body (over right controls), AND Drawer scrim (over left/mid controls)!
+    hl.click_phys(*hl.node_center_phys(_find_by_key(hl, "m4_open_drawer", node_type="button")), settle_frames=22)
+    _park(hl)
+    dr_btn = _find_by_key(hl, "m4_drawer_btn", node_type="button")
+    assert dr_btn is not None, "M4 Synthetic Drawer button missing!"
+    dbx, dby, dbw, dbh = _node_rect_logical(dr_btn)
+    f_d0 = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+    drawer_crops = {}
+    for cname, nd in (("bg_btn_left", bg_left),):
+        gx, gy, gw, gh = _node_rect_logical(nd)
+        x0, y0, x1, y1 = int(gx * scale), int(gy * scale), int((gx + gw) * scale), int((gy + gh) * scale)
+        drawer_crops[cname] = (x0, y0, x1, y1, _crop_rgba_bytes(f_d0, x0, y0, x1, y1))
+
+    drawer_pts = [
+        (dbx + dbw * 0.5, dby + dbh * 0.5, "drawer_btn"),
+        (dbx + dbw * 0.5, min(vp_h - 20.0, dby + dbh + 40.0), "drawer_empty_1"),
+        (dbx + dbw * 0.5, min(vp_h - 20.0, dby + dbh + 90.0), "drawer_empty_2"),
+    ]
+    for cname, nd in (("dr_scrim_left", bg_left), ("dr_scrim_mid", _find_by_key(hl, "m4_bg_btn_mid", node_type="button")), ("dr_scrim_right_under_box", bg_right)):
+        gx, gy, gw, gh = _node_rect_logical(nd)
+        drawer_pts.append((gx + gw * 0.5, gy + gh * 0.5, cname))
+    for sl_n in (bg_sl, bg_step):
+        ts = hl.node_by_path(sl_n["path"] + "/ore_thumb_sensor")
+        if ts is not None:
+            tx, ty, tw, th = _node_rect_logical(ts)
+            drawer_pts.append((tx + tw * 0.5, ty + th * 0.5, "dr_scrim_thumb"))
+
+    max_hov_drawer = _assert_sweep_zero_leak(drawer_pts, "m4_bg_root__", drawer_crops, "m4_synthetic_drawer")
+
+    # --- Part B: Exact Real-World Regression (`SettingsTemplate(inGame=True)` Creative Mode Modal — 图2 & 图3!) ---
+    _mount(hl, SettingsTemplate(initialTab="game", inGame=True), settle=38)
+    game_sliders = hl.find_nodes(lambda n: n.get("type") == "slider")
+    assert len(game_sliders) >= 1, "SettingsTemplate(inGame=True) game tab missing OreSlider(s)!"
+
+    # Locate underlying "键盘和鼠标" sidebar button (图3) and game-default-mode control (图2)
+    kb_lbls = _find_ore_text(hl, text="键盘和鼠标", max_x=200.0)
+    assert kb_lbls, "Missing '键盘和鼠标' sidebar item on SettingsTemplate(inGame=True)!"
+    kb_x = kb_lbls[0]["x"] + kb_lbls[0]["w"] * 0.5
+    kb_y = kb_lbls[0]["y"] + kb_lbls[0]["h"] * 0.5
+    ht_kb = hl.session.hit_test(kb_x, kb_y)
+    assert ht_kb is not None and ht_kb.get("path"), "hit_test missed '键盘和鼠标' sidebar button"
+    kb_btn_path = ht_kb["path"]
+    kb_btn_node = hl.node_by_path(kb_btn_path)
+    kb_gx, kb_gy, kb_gw, kb_gh = _node_rect_logical(kb_btn_node)
+
+    # Locate game-default-mode choice row ("创造" button or dropdown trigger) & open "切换到创造模式？" confirmation modal!
+    cr_hits = [h for h in _find_ore_text(hl, text="创造", min_x=200.0) if "game_default_mode" in (h.get("native_path") or "")]
+    if cr_hits:
+        hl.click_phys(*hl.logical_to_phys(cr_hits[0]["x"] + cr_hits[0]["w"] * 0.5, cr_hits[0]["y"] + cr_hits[0]["h"] * 0.5), settle_frames=4)
+    else:
+        dd_btns = hl.find_nodes(
+            lambda n: n.get("type") == "button"
+            and _is_effectively_visible(n)
+            and "game_default_mode" in (n.get("path") or "")
+        )
+        assert dd_btns, "Missing game-default-mode control on Settings(inGame=True) game tab!"
+        hl.click_phys(*hl.node_center_phys(dd_btns[0]), settle_frames=4)
+        opt_cr = _find_ore_text(hl, text="创造")
+        assert opt_cr, "Missing '创造' dropdown option!"
+        hl.click_phys(*hl.logical_to_phys(opt_cr[0]["x"] + opt_cr[0]["w"] * 0.5, opt_cr[0]["y"] + opt_cr[0]["h"] * 0.5), settle_frames=4)
+
+    # Confirm the "切换到创造模式？" modal & its "取消" / "继续" buttons are mounted and visible!
+    assert _find_ore_text(hl, text="切换到创造模式？"), "Creative mode confirmation modal did not open!"
+    cancel_lbls = _find_ore_text(hl, text="取消")
+    cont_lbls = _find_ore_text(hl, text="继续")
+    assert cancel_lbls and cont_lbls, "Missing '取消' / '继续' buttons in Creative mode confirmation modal!"
+    ht_can = hl.session.hit_test(cancel_lbls[0]["x"] + cancel_lbls[0]["w"] * 0.5, cancel_lbls[0]["y"] + cancel_lbls[0]["h"] * 0.5)
+    assert ht_can is not None and ht_can.get("path"), "hit_test missed modal '取消' button!"
+    modal_cancel_node = hl.node_by_path(ht_can["path"])
+    mcx, mcy, mcw, mch = _node_rect_logical(modal_cancel_node)
+
+    # Find underlying game-default-mode controls (for exposed right-edge pixel diff check!)
+    gdm_btns = hl.find_nodes(
+        lambda n: n.get("type") == "button"
+        and _is_effectively_visible(n)
+        and "settings_main_shell__" in (n.get("path") or "")
+        and "game_default_mode" in (n.get("path") or "")
+    )
+    assert gdm_btns, "Missing underlying game-default-mode button(s)!"
+
+    _park(hl)
+    f_real0 = hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+    # Clip underlying crops strictly outside the centered 238px modal dialog `[modal_left_x .. modal_right_x]`
+    # so hovering Modal buttons inside the dialog does not overlap the exposed sidebar/control crops!
+    modal_left_x = (vp_w - 238.0) * 0.5 - 2.0
+    modal_right_x = (vp_w + 238.0) * 0.5 + 4.0
+    kb_x1 = min(kb_gx + kb_gw, modal_left_x)
+    real_crops = {
+        "sidebar_kb_mouse": (
+            int(kb_gx * scale), int(kb_gy * scale), int(kb_x1 * scale), int((kb_gy + kb_gh) * scale),
+            _crop_rgba_bytes(f_real0, int(kb_gx * scale), int(kb_gy * scale), int(kb_x1 * scale), int((kb_gy + kb_gh) * scale)),
+        ),
+    }
+    # Exposed right strip of game-default-mode strictly outside the centered 238px modal dialog!
+    gdm_max_x = max(_node_rect_logical(b)[0] + _node_rect_logical(b)[2] for b in gdm_btns)
+    gdm_y0 = min(_node_rect_logical(b)[1] for b in gdm_btns)
+    gdm_y1 = max(_node_rect_logical(b)[1] + _node_rect_logical(b)[3] for b in gdm_btns)
+    if gdm_max_x > modal_right_x + 8.0:
+        rx0, ry0, rx1, ry1 = int(modal_right_x * scale), int(gdm_y0 * scale), int(gdm_max_x * scale), int(gdm_y1 * scale)
+        real_crops["game_default_mode_exposed"] = (rx0, ry0, rx1, ry1, _crop_rgba_bytes(f_real0, rx0, ry0, rx1, ry1))
+
+    real_pts = [
+        # 图2: directly sweep across Modal "取消" button (sitting right over game-default-mode!) & "继续" button
+        (mcx + mcw * 0.15, mcy + mch * 0.5, "fig2_cancel_left"),
+        (mcx + mcw * 0.50, mcy + mch * 0.5, "fig2_cancel_center"),
+        (mcx + mcw * 0.85, mcy + mch * 0.5, "fig2_cancel_right"),
+        (cont_lbls[0]["x"] + cont_lbls[0]["w"] * 0.5, cont_lbls[0]["y"] + cont_lbls[0]["h"] * 0.5, "fig2_continue"),
+        # 图3: directly sweep across Modal scrim right over "键盘和鼠标" sidebar button + nearby sidebar buttons
+        (kb_gx + kb_gw * 0.20, kb_gy + kb_gh * 0.5, "fig3_scrim_kb_left"),
+        (kb_gx + kb_gw * 0.50, kb_gy + kb_gh * 0.5, "fig3_scrim_kb_center"),
+        (kb_gx + kb_gw * 0.80, kb_gy + kb_gh * 0.5, "fig3_scrim_kb_right"),
+        (kb_gx + kb_gw * 0.50, max(32.0, kb_gy - 22.0), "fig3_scrim_sidebar_above"),
+        (kb_gx + kb_gw * 0.50, min(vp_h - 12.0, kb_gy + kb_gh + 22.0), "fig3_scrim_sidebar_below"),
+    ]
+    if gdm_max_x > modal_right_x + 8.0:
+        real_pts.append(((modal_right_x + gdm_max_x) * 0.5, (gdm_y0 + gdm_y1) * 0.5, "fig2_scrim_gdm_exposed"))
+
+    max_hov_real = _assert_sweep_zero_leak(real_pts, "settings_main_shell__", real_crops, "m4_real_creative_modal")
+
+    return {
+        "mode": mode,
+        "oreui_json_hover_disabled": 0,
+        "synthetic_modal_pts": len(modal_pts),
+        "synthetic_drawer_pts": len(drawer_pts),
+        "real_creative_modal_pts": len(real_pts),
+        "max_global_hovered": max(max_hov_modal, max_hov_drawer, max_hov_real),
+        "underlying_hover_leaks": 0,
+    }
+
+
 def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
     """Run all atomic FSM suites parameterized across PC, Touch, and Compact 1920x1080@4x modes."""
     per_mode_suites = [
@@ -3472,6 +4286,7 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
                 suites.append(("fsm_12_universal_drag_fsm", _fsm_universal_drag_fsm))
                 suites.append(("fsm_13_visual_hitbox_parity", _fsm_visual_hitbox_parity))
                 suites.append(("fsm_14_remount_global_coherence", _fsm_remount_global_coherence))
+                suites.append(("fsm_15_cross_layer_hover_occlusion", _fsm_cross_layer_hover_occlusion))
             elif mode == "compact_4x":
                 suites.append(("fsm_9_hover_pressed_official_oracle", _fsm_hover_pressed_4x_official_oracle))
             elif mode == "touch":

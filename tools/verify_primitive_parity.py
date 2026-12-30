@@ -42,12 +42,61 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 TOOLS_DIR = REPO_ROOT / "tools"
 PY27_EXE = r"D:\Program\Python27\python.exe"
 DEFAULT_OUT_DIR = REPO_ROOT / ".runtime" / "primitive_parity"
-DEFAULT_OWNER = "oreui-pp-a1"
+DEFAULT_OWNER = "a1-parity"
 
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import verify_netease311_parity as vne
+
+
+# ---------------------------------------------------------------------------
+# Process Isolation Helpers (NEVER touch pre-existing user game PIDs!)
+# ---------------------------------------------------------------------------
+
+def _list_minecraft_pids() -> set[int]:
+    """Return PIDs of currently running `Minecraft.Windows.exe` processes."""
+    if os.name != "nt":
+        return set()
+    cmd = (
+        "$ErrorActionPreference='SilentlyContinue'; "
+        "Get-CimInstance Win32_Process -Filter \"Name='Minecraft.Windows.exe'\" | "
+        "ForEach-Object { $_.ProcessId }"
+    )
+    proc = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-Command", cmd],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=15,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    pids: set[int] = set()
+    for ln in (proc.stdout or "").splitlines():
+        s = ln.strip()
+        if s.isdigit():
+            pids.add(int(s))
+    return pids
+
+
+def _is_pid_alive(pid: int) -> bool:
+    """Return True if a Windows process with `pid` is currently still running."""
+    if os.name != "nt" or int(pid) <= 0:
+        return False
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    STILL_ACTIVE = 259
+    k32 = ctypes.windll.kernel32
+    h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+    if not h:
+        return False
+    try:
+        code = wintypes.DWORD(0)
+        if not k32.GetExitCodeProcess(h, ctypes.byref(code)):
+            return False
+        return int(code.value) == STILL_ACTIVE
+    finally:
+        k32.CloseHandle(h)
 
 
 # ---------------------------------------------------------------------------
@@ -158,6 +207,13 @@ def run():
             hl.session.move_mouse(*lp(2.0, 2.0))
             hl.step_frames(1)
 
+        def passive_track_pt(s_rect, thumb_rect):
+            tcx = thumb_rect["x"] + thumb_rect["w"] * 0.5
+            mid = s_rect["x"] + s_rect["w"] * 0.5
+            px = (s_rect["x"] + 16.0) if tcx >= mid else (s_rect["x"] + s_rect["w"] - 16.0)
+            py = s_rect["y"] + s_rect["h"] * 0.5
+            return (px, py)
+
         out = {
             "engine": "rust_headless",
             "initial": snap0,
@@ -218,6 +274,24 @@ def run():
         b3_snap["mid_drag_out_visual"] = b3_out_vis
         b3_snap["mid_drag_in_visual"] = b3_in_vis
         out["steps"]["btn_b3_move_out_in_click"] = b3_snap
+
+        # Step M2: Slider Passive Track Hover vs Active 16x16 Thumb Hover Parity
+        for s_key in ("pp_slider", "pp_step_slider"):
+            park()
+            cur_s = ppb.get_parity_snapshot()
+            s_rect = cur_s["states"]["control_rects"][s_key]
+            t_rect = cur_s["states"]["slider_sync"][s_key]["thumb_rect"]
+            p_pt = passive_track_pt(s_rect, t_rect)
+            hl.session.move_mouse(*lp(p_pt[0], p_pt[1]))
+            hl.step_frames(2)
+            out["steps"]["m2_%s_passive_hover" % s_key] = ppb.get_parity_snapshot()
+            tx = t_rect["x"] + t_rect["w"] * 0.5
+            ty = t_rect["y"] + t_rect["h"] * 0.5
+            hl.session.move_mouse(*lp(tx, ty))
+            hl.step_frames(2)
+            out["steps"]["m2_%s_thumb_hover" % s_key] = ppb.get_parity_snapshot()
+            park()
+            out["steps"]["m2_%s_park_clear" % s_key] = ppb.get_parity_snapshot()
 
         # Step 4: pp_slider continuous 0..100 track click at 75%
         ppb.reset_parity_log()
@@ -282,14 +356,42 @@ def run():
         hl.click_phys(*lp(rx25, ry), settle_frames=3)
         out["steps"]["raw_slider_step1"] = ppb.get_parity_snapshot()
 
-        # Step 9: pp_input — click + type "hello42"
+        # Step M3: Real Input Loop (click sensor -> type "hello42" -> Left x2 -> insert "X" -> Backspace -> 1-click blur on pp_btn)
         ppb.reset_parity_log()
-        ir = rects["pp_input"]
+        ir = rects["pp_input_sensor"]
         hl.click_phys(*lp(ir["x"] + ir["w"] * 0.5, ir["y"] + ir["h"] * 0.5), settle_frames=2)
+        focus_snap = ppb.get_parity_snapshot()
+        disp_node = hl.node_by_path(focus_snap["states"]["input_diag"]["receiver_display_text_path"])
+        if disp_node is not None and "alpha" in disp_node:
+            focus_snap["states"]["input_diag"]["receiver_display_text_alpha_native"] = round(float(disp_node["alpha"]), 4)
+        out["steps"]["m3_input_focus"] = focus_snap
+
         for ch in "hello42":
             hl.session.key_press(0, True, text=ch)
             hl.step_frames(1)
-        out["steps"]["input_text"] = ppb.get_parity_snapshot()
+        hl.step_frames(2)
+        out["steps"]["m3_input_type_hello42"] = ppb.get_parity_snapshot()
+
+        for _ in range(2):
+            hl.session.key_press(37, True)
+            hl.step_frames(1)
+            hl.session.key_press(37, False)
+            hl.step_frames(1)
+        hl.session.key_press(0, True, text="X")
+        hl.step_frames(2)
+        out["steps"]["m3_input_left2_insert_x"] = ppb.get_parity_snapshot()
+
+        hl.session.key_press(8, True)
+        hl.step_frames(1)
+        hl.session.key_press(8, False)
+        hl.step_frames(2)
+        out["steps"]["m3_input_backspace"] = ppb.get_parity_snapshot()
+
+        # 1-click immediate blur on external pp_btn (must blur AND increment pp_btn click!)
+        ppb.reset_parity_log()
+        hl.click_phys(*lp(bx, by), settle_frames=2)
+        park()
+        out["steps"]["m3_input_blur_by_btn_click"] = ppb.get_parity_snapshot()
 
         # Step 10: pp_scroll — child button click + wheel scroll + explicit scroll_to(80)
         ppb.reset_parity_log()
@@ -303,6 +405,44 @@ def run():
         scroll_snap = ppb.get_parity_snapshot()
         scroll_snap["wheel_pos"] = wheel_pos
         out["steps"]["scroll_child_and_pos"] = scroll_snap
+
+        # Step M4: Cross-Layer Modal + Slider Coexistence Hover-Occlusion Parity
+        park()
+        ppb.reset_parity_log()
+        mor = rects["pp_modal_open"]
+        hl.click_phys(*lp(mor["x"] + mor["w"] * 0.5, mor["y"] + mor["h"] * 0.5), settle_frames=3)
+        park()
+        m4_open_snap = ppb.get_parity_snapshot()
+        out["steps"]["m4_modal_opened"] = m4_open_snap
+        m_rects = m4_open_snap["states"]["control_rects"]
+        mcr = m_rects["pp_modal_cancel"]
+        m_sl_t = m4_open_snap["states"]["slider_sync"]["pp_slider"]["thumb_rect"]
+        m_st_t = m4_open_snap["states"]["slider_sync"]["pp_step_slider"]["thumb_rect"]
+
+        # Sweep (a): Modal "取消" button (directly over pp_under_modal_btn!)
+        hl.session.move_mouse(*lp(mcr["x"] + mcr["w"] * 0.5, mcr["y"] + mcr["h"] * 0.5))
+        hl.step_frames(2)
+        out["steps"]["m4_hover_modal_cancel"] = ppb.get_parity_snapshot()
+
+        # Sweep (b): Modal scrim directly over pp_btn
+        hl.session.move_mouse(*lp(bx, by))
+        hl.step_frames(2)
+        out["steps"]["m4_hover_scrim_over_btn"] = ppb.get_parity_snapshot()
+
+        # Sweep (c): Modal scrim directly over pp_slider 16x16 thumb
+        hl.session.move_mouse(*lp(m_sl_t["x"] + m_sl_t["w"] * 0.5, m_sl_t["y"] + m_sl_t["h"] * 0.5))
+        hl.step_frames(2)
+        out["steps"]["m4_hover_scrim_over_slider"] = ppb.get_parity_snapshot()
+
+        # Sweep (d): Modal scrim directly over pp_step_slider 16x16 thumb
+        hl.session.move_mouse(*lp(m_st_t["x"] + m_st_t["w"] * 0.5, m_st_t["y"] + m_st_t["h"] * 0.5))
+        hl.step_frames(2)
+        out["steps"]["m4_hover_scrim_over_step_slider"] = ppb.get_parity_snapshot()
+
+        # Close modal via real click on "取消"
+        hl.click_phys(*lp(mcr["x"] + mcr["w"] * 0.5, mcr["y"] + mcr["h"] * 0.5), settle_frames=3)
+        park()
+        out["steps"]["m4_modal_closed"] = ppb.get_parity_snapshot()
 
         out["final"] = ppb.get_parity_snapshot()
         sys.stdout.write(json.dumps(out))
@@ -341,6 +481,68 @@ def run_rust_headless_parity(tmp_dir: Path) -> Dict[str, Any]:
 # Engine B: Real NetEase 3.11 (Pure-Background Guarded via keep_mcdk_daemon.py)
 # ---------------------------------------------------------------------------
 
+def _query_ne_logs_filtered(session_file: str, owner: str) -> Dict[str, Any]:
+    """Query NetEase 3.11 logs separating real app tracebacks from multi-instance log-rollover lock noise."""
+    proc = vne._run_instances_exec(
+        session_file,
+        owner,
+        ["mcdk.py", "call", "get_latest_logs"],
+        timeout=30.0,
+        retry_on_timeout=True,
+    )
+    raw = (proc.stdout or "").strip()
+    data = json.loads(raw) if raw else {}
+    text_chunks = [
+        str(block.get("text") or "")
+        for block in (data.get("content") or [])
+        if block.get("type") == "text"
+    ]
+    lines = "\n".join(text_chunks).splitlines()
+    ui_errors = [ln for ln in lines if "[UI][error]" in ln]
+    app_tracebacks: List[str] = []
+    rollover_tracebacks = 0
+    for idx, ln in enumerate(lines):
+        if "Traceback (most recent call last)" not in ln:
+            continue
+        window = "\n".join(lines[idx:idx + 6])
+        if ("lib/logging/handlers.py" in window) and ("doRollover" in window) and ("WindowsError: [Error 32]" in window):
+            rollover_tracebacks += 1
+        else:
+            app_tracebacks.append(window)
+    return {
+        "total_lines": len(lines),
+        "ui_error_count": len(ui_errors),
+        "traceback_count": len(app_tracebacks),
+        "rollover_lock_tracebacks": rollover_tracebacks,
+        "ui_errors": ui_errors[:20],
+        "tracebacks": app_tracebacks[:20],
+    }
+
+
+def _read_deployed_receiver_display_text_alpha() -> Optional[float]:
+    """Verify `alpha` on `input_receiver/.../display_text` in the deployed `OreUI.json`."""
+    ore_json = REPO_ROOT / "resource_pack" / "ui" / "OreUI.json"
+    if not ore_json.is_file():
+        return None
+    data = json.loads(ore_json.read_text(encoding="utf-8"))
+    ir = data.get("input_receiver@PyreactBase.input") or {}
+    for c1 in ir.get("controls") or ():
+        cp = c1.get("centering_panel") if isinstance(c1, dict) else None
+        if not isinstance(cp, dict):
+            continue
+        for c2 in cp.get("controls") or ():
+            clp = c2.get("clipper_panel") if isinstance(c2, dict) else None
+            if not isinstance(clp, dict):
+                continue
+            for c3 in clp.get("controls") or ():
+                if not isinstance(c3, dict):
+                    continue
+                for k, v in c3.items():
+                    if k.startswith("display_text") and isinstance(v, dict) and "alpha" in v:
+                        return round(float(v["alpha"]), 4)
+    return None
+
+
 def _get_ne_snapshot(session_file: str, owner: str, tmp_dir: Path, tag: str) -> Dict[str, Any]:
     py2 = (
         "import json\n"
@@ -360,14 +562,94 @@ def _reset_ne_log(session_file: str, owner: str, tmp_dir: Path, tag: str) -> Non
     vne._exec_game_py2(session_file, owner, py2, tmp_dir, "reset_" + tag)
 
 
+_WM_KEYDOWN = 0x0100
+_WM_KEYUP = 0x0101
+_WM_CHAR = 0x0102
 _WM_MOUSEMOVE = 0x0200
 _WM_LBUTTONDOWN = 0x0201
 _WM_LBUTTONUP = 0x0202
 _MK_LBUTTON = 0x0001
+_VK_BACK = 0x08
+_VK_LEFT = 0x25
+_MAPVK_VK_TO_VSC = 0
+_EXTENDED_VKS = frozenset((0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E))
+
+
+def _query_ne_control_alpha(
+    session_file: str,
+    owner: str,
+    tmp_dir: Path,
+    control_path: str,
+    tag: str,
+) -> Tuple[Optional[float], Optional[str]]:
+    """Read native C++ UIControl `alpha` on NetEase 3.11 via `jsonui_debugger /node`."""
+    import re
+
+    def _run_jui(cmd_str: str, suffix: str) -> Optional[Dict[str, Any]]:
+        args_file = tmp_dir / ("jui_%s_%s.json" % (tag, suffix))
+        args_file.write_text(json.dumps({"cmd": cmd_str}), encoding="utf-8")
+        try:
+            proc = vne._run_instances_exec(
+                session_file,
+                owner,
+                ["mcdk.py", "call", "jsonui_debugger", "--args-file", str(args_file)],
+                timeout=30.0,
+                retry_on_timeout=True,
+            )
+        except Exception:
+            return None
+        raw = (proc.stdout or "").strip()
+        if not raw:
+            return None
+        try:
+            return json.loads(raw)
+        except Exception:
+            return None
+
+    def _extract_alpha(data: Optional[Dict[str, Any]]) -> Tuple[Optional[float], Optional[str]]:
+        if not isinstance(data, dict):
+            return None, None
+        sc = data.get("structuredContent") or {}
+        payload = sc.get("data") if isinstance(sc, dict) else None
+        if isinstance(payload, dict):
+            for container in (payload, payload.get("control"), payload.get("node"), payload.get("basic"), payload.get("properties")):
+                if isinstance(container, dict) and "alpha" in container and container["alpha"] is not None:
+                    return round(float(container["alpha"]), 4), None
+        txt = "\n".join(str(b.get("text") or "") for b in (data.get("content") or ()))
+        m = re.search(r'"alpha"\s*:\s*([0-9]+(?:\.[0-9]+)?)', txt)
+        if m:
+            return round(float(m.group(1)), 4), None
+        return None, txt[:300]
+
+    norm_path = control_path if control_path.startswith("/") else ("/" + control_path)
+    candidates = [norm_path, norm_path.lstrip("/")]
+    last_dbg = None
+    for idx, p in enumerate(candidates):
+        d = _run_jui("/node top %s --fields=basic,text" % p, "direct_%d" % idx)
+        val, dbg = _extract_alpha(d)
+        if val is not None:
+            return val, None
+        if dbg:
+            last_dbg = dbg
+
+    # Fallback: resolve full screen path via `/find` for `display_text` under `ore_native_receiver`
+    f_data = _run_jui("/find top / display_text --match=name --limit=10", "find")
+    if isinstance(f_data, dict):
+        ftxt = "\n".join(str(b.get("text") or "") for b in (f_data.get("content") or ()))
+        for match_path in re.findall(r'(/[^\s"\']*ore_native_receiver[^\s"\']*display_text)', ftxt):
+            d = _run_jui("/node top %s --fields=basic,text" % match_path, "found")
+            val, dbg = _extract_alpha(d)
+            if val is not None:
+                return val, None
+            if dbg:
+                last_dbg = dbg
+        if last_dbg is None:
+            last_dbg = ftxt[:300]
+    return None, last_dbg
 
 
 class _Win32BackgroundPointer:
-    """Pure-background Win32 `PostMessageW` pointer driver (ZERO focus steal, real C++ input)."""
+    """Pure-background Win32 `PostMessageW` pointer & keyboard driver (ZERO focus steal)."""
 
     def __init__(
         self,
@@ -376,6 +658,17 @@ class _Win32BackgroundPointer:
         focus_checks: List[Dict[str, Any]],
     ) -> None:
         self.user32 = ctypes.windll.user32
+        self.user32.PostMessageW.argtypes = [
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+        ]
+        self.user32.PostMessageW.restype = wintypes.BOOL
+        self.user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
+        self.user32.MapVirtualKeyW.restype = wintypes.UINT
+        self.user32.VkKeyScanW.argtypes = [wintypes.WCHAR]
+        self.user32.VkKeyScanW.restype = ctypes.c_short
         self.game_pid = int(game_pid)
         self.sw = max(1.0, float(screen_size[0]))
         self.sh = max(1.0, float(screen_size[1]))
@@ -412,6 +705,15 @@ class _Win32BackgroundPointer:
         cy = max(0, min(self.ch - 1, int(round(float(ly) * float(self.ch) / self.sh))))
         return ((cy & 0xFFFF) << 16) | (cx & 0xFFFF)
 
+    def _key_lparam(self, vk: int, is_up: bool = False) -> int:
+        sc = int(self.user32.MapVirtualKeyW(int(vk), _MAPVK_VK_TO_VSC)) & 0xFF
+        lp = 1 | (sc << 16)
+        if int(vk) in _EXTENDED_VKS:
+            lp |= (1 << 24)
+        if is_up:
+            lp |= (1 << 30) | (1 << 31)
+        return lp
+
     def move(self, lx: float, ly: float, held: bool = False, settle_s: float = 0.06) -> None:
         self.user32.PostMessageW(
             self.hwnd, _WM_MOUSEMOVE, _MK_LBUTTON if held else 0, self._lparam(lx, ly)
@@ -436,6 +738,22 @@ class _Win32BackgroundPointer:
     def click(self, lx: float, ly: float, settle_s: float = 0.18) -> None:
         self.down(lx, ly, settle_s=0.05)
         self.up(lx, ly, settle_s=settle_s)
+
+    def key_tap(self, vk: int, settle_s: float = 0.08) -> None:
+        self.user32.PostMessageW(self.hwnd, _WM_KEYDOWN, int(vk), self._key_lparam(vk, False))
+        time.sleep(0.03)
+        self.user32.PostMessageW(self.hwnd, _WM_KEYUP, int(vk), self._key_lparam(vk, True))
+        if settle_s > 0.0:
+            time.sleep(settle_s)
+
+    def send_char(self, ch: str, settle_s: float = 0.05) -> None:
+        code = ord(ch)
+        vk = int(self.user32.VkKeyScanW(ch)) & 0xFF
+        sc = (int(self.user32.MapVirtualKeyW(vk, _MAPVK_VK_TO_VSC)) & 0xFF) if vk != 0xFF else 0
+        lp = 1 | (sc << 16)
+        self.user32.PostMessageW(self.hwnd, _WM_CHAR, code, lp)
+        if settle_s > 0.0:
+            time.sleep(settle_s)
 
     def park(self) -> None:
         self.move(2.0, 2.0, held=False, settle_s=0.06)
@@ -527,10 +845,13 @@ def run_netease311_primitive_parity(
     owner: str,
     game_exe: str,
     wait_s: int = 120,
+    res_out: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     tmp_dir = Path(tempfile.mkdtemp(prefix="oreui_pp_ne311_"))
     focus_checks: List[Dict[str, Any]] = []
-    res: Dict[str, Any] = {
+    pre_existing_mc_pids = _list_minecraft_pids()
+    res: Dict[str, Any] = res_out if res_out is not None else {}
+    res.update({
         "engine": "netease_311",
         "launch": None,
         "mc_input_probe": None,
@@ -543,10 +864,18 @@ def run_netease311_primitive_parity(
         "screenshot": None,
         "logs": None,
         "cleanup": None,
-    }
+    })
     daemon_proc: Optional[subprocess.Popen] = None
     session_file: Optional[str] = None
     game_pid = 0
+    mcdk_pid = 0
+
+    def _passive_track_pt(s_rect: Dict[str, float], thumb_rect: Dict[str, float]) -> Tuple[float, float]:
+        tcx = thumb_rect["x"] + thumb_rect["w"] * 0.5
+        mid = s_rect["x"] + s_rect["w"] * 0.5
+        px = (s_rect["x"] + 16.0) if tcx >= mid else (s_rect["x"] + s_rect["w"] - 16.0)
+        py = s_rect["y"] + s_rect["h"] * 0.5
+        return (px, py)
 
     try:
         daemon_proc, launch_info = vne._launch_guarded_daemon(
@@ -555,6 +884,7 @@ def run_netease311_primitive_parity(
         res["launch"] = launch_info
         session_file = str(launch_info.get("session_file") or "")
         game_pid = int(launch_info.get("game_pid") or 0)
+        mcdk_pid = int(launch_info.get("mcdk_pid") or 0)
         if launch_info.get("state") != "ready":
             raise RuntimeError("NetEase 3.11 daemon did not reach ready state: %r" % (launch_info,))
         for flag in ("background_safe", "window_noactivate"):
@@ -602,8 +932,8 @@ def run_netease311_primitive_parity(
 
         # 4. pp_btn B2: REAL C++ down -> drag OUT while held (snapshot skin+content!) -> up outside (cancel)
         _reset_ne_log(session_file, owner, tmp_dir, "b2")
-        ptr.move(bx, by, held=False, settle_s=0.06)
-        ptr.down(bx, by, settle_s=0.08)
+        ptr.move(bx, by, held=False, settle_s=0.10)
+        ptr.down(bx, by, settle_s=0.18)
         b2_down_vis = _get_ne_snapshot(session_file, owner, tmp_dir, "b2_down")["states"]["btn_visual"]
         ptr.move(bx, br["y"] - 20.0, held=True, settle_s=0.10)
         b2_out_vis = _get_ne_snapshot(session_file, owner, tmp_dir, "b2_out")["states"]["btn_visual"]
@@ -632,6 +962,30 @@ def run_netease311_primitive_parity(
         b3_snap["mid_drag_in_visual"] = b3_in_vis
         res["steps"]["btn_b3_move_out_in_click"] = b3_snap
         vne._verify_focus_guard("after_b3", game_pid, focus_checks)
+
+        # 5b. M2: Slider Passive Track Hover vs Active 16x16 Thumb Hover via REAL Win32 WM_MOUSEMOVE!
+        for s_key in ("pp_slider", "pp_step_slider"):
+            ptr.park()
+            cur_s = _get_ne_snapshot(session_file, owner, tmp_dir, "m2_pre_" + s_key)
+            s_rect = cur_s["states"]["control_rects"][s_key]
+            t_rect = cur_s["states"]["slider_sync"][s_key]["thumb_rect"]
+            p_pt = _passive_track_pt(s_rect, t_rect)
+            ptr.move(p_pt[0], p_pt[1], held=False, settle_s=0.10)
+            res["steps"]["m2_%s_passive_hover" % s_key] = _get_ne_snapshot(
+                session_file, owner, tmp_dir, "m2_passive_" + s_key
+            )
+            tx = t_rect["x"] + t_rect["w"] * 0.5
+            ty = t_rect["y"] + t_rect["h"] * 0.5
+            ptr.move(tx, ty, held=False, settle_s=0.10)
+            res["steps"]["m2_%s_thumb_hover" % s_key] = _get_ne_snapshot(
+                session_file, owner, tmp_dir, "m2_thumb_" + s_key
+            )
+            ptr.park()
+            time.sleep(0.08)
+            res["steps"]["m2_%s_park_clear" % s_key] = _get_ne_snapshot(
+                session_file, owner, tmp_dir, "m2_park_" + s_key
+            )
+            vne._verify_focus_guard("after_m2_" + s_key, game_pid, focus_checks)
 
         # 6. pp_slider continuous 0..100 track click at 75% via REAL C++ PostMessageW!
         _reset_ne_log(session_file, owner, tmp_dir, "sl")
@@ -689,15 +1043,41 @@ def run_netease311_primitive_parity(
         res["steps"]["raw_slider_step1"] = _get_ne_snapshot(session_file, owner, tmp_dir, "raw1")
         vne._verify_focus_guard("after_raw1", game_pid, focus_checks)
 
-        # 11. pp_input (OreTextField) via sanctioned simulate.py input
-        _reset_ne_log(session_file, owner, tmp_dir, "inp")
-        vne._run_instances_exec(
-            session_file, owner,
-            ["simulate.py", "input", "--node-id", node_ids["pp_input"], "--value", "hello42", "--settle", "0.3"],
-            timeout=30.0,
-        )
-        res["steps"]["input_text"] = _get_ne_snapshot(session_file, owner, tmp_dir, "inp")
-        vne._verify_focus_guard("after_inp", game_pid, focus_checks)
+        # 11. M3: Real Win32 Input Loop on pp_input (ZERO SetEditText bypass!)
+        _reset_ne_log(session_file, owner, tmp_dir, "m3_focus")
+        ir = rects["pp_input_sensor"]
+        ptr.click(ir["x"] + ir["w"] * 0.5, ir["y"] + ir["h"] * 0.5, settle_s=0.10)
+        focus_snap = _get_ne_snapshot(session_file, owner, tmp_dir, "m3_focus")
+        deployed_alpha = _read_deployed_receiver_display_text_alpha()
+        if deployed_alpha is not None and focus_snap["states"].get("input_diag"):
+            focus_snap["states"]["input_diag"]["receiver_display_text_alpha_template"] = deployed_alpha
+        res["steps"]["m3_input_focus"] = focus_snap
+        vne._verify_focus_guard("after_m3_focus", game_pid, focus_checks)
+
+        for ch in "hello42":
+            ptr.send_char(ch, settle_s=0.05)
+        time.sleep(0.14)
+        res["steps"]["m3_input_type_hello42"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m3_hello42")
+        vne._verify_focus_guard("after_m3_hello42", game_pid, focus_checks)
+
+        ptr.key_tap(_VK_LEFT, settle_s=0.07)
+        ptr.key_tap(_VK_LEFT, settle_s=0.07)
+        ptr.send_char("X", settle_s=0.14)
+        res["steps"]["m3_input_left2_insert_x"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m3_insert_x")
+        vne._verify_focus_guard("after_m3_insert_x", game_pid, focus_checks)
+
+        # Real NetEase Windows 3.11 Backspace uses WM_KEYDOWN/WM_KEYUP(VK_BACK=0x08) (WM_CHAR 0x08 is ignored).
+        ptr.key_tap(_VK_BACK, settle_s=0.14)
+        res["steps"]["m3_input_backspace"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m3_bs")
+        vne._verify_focus_guard("after_m3_bs", game_pid, focus_checks)
+
+        # 1-click immediate blur on external pp_btn (must blur AND increment pp_btn click!)
+        _reset_ne_log(session_file, owner, tmp_dir, "m3_blur")
+        ptr.click(bx, by, settle_s=0.16)
+        ptr.park()
+        time.sleep(0.08)
+        res["steps"]["m3_input_blur_by_btn_click"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m3_blur")
+        vne._verify_focus_guard("after_m3_blur", game_pid, focus_checks)
 
         # 12. pp_scroll_child_btn via REAL C++ PostMessageW click + pp_scroll via sanctioned simulate.py scroll!
         _reset_ne_log(session_file, owner, tmp_dir, "scr")
@@ -711,6 +1091,48 @@ def run_netease311_primitive_parity(
         res["steps"]["scroll_child_and_pos"] = _get_ne_snapshot(session_file, owner, tmp_dir, "scr")
         vne._verify_focus_guard("after_scr", game_pid, focus_checks)
 
+        # 12b. M4: Cross-Layer Modal + Slider Coexistence Hover-Occlusion via REAL Win32 PostMessageW!
+        ptr.park()
+        _reset_ne_log(session_file, owner, tmp_dir, "m4_open")
+        mor = rects["pp_modal_open"]
+        ptr.click(mor["x"] + mor["w"] * 0.5, mor["y"] + mor["h"] * 0.5, settle_s=0.22)
+        ptr.park()
+        time.sleep(0.10)
+        m4_open_snap = _get_ne_snapshot(session_file, owner, tmp_dir, "m4_open")
+        res["steps"]["m4_modal_opened"] = m4_open_snap
+        m_rects = m4_open_snap["states"]["control_rects"]
+        mcr = m_rects["pp_modal_cancel"]
+        m_sl_t = m4_open_snap["states"]["slider_sync"]["pp_slider"]["thumb_rect"]
+        m_st_t = m4_open_snap["states"]["slider_sync"]["pp_step_slider"]["thumb_rect"]
+        vne._verify_focus_guard("after_m4_open", game_pid, focus_checks)
+
+        # Sweep (a): Modal "取消" button (directly over pp_under_modal_btn!)
+        ptr.move(mcr["x"] + mcr["w"] * 0.5, mcr["y"] + mcr["h"] * 0.5, held=False, settle_s=0.12)
+        res["steps"]["m4_hover_modal_cancel"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m4_hov_cancel")
+        vne._verify_focus_guard("after_m4_hov_cancel", game_pid, focus_checks)
+
+        # Sweep (b): Modal scrim directly over pp_btn
+        ptr.move(bx, by, held=False, settle_s=0.12)
+        res["steps"]["m4_hover_scrim_over_btn"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m4_hov_btn")
+        vne._verify_focus_guard("after_m4_hov_btn", game_pid, focus_checks)
+
+        # Sweep (c): Modal scrim directly over pp_slider 16x16 thumb
+        ptr.move(m_sl_t["x"] + m_sl_t["w"] * 0.5, m_sl_t["y"] + m_sl_t["h"] * 0.5, held=False, settle_s=0.12)
+        res["steps"]["m4_hover_scrim_over_slider"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m4_hov_sl")
+        vne._verify_focus_guard("after_m4_hov_sl", game_pid, focus_checks)
+
+        # Sweep (d): Modal scrim directly over pp_step_slider 16x16 thumb
+        ptr.move(m_st_t["x"] + m_st_t["w"] * 0.5, m_st_t["y"] + m_st_t["h"] * 0.5, held=False, settle_s=0.12)
+        res["steps"]["m4_hover_scrim_over_step_slider"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m4_hov_st")
+        vne._verify_focus_guard("after_m4_hov_st", game_pid, focus_checks)
+
+        # Close Modal via real Win32 click on "取消"
+        ptr.click(mcr["x"] + mcr["w"] * 0.5, mcr["y"] + mcr["h"] * 0.5, settle_s=0.22)
+        ptr.park()
+        time.sleep(0.10)
+        res["steps"]["m4_modal_closed"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m4_close")
+        vne._verify_focus_guard("after_m4_close", game_pid, focus_checks)
+
         # 13. Final snapshot, zero split-brain check, WGC screenshot, and 0-error log check
         final_snap = _get_ne_snapshot(session_file, owner, tmp_dir, "final")
         res["final"] = final_snap
@@ -720,7 +1142,7 @@ def run_netease311_primitive_parity(
         res["screenshot"] = vne._capture_wgc(session_file, owner, out_dir / "primitive_parity_ne311.jpg")
         vne._verify_focus_guard("after_wgc", game_pid, focus_checks)
 
-        logs = vne._query_latest_logs(session_file, owner)
+        logs = _query_ne_logs_filtered(session_file, owner)
         res["logs"] = logs
         vne._verify_focus_guard("after_logs", game_pid, focus_checks)
         if logs["ui_error_count"] > 0 or logs["traceback_count"] > 0:
@@ -730,6 +1152,28 @@ def run_netease311_primitive_parity(
             )
     finally:
         cleanup = vne._stop_instance_and_daemon(session_file, owner, daemon_proc)
+        # Wait up to 3s for our own spawned game/mcdk PIDs to finish exiting cleanly.
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            if (not _is_pid_alive(game_pid)) and (not _is_pid_alive(mcdk_pid)):
+                break
+            time.sleep(0.2)
+        post_mc_pids = _list_minecraft_pids()
+        new_leaked_mc_pids = sorted(post_mc_pids - pre_existing_mc_pids)
+        own_game_alive = _is_pid_alive(game_pid) or (game_pid in post_mc_pids)
+        own_mcdk_alive = _is_pid_alive(mcdk_pid)
+        own_proc_cleaned = (not own_game_alive) and (not own_mcdk_alive) and (len(new_leaked_mc_pids) == 0)
+        cleanup.update({
+            "own_game_pid": game_pid,
+            "own_mcdk_pid": mcdk_pid,
+            "own_game_alive": own_game_alive,
+            "own_mcdk_alive": own_mcdk_alive,
+            "pre_existing_mc_pids": sorted(pre_existing_mc_pids),
+            "post_mc_pids": sorted(post_mc_pids),
+            "new_leaked_mc_pids": new_leaked_mc_pids,
+            "own_proc_cleaned": own_proc_cleaned,
+            "leaked_mc_procs": len(new_leaked_mc_pids),
+        })
         res["cleanup"] = cleanup
         try:
             for p in tmp_dir.iterdir():
@@ -770,7 +1214,7 @@ def compare_dual_engine_parity(rust_res: Dict[str, Any], ne_res: Dict[str, Any])
         if dmax > 0.25:
             discrepancies.append("Geometry mismatch on %s: rust=%r ne=%r" % (key, rr, nr))
     checks["panel_image_and_all_rects"] = {
-        "passed": max_rect_delta <= 0.25 and len(r_rects) == len(n_rects) == 9,
+        "passed": max_rect_delta <= 0.25 and len(r_rects) == len(n_rects) and len(r_rects) >= 12,
         "control_count": len(r_rects),
         "max_delta_logical_px": max_rect_delta,
         "diffs": rect_diffs,
@@ -839,6 +1283,37 @@ def compare_dual_engine_parity(rust_res: Dict[str, Any], ne_res: Dict[str, Any])
         },
         "b2_cancel_zero_extra_click": b2_clicks_ok,
         "b3_rearm_clicks_eq_2": b3_clicks_ok,
+    }
+
+    # 2b. M2 — Slider Passive Track Hover vs Active 16x16 Thumb Hover Parity
+    m2_details: Dict[str, Any] = {}
+    for s_key in ("pp_slider", "pp_step_slider"):
+        rp = rust_res["steps"]["m2_%s_passive_hover" % s_key]["states"]["slider_sync"][s_key]
+        np = ne_res["steps"]["m2_%s_passive_hover" % s_key]["states"]["slider_sync"][s_key]
+        rt = rust_res["steps"]["m2_%s_thumb_hover" % s_key]["states"]["slider_sync"][s_key]
+        nt = ne_res["steps"]["m2_%s_thumb_hover" % s_key]["states"]["slider_sync"][s_key]
+        rc = rust_res["steps"]["m2_%s_park_clear" % s_key]["states"]["slider_sync"][s_key]
+        nc = ne_res["steps"]["m2_%s_park_clear" % s_key]["states"]["slider_sync"][s_key]
+        m2_ok = (
+            rp.get("bar_hover_visible") is False
+            and np.get("bar_hover_visible") is False
+            and rt.get("bar_hover_visible") is True
+            and nt.get("bar_hover_visible") is True
+            and rc.get("bar_hover_visible") is False
+            and nc.get("bar_hover_visible") is False
+        )
+        m2_details[s_key] = {
+            "passed": m2_ok,
+            "passive_bar_hover": [rp.get("bar_hover_visible"), np.get("bar_hover_visible")],
+            "thumb_bar_hover": [rt.get("bar_hover_visible"), nt.get("bar_hover_visible")],
+            "park_clear_bar_hover": [rc.get("bar_hover_visible"), nc.get("bar_hover_visible")],
+            "thumb_rect": [rt.get("thumb_rect"), nt.get("thumb_rect")],
+        }
+        if not m2_ok:
+            discrepancies.append("M2 slider hover partition mismatch on %s: %r" % (s_key, m2_details[s_key]))
+    checks["m2_slider_thumb_vs_passive_track_hover"] = {
+        "passed": all(v["passed"] for v in m2_details.values()),
+        "sliders": m2_details,
     }
 
     # 3. Continuous Slider (pp_slider)
@@ -936,24 +1411,112 @@ def compare_dual_engine_parity(rust_res: Dict[str, Any], ne_res: Dict[str, Any])
         ],
     }
 
-    # 6. TextEdit (pp_input)
-    r_in = rust_res["steps"]["input_text"]
-    n_in = ne_res["steps"]["input_text"]
-    in_ok = (
-        r_in["states"]["input_text"] == "hello42"
-        and n_in["states"]["input_text"] == "hello42"
-        and r_in["states"]["native_input_text"] == "hello42"
-        and n_in["states"]["native_input_text"] == "hello42"
-        and bool(r_in["events"])
-        and r_in["events"][-1] == n_in["events"][-1]
+    # 6. M3 — Real Win32 Input Loop (OreTextField: focus, offscreen receiver, WM_CHAR, VK_LEFT x2 + insert, VK_BACK, 1-click blur)
+    def _effective_disp_alpha(diag: Dict[str, Any]) -> Optional[float]:
+        for k in (
+            "receiver_display_text_alpha_native",
+            "receiver_display_text_alpha",
+            "receiver_display_text_alpha_template",
+        ):
+            if diag.get(k) is not None:
+                return float(diag[k])
+        return None
+
+    r_foc = rust_res["steps"]["m3_input_focus"]["states"]["input_diag"]
+    n_foc = ne_res["steps"]["m3_input_focus"]["states"]["input_diag"]
+    r_disp_a = _effective_disp_alpha(r_foc)
+    n_disp_a = _effective_disp_alpha(n_foc)
+    # Note: on real NetEase 3.11, IPC roundtrip (~0.6-0.9s) can land inside the 0.58s..1.10s
+    # blink-OFF half-cycle, so verify BOTH `caret_visible_on_focus == True` AND exact live
+    # blink consistency `caret_visible == (focused and caret_blink_lit)`.
+    r_caret_ok = (r_foc["caret_visible"] is True) and (r_foc.get("caret_visible_on_focus") is True)
+    n_caret_ok = (
+        (n_foc.get("caret_visible_on_focus") is True)
+        and (bool(n_foc["caret_visible"]) == bool(n_foc["focused"] and n_foc["caret_blink_lit"]))
     )
+    foc_ok = (
+        r_foc["focused"] is True and n_foc["focused"] is True
+        and r_foc["focused_border_visible"] is True and n_foc["focused_border_visible"] is True
+        and r_caret_ok and n_caret_ok
+        and r_foc["field_text_visible"] is True and n_foc["field_text_visible"] is True
+        and r_foc["receiver_visible"] is True and n_foc["receiver_visible"] is True
+        and r_foc["receiver_pos"] == [-10000.0, -10000.0]
+        and n_foc["receiver_pos"] == [-10000.0, -10000.0]
+        and r_foc.get("receiver_display_text_exists") is True
+        and n_foc.get("receiver_display_text_exists") is True
+        and r_disp_a is not None and abs(r_disp_a) <= 1e-4
+        and n_disp_a is not None and abs(n_disp_a) <= 1e-4
+        and r_foc.get("guard_kind") == n_foc.get("guard_kind") == "u200b"
+        and r_foc.get("guard_len") == n_foc.get("guard_len") == 64
+    )
+
+    r_h42 = rust_res["steps"]["m3_input_type_hello42"]["states"]
+    n_h42 = ne_res["steps"]["m3_input_type_hello42"]["states"]
+    h42_ok = (
+        r_h42["input_text"] == "hello42" and n_h42["input_text"] == "hello42"
+        and r_h42["native_input_text"] == "hello42" and n_h42["native_input_text"] == "hello42"
+        and r_h42["input_diag"]["caret_index"] == 7 and n_h42["input_diag"]["caret_index"] == 7
+        and r_h42["input_diag"]["field_text_visible"] is True and n_h42["input_diag"]["field_text_visible"] is True
+    )
+
+    r_ins = rust_res["steps"]["m3_input_left2_insert_x"]["states"]
+    n_ins = ne_res["steps"]["m3_input_left2_insert_x"]["states"]
+    ins_ok = (
+        r_ins["input_text"] == "helloX42" and n_ins["input_text"] == "helloX42"
+        and r_ins["native_input_text"] == "helloX42" and n_ins["native_input_text"] == "helloX42"
+        and r_ins["input_diag"]["caret_index"] == 6 and n_ins["input_diag"]["caret_index"] == 6
+        and r_ins["input_diag"]["field_text_visible"] is True and n_ins["input_diag"]["field_text_visible"] is True
+    )
+
+    r_bs = rust_res["steps"]["m3_input_backspace"]["states"]
+    n_bs = ne_res["steps"]["m3_input_backspace"]["states"]
+    bs_ok = (
+        r_bs["input_text"] == "hello42" and n_bs["input_text"] == "hello42"
+        and r_bs["native_input_text"] == "hello42" and n_bs["native_input_text"] == "hello42"
+        and r_bs["input_diag"]["caret_index"] == 5 and n_bs["input_diag"]["caret_index"] == 5
+        and r_bs["input_diag"]["field_text_visible"] is True and n_bs["input_diag"]["field_text_visible"] is True
+    )
+
+    r_blur = rust_res["steps"]["m3_input_blur_by_btn_click"]["states"]
+    n_blur = ne_res["steps"]["m3_input_blur_by_btn_click"]["states"]
+    blur_ok = (
+        r_blur["input_diag"]["focused"] is False and n_blur["input_diag"]["focused"] is False
+        and r_blur["input_diag"]["focused_border_visible"] is False and n_blur["input_diag"]["focused_border_visible"] is False
+        and r_blur["input_diag"]["caret_visible"] is False and n_blur["input_diag"]["caret_visible"] is False
+        and r_blur["input_diag"]["receiver_visible"] is False and n_blur["input_diag"]["receiver_visible"] is False
+        and r_blur["input_diag"]["field_text_visible"] is True and n_blur["input_diag"]["field_text_visible"] is True
+        and r_blur["input_text"] == "hello42" and n_blur["input_text"] == "hello42"
+        and r_blur["btn_clicks"] == 3 and n_blur["btn_clicks"] == 3
+    )
+
+    in_ok = foc_ok and h42_ok and ins_ok and bs_ok and blur_ok
     if not in_ok:
-        discrepancies.append("TextEdit mismatch: rust=%r ne=%r" % (r_in["states"], n_in["states"]))
-    checks["text_edit_parity"] = {
+        discrepancies.append(
+            "M3 TextEdit parity mismatch: foc=%r h42=%r ins=%r bs=%r blur=%r (rust_foc=%r ne_foc=%r rust_h42=%r ne_h42=%r rust_ins=%r ne_ins=%r rust_bs=%r ne_bs=%r rust_blur=%r ne_blur=%r)"
+            % (
+                foc_ok, h42_ok, ins_ok, bs_ok, blur_ok,
+                r_foc, n_foc,
+                r_h42["input_text"], n_h42["input_text"],
+                r_ins["input_text"], n_ins["input_text"],
+                r_bs["input_text"], n_bs["input_text"],
+                (r_blur["input_diag"]["focused"], r_blur["btn_clicks"]),
+                (n_blur["input_diag"]["focused"], n_blur["btn_clicks"]),
+            )
+        )
+    checks["m3_real_input_loop_parity"] = {
         "passed": in_ok,
-        "rust_text": r_in["states"]["native_input_text"],
-        "ne_text": n_in["states"]["native_input_text"],
-        "final_event_match": bool(r_in["events"] and n_in["events"] and r_in["events"][-1] == n_in["events"][-1]),
+        "focus_ok": foc_ok,
+        "type_hello42_ok": h42_ok,
+        "left2_insert_x_ok": ins_ok,
+        "backspace_ok": bs_ok,
+        "one_click_blur_and_btn_click_ok": blur_ok,
+        "guard_kind": [r_foc.get("guard_kind"), n_foc.get("guard_kind")],
+        "guard_len": [r_foc.get("guard_len"), n_foc.get("guard_len")],
+        "display_text_alpha": [r_disp_a, n_disp_a],
+        "receiver_pos": [r_foc.get("receiver_pos"), n_foc.get("receiver_pos")],
+        "text_progression_rust": [r_h42["input_text"], r_ins["input_text"], r_bs["input_text"]],
+        "text_progression_ne": [n_h42["input_text"], n_ins["input_text"], n_bs["input_text"]],
+        "blur_btn_clicks": [r_blur["btn_clicks"], n_blur["btn_clicks"]],
     }
 
     # 7. ScrollView (pp_scroll + pp_scroll_child_btn)
@@ -980,16 +1543,89 @@ def compare_dual_engine_parity(rust_res: Dict[str, Any], ne_res: Dict[str, Any])
         "ne_scroll_pos": n_sc["states"]["scroll_pos"],
     }
 
+    # 7b. M4 — Cross-Layer Modal + Slider Coexistence Hover-Occlusion Parity
+    r_mo = rust_res["steps"]["m4_modal_opened"]["states"]
+    n_mo = ne_res["steps"]["m4_modal_opened"]["states"]
+    def _center_inside(inner: Optional[Dict[str, float]], outer: Optional[Dict[str, float]]) -> bool:
+        if not inner or not outer:
+            return False
+        cx = inner["x"] + inner["w"] * 0.5
+        cy = inner["y"] + inner["h"] * 0.5
+        return (
+            outer["x"] <= cx <= (outer["x"] + outer["w"])
+            and outer["y"] <= cy <= (outer["y"] + outer["h"])
+        )
+
+    r_mc_rect = r_mo["control_rects"].get("pp_modal_cancel")
+    r_un_rect = r_mo["control_rects"].get("pp_under_modal_btn")
+    n_mc_rect = n_mo["control_rects"].get("pp_modal_cancel")
+    n_un_rect = n_mo["control_rects"].get("pp_under_modal_btn")
+    cancel_overlaps_under = _center_inside(r_mc_rect, r_un_rect) and _center_inside(n_mc_rect, n_un_rect)
+
+    m4_sweeps: Dict[str, Any] = {}
+    for sk in (
+        "m4_hover_modal_cancel",
+        "m4_hover_scrim_over_btn",
+        "m4_hover_scrim_over_slider",
+        "m4_hover_scrim_over_step_slider",
+    ):
+        ra = rust_res["steps"][sk]["states"]["hover_audit"]
+        na = ne_res["steps"][sk]["states"]["hover_audit"]
+        want_cancel_hov = (sk == "m4_hover_modal_cancel")
+        s_ok = (
+            ra["underlying_hovered"] == 0
+            and na["underlying_hovered"] == 0
+            and (ra["modal_cancel_hovered"] is True if want_cancel_hov else True)
+            and (na["modal_cancel_hovered"] is True if want_cancel_hov else True)
+        )
+        m4_sweeps[sk] = {
+            "passed": s_ok,
+            "rust_underlying_hovered": ra["underlying_hovered"],
+            "ne_underlying_hovered": na["underlying_hovered"],
+            "rust_underlying_controls": ra["underlying_hovered_controls"],
+            "ne_underlying_controls": na["underlying_hovered_controls"],
+            "modal_cancel_hovered": [ra["modal_cancel_hovered"], na["modal_cancel_hovered"]],
+        }
+        if not s_ok:
+            discrepancies.append("M4 hover occlusion failed at %s: rust=%r ne=%r" % (sk, ra, na))
+
+    r_cl = rust_res["steps"]["m4_modal_closed"]["states"]
+    n_cl = ne_res["steps"]["m4_modal_closed"]["states"]
+    m4_lifecycle_ok = (
+        r_mo["modal_open"] is True and n_mo["modal_open"] is True
+        and r_cl["modal_open"] is False and n_cl["modal_open"] is False
+        and r_cl["modal_close_clicks"] == 1 and n_cl["modal_close_clicks"] == 1
+        and r_cl["under_modal_clicks"] == 0 and n_cl["under_modal_clicks"] == 0
+        and cancel_overlaps_under
+    )
+    if not m4_lifecycle_ok:
+        discrepancies.append(
+            "M4 modal lifecycle/overlap mismatch: overlap=%r r_open=%r n_open=%r r_close=%r n_close=%r"
+            % (cancel_overlaps_under, r_mo["modal_open"], n_mo["modal_open"], r_cl["modal_open"], n_cl["modal_open"])
+        )
+    checks["m4_modal_slider_hover_occlusion"] = {
+        "passed": m4_lifecycle_ok and all(v["passed"] for v in m4_sweeps.values()),
+        "cancel_overlaps_under_modal_btn": cancel_overlaps_under,
+        "cancel_rect": r_mc_rect,
+        "under_modal_rect": r_un_rect,
+        "sweeps": m4_sweeps,
+        "modal_closed_cleanly": m4_lifecycle_ok,
+    }
+
     # 8. Zero Split-Brain Final State Equality
     r_fin = rust_res["final"]["states"]
     n_fin = ne_res["final"]["states"]
     final_eq = (
-        r_fin["btn_clicks"] == n_fin["btn_clicks"] == 2
+        r_fin["btn_clicks"] == n_fin["btn_clicks"] == 3
         and r_fin["scroll_child_clicks"] == n_fin["scroll_child_clicks"] == 1
         and abs(r_fin["slider_val"] - n_fin["slider_val"]) <= 1.0
         and abs(r_fin["step_val"] - n_fin["step_val"]) <= 1e-3
         and abs(r_fin["raw_slider_val"] - n_fin["raw_slider_val"]) <= 1e-3
         and r_fin["input_text"] == n_fin["input_text"] == "hello42"
+        and r_fin["modal_open"] is False and n_fin["modal_open"] is False
+        and r_fin["modal_open_clicks"] == n_fin["modal_open_clicks"] == 1
+        and r_fin["modal_close_clicks"] == n_fin["modal_close_clicks"] == 1
+        and r_fin["under_modal_clicks"] == n_fin["under_modal_clicks"] == 0
         and abs(r_fin["scroll_pos"] - n_fin["scroll_pos"]) <= 1.0
         and abs(r_fin["native_slider_vals"]["pp_slider"] - n_fin["native_slider_vals"]["pp_slider"]) <= 0.015
         and r_fin["native_slider_vals"]["pp_step_slider"] == n_fin["native_slider_vals"]["pp_step_slider"]
@@ -1047,13 +1683,14 @@ def run_primitive_parity(
             report["passed"] = bool(parity["passed"])
             return report
 
-        ne_res = run_netease311_primitive_parity(out_dir, owner, game_exe, wait_s=wait_s)
+        ne_res: Dict[str, Any] = {}
         report["netease_311"] = ne_res
+        run_netease311_primitive_parity(out_dir, owner, game_exe, wait_s=wait_s, res_out=ne_res)
 
-        if (ne_res.get("cleanup") or {}).get("remaining_mc_procs", -1) != 0:
+        cleanup = ne_res.get("cleanup") or {}
+        if cleanup.get("own_proc_cleaned") is not True:
             raise AssertionError(
-                "Expected remaining_mc_procs == 0 after NetEase 3.11 cleanup, got %r"
-                % ((ne_res.get("cleanup") or {}).get("remaining_mc_procs"),)
+                "Own spawned NetEase 3.11 process failed to clean up: %r" % (cleanup,)
             )
 
         parity = compare_dual_engine_parity(rust_res, ne_res)
@@ -1064,11 +1701,21 @@ def run_primitive_parity(
         report["error"] = traceback.format_exc()
         report["error_summary"] = str(exc)
     finally:
-        rem = vne._count_minecraft_processes()
-        report["remaining_mc_procs"] = rem
-        if rem != 0:
-            report["passed"] = False
-            report["cleanup_error"] = "remaining_mc_procs=%d != 0" % rem
+        cleanup = (report.get("netease_311") or {}).get("cleanup") or {}
+        if rust_only:
+            report["own_proc_cleaned"] = True
+            report["remaining_mc_procs"] = 0
+        else:
+            own_cleaned = bool(cleanup.get("own_proc_cleaned"))
+            leaked = int(cleanup.get("leaked_mc_procs", -1))
+            report["own_proc_cleaned"] = own_cleaned
+            report["remaining_mc_procs"] = leaked
+            report["global_mc_procs_after"] = len(cleanup.get("post_mc_pids") or [])
+            if (not own_cleaned) or leaked != 0:
+                report["passed"] = False
+                report["cleanup_error"] = (
+                    "own_proc_cleaned=%r leaked_mc_procs=%r" % (own_cleaned, leaked)
+                )
         report["elapsed_seconds"] = round(time.monotonic() - t0, 2)
         (out_dir / "report.json").write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + "\n",
@@ -1098,7 +1745,9 @@ def main() -> int:
     summary = {
         "passed": report["passed"],
         "elapsed_seconds": report.get("elapsed_seconds"),
+        "own_proc_cleaned": report.get("own_proc_cleaned"),
         "remaining_mc_procs": report.get("remaining_mc_procs"),
+        "global_mc_procs_after": report.get("global_mc_procs_after"),
         "mc_input_probe": (report.get("netease_311") or {}).get("mc_input_probe"),
         "focus_checks_count": len((report.get("netease_311") or {}).get("focus_checks") or []),
         "all_focus_guards_ok": all(

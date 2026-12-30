@@ -453,3 +453,57 @@
 - `pyreact-headless-mcui`：`cargo test --workspace` + Py2.7 `unittest`（含白名单与实 DLL `GetMousePosition`）`100% PASS`；
 - `pyreact-ore-ui`：`verify_control_fsm.py`、`verify_trajectory_v2.py`、`verify_interactive_visual.py`、`verify_headless_oreui.py`、`pytest`、`minecraft_py review`，以及纯后台真实 Win32 `PostMessageW` 的 `verify_primitive_parity.py`（`fg_pid_not_game=true, remaining_mc_procs=0`）`100% PASS`；
 - 双仓库按类别创建干净本地提交（绝不 `git push`）。
+
+---
+
+## 13. 阶段十三：弹窗 Hover 穿透根治、Slider 分区 Hover、会话淡入解耦、三层解耦 Ore 输入框与 M1–M4 方法论封闭（已定案并执行）
+
+> **触发复盘**：阶段十二后在网易 3.11 Windows 真机与无头实时预览器实测暴露出 4 项问题及对应的 4 处方法论非封闭盲区：
+> 1. **R1（设置页已访问淡入在真机里会“忘掉”并重播，无头正常）**：
+>    - `settings_screen.py` `OrePageCache(maxCached=8)` 在 `headless_live_viewer.py` 开启 `incremental_preload=True` 时自动扩容到 `19`，而真机默认为 `False`（容量 `8`）；访问第 9 个 Tab 触发 LRU 驱逐并销毁 `OreScrollContainer` 内 `use_first_mount_fade_in` 的局部 `use_ref`，回访时重新挂载导致重播 500ms 淡入。
+> 2. **R2（Slider / StepSlider 悬浮在轨道非滑块处也会触发 Hover，双端均有）**：
+>    - 官方 Bedrock 1.26.71 `Cme` 中轨道与绿色填充仅绑 `onClick: trackClick` 且无 hover 样式，仅 `16×16` Thumb 绑定 `onMouseEnter`/`onMouseLeave` 并在 `isDragging || isThumbHovered` 时切换 Thumb 皮肤；我方 `_slider.py` 将 `_ore_slider_hover_in` 绑在全宽 `ore_drag_sensor` 上导致轨道任意处误亮 Hover。
+> 3. **R3（弹窗按钮与遮罩发生 Hover 穿透——仅真机复现，Rust 无头正常）**：
+>    - `libminecraftpe.so` 单指令级反汇编证实：`ScreenView::handlePointerLocation` (`0x74aba6c`) 顺序遍历 `ScreenView+104` 全量输入控件从不 `break`，而 `InputComponent::handlePointerLocation` (`0x6fd7b20`) 在 `hover_enabled == 0` 分支直接执行 `v16 = 0`，**不查可见性/坐标直接把上层传下的 `v28` (`hover_consumed`) 从 1 清零回 0**！
+>    - `build_skin.py` (`OreUI.json`) 给继承 `layer: 4` 的 `slider_box@common.slider_box` 写了 `"hover_enabled": false`，使其 `mZOrder` 夹在弹窗（`~1308`）与底层控件（`~10–13`）之间，每次鼠标移动均把弹窗消费标志清零导致底层下拉框和左侧导航穿透 Hover；Rust `widgets.rs` 的 `continue`/`break` 过度理想化循环掩盖了该真机缺陷。
+> 4. **R4（输入框 `OreTextField` / `OreSearchBar` / `OreTextArea` 目前仅能静态显示）**：
+>    - `build_skin.py` 为防离屏模板自动抢焦写死了 `"focus_enabled": False`，彻底阻断真机点击聚焦与输入；同时旧 `OreUI.field_text` 在 `#text_edit_selected` 时会切回原版丑字体+原版白光标，且反汇编 `0x6f4c9f0` / `0x8afbf5c` / `0x6f4d550` 证实原生光标硬编码在 `Font` 网格里改不了样式、ModSDK 缺失 `getCaretPosition`/`setCaretPosition`，原生框放原位时点中间会暗中 `setCaretPosition` 造成与自绘绿光标脱节。
+
+### 13.1 4 项工程根治方案（R1–R4）
+1. **R1（设置页已访问淡入解耦 + 配置统一）**：
+   - 在 `_SettingsStore` 维护会话级 `visited_tabs` 集合（首次激活某 Tab 后即记录，供 `OreScrollContainer` 控制 `fadeOnMount`），与 `OrePageCache` LRU 驱逐彻底解耦；即使被驱逐重挂，已访问 Tab 绝不再重播首次淡入；
+   - 统一无头测试与真机的默认 `OrePageCache` 配置（不再在预览器/测试脚本中静默改变语义上限；如需测试大缓存与驱逐边界均显式传入）。
+2. **R2（Slider 仅 Thumb 响应 Hover）**：
+   - 全宽 `ore_drag_sensor`（`layer: 8`）只负责轨道点击与拖拽，移除其 Hover 视觉绑定；
+   - 新增随滑块位置 `(tx, 0)` 同步移动的 `16×16` 透明 `ore_thumb_hover_sensor`（`layer: 9`，或与点击拖拽无缝协同），严格实现官方 `Cme`：仅指针位于 `16×16` Thumb 内或拖拽中才切 `thumb_hover`，轨道非 Thumb 区不触发 Hover，Track 与 Fill 永不变色。
+3. **R3（弹窗 Hover 穿透根治 + Rust C++ 同构）**：
+   - **OreUI 侧**：从 `build_skin.py` 的 `slider_box` 移除 `"hover_enabled": False`（保留 `"consume_hover_events": False` 并设 `"layer": 0`），全量审计 `OreUI.json` 确保**零残留**输入控件 `"hover_enabled": false` 声明；为弹窗/抽屉覆层评估补齐原版 `modal: true` 纵深防御。
+   - **Rust 无头侧**：`crates/mcui-core/src/widgets.rs` 的 Mouse Hover 分发循环改写为与 `libminecraftpe.so` (`0x74aba6c` + `0x6fd7b20`) 逐条等价——顺序遍历所有输入控件不提前 `break`，遇到 `hover_enabled == false` 同样将 `consumed` 清零，使 Rust 在今后能 100% 提前暴露此类穿透。
+4. **R4（三层解耦 Ore 输入框全栈实现：`OreTextField` / `OreSearchBar` / `OreTextArea`）**：
+   - **输入捕获层（屏外原生 `text_edit_box` + 守卫池）**：
+     - 原生接收器放置屏外 `(-10000, -10000, 1, 1)`、`layer: 0`、`focus_enabled: true`、`hover_enabled: true`（模板 `/root/ore_*_input_tmpl` 保持 `visible: false` 防开屏自动抢焦），聚焦/失焦由 `ScreenNode.SetSelectControl(path, True/False)` 控制；
+     - 聚焦时预填 64 字符守卫池（优先 `U+FDD0..U+FDEF` 或 `\u200b` 经 Phase 0 真机实测确认，移动端按需回退单空格），打字过程中不回写 `SetEditText`（仅空闲且余量 `< 8` 时回充）；
+     - `BF_EditChanged` + 帧轮询对前后串做最长公共前缀 diff 提取 `(deleted, inserted)`：普通输入、中文 IME 上屏、退格连发、粘贴、多行 `\n` 全走 Post-IME；监听 `BF_EditFinished` 同步失焦（零僵尸光标）。
+   - **编辑状态层（`oreui/core/_editor.py`，共享活字精确字宽）**：
+     - 框面透明按钮接管点击、鼠标拖选与双击选词，直接按 `NativeOreFieldText` 活字字宽表做字符缝命中测试 → 点击文字中间落光标、插入、删除、拖蓝选区与细绿光标 100% 重合；
+     - 仅导航与编辑快捷键（`←/→/↑/↓/Home/End/Delete/Ctrl+A/C/X/Z/Y`）走 `OnKeyPressInGame`（失焦/点击自动清空修饰键防 `Alt+Tab` 卡 `Ctrl`）；点击外部按钮（如 `<`）一次直接失焦并触发目标按钮；
+     - 完整支持单行水平跟随滚动、多行 `OreTextArea` 自动折行与可视行裁剪、撤销/重做、`maxLength` 拒绝音效 `ui.reject` + 水平抖动、`OreSearchBar` 搜索图标与清空按钮 `×`。
+   - **渲染与 Rust 无头同构层**：
+     - 活字全程常驻（点击前后字体 100% 不变，空值时以 `#b1b2b5` 渲染占位符）+ 自绘 `1px` `#6cc349` 闪烁细绿光标（520ms 闪烁，键入/移动即时常亮重置）+ 聚焦外扩 `1px` 亮框（`baseTextField_focused`）+ 蓝底选区高亮；
+     - `pyreact-headless-mcui` 补齐 `ScreenNode.SetSelectControl`、`OnKeyPressInGame` 派发与 `GameComp.GetClipboardContent/SetClipboardContent` 桥接，`headless_live_viewer.py` 前端补通键盘与剪贴板事件透传。
+
+### 13.2 固化进自动验证机的 4 条方法论封闭升级（M1–M4）
+1. **M1（缓存越界长环 + 零配置分叉）**：
+   - 有向图回归对所有含缓存容器的路由新增长度 `K = maxCached + 2` 的驱逐回环（访问 `10` 页后回到首 Tab），断言驱逐重挂后首次淡入不再重播；双端测试共享统一缓存默认配置。
+2. **M2（复合控件子区域分区对拍 · Sub-Region Partition Oracle）**：
+   - 按官方 HTML DOM 将复合控件划分为正例响应区（如 Slider Thumb）与被动/非响应区（如非 Thumb 轨道），双引擎与官方 Chromium 逐区比对 Hover/Click 布尔响应与局部像素变化。
+3. **M3（输入框真机真实输入闭环 · 废除 `SetEditText` 旁路）**：
+   - A1 真机 Win32 `PostMessageW` 对拍纳入 `OreTextField` / `OreSearchBar` / `OreTextArea`：真实发送点击聚焦 + 点击文字中间 + 键盘键入 + `Backspace` + `←/→` + 点外部 `<` 失焦，断言中间插入文本结果、字体零变化像素、细绿 `#6cc349` 光标与聚焦亮框。
+4. **M4（跨层叠遮挡 + 多控件共存全局不变量 + 静态门禁）**：
+   - 在 Modal / Drawer / Dropdown 覆盖且同屏共存 Slider / ScrollView / Input / Button 的真实页面及 A1 组合板上扫掠遮罩与弹窗按钮网格，双引擎强制断言：**底层控件 Hover 数恒为 `0`，全局同时 Hover 控件数 `<= 1`**；
+   - 新增静态门禁扫描 `OreUI.json`，禁止任何输入树控件声明 `"hover_enabled": false`。
+
+### 13.3 验收标准
+- `pyreact-headless-mcui`：`cargo test --workspace` + Py2.7 `unittest`（含 C++ `0x6fd7b20` 穿透复现单测、`SetSelectControl`、`OnKeyPressInGame`、剪贴板 API）`100% PASS`；
+- `pyreact-ore-ui`：全量闭环（`Ch1 / Ch2 / Ch2B / Ch3A / Ch3B / Ch4 / Ch4B / Ch5 v4` + M1–M4 新增门禁 + `verify_primitive_parity.py` 纯后台 Win32 真机对拍 + `pytest` + `minecraft_py review`）`100% PASS`，帧率地板维持 `>= 80 FPS`（稳态 `>= 200 FPS`），真机退出后 `remaining_mc_procs=0`；
+- 双仓库按类别创建干净本地提交（绝不 `git push`），热重载真机与 `http://127.0.0.1:8765/` 实时预览供复测。

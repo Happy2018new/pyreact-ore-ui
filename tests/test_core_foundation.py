@@ -478,8 +478,45 @@ def test_jsonui_sound_and_template_contract():
     assert float(btn_def.get("sound_volume", 1.0)) == 0.0
     assert btn_def.get("$focus_enabled") is False
     ore = json.loads((rp / "ui" / "OreUI.json").read_text(encoding="utf-8"))
+    # M4 static gate: ZERO `"hover_enabled": false` anywhere in OreUI.json (prevents C++ 0x6fd7b20 hover leak!)
+    def _find_hover_disabled(obj, path=""):
+        hits = []
+        if isinstance(obj, dict):
+            if obj.get("hover_enabled") is False:
+                hits.append(path or "<root>")
+            for k, v in obj.items():
+                hits.extend(_find_hover_disabled(v, (path + "." + k) if path else k))
+        elif isinstance(obj, list):
+            for idx, v in enumerate(obj):
+                hits.extend(_find_hover_disabled(v, "%s[%d]" % (path, idx)))
+        return hits
+
+    hover_disabled_hits = _find_hover_disabled(ore)
+    assert hover_disabled_hits == [], f"M4 static gate violation: hover_enabled=false at {hover_disabled_hits}"
+
+    # R2 + R3 slider template contracts
+    slider_ctrls = ore["slider@PyreactBase.slider"]["controls"]
+    slider_box_entry = next(c["slider_box@common.slider_box"] for c in slider_ctrls if "slider_box@common.slider_box" in c)
+    assert slider_box_entry.get("hover_enabled") is not False
+    assert slider_box_entry.get("layer") == 0
+    assert any("ore_thumb_sensor@OreUI.slider_thumb_sensor" in c for c in slider_ctrls)
+    assert ore["slider_thumb_sensor@PyreactBase.button"]["size"] == [16, 16]
+    assert ore["slider_thumb_sensor@PyreactBase.button"]["layer"] == 9
+
+    # R4 three-layer input template contracts
     for name in ("input", "search_input", "multiline_input"):
-        assert ore[name + "@PyreactBase.input"].get("focus_enabled") is False
+        host_def = ore[name + "@PyreactBase.panel"]
+        ctrl_names = [next(iter(c.keys())) for c in host_def["controls"]]
+        assert any(n.startswith("ore_input_sensor@") for n in ctrl_names), f"{name} missing ore_input_sensor"
+        assert any(n.startswith("ore_native_receiver@") for n in ctrl_names), f"{name} missing ore_native_receiver"
+        assert "focused" in ctrl_names, f"{name} missing focused border"
+    for recv_name in ("input_receiver@PyreactBase.input", "multiline_input_receiver@PyreactBase.input"):
+        recv_def = ore[recv_name]
+        assert recv_def.get("focus_enabled") is True
+        assert recv_def.get("hover_enabled") is True
+        assert recv_def.get("visible") is False
+        assert recv_def.get("layer") == 0
+    assert ore["field_text"].get("visible") is True
     assert ore["smooth_image@PyreactBase.image"]["bilinear"] is True
     print("  [PASS] test_jsonui_sound_and_template_contract")
 

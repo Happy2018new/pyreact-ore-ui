@@ -242,7 +242,7 @@ def _collect_ore_text_nodes(hl, tree=None):
                     tval, family, bold, spacing, line_h, font_sz,
                     box_w, box_h, rgb, alpha, align, shadow,
                     single_line, ellipsis, gscale,
-                ) = sig
+                ) = sig[:15]
                 text_str = tval.strip()
                 if text_str and alpha > 0.01:
                     gx, gy, gw, gh = _node_rect_logical(node)
@@ -930,16 +930,25 @@ def _hit_interactive_at_phys(hl, px, py):
     scale = float(hl.gui_scale)
     lx = float(px) / scale
     ly = float(py) / scale
+    ht = hl.session.hit_test(lx, ly)
+    if isinstance(ht, dict) and ht.get("path"):
+        hit_node = hl.node_by_path(ht["path"])
+        if hit_node is not None and hit_node.get("type") in ("button", "slider", "edit_box") and _is_effectively_visible(hit_node):
+            return hit_node
+    tree = hl.dump_tree()
+    by_path, _parent_of, _clip_of, layer_of = _index_tree_with_parents(tree)
     hits = []
-    for n in hl.find_nodes(lambda node: node.get("type") in ("button", "slider", "edit_box") and _is_effectively_visible(node)):
+    for path, n in by_path.items():
+        if n.get("type") not in ("button", "slider", "edit_box") or not _is_effectively_visible(n):
+            continue
         x, y, w, h = _node_rect_logical(n)
         if w <= 0.5 or h <= 0.5:
             continue
         if x <= lx <= x + w and y <= ly <= y + h:
-            hits.append((int(n.get("effective_layer", n.get("layer", 0))), w * h, n))
+            hits.append((int(layer_of.get(path, n.get("layer", 0))), w * h, n))
     if not hits:
         return None
-    # Prefer highest layer, then smallest area (most specific control)
+    # Prefer highest cumulative layer, then smallest area (most specific control)
     hits.sort(key=lambda item: (-item[0], item[1]))
     return hits[0][2]
 
@@ -1533,7 +1542,7 @@ def _collect_all_layout_text_nodes(hl, tree, by_path, parent_of, clip_rect_of, e
                     tval, family, bold, spacing, line_h, font_sz,
                     box_w, box_h, rgb, alpha, align, shadow,
                     single_line, ellipsis, gscale,
-                ) = sig
+                ) = sig[:15]
                 text_str = tval.strip()
                 if text_str and alpha > 0.01:
                     gx, gy, gw, gh = _node_rect_logical(node)
