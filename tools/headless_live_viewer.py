@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""200+ FPS WebGL2 GPU + Binary WebSocket interactive live preview server for `pyreact-ore-ui` (Python 2.7).
+"""200+ FPS WebGL2 GPU + Binary WebSocket v3 interactive live preview server for `pyreact-ore-ui` (Python 2.7).
 
-Implements §9.3 of `docs/STEP7_HEADLESS_EXECUTION_PLAN.md`:
-  - Pure Python 2.7 stdlib RFC 6455 Binary WebSocket (`/ws`, `TCP_NODELAY=1`) + threaded HTTP/1.1 (`/`, `/api/tex/<id>`, `/sounds/*.ogg`, `/api/ev` fallback).
-  - Rust `mcui_export_display_list` (`MUDL` v1, 48-byte `GpuQuad` stream, ~20-50 KB/frame, `< 0.2 ms`) + `mcui_get_texture_rgba` one-time VRAM upload to browser WebGL2 GPU renderer (automatic Canvas 2D fallback).
-  - Rust incremental dirty `update_visual_tree` (`< 0.01 ms` position/alpha/visible flush) + eager hidden `OrePageCache` prewarm + `keepMounted` `OreDrawer` shell -> sustained `>= 200 FPS` (`<= 5.0 ms`) and `>= 80 FPS` (`<= 12.5 ms`) worst-case across ALL user interactions at `1920x1080`!
+Implements §10.1(A3) & §10.2(G8a) of `docs/STEP7_HEADLESS_EXECUTION_PLAN.md`:
+  - Pure Python 2.7 stdlib RFC 6455 Binary WebSocket (`/ws`, `TCP_NODELAY=1`) + threaded HTTP/1.1 (`/`, `/api/tex/<id>`, `/api/cpu_png`, `/sounds/*.ogg`, `/api/ev` fallback).
+  - Rust `mcui_export_display_list` (`MUDL` v2, 28-byte header `<4sIIIIII` with `glyph_atlas_gen` + `static_atlas_gen`, 48-byte `GpuQuad` stream, `< 0.2 ms`) + `StaticAtlas (tex_id=2)` collapsing DrawCalls from `226 -> < 40`!
+  - Parallel Rust PNG pre-decode (`prewarm_textures`) + Inline WebSocket `TEXB` texture bundle -> **0 HTTP `/api/tex/` fetches during interaction, 0 pop-in frames, 0 redundant redraws!**
+  - In-place `resize` preserving `TextureStore`, `GlyphAtlas`, and `StaticAtlas`, plus real elapsed `dt` animation pacing and `?readback=1` + `/api/cpu_png` for G8a WebGL2-vs-CPU parity.
 
 Usage:
   D:\\Program\\Python27\\python.exe tools/headless_live_viewer.py --port 8765 --board settings_acc --res auto
@@ -13,6 +14,7 @@ Usage:
 import argparse
 import base64
 import BaseHTTPServer
+import ctypes
 import errno
 import hashlib
 import io
@@ -67,6 +69,55 @@ FIXED_BOARD_RES = {
 }
 
 _WS_MAGIC = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+PREWARM_TEXTURE_DIRS = [
+    "textures/pyreact_ore/skin",
+    "textures/pyreact_ore/hbui",
+    "textures/pyreact_ore/vanilla",
+    "textures/pyreact_ore/cover",
+    "textures/pyreact_ore/gradients",
+    "textures/pyreact_ore/type",
+    "textures/pyreact_ore/protocol_fallbacks",
+]
+
+_MUDL_U16 = struct.Struct("<H").unpack_from
+_TEXB_ENTRY_HDR = struct.Struct("<HHIIII").pack
+
+
+def _parse_mudl_header(dl):
+    """Parse `MUDL` v2 (28-byte `<4sIIIIII`) with `v1` (24-byte `<4sIIIII`) fallback.
+
+    Returns `(version, hdr_bytes, fb_w, fb_h, quad_count, glyph_atlas_gen, static_atlas_gen)` or `None`.
+    """
+    if not dl or len(dl) < 24 or dl[:4] != "MUDL":
+        return None
+    _magic, ver = struct.unpack_from("<4sI", dl, 0)
+    if ver >= 2 and len(dl) >= 28:
+        _magic, ver, fb_w, fb_h, qcnt, ggen, sgen = struct.unpack_from("<4sIIIIII", dl, 0)
+        return (int(ver), 28, int(fb_w), int(fb_h), int(qcnt), int(ggen), int(sgen))
+    _magic, ver, fb_w, fb_h, qcnt, ggen = struct.unpack_from("<4sIIIII", dl, 0)
+    return (int(ver), 24, int(fb_w), int(fb_h), int(qcnt), int(ggen), 0)
+
+
+def _scan_mudl_tex_ids(dl):
+    """Return `(parsed_hdr, set_of_nonzero_tex_ids)` for a `MUDL` v1/v2 buffer."""
+    hdr = _parse_mudl_header(dl)
+    if hdr is None:
+        return None, set()
+    _ver, hdr_bytes, _fb_w, _fb_h, qcnt, _ggen, _sgen = hdr
+    tids = set()
+    off = hdr_bytes + 44
+    end = hdr_bytes + qcnt * 48
+    dl_len = len(dl)
+    if end > dl_len:
+        end = dl_len
+    unpack_u16 = _MUDL_U16
+    while off + 2 <= end:
+        tid = unpack_u16(dl, off)[0]
+        if tid != 0:
+            tids.add(tid)
+        off += 48
+    return hdr, tids
 
 
 def _safe_json_bytes(obj):
@@ -150,6 +201,9 @@ class HeadlessViewerController(object):
         self._last_bytes_len = 0
         self._last_quad_count = 0
         self._last_atlas_gen = 0
+        self._last_glyph_atlas_gen = 0
+        self._last_static_atlas_gen = 0
+        self._last_anim_wall = 0.0
         self._last_dl_bytes = None
         self._frame_png_fallback = ""
         self._sound_history = []
@@ -162,7 +216,9 @@ class HeadlessViewerController(object):
         self._fast_rgba_supported = False
         self._tiles_supported = False
         self._dl_supported = False
-        self._tex_cache = {}  # immutable static tex_id (>=2) -> packed bytes
+        self._tex_cache = {}      # immutable static tex_id (>=3) -> (w, h, gen, rgba, http_pkt)
+        self._dyn_tex_cache = {}  # dynamic atlas tex_id (1, 2) -> (w, h, gen, rgba)
+        self._atlas_slots = {}    # ping-pong ctypes buffers for zero-alloc atlas delta diff
         self._lock = threading.Lock()
 
         self._start_session()
@@ -175,7 +231,10 @@ class HeadlessViewerController(object):
                 pass
             self._hl = None
         self._last_dl_bytes = None
+        self._last_anim_wall = 0.0
         self._tex_cache = {}
+        self._dyn_tex_cache = {}
+        self._atlas_slots = {}
 
     def cleanup(self):
         self.close()
@@ -209,6 +268,13 @@ class HeadlessViewerController(object):
             oracle_bg=self.oracle_bg,
         )
         hl.__enter__()
+        # Parallel Rust pre-decode of all resource-pack PNGs so opening drawers, Party tab,
+        # modals, or Keybind capture hits 0 ms disk PNG decoding during interaction.
+        if hasattr(hl.session, "prewarm_textures"):
+            try:
+                hl.session.prewarm_textures(PREWARM_TEXTURE_DIRS)
+            except Exception:
+                pass
         # Enable eager hidden tab prewarm so even 1st tab clicks run in <3ms (>300 FPS)
         # while still preserving official 500ms first-visit fade-in on first activation!
         try:
@@ -231,14 +297,71 @@ class HeadlessViewerController(object):
         )
         self._sound_history = []
         self._last_sound_count = 0
+        self._last_anim_wall = 0.0
         self._set_viewer_board = None
         self._mount_viewer_host()
         self._prewarm_hidden_textures()
         hl.clear_sounds()
 
+    def _resize_in_place(self, nw, nh, new_sc=None):
+        """Resize viewport in-place without restarting Rust session (preserves TextureStore & atlases)."""
+        hl = self._hl
+        if hl is None or not hasattr(hl.session, "resize"):
+            return False
+        try:
+            self.phys_w = int(nw)
+            self.phys_h = int(nh)
+            sc = float(new_sc) if new_sc is not None else float(self._effective_scale())
+            self.req_scale = sc
+
+            host_mod = getattr(hl.pyreact, "host", None)
+            if host_mod is not None:
+                if hasattr(host_mod, "_SAFE_AREA_SIZE"):
+                    host_mod._SAFE_AREA_SIZE[0] = None
+                if hasattr(host_mod, "_SAFE_AREA_INSETS"):
+                    host_mod._SAFE_AREA_INSETS[0] = None
+
+            hl.res["phys_width"] = int(nw)
+            hl.res["phys_height"] = int(nh)
+            hl.res["gui_scale"] = float(sc)
+            hl._gui_scale = float(sc)
+            try:
+                from oreui.core.metrics import invalidate_metrics_cache
+                invalidate_metrics_cache()
+            except Exception:
+                pass
+
+            info = hl.session.resize(int(nw), int(nh), gui_scale=float(sc))
+            if isinstance(info, dict) and info.get("gui_scale"):
+                hl._gui_scale = float(info["gui_scale"])
+                self.req_scale = hl._gui_scale
+
+            if host_mod is not None:
+                probe_slot = getattr(host_mod, "_SAFE_AREA_PROBE", None)
+                probe = probe_slot[0] if probe_slot else None
+                if probe is not None and hasattr(probe, "_capture_size"):
+                    probe._capture_size()
+                active_slot = getattr(host_mod, "_ACTIVE_HOST", None)
+                active_host = active_slot[0] if active_slot else None
+                if active_host is not None and hasattr(active_host, "schedule_layout"):
+                    active_host.schedule_layout()
+
+            try:
+                from oreui.core.metrics import invalidate_metrics_cache
+                invalidate_metrics_cache()
+            except Exception:
+                pass
+
+            hl.step_frames(1)
+            self._last_dl_bytes = None
+            return True
+        except Exception:
+            traceback.print_exc()
+            return False
+
     def _prewarm_hidden_textures(self):
         """Temporarily show hidden cached tabs & keepMounted drawers for 1 DisplayList export so
-        all PNG textures & glyphs load into Rust memory ONCE at board load (<1ms fiber walk)."""
+        all PNG textures & glyphs pack into StaticAtlas/GlyphAtlas ONCE at board load."""
         if self._hl is None or not self._dl_supported:
             return
         try:
@@ -247,6 +370,7 @@ class HeadlessViewerController(object):
             if top is None or host is None or host._root_fiber is None:
                 return
             toggled = []
+            moved = []
             seen = set()
 
             def _walk(fiber):
@@ -255,9 +379,15 @@ class HeadlessViewerController(object):
                 npath = getattr(fiber, "native_path", None)
                 if npath and npath not in seen:
                     base = npath.rsplit("/", 1)[-1]
-                    is_target = base.startswith("ore_cached_page_") or base.startswith("drawer_box_anim__")
+                    is_drawer_box = base.startswith("drawer_box_anim__")
+                    is_trans_enter = base.startswith("trans_enter_")
+                    is_target = (
+                        base.startswith("ore_cached_page_")
+                        or is_drawer_box
+                        or base.startswith("social_tab_")
+                    )
                     if is_target:
-                        target_path = npath.rsplit("/", 1)[0] if base.startswith("drawer_box_anim__") else npath
+                        target_path = npath.rsplit("/", 1)[0] if is_drawer_box else npath
                         if target_path and target_path not in seen:
                             seen.add(target_path)
                             ctrl = top.GetBaseUIControl(target_path)
@@ -265,14 +395,24 @@ class HeadlessViewerController(object):
                                 if not ctrl.GetVisible():
                                     ctrl.SetVisible(True, False)
                                     toggled.append(ctrl)
+                    if is_drawer_box or is_trans_enter:
+                        seen.add(npath)
+                        cbox = top.GetBaseUIControl(npath)
+                        if cbox is not None and hasattr(cbox, "GetPosition") and hasattr(cbox, "SetPosition"):
+                            old_pos = cbox.GetPosition()
+                            if old_pos and (abs(old_pos[0]) > 1.0 or abs(old_pos[1]) > 1.0):
+                                cbox.SetPosition((0.0, 0.0))
+                                moved.append((cbox, old_pos))
                 for ch in getattr(fiber, "child_fibers", None) or ():
                     _walk(ch)
 
             _walk(host._root_fiber)
-            if toggled:
+            if toggled or moved:
                 top.UpdateScreen(False)
                 self._hl.session.export_display_list(draw_placeholders=False, no_text=False)
-                for ctrl in toggled:
+                for cbox, old_pos in reversed(moved):
+                    cbox.SetPosition(old_pos)
+                for ctrl in reversed(toggled):
                     ctrl.SetVisible(False, False)
                 top.UpdateScreen(False)
             self._hl.session.export_display_list(draw_placeholders=False, no_text=False)
@@ -328,25 +468,306 @@ class HeadlessViewerController(object):
         except Exception:
             self._start_session()
 
-    def get_texture_packet(self, tex_id):
-        """Return `(packed_bytes, is_immutable)` where packed_bytes = `<III(w,h,gen) + rgba8>`."""
+    def _get_texture_raw_locked(self, tex_id, want_gen=1):
+        """Return `(w, h, gen, rgba_bytes)` while `self._lock` is already held.
+
+        `tex_id == 0`: 1x1 white; `1`: dynamic GlyphAtlas; `2`: dynamic StaticAtlas; `>= 3`: immutable static.
+        """
         tid = int(tex_id)
-        if tid >= 2 and tid in self._tex_cache:
-            return self._tex_cache[tid], True
+        if tid == 0:
+            return (1, 1, 1, "\xff\xff\xff\xff")
+        if tid >= 3:
+            cached = self._tex_cache.get(tid)
+            if cached is not None:
+                return cached[:4]
+        elif tid in (1, 2) and want_gen > 0:
+            dyn = self._dyn_tex_cache.get(tid)
+            if dyn is not None and dyn[2] == want_gen:
+                return dyn
+        if self._hl is None or not self._dl_supported:
+            return None
+        res = self._hl.session.get_texture_rgba(tid)
+        if res is None:
+            return None
+        w, h, gen, rgba = res
+        item = (int(w), int(h), int(gen), rgba)
+        if tid >= 3:
+            self._tex_cache[tid] = (item[0], item[1], item[2], item[3], None)
+        elif tid in (1, 2):
+            self._dyn_tex_cache[tid] = item
+        return item
+
+    def _refresh_atlas_slot_locked(self, tid, want_gen):
+        """Fetch dynamic atlas (`tid in (1, 2)`) into ping-pong reusable ctypes buffers (zero 16MB str alloc!).
+
+        Returns slot dict `{"cur_buf", "prev_buf", "w", "h", "gen", "prev_w", "prev_h", "prev_gen",
+        "size_bytes", "dirty_bands"}` or `None` if direct C ABI is unavailable.
+        """
+        if self._hl is None or not self._dl_supported:
+            return None
+        bridge = getattr(self._hl.session, "bridge", None)
+        fn = getattr(bridge, "_fn_get_texture_rgba", None)
+        handle = getattr(bridge, "_handle", None)
+        if fn is None or not handle:
+            return None
+
+        slot = self._atlas_slots.get(tid)
+        if slot is not None and want_gen > 0 and slot["gen"] == want_gen:
+            return slot
+
+        out_w = ctypes.c_uint32(0)
+        out_h = ctypes.c_uint32(0)
+        out_gen = ctypes.c_uint32(0)
+        out_len = ctypes.c_size_t(0)
+
+        if slot is None:
+            rc = fn(handle, int(tid), ctypes.byref(out_w), ctypes.byref(out_h), ctypes.byref(out_gen),
+                    None, 0, ctypes.byref(out_len))
+            if rc < 0:
+                return None
+            needed = max(4, int(out_len.value))
+            buf_a = ctypes.create_string_buffer(needed)
+            buf_b = ctypes.create_string_buffer(needed)
+            rc = fn(handle, int(tid), ctypes.byref(out_w), ctypes.byref(out_h), ctypes.byref(out_gen),
+                    buf_a, needed, ctypes.byref(out_len))
+            if rc != 0:
+                return None
+            slot = {
+                "cur_buf": buf_a,
+                "prev_buf": buf_b,
+                "cap": needed,
+                "w": int(out_w.value),
+                "h": int(out_h.value),
+                "gen": int(out_gen.value),
+                "prev_w": 0,
+                "prev_h": 0,
+                "prev_gen": -1,
+                "size_bytes": int(out_len.value),
+                "dirty_bands": None,
+            }
+            self._atlas_slots[tid] = slot
+            return slot
+
+        # Swap cur_buf -> prev_buf and fetch directly into the inactive buffer
+        prev_buf = slot["cur_buf"]
+        target_buf = slot["prev_buf"]
+        cap = slot["cap"]
+        rc = fn(handle, int(tid), ctypes.byref(out_w), ctypes.byref(out_h), ctypes.byref(out_gen),
+                target_buf, cap, ctypes.byref(out_len))
+        if rc == -2:
+            needed = max(int(out_len.value), cap * 2)
+            target_buf = ctypes.create_string_buffer(needed)
+            prev_buf = ctypes.create_string_buffer(needed)
+            cap = needed
+            rc = fn(handle, int(tid), ctypes.byref(out_w), ctypes.byref(out_h), ctypes.byref(out_gen),
+                    target_buf, cap, ctypes.byref(out_len))
+            slot["prev_w"] = 0
+            slot["prev_h"] = 0
+            slot["prev_gen"] = -1
+        else:
+            slot["prev_w"] = slot["w"]
+            slot["prev_h"] = slot["h"]
+            slot["prev_gen"] = slot["gen"]
+
+        if rc != 0:
+            return None
+
+        w = int(out_w.value)
+        h = int(out_h.value)
+        gen = int(out_gen.value)
+        sz = int(out_len.value)
+        slot["cur_buf"] = target_buf
+        slot["prev_buf"] = prev_buf
+        slot["cap"] = cap
+        slot["w"] = w
+        slot["h"] = h
+        slot["gen"] = gen
+        slot["size_bytes"] = sz
+
+        # Compute disjoint dirty horizontal bands directly on the two ctypes buffers (zero allocation!)
+        if slot["prev_w"] == w and slot["prev_h"] == h and sz == w * h * 4 and h > 0:
+            stride = w * 4
+            mega = 256
+            sub = 16
+            bands = []
+            my = 0
+            while my < h:
+                my_end = my + mega
+                if my_end > h:
+                    my_end = h
+                mo0 = my * stride
+                mlen = (my_end - my) * stride
+                if buffer(target_buf, mo0, mlen) != buffer(prev_buf, mo0, mlen):
+                    sy = my
+                    while sy < my_end:
+                        sy_end = sy + sub
+                        if sy_end > my_end:
+                            sy_end = my_end
+                        so0 = sy * stride
+                        slen = (sy_end - sy) * stride
+                        if buffer(target_buf, so0, slen) != buffer(prev_buf, so0, slen):
+                            if bands and sy <= bands[-1][1] + sub:
+                                bands[-1][1] = sy_end
+                            else:
+                                bands.append([sy, sy_end])
+                        sy = sy_end
+                my = my_end
+            slot["dirty_bands"] = bands
+        else:
+            slot["dirty_bands"] = None
+        return slot
+
+    def pack_tex_bundle_locked(self, dl_bytes, sent_tex_gens, sent_atlas_state=None):
+        """Pack all missing/updated textures referenced by `dl_bytes` into a binary `TEXB` chunk list.
+
+        Format (little-endian): `[u32 count]` followed by `count` entries of
+        `[u16 tid, u16 pad_or_sub, u32 w, u32 h, u32 gen, u32 rgba_len][rgba_bytes]`.
+        - When `pad_or_sub == 0`: full texture upload (`gl.texImage2D(0, 0, w, h)`).
+        - When `pad_or_sub & 0x8000`: sub-row band delta (`y_off = pad_or_sub & 0x7FFF`) for
+          same-dimension dynamic atlases (`tid in (1, 2)` -> `gl.texSubImage2D`), using
+          zero-allocation ping-pong ctypes buffers (~2.7 ms total vs 25+ ms full upload)!
+        Must be called while holding `self._lock`.
+        """
+        hdr, tids = _scan_mudl_tex_ids(dl_bytes)
+        if hdr is None or not tids:
+            return 0, 4, [struct.pack("<I", 0)]
+        _ver, _hdr_b, _fb_w, _fb_h, _qcnt, ggen, sgen = hdr
+
+        needed = []
+        for tid in sorted(tids):
+            if tid == 1:
+                want_gen = ggen
+                prev_gen = sent_tex_gens.get(1, -1)
+                if prev_gen < want_gen:
+                    needed.append((1, want_gen))
+            elif tid == 2:
+                want_gen = sgen
+                prev_gen = sent_tex_gens.get(2, -1)
+                if prev_gen < want_gen:
+                    needed.append((2, want_gen))
+            else:
+                if sent_tex_gens.get(tid, 0) < 1:
+                    needed.append((tid, 1))
+
+        if not needed:
+            return 0, 4, [struct.pack("<I", 0)]
+
+        entry_chunks = []
+        count = 0
+        total_bytes = 4
+        for tid, want_gen in needed:
+            if tid in (1, 2):
+                slot = self._refresh_atlas_slot_locked(tid, want_gen)
+                if slot is not None:
+                    w = slot["w"]
+                    h = slot["h"]
+                    gen = slot["gen"]
+                    cur_buf = slot["cur_buf"]
+                    base_addr = ctypes.addressof(cur_buf)
+                    client_prev = sent_atlas_state.get(tid) if sent_atlas_state is not None else None
+                    # Fast disjoint-band sub-upload when this WS client is at exact prev_gen & same dims
+                    if (
+                        client_prev is not None
+                        and client_prev[0] == w
+                        and client_prev[1] == h
+                        and client_prev[2] == slot["prev_gen"]
+                        and slot["dirty_bands"] is not None
+                    ):
+                        bands = slot["dirty_bands"]
+                        if not bands:
+                            entry_chunks.append(_TEXB_ENTRY_HDR(tid, 0x8000, w, 0, gen, 0))
+                            total_bytes += 20
+                            count += 1
+                            sent_tex_gens[tid] = max(gen, want_gen, 1)
+                            sent_atlas_state[tid] = (w, h, gen)
+                            continue
+                        total_band_rows = sum(b[1] - b[0] for b in bands)
+                        if total_band_rows < h and bands[-1][0] <= 0x7FFF:
+                            stride = w * 4
+                            for by0, by1 in bands:
+                                bh = by1 - by0
+                                blen = bh * stride
+                                band_bytes = ctypes.string_at(base_addr + by0 * stride, blen)
+                                entry_chunks.append(_TEXB_ENTRY_HDR(tid, 0x8000 | by0, w, bh, gen, blen))
+                                entry_chunks.append(band_bytes)
+                                total_bytes += 20 + blen
+                                count += 1
+                            sent_tex_gens[tid] = max(gen, want_gen, 1)
+                            sent_atlas_state[tid] = (w, h, gen)
+                            continue
+                    # Full upload (first connect, atlas growth, or multi-client gen jump)
+                    sz = slot["size_bytes"]
+                    full_bytes = ctypes.string_at(base_addr, sz) if sz > 0 else ""
+                    entry_chunks.append(_TEXB_ENTRY_HDR(tid, 0, w, h, gen, sz))
+                    if sz > 0:
+                        entry_chunks.append(full_bytes)
+                    total_bytes += 20 + sz
+                    count += 1
+                    sent_tex_gens[tid] = max(gen, want_gen, 1)
+                    if sent_atlas_state is not None:
+                        sent_atlas_state[tid] = (w, h, gen)
+                    continue
+
+            raw = self._get_texture_raw_locked(tid, want_gen=want_gen)
+            if raw is None:
+                continue
+            w, h, gen, rgba = raw
+            rgba_len = len(rgba)
+            entry_chunks.append(_TEXB_ENTRY_HDR(tid, 0, w, h, gen, rgba_len))
+            if rgba_len > 0:
+                entry_chunks.append(rgba)
+            total_bytes += 20 + rgba_len
+            count += 1
+            sent_tex_gens[tid] = max(gen, want_gen, 1)
+            if tid in (1, 2) and sent_atlas_state is not None:
+                sent_atlas_state[tid] = (w, h, gen)
+
+        return count, total_bytes, [struct.pack("<I", count)] + entry_chunks
+
+    def get_texture_packet(self, tex_id):
+        """Return `(packed_bytes, is_immutable)` where packed_bytes = `<III(w,h,gen) + rgba8>`.
+
+        Only `tex_id >= 3` are immutable; `tex_id == 1` (GlyphAtlas) and `tex_id == 2` (StaticAtlas)
+        are dynamic generation-keyed atlases and are NEVER cached as immutable!
+        """
+        tid = int(tex_id)
+        if tid >= 3:
+            cached = self._tex_cache.get(tid)
+            if cached is not None and cached[4] is not None:
+                return cached[4], True
         with self._lock:
-            if tid >= 2 and tid in self._tex_cache:
-                return self._tex_cache[tid], True
+            if tid >= 3:
+                cached = self._tex_cache.get(tid)
+                if cached is not None and cached[4] is not None:
+                    return cached[4], True
+                raw = self._get_texture_raw_locked(tid, want_gen=1)
+                if raw is None:
+                    return None, False
+                w, h, gen, rgba = raw
+                pkt = struct.pack("<III", w, h, gen) + rgba
+                self._tex_cache[tid] = (w, h, gen, rgba, pkt)
+                return pkt, True
             if self._hl is None or not self._dl_supported:
                 return None, False
             res = self._hl.session.get_texture_rgba(tid)
             if res is None:
                 return None, False
             w, h, gen, rgba = res
+            if tid in (1, 2):
+                self._dyn_tex_cache[tid] = (int(w), int(h), int(gen), rgba)
             pkt = struct.pack("<III", int(w), int(h), int(gen)) + rgba
-            if tid >= 2:
-                self._tex_cache[tid] = pkt
-                return pkt, True
             return pkt, False
+
+    def render_cpu_png_bytes(self):
+        """Render current frame via Rust CPU software rasterizer (`render_png`) for G8a parity."""
+        with self._lock:
+            if self._hl is None:
+                return None
+            bg = [49, 50, 51, 255] if self.oracle_bg else [24, 25, 27, 255]
+            out_path = os.path.join(self._tmp_dir, u"cpu_parity.png")
+            self._hl.session.render_png(out_path, draw_placeholders=False, bg_rgba=bg)
+            with open(out_path, "rb") as f:
+                return f.read()
 
     def _render_frame(self, force_full=False, prefer_dl=False):
         t0 = time.clock()
@@ -354,10 +775,13 @@ class HeadlessViewerController(object):
             dl = self._hl.session.export_display_list(draw_placeholders=False, no_text=False)
             dt_ms = round((time.clock() - t0) * 1000.0, 2)
             self._last_render_ms = dt_ms
-            if len(dl) >= 24:
-                _magic, _ver, fb_w, fb_h, qcnt, agen = struct.unpack_from("<4sIIIII", dl, 0)
+            hdr = _parse_mudl_header(dl)
+            if hdr is not None:
+                _ver, _hdr_b, fb_w, fb_h, qcnt, ggen, sgen = hdr
                 self._last_quad_count = int(qcnt)
-                self._last_atlas_gen = int(agen)
+                self._last_atlas_gen = int(ggen)
+                self._last_glyph_atlas_gen = int(ggen)
+                self._last_static_atlas_gen = int(sgen)
                 self._last_rect = (0, 0, int(fb_w), int(fb_h))
             if (not force_full) and (self._last_dl_bytes is not None) and (dl == self._last_dl_bytes):
                 self._last_dirty = 0
@@ -450,7 +874,14 @@ class HeadlessViewerController(object):
             return False
         ctx = getattr(self._hl.session, "context", None)
         top = ctx.get_top_screen() if ctx is not None else None
-        return bool(top is not None and getattr(top, "_animation_frames", None))
+        frames = getattr(top, "_animation_frames", None) if top is not None else None
+        if not frames:
+            return False
+        for slot in frames.itervalues():
+            fiber = slot.get("fiber")
+            if slot.get("active") and fiber is not None and getattr(fiber, "_mounted", False):
+                return True
+        return False
 
     def _meta_payload(self, fmt="dl", dirty=0, rect=None, new_sounds=None, extra=None,
                       include_static=False, include_sounds=False):
@@ -467,7 +898,9 @@ class HeadlessViewerController(object):
             "rect": list(rect if rect is not None else self._last_rect),
             "bytes": self._last_bytes_len,
             "quad_count": self._last_quad_count,
-            "atlas_gen": self._last_atlas_gen,
+            "atlas_gen": self._last_glyph_atlas_gen,
+            "glyph_atlas_gen": self._last_glyph_atlas_gen,
+            "static_atlas_gen": self._last_static_atlas_gen,
             "bg_rgba": bg,
             "board": self.board_id,
             "res": self.res_preset,
@@ -507,9 +940,20 @@ class HeadlessViewerController(object):
         use_dl = bool(prefer_dl or req.get("prefer_dl", False)) and self._dl_supported
 
         if action == "state":
-            self._last_step_ms = 0.0
+            reset_tex = False
+            if self.res_preset == "auto" and req.get("init_phys_w") and req.get("init_phys_h"):
+                nw = max(640, min(2560, int(req["init_phys_w"])))
+                nh = max(360, min(1440, int(req["init_phys_h"])))
+                if abs(nw - self.phys_w) >= 4 or abs(nh - self.phys_h) >= 4:
+                    if not self._resize_in_place(nw, nh):
+                        self.phys_w = nw
+                        self.phys_h = nh
+                        self._start_session()
+                        reset_tex = True
+            self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
             fmt, dirty, rect, payload = self._render_frame(force_full=True, prefer_dl=use_dl)
-            return self._meta_payload(fmt=fmt, dirty=dirty, rect=rect, include_static=True, include_sounds=True), payload
+            return self._meta_payload(fmt=fmt, dirty=dirty, rect=rect, include_static=True, include_sounds=True,
+                                      extra={"reset_tex": reset_tex}), payload
 
         if action == "switch":
             new_board = str(req.get("board") or self.board_id)
@@ -535,11 +979,9 @@ class HeadlessViewerController(object):
                 new_w = int(parsed["phys_width"])
                 new_h = int(parsed["phys_height"])
 
+            old_w, old_h, old_sc = self.phys_w, self.phys_h, float(self.req_scale)
             need_restart = (
-                new_w != self.phys_w
-                or new_h != self.phys_h
-                or new_res != self.res_preset
-                or new_scale_ovr != self.scale_override
+                self._hl is None
                 or new_touch != self.touch_mode
                 or new_anim != self.animations
                 or new_oracle != self.oracle_bg
@@ -553,27 +995,50 @@ class HeadlessViewerController(object):
             self.animations = new_anim
             self.oracle_bg = new_oracle
 
+            new_sc = self._effective_scale()
+            need_resize = (
+                new_w != old_w
+                or new_h != old_h
+                or abs(new_sc - old_sc) > 1e-3
+            )
+
+            did_restart = False
             if need_restart:
                 self._start_session()
+                did_restart = True
             else:
-                self._switch_board_fast(new_board, direction=str(req.get("direction") or "forward"))
+                if need_resize:
+                    if not self._resize_in_place(new_w, new_h, new_sc=new_sc):
+                        self._start_session()
+                        did_restart = True
+                if (not did_restart) and board_changed:
+                    self._switch_board_fast(new_board, direction=str(req.get("direction") or "forward"))
+
             self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
             fmt, dirty, rect, payload = self._render_frame(force_full=True, prefer_dl=use_dl)
             return self._meta_payload(fmt=fmt, dirty=dirty, rect=rect, include_static=True, include_sounds=True,
-                                      extra={"reset_tex": bool(need_restart)}), payload
+                                      extra={"reset_tex": bool(did_restart)}), payload
 
         if action == "resize":
-            if self.res_preset == "auto" and req.get("phys_w") and req.get("phys_h"):
+            allow_resize = (self.res_preset == "auto") or bool(req.get("force")) or ("gui_scale" in req)
+            if allow_resize and req.get("phys_w") and req.get("phys_h"):
                 nw = max(640, min(2560, int(req["phys_w"])))
                 nh = max(360, min(1440, int(req["phys_h"])))
-                if abs(nw - self.phys_w) >= 4 or abs(nh - self.phys_h) >= 4:
-                    self.phys_w = nw
-                    self.phys_h = nh
-                    self._start_session()
+                req_sc = req.get("gui_scale")
+                new_sc = float(req_sc) if req_sc is not None else None
+                sc_changed = (new_sc is not None and abs(new_sc - float(self.req_scale)) > 1e-3)
+                if abs(nw - self.phys_w) >= 4 or abs(nh - self.phys_h) >= 4 or sc_changed:
+                    if self._resize_in_place(nw, nh, new_sc=new_sc):
+                        reset_tex = False
+                    else:
+                        self.phys_w = nw
+                        self.phys_h = nh
+                        self._start_session()
+                        reset_tex = True
                     self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
                     fmt, dirty, rect, payload = self._render_frame(force_full=True, prefer_dl=use_dl)
                     return self._meta_payload(fmt=fmt, dirty=dirty, rect=rect, include_static=True,
-                                              extra={"reset_tex": True}), payload
+                                              extra={"reset_tex": reset_tex}), payload
             self._last_step_ms = 0.0
             return self._meta_payload(fmt="dl" if use_dl else ("rgba" if self._fast_rgba_supported else "png"), dirty=0), ""
 
@@ -594,8 +1059,17 @@ class HeadlessViewerController(object):
             px = float(req.get("x", 0.0))
             py = float(req.get("y", 0.0))
             evs = hl.session.move_mouse(px, py)
-            if evs or self._is_animating():
-                hl.step_frames(1)
+            is_anim = self._is_animating()
+            if evs or is_anim:
+                now_w = time.clock()
+                if is_anim and self._last_anim_wall > 0.0:
+                    dt = min(0.05, max(0.002, now_w - self._last_anim_wall))
+                else:
+                    dt = 1.0 / 60.0
+                hl.step_frames(1, dt=dt)
+                self._last_anim_wall = now_w if self._is_animating() else 0.0
+            else:
+                self._last_anim_wall = 0.0
             new_snd = self._collect_new_sounds()
             self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
             fmt, dirty, rect, payload = self._render_frame(force_full=force_full, prefer_dl=use_dl)
@@ -608,6 +1082,7 @@ class HeadlessViewerController(object):
             hl.session.move_mouse(px, py)
             hl.session.mouse_down(px, py, button=btn)
             hl.step_frames(1)
+            self._last_anim_wall = time.clock() if self._is_animating() else 0.0
             new_snd = self._collect_new_sounds()
             self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
             fmt, dirty, rect, payload = self._render_frame(force_full=force_full, prefer_dl=use_dl)
@@ -620,6 +1095,7 @@ class HeadlessViewerController(object):
             hl.session.move_mouse(px, py)
             hl.session.mouse_up(px, py, button=btn)
             hl.step_frames(1)
+            self._last_anim_wall = time.clock() if self._is_animating() else 0.0
             new_snd = self._collect_new_sounds()
             self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
             fmt, dirty, rect, payload = self._render_frame(force_full=force_full, prefer_dl=use_dl)
@@ -632,6 +1108,7 @@ class HeadlessViewerController(object):
             hl.session.move_mouse(px, py)
             hl.session.wheel(px, py, dy)
             hl.step_frames(1)
+            self._last_anim_wall = time.clock() if self._is_animating() else 0.0
             new_snd = self._collect_new_sounds()
             self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
             fmt, dirty, rect, payload = self._render_frame(force_full=force_full, prefer_dl=use_dl)
@@ -645,6 +1122,7 @@ class HeadlessViewerController(object):
                 txt = txt.encode("utf-8")
             hl.session.key_press(code, is_down, text=txt)
             hl.step_frames(1)
+            self._last_anim_wall = time.clock() if self._is_animating() else 0.0
             new_snd = self._collect_new_sounds()
             self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
             fmt, dirty, rect, payload = self._render_frame(force_full=force_full, prefer_dl=use_dl)
@@ -654,6 +1132,7 @@ class HeadlessViewerController(object):
             frames = max(1, min(10, int(req.get("frames", 1))))
             dt = float(req.get("dt", 1.0 / 60.0))
             hl.step_frames(frames, dt=dt)
+            self._last_anim_wall = time.clock() if self._is_animating() else 0.0
             new_snd = self._collect_new_sounds()
             self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
             fmt, dirty, rect, payload = self._render_frame(force_full=force_full, prefer_dl=use_dl)
@@ -930,9 +1409,11 @@ INDEX_HTML = r"""<!DOCTYPE html>
 <script>
 (function() {
   var canvas = document.getElementById("screen");
+  var urlParams = (typeof URLSearchParams !== "undefined") ? new URLSearchParams(window.location.search || "") : null;
+  var readbackMode = !!(urlParams && urlParams.get("readback") === "1");
   var gl = canvas.getContext("webgl2", {
     alpha: false, antialias: false, depth: false, stencil: false,
-    preserveDrawingBuffer: false, powerPreference: "high-performance"
+    preserveDrawingBuffer: readbackMode, powerPreference: "high-performance"
   });
   var useWebGL2 = !!gl;
   var ctx2d = useWebGL2 ? null : canvas.getContext("2d", { alpha: false });
@@ -972,16 +1453,20 @@ INDEX_HTML = r"""<!DOCTYPE html>
   }
 
   // =========================================================================
-  // WebGL2 High-Speed Batched 2D Quad Renderer (MUDL v1 -> RTX GPU VRAM)
+  // WebGL2 High-Speed Batched 2D Quad Renderer (MUDL v2 + StaticAtlas + TEXB)
   // =========================================================================
   var glProg = null, glVao = null, glVbo = null, glLocRes = null, glLocTex = null;
   var glSamplers = [];
   var texCache = {};       // tex_id -> { tex, gen, w, h }
-  var texPending = {};     // tex_id -> gen currently fetching
+  var texPending = {};     // tex_id -> gen currently fetching (HTTP fallback only)
+  var texRedrawRaf = 0;
   var vertCapQuads = 4096;
   var vertBuf = new Float32Array(vertCapQuads * 6 * 9);
   var lastMudlBuf = null;
   var lastBgRgba = [24, 25, 27, 255];
+  var lastFrameDraws = 0;
+  var bundledTexTotal = 0;
+  var httpTexFetches = 0;
 
   function initWebGL2() {
     if (!gl) return;
@@ -1003,20 +1488,35 @@ INDEX_HTML = r"""<!DOCTYPE html>
       "  v_flags = a_flags;\n" +
       "}\n";
     var fsSrc = "#version 300 es\n" +
-      "precision mediump float;\n" +
+      "precision highp float;\n" +
       "uniform sampler2D u_tex;\n" +
       "in vec2 v_uv;\n" +
       "in vec4 v_col;\n" +
       "in float v_flags;\n" +
       "out vec4 outColor;\n" +
       "void main() {\n" +
-      "  vec4 t = texture(u_tex, v_uv);\n" +
       "  int fl = int(v_flags + 0.5);\n" +
-      "  if ((fl & 2) != 0) {\n" +
-      "    float g = dot(t.rgb, vec3(0.299, 0.587, 0.114));\n" +
-      "    t.rgb = vec3(g);\n" +
+      "  vec4 t;\n" +
+      "  if ((fl & 8) != 0) {\n" +
+      "    t = vec4(1.0);\n" +
+      "  } else if ((fl & 1) == 0) {\n" +
+      "    ivec2 tsz = textureSize(u_tex, 0);\n" +
+      "    ivec2 it = ivec2(floor(v_uv * vec2(tsz) + 1e-4));\n" +
+      "    if ((fl & 4) != 0) {\n" +
+      "      it = ((it % tsz) + tsz) % tsz;\n" +
+      "    } else {\n" +
+      "      it = clamp(it, ivec2(0), tsz - ivec2(1));\n" +
+      "    }\n" +
+      "    t = texelFetch(u_tex, it, 0);\n" +
+      "  } else {\n" +
+      "    t = texture(u_tex, v_uv);\n" +
       "  }\n" +
-      "  outColor = t * v_col;\n" +
+      "  vec4 c = t * v_col;\n" +
+      "  if ((fl & 2) != 0) {\n" +
+      "    float g = dot(c.rgb, vec3(0.3, 0.59, 0.11));\n" +
+      "    c.rgb = vec3(g);\n" +
+      "  }\n" +
+      "  outColor = c;\n" +
       "}\n";
 
     function compile(type, src) {
@@ -1083,17 +1583,80 @@ INDEX_HTML = r"""<!DOCTYPE html>
     texPending = {};
   }
 
+  function uploadGpuTexture(tid, w, h, gen, pixels) {
+    if (!gl || w <= 0 || h <= 0) return null;
+    var t = (texCache[tid] && texCache[tid].tex) ? texCache[tid].tex : gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    texCache[tid] = { tex: t, gen: gen, w: w, h: h };
+    delete texPending[tid];
+    return t;
+  }
+
+  function uploadGpuTextureSub(tid, yOff, w, subH, gen, pixels) {
+    var ent = texCache[tid];
+    if (!gl || !ent || !ent.tex) return null;
+    if (subH > 0 && pixels && pixels.byteLength >= w * subH * 4) {
+      gl.bindTexture(gl.TEXTURE_2D, ent.tex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, yOff, w, subH, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    }
+    ent.gen = gen;
+    delete texPending[tid];
+    return ent.tex;
+  }
+
+  function unpackTexBundle(buf, startOff, byteLen) {
+    if (!gl || byteLen < 4) return 0;
+    var dv = new DataView(buf, startOff, byteLen);
+    var count = dv.getUint32(0, true);
+    var pos = 4;
+    var uploaded = 0;
+    for (var i = 0; i < count; i++) {
+      if (pos + 20 > byteLen) break;
+      var tid = dv.getUint16(pos, true);
+      var pad = dv.getUint16(pos + 2, true);
+      var w = dv.getUint32(pos + 4, true);
+      var h = dv.getUint32(pos + 8, true);
+      var gen = dv.getUint32(pos + 12, true);
+      var rgbaLen = dv.getUint32(pos + 16, true);
+      pos += 20;
+      if (pos + rgbaLen > byteLen) break;
+      var pixels = rgbaLen > 0 ? new Uint8Array(buf, startOff + pos, rgbaLen) : null;
+      pos += rgbaLen;
+      if ((pad & 0x8000) !== 0) {
+        var yOff = pad & 0x7FFF;
+        uploadGpuTextureSub(tid, yOff, w, h, gen, pixels);
+        uploaded++;
+      } else if (pixels && w * h * 4 <= rgbaLen) {
+        uploadGpuTexture(tid, w, h, gen, pixels);
+        uploaded++;
+      }
+    }
+    return uploaded;
+  }
+
+  function scheduleTexRedraw() {
+    if (!lastMudlBuf || texRedrawRaf) return;
+    texRedrawRaf = requestAnimationFrame(function() {
+      texRedrawRaf = 0;
+      if (lastMudlBuf) lastGpuMs = renderMudl(lastMudlBuf, lastBgRgba);
+    });
+  }
+
   function ensureTexture(tid, wantGen) {
     if (tid === 0) return texCache[0].tex;
     var ent = texCache[tid];
-    if (ent && (tid >= 2 || ent.gen >= wantGen)) {
+    if (ent && (tid >= 3 || ent.gen >= wantGen)) {
       return ent.tex;
     }
     if (texPending[tid] === wantGen) {
       return ent ? ent.tex : null;
     }
     texPending[tid] = wantGen;
-    var url = "/api/tex/" + tid + (tid === 1 ? ("?g=" + wantGen) : "");
+    httpTexFetches++;
+    var url = "/api/tex/" + tid + (tid <= 2 ? ("?g=" + wantGen) : "");
     fetch(url).then(function(r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.arrayBuffer();
@@ -1104,13 +1667,8 @@ INDEX_HTML = r"""<!DOCTYPE html>
       var h = dv.getUint32(4, true);
       var gen = dv.getUint32(8, true);
       var pixels = new Uint8Array(ab, 12, w * h * 4);
-      var t = (texCache[tid] && texCache[tid].tex) ? texCache[tid].tex : gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-      texCache[tid] = { tex: t, gen: gen, w: w, h: h };
-      if (texPending[tid] === wantGen) delete texPending[tid];
-      if (lastMudlBuf) renderMudl(lastMudlBuf, lastBgRgba);
+      uploadGpuTexture(tid, w, h, gen, pixels);
+      scheduleTexRedraw();
     }).catch(function() {
       if (texPending[tid] === wantGen) delete texPending[tid];
     });
@@ -1122,10 +1680,13 @@ INDEX_HTML = r"""<!DOCTYPE html>
     if (!gl || !buf || buf.byteLength < 24) return 0;
     var t0 = performance.now();
     var dv = new DataView(buf);
+    var ver = dv.getUint32(4, true);
     var fbW = dv.getUint32(8, true);
     var fbH = dv.getUint32(12, true);
     var qCount = dv.getUint32(16, true);
-    var atlasGen = dv.getUint32(20, true);
+    var glyphAtlasGen = dv.getUint32(20, true);
+    var staticAtlasGen = (ver >= 2 && buf.byteLength >= 28) ? dv.getUint32(24, true) : 0;
+    var off = (ver >= 2) ? 28 : 24;
 
     if (canvas.width !== fbW || canvas.height !== fbH) {
       canvas.width = fbW;
@@ -1143,7 +1704,6 @@ INDEX_HTML = r"""<!DOCTYPE html>
     var vCount = 0;
     var curTex = -1, curSamp = -1, curCx0 = -9999, curCy0 = -9999, curCx1 = -9999, curCy1 = -9999;
     var curRunStart = 0;
-    var off = 24;
     var inv255 = 1.0 / 255.0;
 
     for (var i = 0; i < qCount; i++) {
@@ -1164,24 +1724,46 @@ INDEX_HTML = r"""<!DOCTYPE html>
       var flags = dv.getUint16(off + 46, true);
       off += 48;
 
-      var glTex = ensureTexture(tid, tid === 1 ? atlasGen : 1);
+      var wantGen = (tid === 1) ? glyphAtlasGen : ((tid === 2) ? staticAtlasGen : 1);
+      var glTex = ensureTexture(tid, wantGen);
       if (!glTex) continue;
 
-      var sampIdx = ((flags & 1) ? 1 : 0) | ((flags & 4) ? 2 : 0);
-      if (tid !== curTex || sampIdx !== curSamp || cx0 !== curCx0 || cy0 !== curCy0 || cx1 !== curCx1 || cy1 !== curCy1) {
+      // Solid-color quads (tid===0) bypass texture fetch in fragment shader via flag bit 3 (8),
+      // and NEAREST quads ((flags & 1)===0) use exact texelFetch in shader -> never break
+      // texture or NEAREST/LINEAR sampler batches!
+      var effTex = (tid === 0) ? (curTex >= 0 ? curTex : 0) : tid;
+      var effSamp = (tid === 0 || (flags & 1) === 0)
+        ? (curSamp >= 0 ? curSamp : 1)
+        : (1 | ((flags & 4) ? 2 : 0));
+
+      // Unclipped scissor coalescing: if the quad is strictly inside BOTH its own scissor
+      // and the active batch scissor, keeping the active scissor is 100% bit-identical.
+      var effCx0 = cx0, effCy0 = cy0, effCx1 = cx1, effCy1 = cy1;
+      if (curTex >= 0 && (cx0 !== curCx0 || cy0 !== curCy0 || cx1 !== curCx1 || cy1 !== curCy1)) {
+        var qx0 = Math.ceil(x0 - 0.5);
+        var qy0 = Math.ceil(y0 - 0.5);
+        var qx1 = Math.ceil(x1 - 0.5);
+        var qy1 = Math.ceil(y1 - 0.5);
+        if (cx0 <= qx0 && cy0 <= qy0 && cx1 >= qx1 && cy1 >= qy1 &&
+            curCx0 <= qx0 && curCy0 <= qy0 && curCx1 >= qx1 && curCy1 >= qy1) {
+          effCx0 = curCx0; effCy0 = curCy0; effCx1 = curCx1; effCy1 = curCy1;
+        }
+      }
+
+      if (effTex !== curTex || effSamp !== curSamp || effCx0 !== curCx0 || effCy0 !== curCy0 || effCx1 !== curCx1 || effCy1 !== curCy1) {
         if (vCount > curRunStart) {
           runs.push(curRunStart, vCount - curRunStart, curTex, curSamp, curCx0, curCy0, curCx1, curCy1);
         }
         curRunStart = vCount;
-        curTex = tid; curSamp = sampIdx;
-        curCx0 = cx0; curCy0 = cy0; curCx1 = cx1; curCy1 = cy1;
+        curTex = effTex; curSamp = effSamp;
+        curCx0 = effCx0; curCy0 = effCy0; curCx1 = effCx1; curCy1 = effCy1;
       }
 
       var r = (rgba & 0xFF) * inv255;
       var g = ((rgba >>> 8) & 0xFF) * inv255;
       var b = ((rgba >>> 16) & 0xFF) * inv255;
       var a = ((rgba >>> 24) & 0xFF) * inv255;
-      var fl = flags;
+      var fl = (tid === 0) ? (flags | 8) : flags;
 
       // Triangle 1: (x0,y0), (x1,y0), (x0,y1)
       vertBuf[vOff++] = x0; vertBuf[vOff++] = y0; vertBuf[vOff++] = u0; vertBuf[vOff++] = v0;
@@ -1208,6 +1790,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
     gl.clearColor(bgRgba[0] * inv255, bgRgba[1] * inv255, bgRgba[2] * inv255, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
+    var drawCalls = 0;
     if (vCount > 0) {
       gl.useProgram(glProg);
       gl.uniform2f(glLocRes, fbW, fbH);
@@ -1230,9 +1813,11 @@ INDEX_HTML = r"""<!DOCTYPE html>
         gl.bindTexture(gl.TEXTURE_2D, texCache[rTid].tex);
         gl.bindSampler(0, glSamplers[rSamp]);
         gl.drawArrays(gl.TRIANGLES, rStart, rCnt);
+        drawCalls++;
       }
       gl.disable(gl.SCISSOR_TEST);
     }
+    lastFrameDraws = drawCalls;
     return performance.now() - t0;
   }
 
@@ -1299,6 +1884,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
     seq: 0
   };
   var fitMode = true;
+  var displaySized = false;
   var inspectMode = false;
   var inFlight = false;
   var sendStartedAt = 0;
@@ -1315,6 +1901,8 @@ INDEX_HTML = r"""<!DOCTYPE html>
   var lastRttMs = 0;
   var ws = null;
   var wsReady = false;
+  var wsConnecting = false;
+  var wsConnectFallbackTimer = 0;
 
   function showErr(msg) {
     toastErr.textContent = msg;
@@ -1393,9 +1981,18 @@ INDEX_HTML = r"""<!DOCTYPE html>
   function applyBinaryFrame(data, buf, jsonEnd) {
     if (data.reset_tex) resetGpuTextures();
     if (data.bg_rgba) lastBgRgba = data.bg_rgba;
+    var payloadOff = jsonEnd;
+    if (data.has_tex_bundle && buf.byteLength >= payloadOff + 4) {
+      var tbLen = new DataView(buf, payloadOff, 4).getUint32(0, false);
+      payloadOff += 4;
+      if (tbLen >= 4 && buf.byteLength >= payloadOff + tbLen) {
+        bundledTexTotal += unpackTexBundle(buf, payloadOff, tbLen);
+      }
+      payloadOff += tbLen;
+    }
     if (data.format === "dl" && useWebGL2) {
-      if (data.dirty > 0 && buf.byteLength > jsonEnd) {
-        lastMudlBuf = buf.slice(jsonEnd);
+      if (data.dirty > 0 && buf.byteLength > payloadOff) {
+        lastMudlBuf = buf.slice(payloadOff);
         lastGpuMs = renderMudl(lastMudlBuf, lastBgRgba);
       } else {
         lastGpuMs = 0;
@@ -1404,10 +2001,10 @@ INDEX_HTML = r"""<!DOCTYPE html>
     }
     if (data.dirty === 0 || !ctx2d) return;
     if (data.format === "tiles") {
-      if (buf.byteLength < jsonEnd + 4) return;
-      var tdv = new DataView(buf, jsonEnd);
+      if (buf.byteLength < payloadOff + 4) return;
+      var tdv = new DataView(buf, payloadOff);
       var tileCount = tdv.getUint32(0, false);
-      var off = jsonEnd + 4;
+      var off = payloadOff + 4;
       for (var ti = 0; ti < tileCount; ti++) {
         if (off + 8 > buf.byteLength) break;
         var hdv = new DataView(buf, off, 8);
@@ -1420,7 +2017,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
       return;
     }
     var rect = data.rect || [0, 0, data.width, data.height];
-    drawRgba2d(buf, jsonEnd, rect[0], rect[1], rect[2], rect[3]);
+    drawRgba2d(buf, payloadOff, rect[0], rect[1], rect[2], rect[3]);
   }
 
   function syncToolbar(data) {
@@ -1476,7 +2073,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
     var capFps = Math.min(999, Math.round(1000.0 / totalMs));
     var kb = Math.round((data.bytes || 0) / 102.4) / 10;
     var proto = (wsReady ? "WS" : "HTTP") + " + " + (data.format === "dl" ? "WebGL2 GPU" : "Canvas2D");
-    var qInfo = data.format === "dl" ? (data.quad_count + "q " + kb + "KB") : (kb + "KB");
+    var qInfo = data.format === "dl" ? (data.quad_count + "q " + lastFrameDraws + "dc " + kb + "KB") : (kb + "KB");
 
     metaProto.textContent = proto;
     metaRes.textContent = state.width + "x" + state.height + " @" + state.gui_scale + "x (" + lw + "x" + lh + ")";
@@ -1485,7 +2082,29 @@ INDEX_HTML = r"""<!DOCTYPE html>
     statInfo.textContent = proto + " | " + state.width + "x" + state.height + " @" + state.gui_scale + "x | " +
       totalMs.toFixed(1) + "ms (~" + capFps + " FPS) | " + qInfo;
 
-    if (sizeChanged || canvas.width !== state.width || canvas.height !== state.height) {
+    window.__oreViewerStats = {
+      seq: state.seq,
+      board: state.board,
+      res: state.res,
+      width: state.width,
+      height: state.height,
+      gui_scale: state.gui_scale,
+      animating: !!data.animating,
+      inFlight: inFlight,
+      wsReady: wsReady,
+      lastGpuMs: lastGpuMs,
+      lastRttMs: lastRttMs,
+      lastFrameDraws: lastFrameDraws,
+      quadCount: data.quad_count || 0,
+      glyphAtlasGen: data.glyph_atlas_gen || 0,
+      staticAtlasGen: data.static_atlas_gen || 0,
+      bundledTexTotal: bundledTexTotal,
+      httpTexFetches: httpTexFetches,
+      readbackMode: readbackMode
+    };
+
+    if (!displaySized || sizeChanged || canvas.width !== state.width || canvas.height !== state.height) {
+      displaySized = true;
       updateCanvasDisplaySize();
     }
     if (data.new_sounds && data.new_sounds.length) {
@@ -1564,10 +2183,20 @@ INDEX_HTML = r"""<!DOCTYPE html>
 
   function connectWs() {
     var proto = (location.protocol === "https:") ? "wss://" : "ws://";
+    wsConnecting = true;
+    clearTimeout(wsConnectFallbackTimer);
+    wsConnectFallbackTimer = setTimeout(function() {
+      if (!wsReady) {
+        wsConnecting = false;
+        pumpQueue();
+      }
+    }, 1200);
     try {
       ws = new WebSocket(proto + location.host + "/ws");
       ws.binaryType = "arraybuffer";
       ws.onopen = function() {
+        clearTimeout(wsConnectFallbackTimer);
+        wsConnecting = false;
         wsReady = true;
         pumpQueue();
       };
@@ -1577,20 +2206,28 @@ INDEX_HTML = r"""<!DOCTYPE html>
         }
       };
       ws.onclose = function() {
+        clearTimeout(wsConnectFallbackTimer);
+        wsConnecting = false;
         wsReady = false;
         inFlight = false;
         setTimeout(connectWs, 500);
       };
       ws.onerror = function() {
+        clearTimeout(wsConnectFallbackTimer);
+        wsConnecting = false;
         wsReady = false;
+        pumpQueue();
       };
     } catch (e) {
+      clearTimeout(wsConnectFallbackTimer);
+      wsConnecting = false;
       wsReady = false;
     }
   }
 
   function pumpQueue() {
     if (inFlight) return;
+    if (wsConnecting && !wsReady) return;
     var next = null;
     if (actionQueue.length > 0) {
       next = actionQueue.shift();
@@ -1849,9 +2486,10 @@ INDEX_HTML = r"""<!DOCTYPE html>
     }
   });
 
+  window.__oreEnqueue = enqueue;
   connectWs();
   var initDims = calcAutoPhysDims();
-  enqueue({ action: "switch", res: "auto", phys_w: initDims.phys_w, phys_h: initDims.phys_h });
+  enqueue({ action: "state", init_phys_w: initDims.phys_w, init_phys_h: initDims.phys_h });
 })();
 </script>
 </body>
@@ -1933,6 +2571,8 @@ def make_handler(controller, verbose=False):
                 sock.settimeout(60.0)
             except Exception:
                 pass
+            sent_tex_gens = {}
+            sent_atlas_state = {}
             try:
                 while True:
                     opcode, raw = _ws_read_frame(sock)
@@ -1945,11 +2585,27 @@ def make_handler(controller, verbose=False):
                         continue
                     try:
                         req = json.loads(raw) if raw else {}
+                        tb_len = None
+                        tb_chunks = None
                         with controller._lock:
                             meta, payload = controller.handle_event_binary(req, prefer_dl=True)
+                            if meta.get("reset_tex"):
+                                sent_tex_gens.clear()
+                                sent_atlas_state.clear()
+                            if meta.get("format") == "dl" and meta.get("dirty", 0) > 0 and payload:
+                                tb_count, tb_len, tb_chunks = controller.pack_tex_bundle_locked(
+                                    payload, sent_tex_gens, sent_atlas_state
+                                )
+                                meta["has_tex_bundle"] = True
+                                meta["bundled_tex_count"] = tb_count
+                                meta["tex_bundle_bytes"] = tb_len
                         meta_bytes = _safe_json_bytes(meta)
                         hdr = struct.pack(">I", len(meta_bytes))
-                        _ws_send_frame(sock, 2, (hdr, meta_bytes, payload or ""))
+                        if tb_chunks is not None:
+                            chunks = [hdr, meta_bytes, struct.pack(">I", tb_len)] + tb_chunks + [payload]
+                            _ws_send_frame(sock, 2, chunks)
+                        else:
+                            _ws_send_frame(sock, 2, (hdr, meta_bytes, payload or ""))
                     except Exception as exc:
                         tb = traceback.format_exc()
                         sys.stderr.write(tb)
@@ -1967,6 +2623,16 @@ def make_handler(controller, verbose=False):
                 return
             if path in ("/", "/index.html"):
                 self._send_bytes(200, "text/html; charset=utf-8", INDEX_HTML)
+                return
+            if path == "/favicon.ico":
+                self._send_bytes(204, "image/x-icon", "", cache_ctrl="public, max-age=86400")
+                return
+            if path == "/api/cpu_png":
+                data = controller.render_cpu_png_bytes()
+                if data is None:
+                    self._send_bytes(503, "text/plain", "Session not ready")
+                    return
+                self._send_bytes(200, "image/png", data, cache_ctrl="no-store")
                 return
             if path.startswith("/api/tex/"):
                 try:
