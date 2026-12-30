@@ -38,6 +38,7 @@ from ..components import (
 from ..components.button import inline_label_width
 from ..core import (
     OreSubpageSlideOverlay,
+    get_notification_duration_preset,
     get_pyreact,
     queue_snackbar,
     set_notification_duration_preset,
@@ -55,6 +56,7 @@ from ..core._skins import skin_image
 from ..core.metrics import (
     get_gui_scale,
     get_oracle_backdrop,
+    get_screen_animations_preference,
     get_viewport_size,
     is_oracle_mode,
     set_animations_enabled,
@@ -836,6 +838,15 @@ class _SettingsStore(object):
         self.is_ingame = bool(is_ingame)
         self.overlay_bus = overlay_bus
         self.data = _clone_settings_data(self.is_ingame)
+        anim_on = get_screen_animations_preference()
+        booleans = self.data.get("booleans") or {}
+        if "acc-screen-anim" in booleans:
+            booleans["acc-screen-anim"]["value"] = anim_on
+        if "vid-screen-anim" in booleans:
+            booleans["vid-screen-anim"]["value"] = anim_on
+        options = self.data.get("options") or {}
+        if "acc-notif-duration" in options:
+            options["acc-notif-duration"]["value"] = get_notification_duration_preset()
         self.capturing_kb = None
         self.gamertag = get_fixture("friends_social_zh")["playerProfile"]["playerProfiles"][0]["data"]["gamertag"]
         self.toast = queue_snackbar

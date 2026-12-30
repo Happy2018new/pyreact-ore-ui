@@ -39,6 +39,19 @@ def get_notification_duration_ms():
     return float(_NOTIF_DURATION_MS[0])
 
 
+def get_notification_duration_preset():
+    """Reverse-map active global notification hold duration to Bedrock preset (`0=3s, 1=10s, 2=30s`)."""
+    cur_ms = float(_NOTIF_DURATION_MS[0])
+    best_key = 0
+    best_diff = None
+    for key, preset_ms in NOTIFICATION_DURATION_PRESETS.items():
+        diff = abs(cur_ms - float(preset_ms))
+        if best_diff is None or diff < best_diff:
+            best_diff = diff
+            best_key = int(key)
+    return best_key
+
+
 def set_notification_duration_ms(duration_ms):
     """Set global notification hold duration in milliseconds."""
     _NOTIF_DURATION_MS[0] = max(250.0, float(duration_ms))

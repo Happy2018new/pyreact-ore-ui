@@ -1277,6 +1277,7 @@ def build_oreui_json() -> dict:
         "pressable@PyreactBase.button": {
             "$focus_enabled": False,
             "focus_enabled": False,
+            "is_handle_button_move_event": True,
             "sound_name": "random.click",
             "sound_volume": 0.0,
             "controls": [
@@ -1437,6 +1438,7 @@ def build_oreui_json() -> dict:
         "slider_sensor@PyreactBase.button": {
             "$focus_enabled": False,
             "focus_enabled": False,
+            "is_handle_button_move_event": True,
             "visible": True,
             "anchor_from": "top_left",
             "anchor_to": "top_left",

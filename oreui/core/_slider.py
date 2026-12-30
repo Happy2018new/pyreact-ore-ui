@@ -241,6 +241,67 @@ def _stop_touch_hold_timer(host, rec):
             host.pyreact_unregister_animation_frame(slot)
 
 
+def _stop_pc_drag_tracker(host, rec):
+    slot = rec.pop("pc_drag_slot", None)
+    if slot is not None:
+        slot["active"] = False
+        if hasattr(host, "pyreact_unregister_animation_frame"):
+            host.pyreact_unregister_animation_frame(slot)
+
+
+def _read_pc_mouse_pos(screen):
+    """Query live UI-logical cursor `(x, y)` via official `ActorMotionComponent.GetMousePosition`."""
+    comp = getattr(screen, "_ore_actor_motion_comp", None)
+    if comp is None:
+        api = getattr(_NATIVE, "clientApi", None)
+        if api is None or (not hasattr(api, "GetEngineCompFactory")) or (not hasattr(api, "GetLocalPlayerId")):
+            return None
+        factory = api.GetEngineCompFactory()
+        if factory is None or (not hasattr(factory, "CreateActorMotion")):
+            return None
+        comp = factory.CreateActorMotion(api.GetLocalPlayerId())
+        if comp is None or (not hasattr(comp, "GetMousePosition")):
+            return None
+        screen._ore_actor_motion_comp = comp
+    pos = comp.GetMousePosition()
+    if pos is None or len(pos) < 2:
+        return None
+    return (float(pos[0]), float(pos[1]))
+
+
+def _start_pc_drag_tracker(screen, path, rec):
+    """Poll official `ActorMotionComponent.GetMousePosition()` each frame while PC mouse drags.
+
+    Required on NetEase Windows 3.11 where C++ `GestureComponent::receive` (`0x147549250`)
+    double-blocks `TouchMove (4)` in PC Mouse mode (`enable_multi_touch == 0` and
+    `currentTouchId == -1`).
+    """
+    _stop_pc_drag_tracker(screen, rec)
+    fiber = rec.get("fiber")
+    if fiber is None or (not hasattr(screen, "pyreact_register_animation_frame")):
+        return
+
+    def _on_pc_drag_tick(_now):
+        if (not fiber._mounted) or rec.get("disabled") or (not rec.get("dragging")) or is_touch_mode():
+            _stop_pc_drag_tracker(screen, rec)
+            return
+        pos = _read_pc_mouse_pos(screen)
+        if pos is None:
+            return
+        mx, my = pos
+        last_x = float(rec.get("drag_last_x", mx))
+        last_y = float(rec.get("drag_last_y", my))
+        if abs(mx - last_x) <= 0.01 and abs(my - last_y) <= 0.01:
+            return
+        rec["drag_last_x"] = mx
+        rec["drag_last_y"] = my
+        _apply_slider_drag_move(screen, path, rec, mx, my)
+
+    slot = {"type": "animation_frame", "fiber": fiber, "active": True, "callback": _on_pc_drag_tick}
+    rec["pc_drag_slot"] = slot
+    screen.pyreact_register_animation_frame(slot)
+
+
 def _commit_track_click(screen, path, rec, touch_x, gx, gw):
     rec["drag_mode"] = "track_click"
     rec.pop("pending_track_x", None)
@@ -445,10 +506,15 @@ def _ore_slider_touch_down(screen, args):
     rec["dragging"] = True
     rec["drag_start_x"] = touch_x
     rec["drag_start_y"] = touch_y
+    rec["drag_last_x"] = touch_x
+    rec["drag_last_y"] = touch_y
     rec["drag_gx"] = gx
     rec["drag_gw"] = gw
     rec["drag_moved"] = False
     rec["hit_thumb"] = hit_thumb
+
+    if not is_touch_mode():
+        _start_pc_drag_tracker(screen, path, rec)
 
     if hit_thumb:
         _stop_touch_hold_timer(screen, rec)
@@ -469,22 +535,20 @@ def _ore_slider_touch_down(screen, args):
     _commit_track_click(screen, path, rec, touch_x, gx, gw)
 
 
-def _ore_slider_touch_move(screen, args):
-    path, rec = _resolve_sensor_rec(screen, args)
+def _apply_slider_drag_move(screen, path, rec, touch_x, touch_y):
     if rec is None or rec.get("disabled") or (not rec.get("dragging")):
         return
     gx = float(rec.get("drag_gx", 0.0))
     gw = float(rec.get("drag_gw", 0.0))
     if gw <= 0.0:
         return
-    touch_x = float(args.get("TouchPosX", rec.get("drag_start_x", gx)))
-    touch_y = float(args.get("TouchPosY", rec.get("drag_start_y", 0.0)))
 
     if not rec.get("drag_moved"):
         dx = abs(touch_x - float(rec.get("drag_start_x", touch_x)))
         dy = abs(touch_y - float(rec.get("drag_start_y", touch_y)))
         if is_touch_mode() and (not rec.get("hit_thumb")) and dy > 3.0 and dy > dx * 1.5:
             _stop_touch_hold_timer(screen, rec)
+            _stop_pc_drag_tracker(screen, rec)
             rec["dragging"] = False
             rec["drag_mode"] = "none"
             rec.pop("pending_track_x", None)
@@ -521,10 +585,37 @@ def _ore_slider_touch_move(screen, args):
             cb(mapped)
 
 
+def _ore_slider_touch_move(screen, args):
+    path, rec = _resolve_sensor_rec(screen, args)
+    if rec is None or rec.get("disabled") or (not rec.get("dragging")):
+        return
+    gx = float(rec.get("drag_gx", 0.0))
+    touch_x = float(args.get("TouchPosX", rec.get("drag_start_x", gx)))
+    touch_y = float(args.get("TouchPosY", rec.get("drag_start_y", 0.0)))
+    rec["drag_last_x"] = touch_x
+    rec["drag_last_y"] = touch_y
+    _apply_slider_drag_move(screen, path, rec, touch_x, touch_y)
+
+
 def _finish_sensor_drag(screen, args, is_cancel):
     path, rec = _resolve_sensor_rec(screen, args)
     if rec is None or (not rec.get("dragging")):
         return
+    _stop_pc_drag_tracker(screen, rec)
+    if (not is_touch_mode()) and (not rec.get("disabled")):
+        end_x = args.get("TouchPosX") if isinstance(args, dict) else None
+        end_y = args.get("TouchPosY") if isinstance(args, dict) else None
+        if end_x is None:
+            pos = _read_pc_mouse_pos(screen)
+            if pos is not None:
+                end_x, end_y = pos
+        if end_x is not None:
+            fx = float(end_x)
+            fy = float(end_y) if end_y is not None else float(rec.get("drag_last_y", 0.0))
+            if abs(fx - float(rec.get("drag_last_x", fx))) > 0.5:
+                rec["drag_last_x"] = fx
+                rec["drag_last_y"] = fy
+                _apply_slider_drag_move(screen, path, rec, fx, fy)
     was_pending_touch = (rec.get("drag_mode") == "touch_track_pending")
     pending_x = rec.pop("pending_track_x", None)
     _stop_touch_hold_timer(screen, rec)
@@ -693,8 +784,6 @@ def _bind_drag_sensor(host, fiber, rec, disabled):
     host._ore_slider_sensors[sensor_path] = fiber.native_path
     if not fiber.primitive_state.get("_ore_sensor_bound"):
         sensor_btn.AddTouchEventParams({"isSwallow": True})
-        if hasattr(sensor_btn, "SetHandleButtonMoveEvent"):
-            sensor_btn.SetHandleButtonMoveEvent(True)
         if hasattr(sensor_btn, "SetButtonTouchDownCallback"):
             sensor_btn.SetButtonTouchDownCallback(host._ore_slider_touch_down)
         if hasattr(sensor_btn, "SetButtonTouchMoveCallback"):
@@ -733,6 +822,8 @@ class _OreSliderBase(_BaseSliderPrimitive):
         rec = host._ore_slider_records.setdefault(path, {"dragging": False, "drag_mode": "none", "hovered": False})
         previous_steps = rec.get("steps")
         if disabled or previous_steps != steps:
+            _stop_pc_drag_tracker(host, rec)
+            _stop_touch_hold_timer(host, rec)
             rec["dragging"] = False
             rec["drag_mode"] = "none"
             if disabled:
@@ -805,6 +896,7 @@ class _OreSliderBase(_BaseSliderPrimitive):
         if hasattr(host, "_ore_slider_records"):
             rec = host._ore_slider_records.pop(path, None)
             if rec is not None:
+                _stop_pc_drag_tracker(host, rec)
                 _stop_touch_hold_timer(host, rec)
                 _stop_slider_anim(host, rec)
                 rec["fiber"] = None

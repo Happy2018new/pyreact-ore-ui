@@ -9,6 +9,7 @@ from .pyreact_bridge import get_pyreact, safe_use_event
 _CALIBRATION_SCALE = [1.0]
 _GUI_SCALE_OVERRIDE = [None]
 _ANIMATIONS_ENABLED = [True]
+_ANIMATIONS_FROZEN = [False]
 _ORACLE_MODE = [False]
 _ORACLE_BACKDROP = [None]
 # FFI cache for high-frequency layout queries (`get_gui_scale` / `get_screen_size`),
@@ -155,12 +156,26 @@ def is_compact_layout(width=None):
 
 
 def set_animations_enabled(enabled):
-    """Toggle UI animations (`False` locks deterministic static frame for `?animations=0` parity)."""
+    """Persist user `启用界面动画` (`acc-screen-anim`) preference."""
     _ANIMATIONS_ENABLED[0] = bool(enabled)
 
 
-def are_animations_enabled():
+def get_screen_animations_preference():
+    """Return user `启用界面动画` preference independent of static oracle `?animations=0` freeze."""
     return _ANIMATIONS_ENABLED[0]
+
+
+def set_animations_frozen(frozen):
+    """Freeze animation playback to 0ms (static `?animations=0` harness) without mutating user settings."""
+    _ANIMATIONS_FROZEN[0] = bool(frozen)
+
+
+def are_animations_frozen():
+    return _ANIMATIONS_FROZEN[0]
+
+
+def are_animations_enabled():
+    return _ANIMATIONS_ENABLED[0] and (not _ANIMATIONS_FROZEN[0])
 
 
 def set_oracle_mode(enabled, backdrop_rgba=None):

@@ -53,6 +53,7 @@ def _ore_dispatch_touch_down(screen, args):
         return
     rec["pressed"] = True
     rec["inside"] = True
+    rec["sunk"] = True
     _move_content(screen, path, rec["press_offset"])
     if callable(rec["on_press_in"]):
         rec["on_press_in"]()
@@ -67,13 +68,19 @@ def _ore_dispatch_touch_move(screen, args):
         rec["drag"]("move", args)
 
 
+def _release_pressed_sink(screen, path, rec):
+    rec["inside"] = False
+    if rec.get("sunk"):
+        rec["sunk"] = False
+        _move_content(screen, path, 0.0)
+
+
 def _ore_dispatch_touch_move_out(screen, args):
     path = args.get("ButtonPath") if isinstance(args, dict) else None
     rec = getattr(screen, "_ore_press_states", {}).get(path)
     if not rec or not rec["pressed"]:
         return
-    rec["inside"] = False
-    _move_content(screen, path, 0.0)
+    _release_pressed_sink(screen, path, rec)
 
 
 def _ore_dispatch_touch_move_in(screen, args):
@@ -81,8 +88,10 @@ def _ore_dispatch_touch_move_in(screen, args):
     rec = getattr(screen, "_ore_press_states", {}).get(path)
     if not rec or not rec["pressed"] or rec["disabled"]:
         return
+    # Windows 3.11 ButtonComponent::receive (`0x147989fc0`) clears `mPressed` on drag-out
+    # and NEVER restores `/pressed` on drag-back-in (skin stays raised `/hover` or `/default`).
+    # Restore `inside=True` so releasing back inside fires `onClick`, but keep `/content` raised!
     rec["inside"] = True
-    _move_content(screen, path, rec["press_offset"])
 
 
 def _ore_dispatch_touch_cancel(screen, args):
@@ -92,6 +101,7 @@ def _ore_dispatch_touch_cancel(screen, args):
         return
     rec["pressed"] = False
     rec["inside"] = False
+    rec["sunk"] = False
     _move_content(screen, path, 0.0)
     if callable(rec["on_press_out"]):
         rec["on_press_out"]()
@@ -108,6 +118,7 @@ def _ore_dispatch_touch_up(screen, args):
     was_valid = rec["inside"]
     rec["pressed"] = False
     rec["inside"] = False
+    rec["sunk"] = False
     _move_content(screen, path, 0.0)
     if callable(rec["on_press_out"]):
         rec["on_press_out"]()
@@ -125,6 +136,9 @@ def _ore_dispatch_hover_in(screen, args):
     rec = getattr(screen, "_ore_press_states", {}).get(path)
     if not rec or rec["disabled"] or rec["visual_state"] is not None:
         return
+    if rec["pressed"]:
+        # Keep `/content` raised in lockstep with Windows 3.11 `/hover` skin (`0x147989fc0`).
+        rec["inside"] = True
     if rec.get("hover_sound"):
         play_sound(rec["hover_sound"])
     if callable(rec.get("on_hover_change")):
@@ -136,6 +150,8 @@ def _ore_dispatch_hover_out(screen, args):
     rec = getattr(screen, "_ore_press_states", {}).get(path)
     if not rec or rec["disabled"] or rec["visual_state"] is not None:
         return
+    if rec["pressed"]:
+        _release_pressed_sink(screen, path, rec)
     if callable(rec.get("on_hover_change")):
         rec["on_hover_change"](False)
 
@@ -341,7 +357,8 @@ class _OreButtonBase(_BaseButtonPrimitive):
             fiber.primitive_state["ore_drag_bound"] = True
         hover_sound = next_props.get("hoverSound", next_props.get("soundEffectHovered"))
         on_hover_change = next_props.get("onHoverChange")
-        if (hover_sound or callable(on_hover_change)) and not fiber.primitive_state.get("ore_hover_bound"):
+        need_hover = bool(hover_sound or callable(on_hover_change) or press_off != 0.0)
+        if need_hover and not fiber.primitive_state.get("ore_hover_bound"):
             if hasattr(button, "AddHoverEventParams"):
                 button.AddHoverEventParams()
             if hasattr(button, "SetButtonHoverInCallback"):
@@ -352,7 +369,7 @@ class _OreButtonBase(_BaseButtonPrimitive):
         if rec and rec["pressed"] and rec.get("drag") and (locked or not drag):
             rec["drag"]("cancel", {})
         if rec is None:
-            rec = {"pressed": False, "inside": False, "top_inset": top_inset}
+            rec = {"pressed": False, "inside": False, "sunk": False, "top_inset": top_inset}
             host._ore_press_states[fiber.native_path] = rec
             state_changed = True
         else:
@@ -363,11 +380,14 @@ class _OreButtonBase(_BaseButtonPrimitive):
             # then select the real preview child, including navigation panels.
             button.SetTouchEnable(not locked)
             _show_button_state(host, fiber.native_path, vstate or "default")
-            _move_content(host, fiber.native_path, press_off if vstate == "pressed" and not disabled else 0.0)
+            sunk_preview = bool(vstate == "pressed" and not disabled)
+            rec["sunk"] = sunk_preview
+            _move_content(host, fiber.native_path, press_off if sunk_preview else 0.0)
         _sync_button_skins(host, fiber, next_props, self.is_nav_button)
         if locked:
             rec["pressed"] = False
             rec["inside"] = False
+            rec["sunk"] = bool(vstate == "pressed" and not disabled)
         rec.update({
             "disabled": disabled,
             "visual_state": vstate,
@@ -384,7 +404,7 @@ class _OreButtonBase(_BaseButtonPrimitive):
         if prev_props is not None and prev_top_inset != top_inset and not next_props.get("indicatorSize"):
             base_sz = fiber.primitive_state.get("_layout_base_size")
             if base_sz is not None:
-                should_sink = (not disabled) and ((vstate == "pressed") or (rec["pressed"] and rec["inside"]))
+                should_sink = (not disabled) and ((vstate == "pressed") or (rec["pressed"] and rec.get("sunk", False)))
                 _apply_button_top_inset(
                     host, fiber.native_path, base_sz[0], base_sz[1], top_inset, press_off, should_sink
                 )
@@ -444,7 +464,7 @@ class _OreButtonBase(_BaseButtonPrimitive):
         if content_ctrl is not None:
             content_ctrl.SetAlpha(node.inherited_opacity)
             if rec is not None and not disabled:
-                should_sink = (vstate == "pressed") or (rec["pressed"] and rec["inside"])
+                should_sink = (vstate == "pressed") or (rec["pressed"] and rec.get("sunk", False))
                 content_ctrl.SetPosition((0.0, top_inset + (float(rec["press_offset"]) if should_sink else 0.0)))
             elif top_inset > 0.0:
                 content_ctrl.SetPosition((0.0, top_inset))
