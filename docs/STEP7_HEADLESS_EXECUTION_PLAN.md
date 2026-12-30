@@ -265,3 +265,52 @@
 4. **验收交付**：
    - `Ch1`（PC+Touch+Snackbar/Toast）+ `Ch2` + `Ch3B v2`（轨迹等价 + `animation_manifest.json` 100% 绑定）+ `Ch4`（PC+Touch 全绿）+ `Ch5`（并发防卡死压测）+ 全部既有回归全绿；
    - 重启 `http://127.0.0.1:8765/`、执行 1 次纯后台网易 3.11 WGC 抽检并人工核图、两仓库分类创建本地提交（绝不 `git push`）。
+
+---
+
+## 9. 阶段九：封闭性五大盲区清零与 200 FPS GPU 无头实时架构（已定案并执行）
+
+> **触发复盘**：用户在 Live Viewer 实操中发现「设置页从可访问性切换到视频时，可访问性与视频两个图标同时播放了 8 帧 glint 特效」。根因系 `OreHighlightIcon` 使用 `use_keyframe_timeline(is_sel, ...)` 监听布尔变更，导致 `True → False` 下降沿也触发动画，在 Phase A 将 glint 节点改为常驻后未校验 `is_sel` 即强行 `SetVisible(True)`。
+> 此问题暴露了验证体系中**“只检目标区（ROI）、不检补集区（反副作用）”**等 5 处结构性不封闭盲区；同时实测 `1920×1080` 下无头 Live Viewer 受 CPU 软光栅（`8.3 MB`）+ HTTP POST + JS `putImageData` + Rust `update_screen` 全树重扫 + 首次挂载冷卡顿拖累，帧率仍不足 30 FPS。本阶段同步根治五大盲区与 200 FPS 性能瓶颈。
+
+### 9.1 修复 `OreHighlightIcon` 下降沿误触发（`oreui/components/media.py`）
+- `OreHighlightIcon` 引入 `prev_sel_ref` 与单调递增 `play_gen_ref`，严格仅在 **`(not prev_sel) and is_sel` 上升沿** 递增触发键并播放 500ms 8 帧 glint；
+- `_apply_glint_frame` 内部增加 `is_sel_ref.current` 守卫，`enabled=is_sel, rerender_on_end=False`，确保失焦图标 100% 立即隐藏且 0 额外帧。
+
+### 9.2 彻底封闭五大验证盲区（Blind Spots 1–5）
+1. **盲区 1 — 反副作用补集门禁（Frame Condition Gate）+ 186 张官方中间帧像素核验**：
+   - 在官方 Chromium 抽取关键交互动画的**全屏无字帧序列**（`F_ref_pre`, `F_ref(t_k)`, `F_ref_end`）及官方允许变化掩码 `AllowedMask_ref` 与动画期持续变化掩码 `MotionMask_ref`（`.runtime/closed_loop_oracle/anim_masks/`）；
+   - Ch3B v2 对每次交互断言补集区域 $\left(\bigcup_k \text{diff}(F_{\text{pyr}}(t_k), F_{\text{pyr}}(t_{\text{pre}}))\right) \setminus \text{AllowedMask}_{\text{ref}}$ 与持续运动补集区域内 **连通块 $\ge 16\text{px}$ 数量严格为 0**（无需特判即可自动抓出「失焦图标闪烁」等任意意外副作用）；
+   - 将已抽取的 **186 张官方中间帧 ROI PNG** 全部正式接入 Ch3B v2 逐帧像素比对。
+2. **盲区 2 — 消灭弱断言、补齐双向成对轨迹、新增“动画稳态收敛等价”门禁**：
+   - 替换 `OreSwitch`、`ResourcePackRow`、`OreTextField`、`HardcoreSwitch`、`KeybindCapture` 中仅判 `len(set) > 1` 的弱检查，升级为 60Hz 实测曲线对真值 $y_{\text{ref}}(t)$ 的 $L_\infty$ 误差校验；
+   - 补齐所有双向配对轨迹（`OreSubpageSlide_400ms_Gamma_Back`、`OreSnackbar_250ms_exit`、`OreToast_600ms_exit`、`OreHighlightIcon_Deselect_ZeroGlint`）；
+   - 新增 **稳态收敛等价门禁（Convergence Gate）**：对每个交互分别运行 `anim=True`（交互后等待 $T + 100\text{ms}$）与 `anim=False`（同一交互），严格断言二者最终无字全屏画面 **0 像素差异**（专杀动画收尾残留、遮罩未隐、坐标漂移）。
+3. **盲区 3 — Ch4 Hover / Pressed 升级为官方 Chromium 像素真值比对**：
+   - 抽取 Checkpoint A 全部核心按钮角色（primary / secondary / destructive / back / header_social / close / nav_item）及 `OreSwitch` / `OreSlider` / `OreDropdown` / `OreTabBar` / `PackRow` 在官方 Chromium 下的无字 `default / hover / pressed` ROI PNG（`.runtime/closed_loop_oracle/hover_pressed/`）；
+   - Ch4 FSM 从仅检查 `diff > 0` 升级为逐状态比对官方像素色值与边框形状。
+4. **盲区 4 — Ch1 静态全绿清零（PC + Touch 100% PASS）+ Touch Ch3A 因果探测**：
+   - 逐项定位并修复剩余真实 Ch1 静态像素差异（`social_drawer_tab2_party` 按钮偏移、`OreTabBar` 1px 底部边框、`ew_general_thumbnail_modal`、`ew_advanced_simdist_dropdown`、`ew_resource_packs` 对齐等），仅将客观非 UI 外部桥接差异显式白名单留痕，确保 Ch1 PC + Touch 100% 全绿；
+   - 为 Touch 环境补齐 Ch3A 死控件/点击因果门禁。
+5. **盲区 5 — `1920×1080@4x` Compact 布局动态复核**：
+   - 在 Ch3B v2 与 Ch4 中新增 `compact_4x`（`1920×1080@4x` / `480×270` 逻辑 Compact 布局，与 Live Viewer 默认分辨率一致）动态验证轨道，防止窄屏/大缩放特有的裁剪、换折、触达与动画越界漏检。
+
+### 9.3 200 FPS 目标 / 80 FPS 全操作硬下限架构（Live Viewer + 无头引擎）
+> **硬指标（`1920×1080` 全场景）**：
+> - **稳态交互与动画**（悬停、滚轮、滑块拖动、抽屉滑行、Tab 切换）：平均 **`<= 5.0 ms`（`>= 200 FPS`）**；
+> - **全操作最坏单帧下限**（含首次打开抽屉、首次点击任意设置/编辑世界 Tab、面板切换）：严格 **`<= 12.5 ms`（`>= 80 FPS`）**。
+
+1. **Rust 二进制 DisplayList C ABI（`pyreact-headless-mcui`：`mcui_export_display_list` + `mcui_get_texture_rgba`）**：
+   - 彻底告别 Live Viewer 每帧 `1920×1080` CPU 软光栅（`8.3 MB`）+ HTTP + JS `putImageData`（`30–55 ms`）；
+   - 直接从 `mcui-core` / `mcui-render` 共享几何管线（精确 Q16 边缘对齐、9-slice、tiled、clip_ratio、scissor、字形图集 `tex_id=1`）导出扁平二进制 `MUDL` 48 字节 `GpuQuad` 列表（每帧仅 `~300–1200` quad ≈ `25–60 KB`，`< 0.3 ms`）；
+   - 静态 UI 纹理与动态字形图集通过 `mcui_get_texture_rgba` 一次性上传至本机 GPU（RTX 4060）显存长期复用；CPU 软光栅 `mcui_render_rgba` / `mcui_render_rgba_tiles` 完整保留用于离线像素金标准校验。
+2. **Rust 增量脏树 `update_visual_tree`（`mcui-core`）**：
+   - 针对实测 `native_bridge.update_screen` 在 2,500 节点树上每帧耗时 `2.2–6.2 ms` 的瓶颈，为 `SetPosition` / `SetAlpha` / `SetVisible` / `SetSpriteUV` / `SetSpriteClipRatio` 建立细粒度脏标志，跳过无关的全树绑定重算与布局重排，将 `update_screen` 压至 **`< 0.3 ms`**。
+3. **长连接二进制 WebSocket（`/ws`）+ WebGL2 GPU 批处理渲染器（`tools/headless_live_viewer.py`）**：
+   - 纯 Python 2.7 标准库实现同端口 RFC 6455 二进制 WebSocket（`TCP_NODELAY=1`），前端通过 WebGL2 实例化/批处理一次绘制全部 `GpuQuad`（精确像素正交投影、精确 scissor、nearest/bilinear 采样、grayscale、alpha 混合，不支持 WebGL2 时自动降级 Canvas 2D），顶栏实时显示引擎+GPU 帧耗时/FPS 与显示器刷新 FPS。
+4. **消除冷切换卡顿（Idle `OrePageCache` 预热 + `OreDrawer` 常驻外壳）**：
+   - `use_first_mount_fade_in` 改为监听 **`active` 首次变 `True`** 触发 `500ms ease-out` 淡入（而非挂载即触发），保证后台静默预热的 Tab 首次点击仍 100% 保留官方首次访问淡入；
+   - `OrePageCache` 支持 `preloadKeys` 空闲分帧逐页预热（仅在无活跃动画时每帧预热 1 个未访 Tab），消灭点击未访 Tab 的 `113ms` 冷挂载尖峰；
+   - `OreDrawer` 支持 `keepMounted` 常驻外壳（隐藏时 `visible=False` 且不挂 TouchShield/Esc 栈），消灭首次打开社交抽屉的 `47ms` 挂载尖峰。
+5. **Ch5 v2 200 FPS / 80 FPS 门禁（`tools/verify_viewer_stress.py`）**：
+   - 通过真实 WebSocket `/ws` + 并发 `/sounds/*.ogg` + `/api/tex/*` 施加全套操作压力测试（40 次 hover、8 次滚轮、滑块拖动、冷/热切 Tab、社交抽屉开合+动画帧、切盘），硬性断言：**所有操作单帧 `<= 12.5 ms`（`>= 80 FPS`），稳态均值 `<= 5.0 ms`（`>= 200 FPS`）**，并附带 DisplayList 与 CPU 软光栅一致性自检。
