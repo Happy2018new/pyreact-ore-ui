@@ -22,7 +22,13 @@ from ._utils import (
 from .button import CloseButton, OreButton
 from .feedback import OreBanner, OreDivider
 from .media import BevelBox, NineSlicePanel, OreImage
-from .selection import OreCheckbox, OreSwitch
+from .selection import (
+    OreCheckbox,
+    OreSwitch,
+    build_switch_row_backdrop,
+    toggle_switch_cb,
+    use_switch_row_bridge,
+)
 from .typography import OreCaption, OreHeading, OreLabel, OreText
 
 pr = get_pyreact()
@@ -449,20 +455,20 @@ def _render_dropdown_control(field_key, ctrl, val, ctx, dd_state):
     )
 
 
-def _render_toggle_control(field_key, ctrl, val, ctx):
-    disabled = bool(ctrl.get("disabled", False))
-    copy_items = [OreLabel(
-        content=to_text_str(ctrl.get("label", ctrl.get("title", ""))),
-        disabled=disabled,
-    )]
-    if ctrl.get("description"):
-        copy_items.append(OreCaption(content=to_text_str(ctrl["description"])))
-    return pr.Panel(
-        key="f_" + field_key,
+@pr.Component
+def _DduiToggleRow(label="", description=None, checked=False, disabled=False, onChange=None):
+    row_bridge = use_switch_row_bridge()
+    is_on = bool(checked)
+    is_dis = bool(disabled)
+    copy_items = [OreLabel(content=label, disabled=is_dis)]
+    if description:
+        copy_items.append(OreCaption(content=description))
+    row_panel = pr.Panel(
         style=pr.Style(
             width="100%", flexDirection=pr.FlexDirection.row,
             alignItems=pr.AlignItems.center,
             justifyContent=pr.JustifyContent.space_between, gap=6.0,
+            zIndex=2 if not is_dis else None,
         ),
         children=[
             pr.Panel(
@@ -470,10 +476,33 @@ def _render_toggle_control(field_key, ctrl, val, ctx):
                 children=copy_items,
             ),
             OreSwitch(
-                checked=bool(val), disabled=disabled,
-                onChange=partial(_update_form_field, ctx, field_key, ctrl),
+                checked=is_on, disabled=is_dis,
+                rowHoverBridge=row_bridge if not is_dis else None,
+                onChange=onChange,
             ),
         ],
+    )
+    if is_dis:
+        return row_panel
+    row_bg_btn = build_switch_row_backdrop(
+        partial(toggle_switch_cb, is_on, onChange),
+        row_bridge,
+        {"sound": "random.click"},
+    )
+    return pr.Panel(
+        style=pr.Style(width="100%", flexShrink=0),
+        children=[row_bg_btn, row_panel],
+    )
+
+
+def _render_toggle_control(field_key, ctrl, val, ctx):
+    return _DduiToggleRow(
+        key="f_" + field_key,
+        label=to_text_str(ctrl.get("label", ctrl.get("title", ""))),
+        description=to_text_str(ctrl["description"]) if ctrl.get("description") else None,
+        checked=bool(val),
+        disabled=bool(ctrl.get("disabled", False)),
+        onChange=partial(_update_form_field, ctx, field_key, ctrl),
     )
 
 

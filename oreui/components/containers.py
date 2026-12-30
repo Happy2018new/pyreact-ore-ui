@@ -35,6 +35,12 @@ from ._utils import coerce_color, merge_style, normalize_children_list, split_co
 from .button import OreButton
 from .feedback import OreDivider
 from .media import BevelBox, NineSlicePanel, OreIcon, OreImage
+from .selection import (
+    build_switch_row_backdrop,
+    resolve_switch_sound,
+    toggle_switch_cb,
+    use_switch_row_bridge,
+)
 from .typography import OreCaption, OreHeading, OreLabel, OreText
 
 pr = get_pyreact()
@@ -193,25 +199,77 @@ def _surface_edge(top):
     )
 
 
+def _extract_switch_meta(control):
+    if control is None or not isinstance(control, pr.Element):
+        return None
+    ctrl_name = getattr(getattr(control, "comp_type", None), "__name__", "")
+    if ctrl_name not in ("OreSwitch", "HardcoreSwitch"):
+        return None
+    props = control.props if isinstance(control.props, dict) else {}
+    return {
+        "is_hc": (ctrl_name == "HardcoreSwitch") or bool(props.get("hardcore", False)),
+        "checked": bool(props.get("checked", False)),
+        "disabled": bool(props.get("disabled", False)),
+        "vstate": props.get("visualState", None),
+        "on_change": props.get("onChange", None),
+        "props": props,
+    }
+
+
+def _clone_switch_with_bridge(control, bridge):
+    if control is None or not isinstance(control, pr.Element):
+        return control
+    new_props = dict(control.props)
+    new_props["rowHoverBridge"] = bridge
+    return pr.Element(
+        comp_type=control.comp_type,
+        props=new_props,
+        style=control.style,
+        children=control.children,
+        key=control.key,
+        ref=control.ref,
+    )
+
+
+def _resolve_option_row_interaction(control, sw_meta, on_row_click, disabled, row_bridge):
+    if sw_meta is not None:
+        if disabled or sw_meta["disabled"] or sw_meta["vstate"] is not None:
+            return (control, None)
+        linked_ctrl = _clone_switch_with_bridge(control, row_bridge)
+        click_cb = (
+            on_row_click if callable(on_row_click)
+            else partial(toggle_switch_cb, sw_meta["checked"], sw_meta["on_change"])
+        )
+        props = sw_meta["props"]
+        row_btn = build_switch_row_backdrop(click_cb, row_bridge, {
+            "sound": resolve_switch_sound(sw_meta["is_hc"], sw_meta["checked"], props),
+            "hover_sound": props.get("hoverSound", props.get("soundEffectHovered", None)),
+            "hc_press_sound": sw_meta["is_hc"] and (not sw_meta["checked"]),
+        })
+        return (linked_ctrl, row_btn)
+    if callable(on_row_click) and not disabled:
+        return (control, build_switch_row_backdrop(on_row_click, None, {"sound": "random.click"}))
+    return (control, None)
+
+
 @pr.Component
 def OreOptionPanel(title="", control=None, style=None, children=None, **options):
     """Place both bevels inside the row, including at group boundaries."""
+    row_bridge = use_switch_row_bridge()
     disabled = bool(options.get("disabled", False))
     show_divider = bool(options.get("showDivider", options.get("bottomDivider", True)))
     description = options.get("description", options.get("caption", None))
-    pad_right = float(options.get("paddingRight", 12.0))
-    pad_left = float(options.get("paddingLeft", 12.0))
+    pad_left, pad_right = float(options.get("paddingLeft", 12.0)), float(options.get("paddingRight", 12.0))
+    eff_control, row_bg_btn = _resolve_option_row_interaction(
+        control, _extract_switch_meta(control), options.get("onRowClick", None), disabled, row_bridge,
+    )
 
     child_list = normalize_children_list(children)
-    has_stacked = bool(child_list)
-    caption_below = has_stacked and not options.get("descriptionAbove", False)
+    caption_below = bool(child_list) and not options.get("descriptionAbove", False)
     body_rows = []
     top_row = _build_option_top_row(
-        title,
-        None if caption_below else description,
-        control,
-        disabled,
-        bool(options.get("showLockIcon", False)),
+        title, None if caption_below else description, eff_control,
+        disabled, bool(options.get("showLockIcon", False)),
     )
     if top_row is not None:
         body_rows.append(top_row)
@@ -219,50 +277,21 @@ def OreOptionPanel(title="", control=None, style=None, children=None, **options)
     if caption_below and description:
         body_rows.append(OreCaption(content=description))
 
-    on_row_click = options.get("onRowClick", None)
-    row = pr.Panel(
-        style=merge_style(
-            pr.Style(
-                width="100%",
-                minHeight=32.0,
-                paddingLeft=pad_left,
-                paddingRight=pad_right,
-                paddingTop=6.0,
-                paddingBottom=6.0,
-                flexDirection=pr.FlexDirection.column,
-                justifyContent=pr.JustifyContent.center,
-                flexShrink=0,
-                gap=2.0,
-                zIndex=2 if (callable(on_row_click) and not disabled) else None,
-            ),
-            style,
-        ),
-        children=body_rows,
+    row_style = pr.Style(
+        width="100%", minHeight=32.0, paddingLeft=pad_left, paddingRight=pad_right,
+        paddingTop=6.0, paddingBottom=6.0, flexDirection=pr.FlexDirection.column,
+        justifyContent=pr.JustifyContent.center, flexShrink=0, gap=2.0,
+        zIndex=2 if row_bg_btn is not None else None,
     )
-    row_bg_btn = (
-        NativeOrePressable(
-            skins={"default": "transparent", "hover": "transparent", "pressed": "transparent", "disabled": "transparent"},
-            disabled=False,
-            pressOffset=0.0,
-            sound="random.click",
-            onClick=on_row_click,
-            style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1),
-        )
-        if (callable(on_row_click) and not disabled) else None
-    )
+    row = pr.Panel(style=merge_style(row_style, style), children=body_rows)
     if not show_divider and row_bg_btn is None:
         return row
     # Pyreact positions absolute children relative to the parent's padded content.
-    layers = []
-    if row_bg_btn is not None:
-        layers.append(row_bg_btn)
+    layers = [row_bg_btn] if row_bg_btn is not None else []
     if show_divider:
         layers.extend([_surface_edge(True), _surface_edge(False)])
     layers.append(row)
-    return pr.Panel(
-        style=pr.Style(width="100%", flexShrink=0),
-        children=layers,
-    )
+    return pr.Panel(style=pr.Style(width="100%", flexShrink=0), children=layers)
 
 
 @pr.Component

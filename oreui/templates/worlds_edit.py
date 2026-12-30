@@ -17,7 +17,7 @@ from ..core._page_cache import (
     register_page_cache_prewarm_hook,
     wrap_cached_row,
 )
-from ..core.metrics import get_gui_scale, snap_physical_px
+from ..core.metrics import get_gui_scale, get_viewport_size, snap_physical_px
 
 from ..components import (
     HardcoreSwitch,
@@ -27,6 +27,7 @@ from ..components import (
     OreConfirmModal,
     OreDragAndDrop,
     OreImage,
+    OreModal,
     OreNavigationBar,
     OreOptionPanel,
     OreResponsiveChoice,
@@ -206,6 +207,13 @@ class _EditWorldStore(object):
 
     def open_simdist_modal(self):
         _call_bus(self.overlay_bus, "set_simdist", True)
+
+    def toggle_exp(self, fid, next_val):
+        val = bool(next_val)
+        if val and (not any(self.state["exp"].values())):
+            _call_bus(self.overlay_bus, "set_exp_confirm", fid)
+            return
+        self.mutate(("exp", fid), val)
 
     def _open_marketplace(self, pack_id):
         if callable(self.on_marketplace):
@@ -540,8 +548,83 @@ def _SimDistRow(store=None, vpW=480.0):
     )
 
 
+def _adv_total_height(vp_w):
+    pane_width = min(float(vp_w), BREAKPOINTS["desktop"]) * 0.6666666
+    simdist_h = 61.0 if pane_width < rem_to_px(15 * len(_SIMDIST_COUNTS)) else 66.0
+    return 652.0 + simdist_h
+
+
+def _use_progressive_hydration(tab_key, total_est_h, fold_px, is_initial_active):
+    need_defer = bool(is_page_cache_incremental_preload() and is_initial_active and total_est_h > fold_px + 60.0)
+    hydrated, set_hydrated = pr.use_state(not need_defer)
+    hydrated_ref = pr.use_ref(hydrated)
+    hydrated_ref.current = hydrated
+
+    def _reg():
+        if (not need_defer) or hydrated_ref.current:
+            return None
+
+        def _has_pending():
+            return not hydrated_ref.current
+
+        def _step(budget):
+            if budget <= 0 or hydrated_ref.current:
+                return 0
+            hydrated_ref.current = True
+            set_hydrated(True)
+            return 1
+
+        return register_page_cache_prewarm_hook(_has_pending, _step, priority=2)
+
+    pr.use_effect(_reg, (tab_key, need_defer))
+    return hydrated
+
+
+def _build_adv_tail_rows(store, vp_w, hydrated, cum_h, fold_px, total_h):
+    tail_specs = (
+        (52.0, lambda: wrap_cached_row("cw_adv_sleep_pct", _SleepPercentRow(store=store))),
+        (32.0, lambda: wrap_cached_row(
+            "cw_adv_imm",
+            _AdvSwitchRow(key="adv_immediateRespawn", store=store,
+                          spec=("immediateRespawn", "立即重生", "跳过“你死了！”菜单并立即重生", False)),
+        )),
+        (32.0, lambda: wrap_cached_row(
+            "cw_adv_explode",
+            _AdvSwitchRow(key="adv_respawnBlocksExplode", store=store,
+                          spec=("respawnBlocksExplode", "重生方块爆炸", "重生锚和床会爆炸", False)),
+        )),
+        (60.0, lambda: wrap_cached_row("cw_adv_radius", _RespawnRadiusRow(store=store))),
+        (66.0, lambda: wrap_cached_row("cw_adv_simdist", _SimDistRow(store=store, vpW=vp_w))),
+        (32.0, lambda: wrap_cached_row(
+            "cw_adv_map",
+            _AdvSwitchRow(key="adv_startWithMap", store=store,
+                          spec=("startWithMap", "初始地图", "用空地图生成以探索您的世界", True)),
+        )),
+        (32.0, lambda: wrap_cached_row(
+            "cw_adv_bonus",
+            _AdvSwitchRow(key="adv_bonusChest", store=store,
+                          spec=("bonusChest", "奖励箱子", "在包含物品的箱子附近生成以开始冒险", True)),
+        )),
+    )
+    out = []
+    for row_h, builder in tail_specs:
+        if (not hydrated) and cum_h >= fold_px:
+            break
+        out.append(builder())
+        cum_h += row_h
+    if not hydrated:
+        rem_h = max(0.0, total_h - cum_h)
+        if rem_h > 0.0:
+            out.append(pr.Panel(key="deferred_tail_advanced", style=pr.Style(width="100%", height=rem_h, flexShrink=0)))
+    return out
+
+
 @pr.Component
-def _AdvancedTab(store=None, vpW=480.0):
+def _AdvancedTab(store=None, vpW=480.0, initialActive=False):
+    vp_h = float(get_viewport_size()[1])
+    fold_px = max(210.0, vp_h - 28.0)
+    total_h = _adv_total_height(vpW)
+    hydrated = _use_progressive_hydration("advanced", total_h, fold_px, initialActive)
     seed_str = coerce_utf8_bytes(store.state["worldSeed"])
     rows = [
         wrap_cached_row(
@@ -560,32 +643,14 @@ def _AdvancedTab(store=None, vpW=480.0):
             ),
         ),
     ]
+    cum_h = 74.0
     for spec in _ADV_TOGGLE_ROWS:
+        if (not hydrated) and cum_h >= fold_px:
+            break
         key = spec[0]
         rows.append(wrap_cached_row("cw_adv_" + key, _AdvSwitchRow(key="adv_" + key, store=store, spec=spec)))
-    rows.append(wrap_cached_row("cw_adv_sleep_pct", _SleepPercentRow(store=store)))
-    rows.append(wrap_cached_row(
-        "cw_adv_imm",
-        _AdvSwitchRow(key="adv_immediateRespawn", store=store,
-                      spec=("immediateRespawn", "立即重生", "跳过“你死了！”菜单并立即重生", False)),
-    ))
-    rows.append(wrap_cached_row(
-        "cw_adv_explode",
-        _AdvSwitchRow(key="adv_respawnBlocksExplode", store=store,
-                      spec=("respawnBlocksExplode", "重生方块爆炸", "重生锚和床会爆炸", False)),
-    ))
-    rows.append(wrap_cached_row("cw_adv_radius", _RespawnRadiusRow(store=store)))
-    rows.append(wrap_cached_row("cw_adv_simdist", _SimDistRow(store=store, vpW=vpW)))
-    rows.append(wrap_cached_row(
-        "cw_adv_map",
-        _AdvSwitchRow(key="adv_startWithMap", store=store,
-                      spec=("startWithMap", "初始地图", "用空地图生成以探索您的世界", True)),
-    ))
-    rows.append(wrap_cached_row(
-        "cw_adv_bonus",
-        _AdvSwitchRow(key="adv_bonusChest", store=store,
-                      spec=("bonusChest", "奖励箱子", "在包含物品的箱子附近生成以开始冒险", True)),
-    ))
+        cum_h += 38.0
+    rows.extend(_build_adv_tail_rows(store, vpW, hydrated, cum_h, fold_px, total_h))
     return pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=rows)
 
 
@@ -980,7 +1045,7 @@ def _experiment_category(feature):
 @pr.Component
 def _ExpSwitchRow(store=None, fid="", title="", desc="", locked=False):
     checked = bool(_use_store_value(store, ("exp", fid), lambda: store.state["exp"].get(fid, False)))
-    on_chg = partial(_set_nested, store.mut, "exp", fid)
+    on_chg = partial(store.toggle_exp, fid)
     return OreOptionPanel(
         key="exp_" + fid,
         title=title,
@@ -1091,15 +1156,57 @@ def _use_deferred_social_bus(social_bus):
     return social_mounted, inner_bus
 
 
+def _build_exp_confirm_modal(on_confirm, on_cancel):
+    """Official Bedrock 1.26.71 `qhe` experimental features confirmation modal."""
+    body = pr.Panel(
+        style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, gap=10.0),
+        children=[
+            OreText(content="创建世界后，您无法关闭实验性游戏内容。", variant="body"),
+            OreText(
+                content="实验性游戏内容随时可能破坏游戏，所以不要建造任何重要的东西，因为您可能会失去它。",
+                variant="body",
+            ),
+        ],
+    )
+    footer_btns = [
+        OreButton(
+            label="取消并返回",
+            role="primary",
+            fullWidth=True,
+            onClick=on_cancel,
+            style=pr.Style(width="100%"),
+        ),
+        OreButton(
+            label="依然打开实验性游戏内容",
+            role="secondary",
+            fullWidth=True,
+            onClick=on_confirm,
+            style=pr.Style(width="100%"),
+        ),
+    ]
+    return OreModal(
+        open=True,
+        title="你确定吗？",
+        onClose=on_cancel,
+        closeOnScrim=True,
+        width=238.0,
+        horizontalFooter=False,
+        inline=True,
+        footer=footer_btns,
+        children=body,
+    )
+
+
 @pr.Component
 def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, store=None):
-    """Isolated overlay host for Delete/Thumbnail modals, Tech Details/Marketplace subpages & Snackbar.
+    """Isolated overlay host for Delete/Experimental/Thumbnail modals, Tech Details/Marketplace subpages & Snackbar.
 
     Decouples overlay state from `EditWorldTemplate` so opening modals or subpages reconciles
     ONLY the overlay (~25 fibers) instead of all 7 preloaded EditWorld tabs.
     """
     thumb_open, set_thumb_open = pr.use_state(False)
     del_open, set_del_open = pr.use_state(False)
+    exp_confirm_fid, set_exp_confirm_fid = pr.use_state(None)
     simdist_open, set_simdist_open = pr.use_state(False)
     tech_pack, set_tech_pack = pr.use_state(None)
     market_route, set_market_route = pr.use_state(None)
@@ -1118,6 +1225,7 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
         overlayBus.current = {
             "set_thumb": set_thumb_open,
             "set_del": set_del_open,
+            "set_exp_confirm": set_exp_confirm_fid,
             "set_simdist": set_simdist_open,
             "set_tech": set_tech_pack,
             "set_market": set_market_route,
@@ -1136,6 +1244,12 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
         wname = coerce_utf8_bytes(store.state.get("worldName", "")) if store is not None else ""
         queue_snackbar("已删除世界: " + wname)
 
+    def _do_confirm_exp():
+        fid = exp_confirm_fid
+        set_exp_confirm_fid(None)
+        if store is not None and fid:
+            store.mutate(("exp", fid), True)
+
     def _render_subpage():
         if tech_pack is not None:
             return _render_pack_tech_details(tech_pack, _close_subpage)
@@ -1143,7 +1257,7 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
             return _render_marketplace_bridge(market_route, _close_subpage)
         return None
 
-    has_outer_modal = bool(thumb_open) or bool(del_open) or bool(simdist_open)
+    has_outer_modal = bool(thumb_open) or bool(del_open) or (exp_confirm_fid is not None) or bool(simdist_open)
     out = [
         OreSubpageSlideOverlay(
             open=(tech_pack is not None) or (market_route is not None),
@@ -1161,11 +1275,14 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
             )
             if social_mounted else None
         ),
-        _KeepMountedSimDistModal(
-            key="ew_simdist_modal",
-            open=simdist_open,
-            store=store,
-            onClose=close_simdist,
+        (
+            _KeepMountedSimDistModal(
+                key="ew_simdist_modal",
+                open=simdist_open,
+                store=store,
+                onClose=close_simdist,
+            )
+            if (social_mounted or simdist_open) else None
         ),
     ]
     if thumb_open:
@@ -1185,6 +1302,8 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
                 onCancel=partial(set_del_open, False),
             )
         )
+    if exp_confirm_fid is not None:
+        out.append(_build_exp_confirm_modal(_do_confirm_exp, partial(set_exp_confirm_fid, None)))
     out.append(OreSnackbarHost())
     return pr.Panel(
         _oreStaticShell=True,
@@ -1194,11 +1313,11 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
 
 
 @pr.Component
-def _EditWorldPage(tabKey="general", store=None, vpW=480.0):
+def _EditWorldPage(tabKey="general", store=None, vpW=480.0, initialActive=False):
     if tabKey == "general":
         return _GeneralTab(store=store, vpW=vpW)
     if tabKey == "advanced":
-        return _AdvancedTab(store=store, vpW=vpW)
+        return _AdvancedTab(store=store, vpW=vpW, initialActive=initialActive)
     if tabKey == "multiplayer":
         return _MultiplayerTab(store=store, vpW=vpW)
     if tabKey == "cheats":
@@ -1213,7 +1332,8 @@ def _EditWorldPage(tabKey="general", store=None, vpW=480.0):
 @pr.Component
 def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onPlay=None, **options):
     """Official Bedrock 1.26.71 `EditWorld` full-screen template (`7` tabs + Pack Tech Details)."""
-    active_tab, set_active_tab = pr.use_state(_TAB_ALIASES.get(initialTab, initialTab or "advanced"))
+    init_tab = _TAB_ALIASES.get(initialTab, initialTab or "advanced")
+    active_tab, set_active_tab = pr.use_state(init_tab)
     active_tab_ref = pr.use_ref(active_tab)
     active_tab_ref.current = active_tab
     social_bus = pr.use_ref({})
@@ -1258,7 +1378,10 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     open_social = pr.use_callback(partial(_call_bus, social_bus, "set_open", True), ())
     sidebar_items = pr.use_memo(lambda: list(_EDIT_WORLD_TABS), ())
     preload_keys = pr.use_memo(lambda: [t["key"] for t in _EDIT_WORLD_TABS], ())
-    render_page = pr.use_callback(lambda tk: _EditWorldPage(tabKey=tk, store=store, vpW=vp_w), (store, vp_w))
+    render_page = pr.use_callback(
+        lambda tk: _EditWorldPage(tabKey=tk, store=store, vpW=vp_w, initialActive=(tk == init_tab)),
+        (store, vp_w, init_tab),
+    )
     preview = pr.use_memo(
         lambda: _SidebarPreviewHeader(store=store, vpW=vp_w, touch=touch, onPlay=onPlay),
         (store, vp_w, touch, onPlay),

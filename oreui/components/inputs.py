@@ -47,10 +47,16 @@ from ..core.theme import palette_color, resolve_semantic_color, rgba_to_color
 from ..tokens.assets_catalog import get_texture_path
 from ..tokens.spacing import LAYERS, LAYOUT
 from ..tokens.typography import OreFont
-from ._utils import merge_style, to_text_str
+from ._utils import merge_style, split_container_style, to_text_str
 from .button import CloseButton, OreButton
 from .media import BevelBox, OreIcon, OreImage
-from .selection import OreSwitch
+from .selection import (
+    OreSwitch,
+    build_switch_row_backdrop,
+    resolve_switch_sound,
+    toggle_switch_cb,
+    use_switch_row_bridge,
+)
 from .typography import OreCaption, OreLabel, OreText
 
 pr = get_pyreact()
@@ -913,37 +919,39 @@ def OreSearchBar(value=None, onChange=None, placeholder="搜索...", style=None,
 @pr.Component
 def OreToggleRow(title="", checked=False, onChange=None, style=None, **options):
     """Seamless `OptionPanel` toggle row (`minHeight=32px`, `paddingHorizontal=12px`, `OreSwitch`)."""
-    disabled = bool(options.get("disabled", False))
+    row_bridge = use_switch_row_bridge()
+    is_on, disabled = bool(checked), bool(options.get("disabled", False))
+    vstate = options.get("visualState", None)
+    interactive = (not disabled) and (vstate is None)
     description = options.get("description", options.get("subtitle", None))
+    snd = resolve_switch_sound(False, is_on, options)
+    hover_snd = options.get("hoverSound", options.get("soundEffectHovered", None))
     copy_items = [OreLabel(content=title, disabled=disabled)]
     if description:
         copy_items.append(OreCaption(content=description))
 
-    return pr.Panel(
-        style=merge_style(
-            pr.Style(
-                width="100%",
-                minHeight=30.0,
-                paddingHorizontal=12.0,
-                paddingVertical=5.0,
-                flexDirection=pr.FlexDirection.row,
-                alignItems=pr.AlignItems.center,
-                justifyContent=pr.JustifyContent.space_between,
-                flexShrink=0,
-                gap=8.0,
-            ),
-            style,
-        ),
+    outer_style, inner_style = split_container_style(style)
+    base_style = pr.Style(
+        width="100%", minHeight=30.0, paddingHorizontal=12.0, paddingVertical=5.0,
+        flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+        justifyContent=pr.JustifyContent.space_between, flexShrink=0, gap=8.0,
+        zIndex=2 if interactive else None,
+    )
+    row_panel = pr.Panel(
+        style=merge_style(base_style, inner_style if interactive else style),
         children=[
-            pr.Panel(
-                style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column),
-                children=copy_items,
-            ),
+            pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column), children=copy_items),
             OreSwitch(
-                checked=checked,
-                onChange=onChange,
-                disabled=disabled,
-                style=pr.Style(left=LAYOUT["switch_track_left"]),
+                checked=is_on, onChange=onChange, disabled=disabled, visualState=vstate,
+                rowHoverBridge=row_bridge if interactive else None,
+                sound=snd, hoverSound=hover_snd, style=pr.Style(left=LAYOUT["switch_track_left"]),
             ),
         ],
     )
+    if not interactive:
+        return row_panel
+    row_bg_btn = build_switch_row_backdrop(
+        partial(toggle_switch_cb, is_on, onChange), row_bridge,
+        {"sound": snd, "hover_sound": hover_snd},
+    )
+    return pr.Panel(style=merge_style(pr.Style(width="100%", flexShrink=0), outer_style), children=[row_bg_btn, row_panel])

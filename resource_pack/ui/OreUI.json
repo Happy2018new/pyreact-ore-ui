@@ -1239,6 +1239,8 @@
   "slider@PyreactBase.slider": {
     "$focus_enabled": false,
     "focus_enabled": false,
+    "default_control": "slider_native_default",
+    "hover_control": "slider_native_hover",
     "$slider_box_size": [
       16,
       16
@@ -1251,11 +1253,21 @@
     "controls": [
       {
         "slider_box@common.slider_box": {
+          "$focus_enabled": false,
+          "focus_enabled": false,
           "$slider_box_layout": "$slider_box_layout",
           "$slider_box_size": "$slider_box_size",
           "$slider_track_button": "$slider_name",
           "layer": 0,
           "consume_hover_events": false
+        }
+      },
+      {
+        "slider_native_default@OreUI.empty_image": {}
+      },
+      {
+        "slider_native_hover@OreUI.empty_image": {
+          "visible": false
         }
       },
       {

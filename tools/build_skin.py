@@ -1608,6 +1608,8 @@ def build_oreui_json() -> dict:
         "slider@PyreactBase.slider": {
             "$focus_enabled": False,
             "focus_enabled": False,
+            "default_control": "slider_native_default",
+            "hover_control": "slider_native_hover",
             "$slider_box_size": [16, 16],
             "$slider_box_layout": f"{NS}.empty_image",
             "$slider_box_hover_layout": f"{NS}.empty_image",
@@ -1617,6 +1619,8 @@ def build_oreui_json() -> dict:
             "controls": [
                 {
                     "slider_box@common.slider_box": {
+                        "$focus_enabled": False,
+                        "focus_enabled": False,
                         "$slider_box_layout": "$slider_box_layout",
                         "$slider_box_size": "$slider_box_size",
                         "$slider_track_button": "$slider_name",
@@ -1624,6 +1628,8 @@ def build_oreui_json() -> dict:
                         "consume_hover_events": False,
                     }
                 },
+                {"slider_native_default@OreUI.empty_image": {}},
+                {"slider_native_hover@OreUI.empty_image": {"visible": False}},
                 {"slider_bar_default@OreUI.slider_bar_default": {}},
                 {"slider_bar_hover@OreUI.slider_bar_hover": {"visible": False}},
                 {"ore_drag_sensor@OreUI.slider_sensor": {}},
