@@ -40,6 +40,7 @@ _OREUI_REPO_RAW = os.path.dirname(_THIS_DIR)
 if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
+from _png_util import compare_rgba_stats, crop_rgba, decode_png_rgba
 from verify_headless_oreui import (
     OreUiHeadlessSession,
     _ensure_dirs,
@@ -49,6 +50,7 @@ from verify_headless_oreui import (
 )
 
 _OREUI_REPO = _to_unicode_path(_OREUI_REPO_RAW)
+_HOVER_ORACLE_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle", "hover_pressed", "manifest.json")
 _DEFAULT_OUT = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report", "channel4_fsm_report.json")
 
 
@@ -958,6 +960,9 @@ def _fsm_notifications_and_transitions(hl, mode="pc"):
 
     _mount(hl, _NotifBoard())
 
+    vp_w = float(hl.res["phys_width"]) / float(hl.gui_scale)
+    vp_h = float(hl.res["phys_height"]) / float(hl.gui_scale)
+
     # 1. Queue [A, B, A] -> strict FIFO ordering + Mojang 12px geometry + DIRECT-HIT click pass-through!
     queue_snackbar("消息Alpha", duration_ms=250.0)
     queue_snackbar("消息Beta", duration_ms=250.0)
@@ -966,7 +971,7 @@ def _fsm_notifications_and_transitions(hl, mode="pc"):
     sb_nodes = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))
     assert sb_nodes, "Snackbar #1 did not mount"
     sb_x, sb_y, sb_w, sb_h = _node_rect_logical(sb_nodes[0])
-    assert sb_y > 320.0, "Mojang snackbar must sit ~12px from bottom, got y=%.1f" % sb_y
+    assert sb_y > (vp_h - 40.0), "Mojang snackbar must sit ~12px from bottom, got y=%.1f (vp_h=%.1f)" % (sb_y, vp_h)
     assert 10.0 <= sb_h <= 16.0, "Mojang toast_screen.json snackbar height must be ~12px (with 2px shadow <=16), got %.1f" % sb_h
 
     # Direct-hit click right on the snackbar's OWN center pixel passes through to btn_bottom_p1!
@@ -1049,14 +1054,27 @@ def _fsm_notifications_and_transitions(hl, mode="pc"):
     assert hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n)), "Snackbar missing on Settings Accessibility"
 
     # Switch Settings tab -> Video: snackbar MUST stay mounted & visible!
-    vid_lbls = _find_ore_text(hl, text="视频", max_x=200.0)
+    def _find_sidebar_label(txt):
+        hits = _find_ore_text(hl, text=txt, max_x=vp_w * 0.36)
+        if not hits:
+            # Scroll sidebar down on compact 480x270 viewport so lower tabs like 视频/音频 become visible
+            lsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[0] < vp_w * 0.25]
+            if lsvs:
+                sv = hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
+                if hasattr(sv, "SetScrollViewPos"):
+                    sv.SetScrollViewPos(60.0)
+                    hl.step_frames(2)
+            hits = _find_ore_text(hl, text=txt, max_x=vp_w * 0.36)
+        return hits
+
+    vid_lbls = _find_sidebar_label("视频")
     assert vid_lbls, "Missing 视频 sidebar tab"
     vx, vy = hl.logical_to_phys(vid_lbls[0]["x"] + vid_lbls[0]["w"] * 0.5, vid_lbls[0]["y"] + vid_lbls[0]["h"] * 0.5)
     hl.click_phys(vx, vy, settle_frames=4)
     assert hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n)), "Snackbar lost on tab switch!"
 
     # Open Gamma subpage: snackbar MUST STILL stay mounted & visible!
-    cal_lbls = _find_ore_text(hl, text="校准", min_x=350.0)
+    cal_lbls = _find_ore_text(hl, text="校准", min_x=vp_w * 0.35)
     assert cal_lbls, "Missing 校准 button on Video tab"
     cx, cy = hl.logical_to_phys(cal_lbls[0]["x"] + cal_lbls[0]["w"] * 0.5, cal_lbls[0]["y"] + cal_lbls[0]["h"] * 0.5)
     hl.click_phys(cx, cy, settle_frames=4)
@@ -1091,11 +1109,23 @@ def _fsm_checkpoint_a_official_anims(hl, mode="pc"):
         return orig_lt(*a, **kw)
 
     layout_mod.layout_tree = _cnt_lt
+    vp_w = float(hl.res["phys_width"]) / float(hl.gui_scale)
     try:
         # 1. Settings ScrollView First-Visit 500ms ease-out Fade-In (replays NEVER on 2nd visit!)
         _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False))
-        vid_lbl = _find_ore_text(hl, text="视频", max_x=200.0)[0]
-        aud_lbl = _find_ore_text(hl, text="音频", max_x=200.0)[0]
+        vid_hits = _find_ore_text(hl, text="视频", max_x=vp_w * 0.36)
+        aud_hits = _find_ore_text(hl, text="音频", max_x=vp_w * 0.36)
+        if not vid_hits or not aud_hits:
+            lsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[0] < vp_w * 0.25]
+            if lsvs:
+                sv = hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
+                if hasattr(sv, "SetScrollViewPos"):
+                    sv.SetScrollViewPos(65.0)
+                    hl.step_frames(2)
+            vid_hits = _find_ore_text(hl, text="视频", max_x=vp_w * 0.36)
+            aud_hits = _find_ore_text(hl, text="音频", max_x=vp_w * 0.36)
+        vid_lbl = vid_hits[0]
+        aud_lbl = aud_hits[0]
         vid_xy = hl.logical_to_phys(vid_lbl["x"] + vid_lbl["w"] * 0.5, vid_lbl["y"] + vid_lbl["h"] * 0.5)
         aud_xy = hl.logical_to_phys(aud_lbl["x"] + aud_lbl["w"] * 0.5, aud_lbl["y"] + aud_lbl["h"] * 0.5)
 
@@ -1118,7 +1148,7 @@ def _fsm_checkpoint_a_official_anims(hl, mode="pc"):
         assert len(set(veil_1st)) >= 10, "1st visit veil fade not smooth: %r" % (veil_1st[:10],)
         assert fade_1st_layouts == 0, "1st visit fade-in triggered %d layout_tree calls!" % fade_1st_layouts
         # Verify Video content text IS visible at native alpha=1.0 after fade!
-        assert _find_ore_text(hl, text="校准", min_x=200.0), "Video content missing after 1st-visit fade!"
+        assert _find_ore_text(hl, text="校准", min_x=vp_w * 0.35), "Video content missing after 1st-visit fade!"
 
         # Switch to Audio -> back to Video (2nd visit): veil MUST stay alpha <= 0.01 (NO replay!)
         hl.click_phys(aud_xy[0], aud_xy[1], settle_frames=5)
@@ -1129,8 +1159,11 @@ def _fsm_checkpoint_a_official_anims(hl, mode="pc"):
         # 2. Keybind Capture `Xme` dual-chevron horizontal animation (400ms delay + 800ms steps(2) alternate, 0 layout_tree!)
         from verify_closed_loop import _scroll_right_pane
         _mount(hl, SettingsTemplate(initialCategory="keyboard-and-mouse", inGame=False))
-        _scroll_right_pane(hl, pos_logical=331.0)
-        w_hits = _find_ore_text(hl, text="W", min_x=300.0)
+        _scroll_right_pane(hl, pos_logical=331.0, min_width=180.0)
+        w_hits = _find_ore_text(hl, text="W", min_x=vp_w * 0.45)
+        if not w_hits:
+            _scroll_right_pane(hl, pos_logical=410.0, min_width=180.0)
+            w_hits = _find_ore_text(hl, text="W", min_x=vp_w * 0.45)
         assert w_hits, "No 'W' keybind button found on keyboard_mouse tab"
         wx, wy = hl.logical_to_phys(w_hits[0]["x"] + w_hits[0]["w"] * 0.5, w_hits[0]["y"] + w_hits[0]["h"] * 0.5)
         hl.click_phys(wx, wy, settle_frames=1)
@@ -1146,7 +1179,7 @@ def _fsm_checkpoint_a_official_anims(hl, mode="pc"):
             if cr:
                 chev_r_xs.append(round(float((cr[0].get("pos") or [0.0, 0.0])[0]), 2))
         kb_layouts = lt_cnt[0]
-        assert len(set(chev_l_xs)) >= 3 and len(set(chev_r_xs)) >= 3, "Keybind chevrons did not step across 3 positions: L=%r R=%r" % (sorted(set(chev_l_xs)), sorted(set(chev_r_xs)))
+        assert sorted(set(chev_l_xs)) == [-1.5, 1.0] and sorted(set(chev_r_xs)) == [-1.0, 1.5], "Keybind chevrons did not match W3C steps(2,end) alternate {-1.5, 1.0}: L=%r R=%r" % (sorted(set(chev_l_xs)), sorted(set(chev_r_xs)))
         assert kb_layouts == 0, "Keybind chevron animation triggered %d layout_tree calls!" % kb_layouts
 
         # 3. Social Drawer `invite-item` (`aa5514`) 2s-delayed 2100ms bounce (0 layout_tree!)
@@ -1155,7 +1188,7 @@ def _fsm_checkpoint_a_official_anims(hl, mode="pc"):
             lambda n: n.get("type") == "button"
             and _is_effectively_visible(n)
             and _node_rect_logical(n)[1] <= 10.0
-            and _node_rect_logical(n)[0] >= 400.0
+            and _node_rect_logical(n)[0] >= (vp_w - 100.0)
             and _node_rect_logical(n)[2] >= 35.0
         )
         assert sbtns, "Missing Social header button"
@@ -1165,7 +1198,7 @@ def _fsm_checkpoint_a_official_anims(hl, mode="pc"):
             lambda n: n.get("type") == "button"
             and _is_effectively_visible(n)
             and "/tab_1__" in (n.get("path") or "")
-            and _node_rect_logical(n)[0] >= 440.0
+            and _node_rect_logical(n)[0] >= (vp_w - 190.0)
         )
         assert dr_tabs, "Could not find Social Drawer Tab 2 (party)"
         hl.click_phys(*hl.node_center_phys(dr_tabs[0]), settle_frames=3)
@@ -1193,8 +1226,185 @@ def _fsm_checkpoint_a_official_anims(hl, mode="pc"):
     }
 
 
-def run_channel4_fsm_suite(modes=("pc", "touch")):
-    """Run all atomic FSM suites parameterized across PC and Touch modes."""
+# ---------------------------------------------------------------------------
+# FSM 9 (Blind Spot 3): Official Chromium Hover/Pressed Pixel Oracle Check
+# ---------------------------------------------------------------------------
+
+def _fsm_hover_pressed_official_oracle(hl, mode="pc"):
+    """Compare Pyreact no-text default/hover/pressed ROIs directly against Chromium oracle PNGs."""
+    from oreui.core.metrics import set_animations_enabled
+    from verify_closed_loop import (
+        _ORACLE_DIR,
+        _hide_all_text_glyphs,
+        _load_json,
+        _restore_hidden_glyphs,
+        _setup_checkpoint_a_state,
+    )
+
+    assert os.path.isfile(_to_unicode_path(_HOVER_ORACLE_MANIFEST)), "Missing hover_pressed/manifest.json"
+    manifest = _load_json(_HOVER_ORACLE_MANIFEST)
+    graph = _load_json(os.path.join(_ORACLE_DIR, "graph_manifest.json"))
+    graph_by_id = dict((n["state_id"], n) for n in (graph.get("nodes") or []))
+
+    # Group 1260x720@2x controls by screen_id so we mount each Checkpoint A screen only once!
+    by_screen = {}
+    order = []
+    for ctrl in (manifest.get("controls") or []):
+        vp = ctrl.get("viewport") or [1260, 720]
+        if int(vp[0]) != 1260 or int(vp[1]) != 720:
+            continue
+        sid = ctrl.get("screen_id")
+        if sid not in graph_by_id:
+            continue
+        if sid not in by_screen:
+            by_screen[sid] = []
+            order.append(sid)
+        by_screen[sid].append(ctrl)
+
+    def _render_no_text_zero_tick():
+        top = hl.session.context.get_top_screen()
+        hidden = []
+        for n in hl.all_nodes():
+            if not _is_effectively_visible(n):
+                continue
+            p = n.get("path") or ""
+            ntype = n.get("type") or ""
+            tex = str(n.get("texture") or "")
+            base = p.rsplit("/", 1)[-1]
+            if (
+                ntype == "label"
+                or "textures/pyreact_ore/type/" in tex
+                or "textures/pyreact_ore/glyph" in tex
+                or "textures/pyreact_ore/font" in tex
+                or base.startswith("pxg")
+                or base.startswith("smg")
+            ):
+                ctrl_n = top.GetBaseUIControl(p)
+                if ctrl_n is not None:
+                    ctrl_n.SetVisible(False, False)
+                    hidden.append(p)
+        top.UpdateScreen(False)
+        try:
+            return hl.session.render_rgba_fast(draw_placeholders=False, force_full=True)
+        finally:
+            for p in hidden:
+                ctrl_n = top.GetBaseUIControl(p)
+                if ctrl_n is not None:
+                    ctrl_n.SetVisible(True, False)
+            top.UpdateScreen(False)
+
+    set_animations_enabled(False)
+    checked = 0
+    failures = []
+    per_ctrl = {}
+    try:
+        for sid in order:
+            _setup_checkpoint_a_state(hl, graph_by_id[sid])
+            park_x, park_y = (20.0, 680.0) if sid == "ew_general_delete_modal" else (630.0, 2.0)
+            for ctrl in by_screen[sid]:
+                cid = ctrl["control_id"]
+                rx, ry, rw, rh = [int(v) for v in ctrl["roi_phys"]]
+                px, py = [float(v) for v in ctrl["pointer_xy_phys"]]
+                if cid == "btn_nav_item_unselected":
+                    # Official oracle calls scrollIntoView({block:'center'}) on "视频" in left sidebar!
+                    lsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[0] < 100.0]
+                    if lsvs:
+                        lsv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
+                        vid_lbls = _find_ore_text(hl, text="视频", max_x=200.0)
+                        if vid_lbls and hasattr(lsv_ctrl, "SetScrollViewPos"):
+                            # Find the actual sidebar button enclosing "视频" for exact 0px vertical alignment!
+                            vy_mid = vid_lbls[0]["y"] + vid_lbls[0]["h"] * 0.5
+                            nav_btns = hl.find_nodes(
+                                lambda n: n.get("type") == "button"
+                                and _is_effectively_visible(n)
+                                and _node_rect_logical(n)[0] < 10.0
+                                and _node_rect_logical(n)[2] >= 180.0
+                                and _node_rect_logical(n)[1] <= vy_mid <= _node_rect_logical(n)[1] + _node_rect_logical(n)[3]
+                            )
+                            vid_row_top = _node_rect_logical(nav_btns[0])[1] if nav_btns else (vid_lbls[0]["y"] - 7.0)
+                            target_top = float(ctrl["bbox_logical"][1])
+                            delta = vid_row_top - target_top
+                            if abs(delta) > 0.25:
+                                lsv_ctrl.SetScrollViewPos(max(0.0, delta))
+                                hl.step_frames(1)
+                elif cid == "btn_nav_item_selected":
+                    # Restore left sidebar scroll back to 0.0 so "可访问性" sits at y=33.0!
+                    lsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[0] < 100.0]
+                    if lsvs:
+                        lsv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(lsvs[0]["path"]).asScrollView()
+                        if hasattr(lsv_ctrl, "SetScrollViewPos"):
+                            lsv_ctrl.SetScrollViewPos(0.0)
+                            hl.step_frames(1)
+                elif cid == "ore_switch_on":
+                    # Official oracle calls scrollIntoView({block:'center'}) on settings-switch-acc-screen-anim!
+                    # Align that switch row's vertical center to py / gui_scale (192.0 logical).
+                    rsvs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[2] >= 250.0]
+                    if rsvs:
+                        sv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(rsvs[0]["path"]).asScrollView()
+                        if hasattr(sv_ctrl, "SetScrollViewPos"):
+                            # Scan for "启用界面动画" text node by scrolling slightly if needed
+                            sv_ctrl.SetScrollViewPos(180.0)
+                            hl.step_frames(1)
+                            lbls = _find_ore_text(hl, text="启用界面动画", min_x=210.0)
+                            if lbls:
+                                target_y_log = py / float(hl.gui_scale)
+                                # Switch pill center sits ~6px below row title top (align pill vertically to target_y_log)
+                                sws_vis = hl.find_nodes(
+                                    lambda n: n.get("type") == "button"
+                                    and _is_effectively_visible(n)
+                                    and _node_rect_logical(n)[0] >= 550.0
+                                    and 26.0 <= _node_rect_logical(n)[2] <= 34.0
+                                    and 14.0 <= _node_rect_logical(n)[3] <= 18.0
+                                )
+                                if sws_vis:
+                                    best_sw = min(sws_vis, key=lambda n: abs(_node_rect_logical(n)[1] - lbls[0]["y"]))
+                                    sw_cy = _node_rect_logical(best_sw)[1] + 9.0
+                                    sv_ctrl.SetScrollViewPos(180.0 + (sw_cy - target_y_log))
+                                    hl.step_frames(1)
+                states_map = ctrl.get("states") or {}
+                ctrl_res = {}
+                for st_name in ("default", "hover", "pressed"):
+                    rel_png = states_map.get(st_name)
+                    if not rel_png:
+                        continue
+                    full_png = _to_unicode_path(os.path.join(_OREUI_REPO, rel_png))
+                    if not os.path.isfile(full_png):
+                        continue
+                    if st_name == "default":
+                        hl.session.move_mouse(park_x, park_y)
+                        hl.step_frames(1)
+                    elif st_name == "hover":
+                        hl.session.move_mouse(px, py)
+                        hl.step_frames(1)
+                    elif st_name == "pressed":
+                        hl.session.move_mouse(px, py)
+                        hl.session.mouse_down(px, py, button=0)
+                        hl.step_frames(1)
+                    fr = _render_no_text_zero_tick()
+                    if st_name == "pressed":
+                        # Release outside to avoid navigating away from the screen!
+                        hl.session.move_mouse(park_x, park_y)
+                        hl.session.mouse_up(park_x, park_y, button=0)
+                        hl.step_frames(1)
+
+                    ref_w, ref_h, ref_rgba = decode_png_rgba(full_png)
+                    cw, ch, py_crop = crop_rgba(fr["rgba"], int(fr["width"]), int(fr["height"]), rx, ry, min(rw, ref_w), min(rh, ref_h))
+                    mae, mis_r, _mis_c, _tot = compare_rgba_stats(py_crop, ref_rgba, thr=12)
+                    ok_st = (mae <= 12.0 and mis_r <= 0.12)
+                    ctrl_res[st_name] = {"mae": mae, "mis_ratio": mis_r, "ok": ok_st}
+                    if not ok_st:
+                        failures.append("%s.%s(mae=%.2f,mis=%.3f)" % (cid, st_name, mae, mis_r))
+                checked += 1
+                per_ctrl[cid] = ctrl_res
+    finally:
+        set_animations_enabled(True)
+
+    assert not failures, "Official Hover/Pressed pixel mismatches: %s" % (", ".join(failures),)
+    return {"controls_checked": checked, "failures": 0, "sample": dict(list(per_ctrl.items())[:4])}
+
+
+def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
+    """Run all atomic FSM suites parameterized across PC, Touch, and Compact 1920x1080@4x modes."""
     per_mode_suites = [
         ("fsm_1_buttons_12_roles", _fsm_buttons),
         ("fsm_2_switches_and_hardcore", _fsm_switches),
@@ -1207,8 +1417,13 @@ def run_channel4_fsm_suite(modes=("pc", "touch")):
     results = []
     for mode in modes:
         is_touch = (mode == "touch")
+        res_cfg = (
+            {"phys_width": 1920, "phys_height": 1080, "gui_scale": 4.0}
+            if mode == "compact_4x"
+            else {"phys_width": 1260, "phys_height": 720, "gui_scale": 2.0}
+        )
         with OreUiHeadlessSession(
-            res={"phys_width": 1260, "phys_height": 720, "gui_scale": 2.0},
+            res=res_cfg,
             touch_mode=is_touch,
             animations_enabled=True,
             oracle_bg=False,
@@ -1216,11 +1431,14 @@ def run_channel4_fsm_suite(modes=("pc", "touch")):
             suites = list(per_mode_suites)
             if not is_touch:
                 suites.append(("fsm_8_checkpoint_a_official_anims", _fsm_checkpoint_a_official_anims))
+            if mode == "pc":
+                suites.append(("fsm_9_hover_pressed_official_oracle", _fsm_hover_pressed_official_oracle))
             for base_name, fn in suites:
                 name = "%s_%s" % (mode, base_name)
                 t0 = time.time()
                 try:
-                    meta = fn(hl, mode=mode)
+                    meta = fn(hl, mode="touch" if is_touch else "pc")
+                    meta["viewport_mode"] = mode
                     results.append({"name": name, "mode": mode, "passed": True, "ms": round((time.time() - t0) * 1000.0, 1), "meta": meta})
                     _safe_print("  [PASS] %-44s (%.0f ms) %s" % (name, results[-1]["ms"], json.dumps(meta, ensure_ascii=True)[:115]))
                 except Exception as exc:
@@ -1232,8 +1450,8 @@ def run_channel4_fsm_suite(modes=("pc", "touch")):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Channel 4 Dual-Env (PC + Touch) Atomic Control FSM Verification Gate")
-    parser.add_argument("--modes", default="pc,touch", help="Comma-separated modes: pc,touch")
+    parser = argparse.ArgumentParser(description="Channel 4 Multi-Env (PC + Touch + Compact 4x) Atomic Control FSM Verification Gate")
+    parser.add_argument("--modes", default="pc,touch,compact_4x", help="Comma-separated modes: pc,touch,compact_4x")
     parser.add_argument("--out", default=_DEFAULT_OUT)
     args = parser.parse_args()
     modes = tuple(m.strip() for m in args.modes.split(",") if m.strip())

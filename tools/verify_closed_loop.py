@@ -96,6 +96,15 @@ _ALLOWLISTED_MASKS_BY_STATE = {
             "rect_phys": [886, 114, 366, 76],
         },
     ] + _SOCIAL_AVATAR_MASKS,
+    # External non-OreUI legacy native JSON UI route (`/manifest-validation/...` -> `manifest_validation_screen.json`):
+    # offline Chromium harness renders a placeholder HTML bridge stub rather than an Ore UI React view.
+    "ew_resource_packs_tech_details": [
+        {
+            "control_path": "allowlist/external_legacy_jsonui_manifest_validation_bridge",
+            "renderer": "LegacyJsonUiBridgeStub",
+            "rect_phys": [0, 0, 1260, 720],
+        },
+    ],
 }
 
 
@@ -433,6 +442,8 @@ def _click_header_social_button(hl):
 
 
 def _mount_fresh_screen(hl, element, settle_frames=8):
+    from oreui.core._notifications import reset_notification_queues
+    reset_notification_queues()
     if hl.pyreact.navigator.depth > 0:
         hl.pyreact.navigator.replace(element)
         hl.step_frames(settle_frames)
@@ -738,6 +749,21 @@ def _run_channel2_text_gate(hl, node_meta, use_allowlist):
                 "native_path": p["native_path"],
             })
 
+    # External non-OreUI legacy native JSON UI route (`/manifest-validation/...`):
+    # enforce zero overlaps & zero container overflows on our bridge UI, while skipping
+    # text pairing against the offline Chromium harness's placeholder HTML stub.
+    if use_allowlist and base_sid == "ew_resource_packs_tech_details":
+        passed = (not violations["text_overlaps"]) and (not violations["container_overflows"])
+        return {
+            "passed": passed,
+            "official_count": len(off_nodes),
+            "pyreact_count": len(py_nodes),
+            "matched_count": 0,
+            "external_legacy_bridge": True,
+            "counts": dict((k, len(v)) for k, v in violations.items()),
+            "violations": dict((k, v[:12]) for k, v in violations.items()),
+        }
+
     # Greedy 1:1 pairing between official and Pyreact text nodes by text + nearest position
     used_py = set()
     matched_pairs = []
@@ -865,16 +891,23 @@ def _hit_interactive_at_phys(hl, px, py):
 
 
 def _is_already_selected_sidebar_tab(hl, cx, cy, kind, text):
+    if kind == "tab":
+        # Active OreTabBar tab renders `tab_selected` skin and intentionally has onClick=None, sound=None
+        hit = _hit_interactive_at_phys(hl, cx, cy)
+        if hit is not None:
+            def_node = hl.node_by_path((hit.get("path") or "") + "/default")
+            if def_node is not None and "tab_selected" in str(def_node.get("texture") or ""):
+                return True
+        return False
     if kind != "sidebar_tab":
         return False
-    scale = float(hl.gui_scale)
-    ly = float(cy) / scale
-    # Active OreSideMenu tab has a 2px green indicator strip on the left edge (x <= 14, width <= 4)
-    for n in hl.find_nodes(lambda node: _is_effectively_visible(node)):
-        x, y, w, h = _node_rect_logical(n)
-        if x <= 14.0 and 1.0 <= w <= 4.0 and 12.0 <= h <= 30.0 and y <= ly <= y + h:
+    # NativeOreNavSelected sets `/default/mid_fill` visible=True strictly on the active sidebar tab
+    hit = _hit_interactive_at_phys(hl, cx, cy)
+    if hit is not None:
+        mid = hl.node_by_path((hit.get("path") or "") + "/default/mid_fill")
+        if mid is not None and _is_effectively_visible(mid):
             return True
-    # Also check if right pane top heading (y < 60, x > 200) already matches this exact sidebar tab label
+    # Fallback: check if right pane top heading (y < 60, x > 200) already matches this exact sidebar tab label
     lbl = _normalize_text_for_match(text)
     if lbl:
         for t in _collect_ore_text_nodes(hl):
@@ -1275,9 +1308,11 @@ def main():
     _ensure_dirs(args.out_dir)
 
     nodes = []
-    if args.env in ("all", "pc"):
-        manifest = _load_json(os.path.join(_ORACLE_DIR, "graph_manifest.json"))
-        for n in (manifest.get("nodes") or []):
+    pc_files_by_id = {}
+    pc_manifest = _load_json(os.path.join(_ORACLE_DIR, "graph_manifest.json"))
+    for n in (pc_manifest.get("nodes") or []):
+        pc_files_by_id[n["state_id"]] = dict(n.get("files") or {})
+        if args.env in ("all", "pc"):
             nc = dict(n)
             nc.setdefault("base_state_id", nc["state_id"])
             nc.setdefault("env", "PC")
@@ -1288,9 +1323,16 @@ def main():
             tmanifest = _load_json(touch_manifest_path)
             for n in (tmanifest.get("nodes") or []):
                 nc = dict(n)
-                nc["base_state_id"] = nc["state_id"]
-                nc["state_id"] = "touch__" + nc["state_id"]
+                base_id = nc["state_id"]
+                nc["base_state_id"] = base_id
+                nc["state_id"] = "touch__" + base_id
                 nc["env"] = "Touch"
+                # Inherit PC causal control targets so Touch states ALSO run Ch3A dead-control probing (Blind Spot 4).
+                files_d = dict(nc.get("files") or {})
+                if not files_d.get("controls_causal_json") and base_id in pc_files_by_id:
+                    if pc_files_by_id[base_id].get("controls_causal_json"):
+                        files_d["controls_causal_json"] = pc_files_by_id[base_id]["controls_causal_json"]
+                nc["files"] = files_d
                 nodes.append(nc)
 
     if args.group:
@@ -1381,9 +1423,9 @@ def main():
         report["animation_audit"] = anim_res
 
     if "fsm" in ch_set:
-        _safe_print("=== Channel 4: Dual-Env (PC + Touch) Atomic Control Full-FSM Gate ===")
+        _safe_print("=== Channel 4: Multi-Env (PC + Touch + Compact 4x) Atomic Control Full-FSM Gate ===")
         from verify_control_fsm import run_channel4_fsm_suite
-        fsm_modes = ("pc",) if args.env == "pc" else (("touch",) if args.env == "touch" else ("pc", "touch"))
+        fsm_modes = ("pc",) if args.env == "pc" else (("touch",) if args.env == "touch" else ("pc", "touch", "compact_4x"))
         fsm_res = run_channel4_fsm_suite(modes=fsm_modes)
         report["fsm_audit"] = fsm_res
 
@@ -1391,10 +1433,16 @@ def main():
         _safe_print("=== Channel 5: Live Viewer Concurrency & Anti-Deadlock Stress Gate ===")
         import subprocess
         py3 = r"D:\Program\Python\python.exe"
-        stress_script = os.path.join(_OREUI_REPO_RAW, "tools", "verify_viewer_stress.py")
-        stress_out = os.path.join(_OREUI_REPO_RAW, ".runtime", "closed_loop_report", "channel5_viewer_stress.json")
-        rc = subprocess.call([py3, stress_script, "--out", stress_out])
-        v_res = _load_json(stress_out) if os.path.isfile(_to_unicode_path(stress_out)) else {"passed": rc == 0}
+        stress_script = os.path.join(_OREUI_REPO, "tools", "verify_viewer_stress.py")
+        stress_out = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report", "channel5_viewer_stress.json")
+        fs_enc = sys.getfilesystemencoding() or "mbcs"
+        rc = subprocess.call([
+            py3.encode(fs_enc),
+            stress_script.encode(fs_enc),
+            b"--out",
+            stress_out.encode(fs_enc),
+        ])
+        v_res = _load_json(stress_out) if os.path.isfile(stress_out) else {"passed": rc == 0}
         report["viewer_stress"] = v_res
 
     # Compute summary
