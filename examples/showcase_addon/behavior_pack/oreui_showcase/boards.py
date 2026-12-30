@@ -675,6 +675,9 @@ def T1B4Board():
 def build_board(board_id, props=None):
     """Resolve a showcase board ID into a Pyreact Element."""
     props = props or {}
+    if board_id == "primitive_parity":
+        from .primitive_parity_board import PrimitiveParityBoard
+        return PrimitiveParityBoard()
     if board_id == "t1_5state_matrix":
         from .t1_matrix_board import T1FiveStateMatrixBoard
         return T1FiveStateMatrixBoard()

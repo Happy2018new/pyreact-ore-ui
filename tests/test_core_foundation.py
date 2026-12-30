@@ -277,7 +277,7 @@ def test_slider_inset_ticks_and_drag_lock():
         pr.Panel(
             style=pr.Style(width="100%", height="100%"),
             children=pr.Panel(
-                style=pr.Style(width=116, height=40, paddingHorizontal=8.0),
+                style=pr.Style(width=116, height=40),
                 children=NativeOreSlider(
                     min=4,
                     max=16,
@@ -298,7 +298,7 @@ def test_slider_inset_ticks_and_drag_lock():
     from oreui.core.metrics import get_gui_scale
     scale = get_gui_scale()
     for index, tick in enumerate(ticks, 1):
-        assert tick.position[0] + 8 + 1 == round(scale * 116.0 * index / 3) / scale
+        assert tick.position[0] + 1 == round(scale * 116.0 * index / 3) / scale
         assert tuple(tick.GetSize()) == (1.0, 4.0)
 
     # Simulate drag start -> external sync lock -> drag finish

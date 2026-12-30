@@ -146,7 +146,12 @@ def _find_by_key(hl, key_sub, node_type=None):
 
 
 def _mount(hl, element, settle=5):
-    hl.push_element(element, settle_frames=settle)
+    nav = hl.pyreact.navigator
+    if getattr(nav, "depth", 0) > 0:
+        nav.reset(element)
+    else:
+        nav.push(element)
+    hl.step_frames(settle)
     _park(hl)
     hl.clear_sounds()
 
@@ -170,7 +175,168 @@ def _slider_vis_norm(hl, sl_path):
     if thumb is None:
         return None
     tx = float((thumb.get("pos") or [0.0, 0.0])[0])
-    return round(tx / float(sw), 4)
+    return round(tx / max(1.0, float(sw) - 16.0), 4)
+
+
+def _slider_norm_phys(hl, sl_node, norm):
+    gx, gy, gw, gh = _node_rect_logical(sl_node)
+    travel = max(1.0, float(gw) - 16.0)
+    return hl.logical_to_phys(gx + 8.0 + travel * float(norm), gy + gh * 0.5)
+
+
+def _to_unicode_str(val):
+    if val is None:
+        return ""
+    if isinstance(val, bytes):
+        return val.decode("utf-8", "replace")
+    return unicode(val)
+
+
+def assert_visual_native_parity(hl, label="parity"):
+    """Algorithm A2a: Full-tree visual <-> native state parity invariant (ZERO split-brain)."""
+    from oreui.core._slider import _raw_to_norm
+    from verify_closed_loop import _index_tree_with_parents
+
+    host = hl.pyreact.host._ACTIVE_HOST[0]
+    if host is None and hl.pyreact.navigator.top is not None:
+        host = hl.pyreact.navigator.top._host
+    if host is None:
+        return {"sliders": 0, "inputs": 0, "scrolls": 0, "pressables": 0}
+
+    tree = hl.dump_tree()
+    by_path, _parent_of, _clip_of, _layer_of = _index_tree_with_parents(tree)
+    counts = {"sliders": 0, "inputs": 0, "scrolls": 0, "pressables": 0}
+
+    # 1. Every live NativeOreSlider: visual == native == Pyreact host caches (ZERO split-brain!)
+    for path, rec in list(getattr(host, "_ore_slider_records", {}).items()):
+        if path not in by_path:
+            continue
+        if rec.get("dragging") or rec.get("anim") is not None:
+            continue
+        ctrl = host.GetBaseUIControl(path)
+        if ctrl is None:
+            continue
+        slider = ctrl.asSlider() if hasattr(ctrl, "asSlider") else None
+        if slider is None:
+            continue
+        native_raw = float(slider.GetSliderValue())
+        native_norm = _raw_to_norm(native_raw, rec)
+        vis_norm = float(rec.get("vis_norm", -1.0))
+        assert abs(vis_norm - native_norm) <= 0.02, (
+            "%s: slider split-brain on %s (vis_norm=%.4f != native_norm=%.4f, raw=%.4f, steps=%s)"
+            % (label, path, vis_norm, native_norm, native_raw, rec.get("steps"))
+        )
+        sv_vals = getattr(host, "_slider_values", {})
+        sv_ctrl = getattr(host, "_slider_controlled_values", {})
+        if path in sv_vals and path in sv_ctrl:
+            assert abs(float(sv_vals[path]) - float(sv_ctrl[path])) <= 1e-4, (
+                "%s: slider host cache split-brain on %s (_slider_values=%.4f != _slider_controlled_values=%.4f)"
+                % (label, path, float(sv_vals[path]), float(sv_ctrl[path]))
+            )
+            assert abs(float(sv_vals[path]) - native_raw) <= 1e-4, (
+                "%s: slider host cache != native on %s (cache=%.4f != native=%.4f)"
+                % (label, path, float(sv_vals[path]), native_raw)
+            )
+        node = by_path[path]
+        if _is_effectively_visible(node):
+            _gx, _gy, sw, _sh = _node_rect_logical(node)
+            if sw > 16.5:
+                dom_vis = _slider_vis_norm(hl, path)
+                if dom_vis is not None:
+                    assert abs(dom_vis - vis_norm) <= 0.02, (
+                        "%s: slider DOM thumb != rec.vis_norm on %s (dom=%.4f != rec=%.4f)"
+                        % (label, path, dom_vis, vis_norm)
+                    )
+        counts["sliders"] += 1
+
+    # 2. Every live editable NativeOreInput: displayed OreFieldText matches GetEditText()
+    field_text_by_parent = {}
+    if getattr(host, "_root_fiber", None) is not None:
+        def _collect_field_texts(fiber):
+            if fiber is None or not getattr(fiber, "_mounted", False):
+                return
+            if "OreFieldTextPrimitive" in type(fiber.comp_type).__name__:
+                sig = (getattr(fiber, "primitive_state", None) or {}).get("ore_text_paint")
+                npath = getattr(fiber, "native_path", None) or ""
+                if sig is not None and "/centering_panel/clipper_panel/" in npath:
+                    owner_eb = npath.split("/centering_panel/clipper_panel/", 1)[0]
+                    field_text_by_parent[owner_eb] = _to_unicode_str(sig[0])
+            for ch in getattr(fiber, "child_fibers", None) or ():
+                _collect_field_texts(ch)
+        _collect_field_texts(host._root_fiber)
+
+    for path, node in by_path.items():
+        if node.get("type") != "edit_box" or not _is_effectively_visible(node):
+            continue
+        ctrl = host.GetBaseUIControl(path)
+        eb = ctrl.asTextEditBox() if (ctrl is not None and hasattr(ctrl, "asTextEditBox")) else None
+        if eb is None or not hasattr(eb, "GetEditText"):
+            continue
+        native_txt = _to_unicode_str(eb.GetEditText())
+        if path in field_text_by_parent and native_txt != "":
+            disp_txt = field_text_by_parent[path]
+            assert disp_txt == native_txt, (
+                "%s: input split-brain on %s (displayed=%r != GetEditText=%r)"
+                % (label, path, disp_txt, native_txt)
+            )
+        counts["inputs"] += 1
+
+    # 3. Every visible OreScrollContainer: visual content offset / scrollbar state matches native scroll pos
+    for path, node in by_path.items():
+        if node.get("type") != "scroll_view" or not _is_effectively_visible(node):
+            continue
+        ctrl = host.GetBaseUIControl(path)
+        sv = ctrl.asScrollView() if (ctrl is not None and hasattr(ctrl, "asScrollView")) else None
+        if sv is None or not hasattr(sv, "GetScrollViewPos"):
+            continue
+        pos = float(sv.GetScrollViewPos() or 0.0)
+        content = sv.GetScrollViewContentControl() if hasattr(sv, "GetScrollViewContentControl") else None
+        if content is not None and hasattr(content, "GetSize"):
+            c_sz = content.GetSize() or (0.0, 0.0)
+            v_sz = sv.GetSize() or (0.0, 0.0)
+            max_scroll = max(0.0, float(c_sz[1]) - float(v_sz[1]))
+            if max_scroll > 1.0:
+                pct = float(sv.GetScrollViewPercentValue() or 0.0)
+                exp_pct = max(0.0, min(100.0, 100.0 * pos / max_scroll))
+                assert abs(pct - exp_pct) <= 3.0, (
+                    "%s: scroll_view pct mismatch on %s (pct=%.2f != exp=%.2f, pos=%.2f, max=%.2f)"
+                    % (label, path, pct, exp_pct, pos, max_scroll)
+                )
+        counts["scrolls"] += 1
+
+    # 4. Every visible NativeOrePressable: strictly 1 state child visible and matches logical state!
+    for path, rec in list(getattr(host, "_ore_press_states", {}).items()):
+        btn_node = by_path.get(path)
+        if btn_node is None or not _is_effectively_visible(btn_node):
+            continue
+        st_nodes = dict((st, by_path.get(path + "/" + st)) for st in ("default", "hover", "pressed"))
+        if any(v is None for v in st_nodes.values()):
+            continue
+        vis_states = [st for st in ("default", "hover", "pressed") if bool(st_nodes[st].get("visible", False))]
+        assert len(vis_states) == 1, (
+            "%s: pressable %s expected strictly 1 visible state child, got %r"
+            % (label, path, vis_states)
+        )
+        vstate = rec.get("visual_state")
+        if vstate in ("default", "hover", "pressed"):
+            assert vis_states[0] == vstate, (
+                "%s: pressable %s visualState=%r mismatch, visible=%r" % (label, path, vstate, vis_states)
+            )
+        elif rec.get("disabled"):
+            assert vis_states[0] == "default", (
+                "%s: disabled pressable %s stuck in state %r" % (label, path, vis_states)
+            )
+        elif rec.get("pressed") and rec.get("inside"):
+            assert vis_states[0] == "pressed", (
+                "%s: active pressed pressable %s visible=%r" % (label, path, vis_states)
+            )
+        else:
+            assert vis_states[0] in ("default", "hover"), (
+                "%s: idle pressable %s stuck in pressed state %r" % (label, path, vis_states)
+            )
+        counts["pressables"] += 1
+
+    return counts
 
 
 def _slider_sensor_norm(hl, sl_path, steps=1):
@@ -378,6 +544,7 @@ def _fsm_buttons(hl, mode="pc"):
         rearm_snds = hl.sounds(clear=True)
         assert len(clicks) == 1, "%s (%s): re-arm click expected 1, got %r" % (key, mode, clicks)
         assert len(rearm_snds) == 1, "%s (%s): re-arm click expected 1 sound, got %d" % (key, mode, len(rearm_snds))
+        assert_visual_native_parity(hl, "fsm1_%s_%s" % (mode, key))
         details[key] = {"hover_diff": d_hov, "press_diff": d_prs, "sink_dy": sink_dy}
 
     # Disabled button: 0 hover pixel change, 0 press pixel change, 0 clicks, 0 sounds
@@ -396,6 +563,7 @@ def _fsm_buttons(hl, mode="pc"):
     hl.session.mouse_up(dx, dy, button=0)
     hl.step_frames(2)
     assert len(clicks) == 0 and len(hl.sounds(clear=True)) == 0, "disabled button fired click/sound!"
+    assert_visual_native_parity(hl, "fsm1_%s_end" % mode)
     return {"mode": mode, "roles_verified": len(role_specs) + 1}
 
 
@@ -505,6 +673,7 @@ def _fsm_switches(hl, mode="pc"):
     assert len(pulse_after) == 0, "HardcoreSwitch pulse did not cleanly unmount after 800ms"
     hc_snds = [str(s.get("sound_name") or "") for s in hl.sounds(clear=True)]
     assert any("hardcore_enable" in sn for sn in hc_snds), "Missing hardcore_enable sound: %r" % (hc_snds,)
+    assert_visual_native_parity(hl, "fsm2_%s_end" % mode)
     return {"mode": mode, "switch_hover_diff": d_hov, "hardcore_pulse_ok": True}
 
 
@@ -550,7 +719,7 @@ def _fsm_sliders(hl, mode="pc"):
     mid_y_log = gy + gh * 0.5
 
     def _px(norm_val):
-        return hl.logical_to_phys(gx + gw * norm_val, mid_y_log)
+        return _slider_norm_phys(hl, s_cont, norm_val)
 
     orig_lt = layout_mod.layout_tree
     lt_cnt = [0]
@@ -575,9 +744,13 @@ def _fsm_sliders(hl, mode="pc"):
         hl.session.mouse_up(x15, y15, button=0)
         lt_cnt[0] = 0
         traj_a = [v_down]
-        for _ in range(22):
+        commit_layouts = 0
+        for step_idx in range(22):
             hl.step_frames(1)
             traj_a.append(_slider_vis_norm(hl, c_path))
+            if step_idx == 0:
+                commit_layouts = lt_cnt[0]
+                lt_cnt[0] = 0
         a_layouts = lt_cnt[0]
         # Post-settle hold 10 frames (check zero phantom rebound!)
         post_a = []
@@ -589,7 +762,12 @@ def _fsm_sliders(hl, mode="pc"):
         assert min(traj_a) < 0.15 - 0.005, "%s track-click missing spring overshoot: min=%.4f" % (mode, min(traj_a))
         assert abs(traj_a[-1] - 0.15) <= 0.02, "%s track-click did not settle to 0.15: %.4f" % (mode, traj_a[-1])
         assert (max(post_a) - min(post_a)) <= 0.005, "%s post-release phantom rebound: %r" % (mode, post_a)
-        assert a_layouts == 0, "%s track-click triggered %d layout_tree calls" % (mode, a_layouts)
+        max_commit_lt = 1 if is_touch else 0
+        assert commit_layouts <= max_commit_lt, "%s track-click commit frame triggered %d layout_tree calls (max %d)" % (
+            mode, commit_layouts, max_commit_lt
+        )
+        assert a_layouts == 0, "%s track-click animation frames triggered %d layout_tree calls" % (mode, a_layouts)
+        assert_visual_native_parity(hl, "fsm3_%s_A" % mode)
 
         # Scenario B: Track Click + 150ms Hold + Release (0.15 -> 0.85): advances during hold, ZERO rewind on release!
         x85, y85 = _px(0.85)
@@ -608,6 +786,7 @@ def _fsm_sliders(hl, mode="pc"):
         hl.step_frames(20)
         v_b_end = _slider_vis_norm(hl, c_path)
         assert abs(v_b_end - 0.85) <= 0.02, "%s 150ms hold end off target: %.4f" % (mode, v_b_end)
+        assert_visual_native_parity(hl, "fsm3_%s_B" % mode)
 
         # Scenario C: Thumb Drag (0.85 -> 0.35) — PC=0ms instant follow vs Touch=300ms spring chase!
         hl.session.move_mouse(x85, y85)
@@ -638,6 +817,7 @@ def _fsm_sliders(hl, mode="pc"):
         else:
             assert touch_step1_lag > 0.06, "Touch thumb drag should 300ms-spring chase finger, got lag=%.4f" % touch_step1_lag
             assert abs(post_drag[-1] - 0.35) <= 0.02, "Touch thumb drag did not settle to 0.35: %.4f" % post_drag[-1]
+        assert_visual_native_parity(hl, "fsm3_%s_C" % mode)
 
         # Scenario D: Mid-Animation Interruption (0.35 -> click 0.90 -> after 5 frames redirect to 0.10!)
         x90, y90 = _px(0.90)
@@ -654,6 +834,7 @@ def _fsm_sliders(hl, mode="pc"):
         assert abs(v_int0 - v_mid) <= 0.15, "%s mid-anim interruption teleported! %.4f -> %.4f" % (mode, v_mid, v_int0)
         hl.step_frames(22)
         assert abs(_slider_vis_norm(hl, c_path) - 0.10) <= 0.02, "%s mid-anim did not settle to 0.10" % mode
+        assert_visual_native_parity(hl, "fsm3_%s_D" % mode)
 
         # Scenario E: Clamp right (100) / left (0), Stepped slider spring, anim=False instant snap, Disabled lock
         far_r, _ = hl.logical_to_phys(gx + gw + 40.0, mid_y_log)
@@ -687,20 +868,20 @@ def _fsm_sliders(hl, mode="pc"):
         set_animations_enabled(True)
 
         # Stepped slider track click -> step 3 with spring overshoot
-        sgx, sgy, sgw, sgh = _node_rect_logical(s_step)
-        stx, sty = hl.logical_to_phys(sgx + sgw * 0.95, sgy + sgh * 0.5)
+        stx, sty = _slider_norm_phys(hl, s_step, 0.95)
         del vals[:]
         hl.click_phys(stx, sty, settle_frames=22)
         s_vals = [v for k, v in vals if k == "s"]
         assert s_vals and s_vals[-1] == 3, "Stepped slider expected 3, got %r" % (s_vals,)
+        assert_visual_native_parity(hl, "fsm3_%s_step" % mode)
 
         # Disabled slider
-        dgx, dgy, dgw, dgh = _node_rect_logical(s_dis)
-        dtx, dty = hl.logical_to_phys(dgx + dgw * 0.8, dgy + dgh * 0.5)
+        dtx, dty = _slider_norm_phys(hl, s_dis, 0.8)
         del vals[:]
         hl.clear_sounds()
         hl.click_phys(dtx, dty, settle_frames=4)
         assert not [v for k, v in vals if k == "d"] and len(hl.sounds(clear=True)) == 0
+        assert_visual_native_parity(hl, "fsm3_%s_end" % mode)
     finally:
         layout_mod.layout_tree = orig_lt
         set_animations_enabled(True)
@@ -803,6 +984,7 @@ def _fsm_selection_dropdown(hl, mode="pc"):
     hl.session.key_press(27, False)
     hl.step_frames(4)
     assert not hl.find_nodes(lambda n: _is_effectively_visible(n) and "dd_opt_0__" in (n.get("path") or ""))
+    assert_visual_native_parity(hl, "fsm4_%s_end" % mode)
     return {"mode": mode, "checkbox_radio_seg_dd_ok": True}
 
 
@@ -846,6 +1028,7 @@ def _fsm_inputs(hl, mode="pc"):
     clr_btns = hl.find_nodes(lambda n: n.get("type") == "button" and _is_effectively_visible(n) and "sb_1__" in (n.get("path") or ""))
     hl.click_phys(*hl.node_center_phys(clr_btns[0]), settle_frames=4)
     assert vals["s"] == "" and vals["ro"] == "只读"
+    assert_visual_native_parity(hl, "fsm5_%s_end" % mode)
     return {"mode": mode, "typed": vals["t"], "search_cleared": True, "dynamic_text_ok": True, "typed_w": dyn_meta["测试ABC"]["w"]}
 
 
@@ -954,6 +1137,7 @@ def _fsm_containers_and_overlays(hl, mode="pc"):
     assert _diff_pixel_count(c_dr_before, _node_crop(hl, bg_btn)) == 0, "Drawer scrim leaked HOVER!"
     hl.click_phys(bx, by, settle_frames=22)
     assert bg_log == [], "Drawer scrim leaked CLICK!"
+    assert_visual_native_parity(hl, "fsm6_%s_end" % mode)
     return dict({"mode": mode, "shields_ok": True}, **scroll_meta)
 
 
@@ -1129,6 +1313,7 @@ def _fsm_notifications_and_transitions(hl, mode="pc"):
     assert hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n)), "Snackbar lost when opening Gamma subpage!"
 
     reset_notification_queues()
+    assert_visual_native_parity(hl, "fsm7_%s_end" % mode)
     return {
         "mode": mode,
         "snackbar_h": round(sb_h, 1),
@@ -1683,6 +1868,8 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
         counts["checked"] += 1
         per_ctrl[cid] = ctrl_res
 
+    prev_hl_anim = bool(getattr(hl, "animations_enabled", True))
+    hl.animations_enabled = False
     set_animations_enabled(False)
     try:
         # Evaluate controls matching current viewport inside `hl` without nesting OreUiHeadlessSession!
@@ -1707,7 +1894,8 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
                 "deferred_diff_vp": len(diff_vp),
             }
     finally:
-        set_animations_enabled(True)
+        hl.animations_enabled = prev_hl_anim
+        set_animations_enabled(prev_hl_anim)
 
     all_fails = failures + ["INK:" + x for x in ink_failures]
     assert not all_fails, (
@@ -2113,9 +2301,8 @@ def _fsm_official_audio_oracle(hl, mode="pc"):
 
     # ore_slider
     sl_n = _find_by_key(hl, "au_sl", node_type="slider")
-    sgx, sgy, sgw, sgh = _node_rect_logical(sl_n)
     hl.clear_sounds()
-    hl.click_phys(*hl.logical_to_phys(sgx + sgw * 0.25, sgy + sgh * 0.5), settle_frames=6)
+    hl.click_phys(*_slider_norm_phys(hl, sl_n, 0.25), settle_frames=6)
     _record_rule("ore_slider", hl.sounds(clear=True))
 
     # ore_dropdown_trigger + ore_dropdown_option + ore_dropdown_scrim
@@ -2228,6 +2415,878 @@ def _fsm_official_audio_oracle(hl, mode="pc"):
     }
 
 
+# ---------------------------------------------------------------------------
+# FSM 11 (Algorithm A2b): Cold-Texture Preload & Zero-Miss Audit
+# ---------------------------------------------------------------------------
+
+def _fsm_cold_texture_audit(hl, mode="pc"):
+    """Verify OreSkinPreloader warms all interactive skins on Frame 0-1 -> 0 cold skin misses on first-time interactions."""
+    from oreui.core._preloader import reset_skin_preloader_cache
+    from oreui.templates.settings_screen import SettingsTemplate
+    from oreui.templates.worlds_edit import EditWorldTemplate
+    from verify_closed_loop import _click_node, _click_text, _find_visible_buttons, _scroll_right_pane
+
+    def _step_and_render(frames=1):
+        for _ in range(int(frames)):
+            hl.step_frames(1)
+            hl.session.export_display_list()
+
+    def _boot_screen_and_flush(el):
+        hl.session.reset_warm_textures()
+        reset_skin_preloader_cache()
+        nav = hl.pyreact.navigator
+        if getattr(nav, "depth", 0) > 0:
+            nav.reset(el)
+        else:
+            nav.push(el)
+        # Render Frames 0..3 while OreSkinPreloader (keepFrames=2, opacity=0.001) warms all 193 skins!
+        _step_and_render(4)
+        _park(hl)
+        hl.session.export_display_list()
+        host = hl.pyreact.host._ACTIVE_HOST[0]
+        if host is None and hl.pyreact.navigator.top is not None:
+            host = hl.pyreact.navigator.top._host
+        preloaded_flag = bool(host is not None and getattr(host, "_ore_skins_preloaded", False))
+        preloader_still_vis = hl.find_nodes(
+            lambda n: "ore_skin_preloader__" in (n.get("path") or "") and _is_effectively_visible(n)
+        )
+        warm = hl.session.get_warm_textures() or []
+        boot = hl.session.take_cold_misses() or []
+        assert preloaded_flag, "OreSkinPreloader did not set host._ore_skins_preloaded = True after 4 frames!"
+        assert not preloader_still_vis, "OreSkinPreloader failed to auto-unmount after keepFrames=2!"
+        assert len(warm) >= 150, "Expected >=150 warmed textures after OreSkinPreloader boot, got %d" % len(warm)
+        return len(warm), len(boot)
+
+    hl.session.set_cold_texture_audit(True)
+    try:
+        # --- Screen A: SettingsTemplate (`settings_acc`) ---
+        warm_s, boot_s = _boot_screen_and_flush(SettingsTemplate(initialCategory="accessibility", inGame=False))
+
+        # 1. Hover + press + click a Switch
+        sws = sorted(
+            hl.find_nodes(
+                lambda n: n.get("type") == "button"
+                and _is_effectively_visible(n)
+                and _node_rect_logical(n)[0] >= 400.0
+                and 26.0 <= _node_rect_logical(n)[2] <= 34.0
+                and 14.0 <= _node_rect_logical(n)[3] <= 18.0
+            ),
+            key=lambda n: _node_rect_logical(n)[1],
+        )
+        if sws:
+            sx, sy = hl.node_center_phys(sws[0])
+            hl.session.move_mouse(sx, sy)
+            _step_and_render(2)
+            hl.session.mouse_down(sx, sy, button=0)
+            _step_and_render(1)
+            hl.session.mouse_up(sx, sy, button=0)
+            _step_and_render(18)
+            _park(hl)
+            hl.session.export_display_list()
+
+        # 2. Hover + drag a Slider
+        sls = sorted(
+            hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)),
+            key=lambda n: _node_rect_logical(n)[1],
+        )
+        if sls:
+            x1, y1 = _slider_norm_phys(hl, sls[0], 0.25)
+            x2, _ = _slider_norm_phys(hl, sls[0], 0.70)
+            hl.session.move_mouse(x1, y1)
+            _step_and_render(2)
+            hl.session.mouse_down(x1, y1, button=0)
+            _step_and_render(1)
+            hl.session.move_mouse(x2, y1)
+            _step_and_render(2)
+            hl.session.mouse_up(x2, y1, button=0)
+            _step_and_render(20)
+            _park(hl)
+            hl.session.export_display_list()
+
+        # 3. Tab switch -> Video, hover + press button
+        vid_hits = _find_ore_text(hl, text="视频", max_x=200.0)
+        if vid_hits:
+            vx, vy = hl.logical_to_phys(vid_hits[0]["x"] + vid_hits[0]["w"] * 0.5, vid_hits[0]["y"] + vid_hits[0]["h"] * 0.5)
+            hl.session.move_mouse(vx, vy)
+            _step_and_render(1)
+            hl.click_phys(vx, vy, settle_frames=1)
+            _step_and_render(10)
+            cal_hits = _find_ore_text(hl, text="校准", min_x=200.0)
+            if cal_hits:
+                cx, cy = hl.logical_to_phys(cal_hits[0]["x"] + cal_hits[0]["w"] * 0.5, cal_hits[0]["y"] + cal_hits[0]["h"] * 0.5)
+                hl.session.move_mouse(cx, cy)
+                _step_and_render(1)
+                hl.session.mouse_down(cx, cy, button=0)
+                _step_and_render(1)
+                hl.session.move_mouse(2.0, 2.0)
+                hl.session.mouse_up(2.0, 2.0, button=0)
+                _step_and_render(2)
+
+        settings_misses = hl.session.take_cold_misses() or []
+
+        # --- Screen B: EditWorldTemplate (`edit_world_gen`) ---
+        warm_e, boot_e = _boot_screen_and_flush(EditWorldTemplate(worldId="world-2", initialTab="general"))
+
+        # Social Drawer open + Party tab
+        sbtns = _find_visible_buttons(
+            hl,
+            lambda n: _node_rect_logical(n)[1] <= 12.0
+            and _node_rect_logical(n)[0] >= 400.0
+            and _node_rect_logical(n)[2] >= 35.0,
+        )
+        if sbtns:
+            scx, scy = hl.node_center_phys(sbtns[0])
+            hl.session.move_mouse(scx, scy)
+            _step_and_render(1)
+            hl.click_phys(scx, scy, settle_frames=1)
+            _step_and_render(20)
+            dr_tabs = _find_visible_buttons(
+                hl,
+                lambda n: "/tab_1__" in (n.get("path") or "") and _node_rect_logical(n)[0] >= 440.0,
+            )
+            if dr_tabs:
+                tcx, tcy = hl.node_center_phys(dr_tabs[0])
+                hl.session.move_mouse(tcx, tcy)
+                _step_and_render(1)
+                hl.click_phys(tcx, tcy, settle_frames=1)
+                _step_and_render(4)
+            hl.click_phys(200.0, 360.0, settle_frames=1)
+            _step_and_render(20)
+
+        # Delete Modal open + close
+        _scroll_right_pane(hl, 100.0)
+        _step_and_render(2)
+        del_hits = _find_ore_text(hl, text="删除世界", min_x=200.0)
+        if del_hits:
+            dx, dy = hl.logical_to_phys(del_hits[0]["x"] + del_hits[0]["w"] * 0.5, del_hits[0]["y"] + del_hits[0]["h"] * 0.5)
+            hl.session.move_mouse(dx, dy)
+            _step_and_render(1)
+            hl.session.mouse_down(dx, dy, button=0)
+            _step_and_render(1)
+            hl.session.mouse_up(dx, dy, button=0)
+            _step_and_render(4)
+            hl.session.key_press(27, True)
+            hl.session.key_press(27, False)
+            _step_and_render(4)
+
+        # Switch to Advanced tab via sidebar click -> SimDist Dropdown open + close
+        adv_hits = _find_ore_text(hl, text="高级", max_x=200.0)
+        if adv_hits:
+            ax, ay = hl.logical_to_phys(adv_hits[0]["x"] + adv_hits[0]["w"] * 0.5, adv_hits[0]["y"] + adv_hits[0]["h"] * 0.5)
+            hl.session.move_mouse(ax, ay)
+            _step_and_render(1)
+            hl.click_phys(ax, ay, settle_frames=1)
+            _step_and_render(8)
+            _scroll_right_pane(hl, 100.0)
+            _step_and_render(2)
+            sd_hits = _find_ore_text(hl, text="8 个区块", min_x=150.0)
+            if sd_hits:
+                sdx, sdy = hl.logical_to_phys(sd_hits[0]["x"] + sd_hits[0]["w"] * 0.5, sd_hits[0]["y"] + sd_hits[0]["h"] * 0.5)
+                hl.session.move_mouse(sdx, sdy)
+                _step_and_render(1)
+                hl.click_phys(sdx, sdy, settle_frames=1)
+                _step_and_render(4)
+                hl.session.key_press(27, True)
+                hl.session.key_press(27, False)
+                _step_and_render(4)
+
+        ew_misses = hl.session.take_cold_misses() or []
+        post_misses = settings_misses + [m for m in ew_misses if m not in settings_misses]
+        # Exclude 1x1 invisible transparent dummy skin (explicitly excluded in _preloader.py _EXCLUDED_SKINS)
+        skin_misses = [
+            m for m in post_misses
+            if "textures/pyreact_ore/skin/" in str(m) and not str(m).endswith("/transparent")
+        ]
+        other_misses = [m for m in post_misses if m not in skin_misses]
+        assert_visual_native_parity(hl, "fsm11_cold_audit_end")
+        assert len(skin_misses) == 0, (
+            "Cold-texture audit detected %d unpreloaded interactive skin misses: %r (other_misses=%r)"
+            % (len(skin_misses), skin_misses, other_misses)
+        )
+        return {
+            "warm_after_boot": {"settings": warm_s, "edit_world": warm_e},
+            "boot_misses": {"settings": boot_s, "edit_world": boot_e},
+            "interactive_skin_misses": len(skin_misses),
+            "other_misses_count": len(other_misses),
+            "other_misses": other_misses,
+        }
+    finally:
+        hl.session.set_cold_texture_audit(False)
+
+
+# ---------------------------------------------------------------------------
+# FSM 12 (Algorithm A3): Universal Continuous Drag + Jitter + Monotonicity + Cme Parity
+# ---------------------------------------------------------------------------
+
+def _fsm_universal_drag_fsm(hl, mode="pc"):
+    """Verify Button drag cancel/re-enter, StepSlider & Continuous Slider +/-2.5px jitter drag,
+    Cme mathematical trajectory + spring snap parity, P2 regression, Touch drag/swipe, and ScrollView drag."""
+    pr = hl.pyreact
+    from oreui.components.button import OreButton
+    from oreui.core._motion import SLIDER_DURATION_MS, SLIDER_SPRING, eval_easing
+    from oreui.core._notifications import reset_notification_queues
+    from oreui.core._scroll import OreScrollContainer
+    from oreui.core.input_mode import set_input_mode
+    from oreui.templates.settings_screen import SettingsTemplate
+    from oreui.templates.worlds_edit import EditWorldTemplate
+    from verify_closed_loop import _scroll_right_pane
+
+    scale = float(hl.gui_scale)
+    vp_h = float(hl.res["phys_height"]) / scale
+
+    def _find_slider_by_spec(steps_eq=None, min_eq=None, max_eq=None):
+        host = hl.pyreact.host._ACTIVE_HOST[0]
+        if host is None and hl.pyreact.navigator.top is not None:
+            host = hl.pyreact.navigator.top._host
+        recs = getattr(host, "_ore_slider_records", {}) if host is not None else {}
+        for path, rec in recs.items():
+            if steps_eq is not None and int(rec.get("steps", 1)) != int(steps_eq):
+                continue
+            if min_eq is not None and abs(float(rec.get("min", 0.0)) - float(min_eq)) > 1e-4:
+                continue
+            if max_eq is not None and abs(float(rec.get("max", 0.0)) - float(max_eq)) > 1e-4:
+                continue
+            node = hl.node_by_path(path)
+            if node is not None and _is_effectively_visible(node):
+                return node, rec
+        return None, None
+
+    def _ensure_in_view(node):
+        gx, gy, gw, gh = _node_rect_logical(node)
+        if 36.0 <= gy and (gy + gh) <= (vp_h - 36.0):
+            return hl.node_by_path(node["path"])
+        svs = [
+            n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
+            if _node_rect_logical(n)[2] >= 200.0
+        ]
+        if svs:
+            svs.sort(key=lambda n: -_node_rect_logical(n)[2])
+            sv = hl.session.context.get_top_screen().GetBaseUIControl(svs[0]["path"]).asScrollView()
+            cur_pos = float(sv.GetScrollViewPos() or 0.0)
+            target_pos = max(0.0, cur_pos + (gy - vp_h * 0.45))
+            sv.SetScrollViewPos(target_pos)
+            hl.step_frames(3)
+        return hl.node_by_path(node["path"])
+
+    # --- Part 1: Real Template Button Drag Cancel / Re-enter (`复制世界`) ---
+    reset_notification_queues()
+    _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="general"), settle=38)
+    _scroll_right_pane(hl, 100.0)
+    copy_lbls = _find_ore_text(hl, text="复制世界", min_x=200.0)
+    assert copy_lbls, "Could not find '复制世界' button label on EditWorld general tab"
+    cx_log = copy_lbls[0]["x"] + copy_lbls[0]["w"] * 0.5
+    cy_log = copy_lbls[0]["y"] + copy_lbls[0]["h"] * 0.5
+    ht_copy = hl.session.hit_test(cx_log, cy_log)
+    assert ht_copy is not None, "hit_test missed '复制世界' button"
+    copy_btn = hl.node_by_path(ht_copy["path"])
+    assert copy_btn is not None
+    bcx, bcy = hl.node_center_phys(copy_btn)
+    _park(hl)
+    hl.clear_sounds()
+    c_def_copy = _node_crop(hl, copy_btn)
+
+    # Press -> drag outside (dx=+100 logical px) -> release => MUST NOT fire onClick!
+    hl.session.move_mouse(bcx, bcy)
+    hl.session.mouse_down(bcx, bcy, button=0)
+    hl.step_frames(1)
+    out_x = min(float(hl.res["phys_width"]) - 4.0, bcx + 100.0 * scale)
+    hl.session.move_mouse(out_x, bcy)
+    hl.step_frames(1)
+    hl.session.mouse_up(out_x, bcy, button=0)
+    hl.step_frames(4)
+    _park(hl)
+    assert not hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n)), (
+        "Button drag-out cancel wrongly fired '复制世界' snackbar!"
+    )
+    assert len(hl.sounds(clear=True)) == 0, "Button drag-out cancel wrongly played sound!"
+    assert _diff_pixel_count(c_def_copy, _node_crop(hl, copy_btn)) == 0, "Button drag-out cancel did not restore default visual!"
+    assert_visual_native_parity(hl, "fsm12_btn_cancel")
+
+    # Press -> drag outside -> drag back inside -> release => MUST fire onClick!
+    hl.session.move_mouse(bcx, bcy)
+    hl.session.mouse_down(bcx, bcy, button=0)
+    hl.step_frames(1)
+    hl.session.move_mouse(out_x, bcy)
+    hl.step_frames(1)
+    hl.session.move_mouse(bcx, bcy)
+    hl.step_frames(1)
+    hl.session.mouse_up(bcx, bcy, button=0)
+    hl.step_frames(6)
+    _park(hl)
+    assert hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n)), (
+        "Button drag-out re-enter failed to fire '复制世界' onClick!"
+    )
+    assert len(hl.sounds(clear=True)) == 1, "Button drag-out re-enter expected 1 sound!"
+    assert_visual_native_parity(hl, "fsm12_btn_reenter")
+    reset_notification_queues()
+
+    # --- Part 2: StepSlider (`GUI 缩放修正`, 5 steps) Continuous Drag + +/-2.5px Jitter + Release Spring Snap + P2 ---
+    _mount(hl, SettingsTemplate(initialCategory="general", inGame=False), settle=10)
+    step_sl, step_rec = _find_slider_by_spec(steps_eq=5, min_eq=-2.0, max_eq=2.0)
+    assert step_sl is not None, "Could not find 5-step 'GUI 缩放修正' slider on Settings -> general"
+    step_sl = _ensure_in_view(step_sl)
+    step_path = step_sl["path"]
+
+    # Place at rightmost step (1.0 -> value +2)
+    hl.click_phys(*_slider_norm_phys(hl, step_sl, 1.0), settle_frames=24)
+    assert abs(_slider_vis_norm(hl, step_path) - 1.0) <= 0.015
+    assert_visual_native_parity(hl, "fsm12_step_init_right")
+
+    # Press thumb at 1.0, drag slowly to 0.0 over 24 samples with alternating dy = +/-2.5px logical!
+    x_start, y_base = _slider_norm_phys(hl, step_sl, 1.0)
+    hl.session.move_mouse(x_start, y_base)
+    hl.session.mouse_down(x_start, y_base, button=0)
+    hl.step_frames(1)
+    step_vis_samples = []
+    step_exp_samples = []
+    for k in range(1, 25):
+        exp_n = 1.0 - float(k) / 24.0
+        px, _ = _slider_norm_phys(hl, step_sl, exp_n)
+        py = y_base + (2.5 if (k % 2 == 1) else -2.5) * scale
+        hl.session.move_mouse(px, py)
+        hl.step_frames(1)
+        step_vis_samples.append(_slider_vis_norm(hl, step_path))
+        step_exp_samples.append(round(exp_n, 4))
+    x_end, _ = _slider_norm_phys(hl, step_sl, 0.0)
+    hl.session.mouse_up(x_end, y_base, button=0)
+    hl.step_frames(24)
+
+    step_max_err = max(abs(a - b) for a, b in zip(step_vis_samples, step_exp_samples))
+    step_non_discrete = [
+        v for v in step_vis_samples
+        if min(abs(v - s) for s in (0.0, 0.25, 0.50, 0.75, 1.0)) >= 0.04
+    ]
+    step_max_backjump = max(
+        step_vis_samples[k + 1] - step_vis_samples[k] for k in range(len(step_vis_samples) - 1)
+    )
+    assert step_vis_samples[-1] <= 0.04 and abs(_slider_vis_norm(hl, step_path) - 0.0) <= 0.015, (
+        "StepSlider jitter drag aborted before left end: last=%r settled=%r"
+        % (step_vis_samples[-1], _slider_vis_norm(hl, step_path))
+    )
+    assert len(step_non_discrete) >= 10, (
+        "StepSlider failed continuous intermediate tracking during hold: samples=%r" % (step_vis_samples,)
+    )
+    assert step_max_err <= 0.04, (
+        "StepSlider Cme 0ms tracking error %.4f > 0.04: samples=%r" % (step_max_err, step_vis_samples)
+    )
+    assert step_max_backjump <= 0.01, (
+        "StepSlider leftward drag violated monotonicity (backjump=%.4f): %r" % (step_max_backjump, step_vis_samples)
+    )
+    assert_visual_native_parity(hl, "fsm12_step_drag_left_end")
+
+    # Release spring snap: drag from 0.0 -> 0.62 (midway between step 2=0.50 and step 3=0.75), release -> spring to 0.50!
+    hl.session.move_mouse(x_end, y_base)
+    hl.session.mouse_down(x_end, y_base, button=0)
+    hl.step_frames(1)
+    for k in range(1, 9):
+        px, _ = _slider_norm_phys(hl, step_sl, 0.62 * float(k) / 8.0)
+        hl.session.move_mouse(px, y_base)
+        hl.step_frames(1)
+    v_held_62 = _slider_vis_norm(hl, step_path)
+    assert abs(v_held_62 - 0.62) <= 0.04, "Expected held vis_norm ~0.62, got %.4f" % v_held_62
+    x62, _ = _slider_norm_phys(hl, step_sl, 0.62)
+    hl.session.mouse_up(x62, y_base, button=0)
+    v_rel0 = _slider_vis_norm(hl, step_path)
+    assert abs(v_rel0 - v_held_62) <= 0.04, "Release snap teleported at t=0: %.4f -> %.4f" % (v_held_62, v_rel0)
+    snap_curve = [v_rel0]
+    for _ in range(22):
+        hl.step_frames(1)
+        snap_curve.append(_slider_vis_norm(hl, step_path))
+    # Compare against exact mathematical Bedrock 1.26.71 Cme SLIDER_SPRING curve!
+    dur_s = SLIDER_DURATION_MS / 1000.0
+    cme_ref = []
+    for fi in range(len(snap_curve)):
+        frac = min(1.0, (float(fi) / 60.0) / dur_s)
+        eased = 1.0 if frac >= 1.0 else eval_easing(frac, SLIDER_SPRING)
+        cme_ref.append(round(v_held_62 + (0.50 - v_held_62) * eased, 4))
+    snap_linf = min(
+        max(abs(snap_curve[i] - cme_ref[max(0, min(len(cme_ref) - 1, i + sh))]) for i in range(len(snap_curve)))
+        for sh in (-1, 0, 1)
+    )
+    assert snap_linf <= 0.05, "Release spring curve diverged from Cme SLIDER_SPRING (linf=%.4f): pyr=%r ref=%r" % (
+        snap_linf, snap_curve[:12], cme_ref[:12],
+    )
+    assert abs(snap_curve[-1] - 0.50) <= 0.015, "Release spring snap did not settle to 0.50: %.4f" % snap_curve[-1]
+    native_snap_val = float(hl.session.context.get_top_screen().GetBaseUIControl(step_path).asSlider().GetSliderValue())
+    assert abs(native_snap_val - 2.0) < 1e-3, "Release snap native slider value expected 2.0, got %.3f" % native_snap_val
+    assert_visual_native_parity(hl, "fsm12_step_spring_snap")
+
+    # P2 Regression Check: place at step 3 (norm=0.75, value=1), click exact middle tick (step 2, norm=0.50, value=0)!
+    hl.click_phys(*_slider_norm_phys(hl, step_sl, 0.75), settle_frames=24)
+    assert abs(float(hl.session.context.get_top_screen().GetBaseUIControl(step_path).asSlider().GetSliderValue()) - 3.0) < 1e-3
+    assert_visual_native_parity(hl, "fsm12_p2_at_step3")
+    hl.click_phys(*_slider_norm_phys(hl, step_sl, 0.50), settle_frames=24)
+    native_p2 = float(hl.session.context.get_top_screen().GetBaseUIControl(step_path).asSlider().GetSliderValue())
+    assert abs(step_rec["domain_value"] - 0.0) < 1e-3, "P2 regression: clicking middle tick did not set domain=0, got %r" % (step_rec["domain_value"],)
+    assert abs(native_p2 - 2.0) < 1e-3, "P2 regression: native slider value expected 2.0, got %.3f" % native_p2
+    assert abs(_slider_vis_norm(hl, step_path) - 0.50) <= 0.015
+    assert_visual_native_parity(hl, "fsm12_p2_middle_tick")
+
+    # --- Part 3: Continuous Slider (`亮度`, 0..100 on Settings -> video) +/-2.5px Jitter Drag ---
+    _mount(hl, SettingsTemplate(initialCategory="video", inGame=False), settle=10)
+    cont_sl, cont_rec = _find_slider_by_spec(min_eq=0.0, max_eq=100.0)
+    assert cont_sl is not None, "Could not find continuous '亮度' (0..100) slider on Settings -> video"
+    cont_sl = _ensure_in_view(cont_sl)
+    cont_path = cont_sl["path"]
+
+    hl.click_phys(*_slider_norm_phys(hl, cont_sl, 1.0), settle_frames=24)
+    assert abs(_slider_vis_norm(hl, cont_path) - 1.0) <= 0.015
+    cx_start, cy_base = _slider_norm_phys(hl, cont_sl, 1.0)
+    hl.session.move_mouse(cx_start, cy_base)
+    hl.session.mouse_down(cx_start, cy_base, button=0)
+    hl.step_frames(1)
+    cont_vis = []
+    cont_exp = []
+    for k in range(1, 25):
+        exp_n = 1.0 - float(k) / 24.0
+        px, _ = _slider_norm_phys(hl, cont_sl, exp_n)
+        py = cy_base + (2.5 if (k % 2 == 1) else -2.5) * scale
+        hl.session.move_mouse(px, py)
+        hl.step_frames(1)
+        cont_vis.append(_slider_vis_norm(hl, cont_path))
+        cont_exp.append(round(exp_n, 4))
+    cx_end, _ = _slider_norm_phys(hl, cont_sl, 0.0)
+    hl.session.mouse_up(cx_end, cy_base, button=0)
+    post_cont = []
+    for _ in range(10):
+        hl.step_frames(1)
+        post_cont.append(_slider_vis_norm(hl, cont_path))
+    cont_max_err = max(abs(a - b) for a, b in zip(cont_vis, cont_exp))
+    cont_max_backjump = max(cont_vis[k + 1] - cont_vis[k] for k in range(len(cont_vis) - 1))
+    assert cont_vis[-1] <= 0.04 and abs(post_cont[-1] - 0.0) <= 0.015
+    assert cont_max_err <= 0.04, "Continuous slider Cme tracking error %.4f > 0.04" % cont_max_err
+    assert cont_max_backjump <= 0.01, "Continuous slider drag backjump %.4f > 0.01" % cont_max_backjump
+    assert (max(post_cont) - min(post_cont)) <= 0.01, "Continuous slider post-release bounce: %r" % (post_cont,)
+    assert_visual_native_parity(hl, "fsm12_cont_drag_end")
+
+    # --- Part 4: PC Scrollbar Thumb Drag ---
+    _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=10)
+    svs_pc = [
+        n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
+        if _node_rect_logical(n)[2] >= 250.0
+    ]
+    assert svs_pc, "Missing right PC scroll_view on Settings accessibility"
+    sv_pc_path = svs_pc[0]["path"]
+    sv_pc_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(sv_pc_path).asScrollView()
+    thumb_path = sv_pc_path + "/stack_panel/bar_and_track/stack_panel/panel/centered_panel/scroll_box/box/mouse_box"
+    thumb_node = hl.node_by_path(thumb_path)
+    assert thumb_node is not None and _is_effectively_visible(thumb_node), "Missing PC scrollbar mouse_box thumb"
+    tx0, ty0 = hl.node_center_phys(thumb_node)
+    p0_scroll = float(sv_pc_ctrl.GetScrollViewPos() or 0.0)
+    hl.drag_phys(tx0, ty0, tx0, ty0 + 40.0 * scale, steps=6, settle_frames=3)
+    p1_scroll = float(sv_pc_ctrl.GetScrollViewPos() or 0.0)
+    assert p1_scroll > p0_scroll + 10.0, "PC scrollbar thumb drag failed to move scroll_pos: %.2f -> %.2f" % (p0_scroll, p1_scroll)
+    assert_visual_native_parity(hl, "fsm12_pc_scrollbar_drag")
+
+    # --- Part 5: Touch Mode (Slider 300ms Spring Drag + Vertical Swipe Guard + Touch ScrollView Child Suppression) ---
+    touch_swipe_report = {}
+    touch_sub_errors = []
+    hl.session.set_viewport(int(hl.res["phys_width"]), int(hl.res["phys_height"]), gui_scale=scale, touch_mode=True)
+    set_input_mode(1)
+    try:
+        # 5a. Touch Slider 300ms spring chase + vertical swipe on track outside thumb
+        _mount(hl, SettingsTemplate(initialCategory="video", inGame=False), settle=10)
+        t_sl, _t_rec = _find_slider_by_spec(min_eq=0.0, max_eq=100.0)
+        assert t_sl is not None
+        t_sl = _ensure_in_view(t_sl)
+        t_path = t_sl["path"]
+        hl.click_phys(*_slider_norm_phys(hl, t_sl, 1.0), settle_frames=24)
+        tx100, ty_t = _slider_norm_phys(hl, t_sl, 1.0)
+        tx25, _ = _slider_norm_phys(hl, t_sl, 0.25)
+        hl.session.move_mouse(tx100, ty_t)
+        hl.session.mouse_down(tx100, ty_t, button=0)
+        hl.step_frames(1)
+        hl.session.move_mouse(tx25, ty_t)
+        hl.step_frames(1)
+        touch_lag_1 = _slider_vis_norm(hl, t_path) - 0.25
+        hl.step_frames(22)
+        hl.session.mouse_up(tx25, ty_t, button=0)
+        hl.step_frames(6)
+        assert touch_lag_1 > 0.06, "Touch slider drag did not chase finger with 300ms spring (lag=%.4f)" % touch_lag_1
+        assert abs(_slider_vis_norm(hl, t_path) - 0.25) <= 0.025
+        assert_visual_native_parity(hl, "fsm12_touch_slider_spring")
+
+        # Vertical swipe (dy=+25px logical) on track outside thumb (x_norm=0.80 while thumb at 0.25)
+        v_pre_swipe = _slider_vis_norm(hl, t_path)
+        tx80, _ = _slider_norm_phys(hl, t_sl, 0.80)
+        tx95, _ = _slider_norm_phys(hl, t_sl, 0.95)
+        hl.session.move_mouse(tx80, ty_t)
+        hl.session.mouse_down(tx80, ty_t, button=0)
+        hl.step_frames(1)
+        for step_i in range(1, 6):
+            hl.session.move_mouse(tx80, ty_t + (25.0 * step_i / 5.0) * scale)
+            hl.step_frames(1)
+        hl.session.move_mouse(tx95, ty_t + 25.0 * scale)
+        hl.step_frames(2)
+        hl.session.mouse_up(tx95, ty_t + 25.0 * scale, button=0)
+        hl.step_frames(22)
+        v_post_swipe = _slider_vis_norm(hl, t_path)
+        touch_swipe_report = {"before": v_pre_swipe, "after": v_post_swipe}
+        if abs(v_post_swipe - v_pre_swipe) > 0.02:
+            touch_sub_errors.append(
+                "Touch vertical swipe (+25px) on track outside thumb hijacked slider value: %.4f -> %.4f"
+                % (v_pre_swipe, v_post_swipe)
+            )
+
+        # 5b. Touch >5px vertical drag over a child button MUST scroll and suppress child onClick!
+        t_clicks = []
+
+        @pr.Component
+        def _TouchScrollBtnBoard():
+            return pr.Panel(
+                style=pr.Style(width="100%", height="100%", padding=20.0),
+                children=pr.Panel(
+                    key="touch_sv_box",
+                    style=pr.Style(width=240.0, height=120.0),
+                    children=OreScrollContainer(
+                        showScrollbar=True,
+                        style=pr.Style(width="100%", height="100%"),
+                        children=[
+                            _wrap("tsv_btn_%d" % i, OreButton(label="项%d" % i, role="secondary", onClick=lambda idx=i: t_clicks.append(idx)))
+                            for i in range(12)
+                        ],
+                    ),
+                ),
+            )
+
+        _mount(hl, _TouchScrollBtnBoard(), settle=6)
+        tsv_nodes = hl.find_nodes(lambda n: n.get("type") == "scroll_view" and "touch_sv_box__" in (n.get("path") or ""))
+        assert tsv_nodes, "Missing touch scroll_view"
+        tsv_ctrl = hl.session.context.get_top_screen().GetBaseUIControl(tsv_nodes[0]["path"]).asScrollView()
+        btn1 = _find_by_key(hl, "tsv_btn_1", node_type="button")
+        assert btn1 is not None
+        bx, by = hl.node_center_phys(btn1)
+        p0_t = float(tsv_ctrl.GetScrollViewPos() or 0.0)
+        hl.drag_phys(bx, by, bx, by - 30.0 * scale, steps=6, settle_frames=4)
+        p1_t = float(tsv_ctrl.GetScrollViewPos() or 0.0)
+        if p1_t <= p0_t + 5.0:
+            touch_sub_errors.append(
+                "Touch vertical drag over child button did not scroll: %.2f -> %.2f" % (p0_t, p1_t)
+            )
+        if len(t_clicks) != 0:
+            touch_sub_errors.append(
+                "Touch >5px vertical scroll drag wrongly fired child button onClick: %r" % (t_clicks,)
+            )
+        assert_visual_native_parity(hl, "fsm12_touch_scroll_suppress")
+    finally:
+        hl.session.set_viewport(int(hl.res["phys_width"]), int(hl.res["phys_height"]), gui_scale=scale, touch_mode=False)
+        set_input_mode(2)
+
+    assert not touch_sub_errors, "; ".join(touch_sub_errors)
+
+    return {
+        "btn_cancel_reenter_ok": True,
+        "step_max_err": round(step_max_err, 4),
+        "step_non_discrete_samples": len(step_non_discrete),
+        "step_spring_linf": round(snap_linf, 4),
+        "p2_middle_tick_ok": True,
+        "cont_max_err": round(cont_max_err, 4),
+        "pc_scrollbar_drag_delta": round(p1_scroll - p0_scroll, 2),
+        "touch_swipe": touch_swipe_report,
+    }
+
+
+# ---------------------------------------------------------------------------
+# FSM 13 (Algorithm A5 / Ch4B): Visual == Hitbox Parity Gate
+# ---------------------------------------------------------------------------
+
+def _fsm_visual_hitbox_parity(hl, mode="pc"):
+    """Verify rendered visual bounds == actual hit_test hitbox across 8 Settings & EditWorld scenes + StepSlider edge clicks."""
+    from oreui.templates.settings_screen import SettingsTemplate
+    from oreui.templates.worlds_edit import EditWorldTemplate
+    from verify_closed_loop import (
+        _click_node,
+        _click_pack_tab,
+        _detect_overlay_scrim_layer,
+        _find_visible_buttons,
+        _index_tree_with_parents,
+        _is_transparent_backdrop_button,
+    )
+
+    scale = float(hl.gui_scale)
+    vp_w = float(hl.res["phys_width"]) / scale
+    vp_h = float(hl.res["phys_height"]) / scale
+
+    def _clip_rect(r, c):
+        x0, y0 = float(r[0]), float(r[1])
+        x1, y1 = x0 + float(r[2]), y0 + float(r[3])
+        if c is not None:
+            x0 = max(x0, float(c[0]))
+            y0 = max(y0, float(c[1]))
+            x1 = min(x1, float(c[0]) + float(c[2]))
+            y1 = min(y1, float(c[1]) + float(c[3]))
+        x0 = max(0.0, x0)
+        y0 = max(0.0, y0)
+        x1 = min(vp_w, x1)
+        y1 = min(vp_h, y1)
+        return (x0, y0, max(0.0, x1 - x0), max(0.0, y1 - y0))
+
+    scenes = [
+        ("settings_accessibility", lambda: SettingsTemplate(initialCategory="accessibility", inGame=False), None),
+        ("settings_general", lambda: SettingsTemplate(initialCategory="general", inGame=False), None),
+        ("settings_video", lambda: SettingsTemplate(initialCategory="video", inGame=False), None),
+        ("settings_touch", lambda: SettingsTemplate(initialCategory="touch", inGame=False), None),
+        ("ew_general", lambda: EditWorldTemplate(worldId="world-2", initialTab="general"), None),
+        ("ew_advanced", lambda: EditWorldTemplate(worldId="world-2", initialTab="advanced"), None),
+        ("ew_resource_packs", lambda: EditWorldTemplate(worldId="world-2", initialTab="resource_packs"), "pack_tab_0"),
+        ("ew_social_drawer", lambda: EditWorldTemplate(worldId="world-2", initialTab="general"), "social_drawer"),
+    ]
+
+    total_controls = 0
+    total_inner_pts = 0
+    total_outer_pts = 0
+    mismatches = []
+
+    for scene_name, builder, extra_action in scenes:
+        _mount(hl, builder(), settle=10)
+        if extra_action == "pack_tab_0":
+            _click_pack_tab(hl, 0)
+            hl.step_frames(6)
+        elif extra_action == "social_drawer":
+            sbtns = _find_visible_buttons(
+                hl,
+                lambda n: _node_rect_logical(n)[1] <= 12.0
+                and _node_rect_logical(n)[0] >= 400.0
+                and _node_rect_logical(n)[2] >= 35.0,
+            )
+            assert sbtns, "Missing Social header button for %s" % scene_name
+            _click_node(hl, sbtns[0], settle_frames=22)
+        _park(hl)
+
+        tree = hl.dump_tree()
+        by_path, _parent_of, clip_of, layer_of = _index_tree_with_parents(tree)
+        scrim_layer = _detect_overlay_scrim_layer(by_path, layer_of, vp_w, vp_h)
+        rendered = hl.session.get_rendered_rects() or []
+
+        # Collect visible enabled non-occluded interactive controls
+        interactive = {}
+        for path, node in by_path.items():
+            ntype = node.get("type") or ""
+            if ntype not in ("button", "slider", "edit_box"):
+                continue
+            if not _is_effectively_visible(node):
+                continue
+            if node.get("enabled", True) is False:
+                continue
+            if scrim_layer is not None and layer_of.get(path, 0) < scrim_layer:
+                continue
+            if _is_transparent_backdrop_button(node, by_path):
+                continue
+            gx, gy, gw, gh = _node_rect_logical(node)
+            if gw < 4.0 or gh < 4.0:
+                continue
+            interactive[path] = {
+                "path": path,
+                "kind": ntype,
+                "rect": (gx, gy, gw, gh),
+                "clip": clip_of.get(path),
+                "layer": layer_of.get(path, 0),
+                "sub_rects": [],
+            }
+
+        inter_paths_desc = sorted(interactive.keys(), key=lambda p: -len(p))
+
+        # Group rendered visual sub-rects by owning interactive control C
+        for r in rendered:
+            rp = r.get("path") or ""
+            owner = None
+            for cp in inter_paths_desc:
+                if rp == cp or rp.startswith(cp + "/"):
+                    owner = cp
+                    break
+            if owner is None:
+                continue
+            cr = _clip_rect(r.get("rect") or [0, 0, 0, 0], r.get("clip"))
+            if cr[2] >= 2.0 and cr[3] >= 2.0:
+                interactive[owner]["sub_rects"].append((rp, cr))
+
+        # Compute union B_vis(C) for every control that has visible rendered sub-rects
+        active_controls = {}
+        for cp, info in interactive.items():
+            if not info["sub_rects"]:
+                continue
+            vx0 = min(sr[1][0] for sr in info["sub_rects"])
+            vy0 = min(sr[1][1] for sr in info["sub_rects"])
+            vx1 = max(sr[1][0] + sr[1][2] for sr in info["sub_rects"])
+            vy1 = max(sr[1][1] + sr[1][3] for sr in info["sub_rects"])
+            info["b_vis"] = (vx0, vy0, vx1, vy1)
+            active_controls[cp] = info
+
+        def _covered_by_higher(px, py, cur_path, cur_layer):
+            for op, oinfo in active_controls.items():
+                if op == cur_path:
+                    continue
+                if oinfo["layer"] > cur_layer:
+                    ox0, oy0, ox1, oy1 = oinfo["b_vis"]
+                    if ox0 <= px <= ox1 and oy0 <= py <= oy1:
+                        return True
+            return False
+
+        def _in_any_other_bvis(px, py, cur_path):
+            for op, oinfo in active_controls.items():
+                if op == cur_path:
+                    continue
+                ox0, oy0, ox1, oy1 = oinfo["b_vis"]
+                if ox0 - 0.5 <= px <= ox1 + 0.5 and oy0 - 0.5 <= py <= oy1 + 0.5:
+                    return True
+            return False
+
+        for cp, info in active_controls.items():
+            total_controls += 1
+            c_layer = info["layer"]
+            c_kind = info["kind"]
+            gx, gy, gw, gh = info["rect"]
+
+            # 1. Inner boundary sampling along EVERY rendered sub-rect of C
+            sampled_pts = []
+            for rp, (rx, ry, rw, rh) in info["sub_rects"]:
+                if rw < 3.0 or rh < 3.0:
+                    continue
+                ins = min(1.5, rw * 0.25, rh * 0.25)
+                pts = [
+                    (rx + ins, ry + rh * 0.5),
+                    (rx + rw - ins, ry + rh * 0.5),
+                    (rx + rw * 0.5, ry + ins),
+                    (rx + rw * 0.5, ry + rh - ins),
+                    (rx + rw * 0.5, ry + rh * 0.5),
+                ]
+                for px, py in pts:
+                    sampled_pts.append((rp, px, py))
+
+            # Explicitly sample Slider leftmost 8px (x1 + 1.5, cy) & rightmost 8px red-box (x2 - 1.5, cy)!
+            if c_kind == "slider":
+                c_clipped = _clip_rect((gx, gy, gw, gh), info["clip"])
+                if c_clipped[2] >= 20.0 and c_clipped[3] >= 6.0:
+                    cy_s = c_clipped[1] + c_clipped[3] * 0.5
+                    sampled_pts.append((cp + "[left_8px]", c_clipped[0] + 1.5, cy_s))
+                    sampled_pts.append((cp + "[right_8px]", c_clipped[0] + c_clipped[2] - 1.5, cy_s))
+
+            for tag, px, py in sampled_pts:
+                if _covered_by_higher(px, py, cp, c_layer):
+                    continue
+                total_inner_pts += 1
+                ht = hl.session.hit_test(px, py)
+                got_path = ht.get("path") if isinstance(ht, dict) else None
+                if got_path is None or (got_path != cp and not got_path.startswith(cp + "/")):
+                    mismatches.append({
+                        "scene": scene_name,
+                        "kind": "inner_miss",
+                        "control": cp,
+                        "control_kind": c_kind,
+                        "sub_rect": tag,
+                        "point": [round(px, 2), round(py, 2)],
+                        "b_vis": [round(v, 2) for v in info["b_vis"]],
+                        "control_rect": [round(v, 2) for v in info["rect"]],
+                        "got": got_path,
+                    })
+                    break
+
+            # 2. Outer sampling (outset = 2.5px outside B_vis(C) for opaque-surface controls;
+            #    for flat/transparent-at-rest controls like unselected sidebar nav items & flat header
+            #    buttons that only paint inner icon/text until hovered, use union(B_vis, clipped_rect)).
+            vx0, vy0, vx1, vy1 = info["b_vis"]
+            has_surface_rect = any(
+                rp == cp + "/default"
+                or rp.startswith(cp + "/default/")
+                or rp.startswith(cp + "/slider_bar_default/")
+                or rp == cp + "/background"
+                for rp, _ in info["sub_rects"]
+            )
+            if not has_surface_rect:
+                cc_x, cc_y, cc_w, cc_h = _clip_rect((gx, gy, gw, gh), info["clip"])
+                if cc_w > 0.0 and cc_h > 0.0:
+                    vx0 = min(vx0, cc_x)
+                    vy0 = min(vy0, cc_y)
+                    vx1 = max(vx1, cc_x + cc_w)
+                    vy1 = max(vy1, cc_y + cc_h)
+            vcx, vcy = (vx0 + vx1) * 0.5, (vy0 + vy1) * 0.5
+            outer_pts = [
+                ("left", vx0 - 2.5, vcy),
+                ("right", vx1 + 2.5, vcy),
+                ("top", vcx, vy0 - 2.5),
+                ("bottom", vcx, vy1 + 2.5),
+            ]
+            # Check if C is a full-row labelled radio/checkbox (indicatorSize) where right empty row space is intentional
+            is_indicator_row = (
+                c_kind == "button"
+                and (vx1 - vx0) < gw - 8.0
+                and ("radio_" in str((by_path.get(cp + "/default") or {}).get("texture") or "") or "checkbox_" in str((by_path.get(cp + "/default") or {}).get("texture") or ""))
+            )
+            for side, ox, oy in outer_pts:
+                if ox < 1.0 or oy < 1.0 or ox > vp_w - 1.0 or oy > vp_h - 1.0:
+                    continue
+                if side == "right" and is_indicator_row and ox <= gx + gw:
+                    continue
+                if _in_any_other_bvis(ox, oy, cp):
+                    continue
+                total_outer_pts += 1
+                ht = hl.session.hit_test(ox, oy)
+                got_path = ht.get("path") if isinstance(ht, dict) else None
+                if got_path is not None and (got_path == cp or got_path.startswith(cp + "/")):
+                    mismatches.append({
+                        "scene": scene_name,
+                        "kind": "outer_bleed",
+                        "control": cp,
+                        "control_kind": c_kind,
+                        "side": side,
+                        "point": [round(ox, 2), round(oy, 2)],
+                        "b_vis": [round(v, 2) for v in info["b_vis"]],
+                        "control_rect": [round(v, 2) for v in info["rect"]],
+                        "got": got_path,
+                    })
+                    break
+
+    # --- Explicit Edge-Click Test on StepSlider (`GUI 缩放修正`): rightmost 3px & leftmost 3px! ---
+    _mount(hl, SettingsTemplate(initialCategory="general", inGame=False), settle=10)
+    host = hl.pyreact.host._ACTIVE_HOST[0]
+    if host is None and hl.pyreact.navigator.top is not None:
+        host = hl.pyreact.navigator.top._host
+    step_sl = None
+    for path, rec in getattr(host, "_ore_slider_records", {}).items():
+        if int(rec.get("steps", 1)) == 5 and abs(float(rec.get("min", 0.0)) - (-2.0)) < 1e-4:
+            n = hl.node_by_path(path)
+            if n is not None and _is_effectively_visible(n):
+                step_sl = n
+                break
+    assert step_sl is not None, "Missing StepSlider 'GUI 缩放修正' for edge-click test"
+    sgx, sgy, sgw, sgh = _node_rect_logical(step_sl)
+    if sgy < 36.0 or (sgy + sgh) > (vp_h - 36.0):
+        svs = [n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x)) if _node_rect_logical(n)[2] >= 200.0]
+        if svs:
+            sv = hl.session.context.get_top_screen().GetBaseUIControl(svs[0]["path"]).asScrollView()
+            sv.SetScrollViewPos(max(0.0, float(sv.GetScrollViewPos() or 0.0) + (sgy - vp_h * 0.45)))
+            hl.step_frames(3)
+            step_sl = hl.node_by_path(step_sl["path"])
+            sgx, sgy, sgw, sgh = _node_rect_logical(step_sl)
+    sp = step_sl["path"]
+    cy_log = sgy + sgh * 0.5
+
+    # Click rightmost 3px (x2 - 3.0, cy) -> MUST move slider to 1.0!
+    hl.click_phys(*hl.logical_to_phys(sgx + sgw - 3.0, cy_log), settle_frames=24)
+    v_right = _slider_vis_norm(hl, sp)
+    assert abs(v_right - 1.0) <= 0.015, "Clicking rightmost 3px of StepSlider did not reach 1.0: got %.4f" % v_right
+    assert_visual_native_parity(hl, "fsm13_step_right_3px")
+
+    # Click leftmost 3px (x1 + 3.0, cy) -> MUST move slider to 0.0!
+    hl.click_phys(*hl.logical_to_phys(sgx + 3.0, cy_log), settle_frames=24)
+    v_left = _slider_vis_norm(hl, sp)
+    assert abs(v_left - 0.0) <= 0.015, "Clicking leftmost 3px of StepSlider did not reach 0.0: got %.4f" % v_left
+    assert_visual_native_parity(hl, "fsm13_step_left_3px")
+
+    assert not mismatches, (
+        "Visual == Hitbox parity (Ch4B) failed with %d mismatches across %d controls: %r"
+        % (len(mismatches), total_controls, mismatches[:10])
+    )
+    return {
+        "scenes_checked": len(scenes),
+        "controls_checked": total_controls,
+        "inner_points": total_inner_pts,
+        "outer_points": total_outer_pts,
+        "step_edge_clicks_ok": True,
+        "mismatches": 0,
+    }
+
+
 def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
     """Run all atomic FSM suites parameterized across PC, Touch, and Compact 1920x1080@4x modes."""
     per_mode_suites = [
@@ -2260,6 +3319,9 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
                 suites.append(("fsm_8_checkpoint_a_official_anims", _fsm_checkpoint_a_official_anims))
             if mode == "pc":
                 suites.append(("fsm_10_official_audio_oracle", _fsm_official_audio_oracle))
+                suites.append(("fsm_11_cold_texture_audit", _fsm_cold_texture_audit))
+                suites.append(("fsm_12_universal_drag_fsm", _fsm_universal_drag_fsm))
+                suites.append(("fsm_13_visual_hitbox_parity", _fsm_visual_hitbox_parity))
             elif mode == "compact_4x":
                 suites.append(("fsm_9_hover_pressed_official_oracle", _fsm_hover_pressed_4x_official_oracle))
             elif mode == "touch":

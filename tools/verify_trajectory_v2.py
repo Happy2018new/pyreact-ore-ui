@@ -134,7 +134,13 @@ def _slider_vis_pct(hl, sl_path):
     if thumb is None:
         return None
     tx = float((thumb.get("pos") or [0.0, 0.0])[0])
-    return round(100.0 * tx / float(sw), 3)
+    return round(100.0 * tx / max(1.0, float(sw) - 16.0), 3)
+
+
+def _slider_norm_phys(hl, sl, norm):
+    gx, gy, gw, gh = _node_rect_logical(sl)
+    travel = max(1.0, float(gw) - 16.0)
+    return hl.logical_to_phys(gx + 8.0 + travel * float(norm), gy + gh * 0.5)
 
 
 def _ctrl_alpha(hl, path):
@@ -703,8 +709,7 @@ def _run_complement_side_effect_gate():
             hl.step_frames(1)
             f_pre = _render_no_text_rgba(hl)
             sl = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
-            gx, gy, gw, gh = _node_rect_logical(sl)
-            tx, ty = hl.logical_to_phys(gx + gw * 0.25, gy + gh * 0.5)
+            tx, ty = _slider_norm_phys(hl, sl, 0.25)
             hl.click_phys(tx, ty, settle_frames=1)
             hl.session.move_mouse(630.0, 2.0)
             f_t1 = _render_no_text_rgba(hl)
@@ -1337,8 +1342,7 @@ def run_channel3b_trajectory_v2():
             sls.sort(key=lambda n: _node_rect_logical(n)[1])
             sl = sls[0]
             sl_path = sl["path"]
-            gx, gy, gw, gh = _node_rect_logical(sl)
-            tx24, ty24 = hl.logical_to_phys(gx + gw * 0.24, gy + gh * 0.5)
+            tx24, ty24 = _slider_norm_phys(hl, sl, 0.24)
             v_pre = _slider_vis_pct(hl, sl_path)
             hl.session.move_mouse(630.0, 2.0)
             sl0_frames_ms = {0.0: _render_no_text_rgba(hl)}
@@ -1383,8 +1387,7 @@ def run_channel3b_trajectory_v2():
             hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             sl = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
             sl_path = sl["path"]
-            gx, gy, gw, gh = _node_rect_logical(sl)
-            tx24, ty24 = hl.logical_to_phys(gx + gw * 0.24, gy + gh * 0.5)
+            tx24, ty24 = _slider_norm_phys(hl, sl, 0.24)
             hl.session.move_mouse(630.0, 2.0)
             sl150_frames_ms = {0.0: _render_no_text_rgba(hl)}
             hl.session.move_mouse(tx24, ty24)
@@ -1427,8 +1430,7 @@ def run_channel3b_trajectory_v2():
             hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             sl = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
             sl_path = sl["path"]
-            gx, gy, gw, gh = _node_rect_logical(sl)
-            x99, ymid = hl.logical_to_phys(gx + gw * 0.99, gy + gh * 0.5)
+            x99, ymid = _slider_norm_phys(hl, sl, 0.99)
             hl.session.move_mouse(x99, ymid)
             hl.session.mouse_down(x99, ymid, button=0)
             hl.step_frames(1)
@@ -1437,14 +1439,14 @@ def run_channel3b_trajectory_v2():
             drag_frames_ms = {0.0: _render_no_text_rgba(hl)}
             max_lag = 0.0
             for idx_d, frac in enumerate(drag_steps, 1):
-                px, _ = hl.logical_to_phys(gx + gw * frac, gy + gh * 0.5)
+                px, _ = _slider_norm_phys(hl, sl, frac)
                 hl.session.move_mouse(px, ymid)
                 hl.step_frames(1)
                 vp = _slider_vis_pct(hl, sl_path)
                 sp = float(hl.session.context.get_top_screen().GetBaseUIControl(sl_path).asSlider().GetSliderValue()) * 100.0
                 max_lag = max(max_lag, abs(vp - sp))
                 drag_frames_ms[round(idx_d * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
-            hl.session.mouse_up(*hl.logical_to_phys(gx + gw * 0.25, gy + gh * 0.5), button=0)
+            hl.session.mouse_up(*_slider_norm_phys(hl, sl, 0.25), button=0)
             hl.session.move_mouse(630.0, 2.0)
             hl.step_frames(1)
             lt_cnt[0] = 0
@@ -1470,8 +1472,7 @@ def run_channel3b_trajectory_v2():
             tsls = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])
             step_sl = tsls[1]
             sp_path = step_sl["path"]
-            sgx, sgy, sgw, sgh = _node_rect_logical(step_sl)
-            stx, sty = hl.logical_to_phys(sgx + sgw * 0.746, sgy + sgh * 0.5)
+            stx, sty = _slider_norm_phys(hl, step_sl, 0.746)
             hl.session.move_mouse(stx, sty)
             hl.session.mouse_down(stx, sty, button=0)
             v_st0 = _slider_vis_pct(hl, sp_path)
@@ -1502,9 +1503,8 @@ def run_channel3b_trajectory_v2():
             hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             sl = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
             sl_path = sl["path"]
-            gx, gy, gw, gh = _node_rect_logical(sl)
-            x20, ymid = hl.logical_to_phys(gx + gw * 0.20, gy + gh * 0.5)
-            x75, _ = hl.logical_to_phys(gx + gw * 0.75, gy + gh * 0.5)
+            x20, ymid = _slider_norm_phys(hl, sl, 0.20)
+            x75, _ = _slider_norm_phys(hl, sl, 0.75)
             hl.session.move_mouse(630.0, 2.0)
             leg1_frames_ms = {0.0: _render_no_text_rgba(hl)}
             hl.click_phys(x20, ymid, settle_frames=1)
@@ -2173,9 +2173,8 @@ def run_channel3b_trajectory_v2():
             hl_t.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             sl = sorted(hl_t.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
             sl_path = sl["path"]
-            gx, gy, gw, gh = _node_rect_logical(sl)
-            x99, ymid = hl_t.logical_to_phys(gx + gw * 0.99, gy + gh * 0.5)
-            x35, _ = hl_t.logical_to_phys(gx + gw * 0.35, gy + gh * 0.5)
+            x99, ymid = _slider_norm_phys(hl_t, sl, 0.99)
+            x35, _ = _slider_norm_phys(hl_t, sl, 0.35)
             hl_t.session.move_mouse(x99, ymid)
             hl_t.session.mouse_down(x99, ymid, button=0)
             hl_t.step_frames(1)

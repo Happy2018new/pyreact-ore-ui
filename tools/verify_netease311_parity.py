@@ -665,7 +665,7 @@ def run_netease311_parity(
         _run_instances_exec(
             session_file,
             owner,
-            ["simulate.py", "click", "--node-id", vid_btn_id, "--settle", "0.25"],
+            ["simulate.py", "click", "--node-id", vid_btn_id, "--timeout", "15", "--settle", "0.25"],
             timeout=30.0,
         )
         glint_mid = _inspect_native_glints(session_file, owner, tmp_dir, "video_mid")
@@ -700,7 +700,7 @@ def run_netease311_parity(
         _run_instances_exec(
             session_file,
             owner,
-            ["simulate.py", "click", "--node-id", social_btn_id, "--settle", "0.45"],
+            ["simulate.py", "click", "--node-id", social_btn_id, "--timeout", "15", "--settle", "0.45"],
             timeout=30.0,
         )
         t_soc1 = _dump_ui_tree(session_file, owner, out_dir / "tree_social_drawer_tab1.json")
@@ -746,7 +746,7 @@ def run_netease311_parity(
         _run_instances_exec(
             session_file,
             owner,
-            ["simulate.py", "click", "--node-id", del_btn_id, "--settle", "0.35"],
+            ["simulate.py", "click", "--node-id", del_btn_id, "--timeout", "15", "--settle", "0.35"],
             timeout=30.0,
         )
         t_del = _dump_ui_tree(session_file, owner, out_dir / "tree_delete_modal.json")
@@ -776,6 +776,11 @@ def run_netease311_parity(
         import traceback
         report["error"] = traceback.format_exc()
         report["error_summary"] = str(exc)
+        if session_file and report.get("logs") is None:
+            try:
+                report["logs"] = _query_latest_logs(session_file, owner)
+            except Exception:
+                pass
     finally:
         cleanup = _stop_instance_and_daemon(session_file, owner, daemon_proc)
         report["cleanup"] = cleanup

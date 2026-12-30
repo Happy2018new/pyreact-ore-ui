@@ -1448,12 +1448,559 @@ def _run_channel3_animation_audit():
 
 
 # ---------------------------------------------------------------------------
+# Channel 2B (Algorithm A4): Multi-Viewport Pure-Layout Geometric Conflict Detector
+# ---------------------------------------------------------------------------
+
+_CH2B_VIEWPORTS = (
+    (320, 240, 2.0),
+    (442, 267, 2.0),
+    (480, 270, 4.0),
+    (640, 360, 2.0),
+    (427, 240, 3.0),
+    (960, 540, 2.0),
+)
+
+_CH2B_SETTINGS_MAIN_TABS = (
+    "accessibility", "keyboard-and-mouse", "controller", "touch", "party",
+    "general", "video", "audio", "global_resources", "language",
+    "storage", "account", "view_subscriptions", "creator", "preview",
+)
+
+_CH2B_SETTINGS_INGAME_TABS = (
+    "game", "multiplayer", "level_texture_pack", "addon",
+) + _CH2B_SETTINGS_MAIN_TABS
+
+_CH2B_EDIT_WORLD_TABS = (
+    "general", "advanced", "multiplayer", "cheats",
+    "resource_packs", "behavior_packs", "experimental",
+)
+
+_CH2B_OVERLAY_PAGES = (
+    "ew_delete_modal",
+    "ew_social_drawer",
+    "ew_simdist_dropdown",
+    "settings_reset_modal",
+)
+
+
+def _geom_layer_band(layer):
+    lv = int(layer)
+    if lv < 35:
+        return "flow"
+    if lv < 200:
+        return "chrome"
+    if lv < 500:
+        return "sticky"
+    if lv < 800:
+        return "dropdown"
+    if lv < 1000:
+        return "drawer"
+    return "modal_%d" % (lv // 200)
+
+
+def _find_scroll_owner(path, by_path, parent_of):
+    cur = parent_of.get(path)
+    while cur:
+        node = by_path.get(cur)
+        if node is not None and node.get("type") == "scroll_view":
+            return cur
+        cur = parent_of.get(cur)
+    return None
+
+
+def _collect_all_layout_text_nodes(hl, tree, by_path, parent_of, clip_rect_of, eff_layer_of, vp_w, vp_h, scrim_layer):
+    """Extract ALL mounted effectively-visible OreText nodes (including scrolled-below-fold rows inside ScrollViews)."""
+    from oreui.tokens.typography import layout_text
+
+    host = hl.pyreact.host._ACTIVE_HOST[0]
+    if host is None and hl.pyreact.navigator.top is not None:
+        host = hl.pyreact.navigator.top._host
+    if host is None or host._root_fiber is None:
+        return []
+
+    out = []
+
+    def _walk_fiber(fiber):
+        if fiber is None or not getattr(fiber, "_mounted", False):
+            return
+        pstate = getattr(fiber, "primitive_state", None) or {}
+        sig = pstate.get("ore_text_paint")
+        npath = getattr(fiber, "native_path", None)
+        if sig is not None and npath and npath in by_path:
+            node = by_path[npath]
+            if _is_effectively_visible(node):
+                (
+                    tval, family, bold, spacing, line_h, font_sz,
+                    box_w, box_h, rgb, alpha, align, shadow,
+                    single_line, ellipsis, gscale,
+                ) = sig
+                text_str = tval.strip()
+                if text_str and alpha > 0.01:
+                    gx, gy, gw, gh = _node_rect_logical(node)
+                    eff_max_w = (gw if ellipsis else None) if single_line else gw
+                    _pieces, widths = layout_text(
+                        tval, font_sz, width=eff_max_w, spacing=spacing,
+                        font_family=family, bold=bold, gui_scale=gscale,
+                        single_line=single_line, ellipsis=ellipsis,
+                    )
+                    ink_w = max(widths) if widths else 0.0
+                    line_count = max(1, len(widths))
+                    ink_h = line_count * float(line_h)
+                    draw_x = gx
+                    if align == hl.pyreact.TextAlignment.center:
+                        draw_x = gx + (gw - ink_w) * 0.5
+                    elif align == hl.pyreact.TextAlignment.right:
+                        draw_x = gx + (gw - ink_w)
+                    layer = eff_layer_of.get(npath, 0)
+                    occluded = (scrim_layer is not None and layer < scrim_layer)
+                    ppath = parent_of.get(npath)
+                    pnode = by_path.get(ppath) if ppath else None
+                    p_rect = _node_rect_logical(pnode) if pnode else (0.0, 0.0, vp_w, vp_h)
+                    out.append({
+                        "text": text_str,
+                        "x": round(draw_x, 3),
+                        "y": round(gy, 3),
+                        "w": round(ink_w, 3),
+                        "h": round(ink_h, 3),
+                        "box_rect": [round(gx, 3), round(gy, 3), round(gw, 3), round(gh, 3)],
+                        "parent_path": ppath,
+                        "parent_rect": [round(v, 3) for v in p_rect],
+                        "clip_rect": clip_rect_of.get(npath),
+                        "line_count": int(line_count),
+                        "single_line": bool(single_line),
+                        "ellipsis": bool(ellipsis),
+                        "layer": int(layer),
+                        "occluded": bool(occluded),
+                        "native_path": npath,
+                        "scroll_owner": _find_scroll_owner(npath, by_path, parent_of),
+                        "is_field_text": ("OreFieldTextPrimitive" in type(fiber.comp_type).__name__),
+                    })
+        for ch in getattr(fiber, "child_fibers", None) or ():
+            _walk_fiber(ch)
+
+    _walk_fiber(host._root_fiber)
+    return out
+
+
+def _is_transparent_backdrop_button(node, by_path):
+    path = node.get("path") or ""
+    if "shield_shard_" in path or "ore_drag_sensor" in path or "dd_scrim" in path:
+        return True
+    if "/bar_and_track/" in path or "/scroll_box/" in path:
+        return True
+    def_child = by_path.get(path + "/default")
+    if def_child is not None:
+        tex = str(def_child.get("texture") or "")
+        if tex == "transparent" or tex.endswith("/transparent"):
+            return True
+    return False
+
+
+def _audit_page_geometry(hl, page_id, vp_label, tol=1.5):
+    """Run all 4 universal geometric invariants on the currently mounted page (pure layout, 0 raster)."""
+    tree = hl.dump_tree()
+    by_path, parent_of, clip_rect_of, eff_layer_of = _index_tree_with_parents(tree)
+    vp_w = float(hl.res["phys_width"]) / float(hl.gui_scale)
+    vp_h = float(hl.res["phys_height"]) / float(hl.gui_scale)
+    scrim_layer = _detect_overlay_scrim_layer(by_path, eff_layer_of, vp_w, vp_h)
+    rendered = hl.session.get_rendered_rects() or []
+    rendered_by_path = {}
+    for entry in rendered:
+        ep = entry.get("path") or ""
+        if ep:
+            rendered_by_path.setdefault(ep, []).append(entry)
+
+    all_texts = _collect_all_layout_text_nodes(
+        hl, tree, by_path, parent_of, clip_rect_of, eff_layer_of, vp_w, vp_h, scrim_layer,
+    )
+    vis_texts = [t for t in all_texts if not t["occluded"]]
+    violations = []
+
+    # --- Invariant 1: Text Containment (不出框) ---
+    for t in vis_texts:
+        if t["is_field_text"]:
+            continue
+        tx, ty, tw, th = t["x"], t["y"], t["w"], t["h"]
+        npath = t["native_path"]
+        # Walk up to find constraining container(s): button, non-scroll clips_children panel, or immediate parent
+        containers = []
+        cur = parent_of.get(npath)
+        found_button = False
+        found_clip = False
+        depth = 0
+        while cur and depth < 12:
+            cnode = by_path.get(cur)
+            if cnode is None:
+                break
+            ctype = cnode.get("type") or ""
+            cname = cnode.get("name") or ""
+            if ctype == "scroll_view" or cname in ("scrolling_view_port", "scrolling_content", "background_and_viewport"):
+                break
+            cx, cy, cw, ch = _node_rect_logical(cnode)
+            if depth == 0 and cw > 0.5 and ch > 0.5:
+                containers.append(("parent", cur, (cx, cy, cw, ch), False))
+            if (not found_clip) and bool(cnode.get("clips_children", False)) and cname != "clipper_panel" and cw > 0.5 and ch > 0.5:
+                containers.append(("clipped_container", cur, (cx, cy, cw, ch), True))
+                found_clip = True
+            if (not found_button) and ctype == "button" and cw > 0.5 and ch > 0.5:
+                containers.append(("button", cur, (cx, cy, cw, ch), True))
+                found_button = True
+                break
+            cur = parent_of.get(cur)
+            depth += 1
+
+        worst_ov = None
+        for ckind, cpath, (bx, by, bw, bh), check_y in containers:
+            ov_l = bx - tx
+            ov_r = (tx + tw) - (bx + bw)
+            ov_t = (by - ty) if check_y else 0.0
+            ov_b = ((ty + th) - (by + bh)) if check_y else 0.0
+            max_ov = max(ov_l, ov_r, ov_t, ov_b)
+            if max_ov > tol:
+                if worst_ov is None or max_ov > worst_ov[0]:
+                    worst_ov = (max_ov, ckind, cpath, [round(bx, 2), round(by, 2), round(bw, 2), round(bh, 2)])
+        # Also ensure text stays horizontally within viewport [0, vp_w]
+        vp_ov = max(-tx, (tx + tw) - vp_w)
+        if vp_ov > tol and (worst_ov is None or vp_ov > worst_ov[0]):
+            worst_ov = (vp_ov, "viewport", "/", [0.0, 0.0, round(vp_w, 2), round(vp_h, 2)])
+
+        if worst_ov is not None:
+            violations.append({
+                "page": page_id,
+                "viewport": vp_label,
+                "rule": "text_containment",
+                "container_kind": worst_ov[1],
+                "container_path": worst_ov[2],
+                "node_path": npath,
+                "rect": [round(tx, 2), round(ty, 2), round(tw, 2), round(th, 2)],
+                "parent_rect": worst_ov[3],
+                "overflow_px": round(worst_ov[0], 2),
+                "text": t["text"],
+            })
+
+    # --- Invariant 2a: Sibling Text Non-Overlap (不重叠) ---
+    def _effective_text_box(t):
+        x0, y0, x1, y1 = t["x"], t["y"], t["x"] + t["w"], t["y"] + t["h"]
+        # Clip horizontally to any non-scroll clipping ancestor (e.g. NativeOreClipPanel)
+        # so physically clipped text is reported under text_containment without false sibling overlap.
+        cur = parent_of.get(t["native_path"])
+        depth = 0
+        while cur and depth < 12:
+            cnode = by_path.get(cur)
+            if cnode is None:
+                break
+            ctype = cnode.get("type") or ""
+            cname = cnode.get("name") or ""
+            if ctype == "scroll_view" or cname in ("scrolling_view_port", "scrolling_content", "background_and_viewport"):
+                break
+            if bool(cnode.get("clips_children", False)):
+                cx, cy, cw, ch = _node_rect_logical(cnode)
+                x0 = max(x0, cx)
+                x1 = min(x1, cx + cw)
+                y0 = max(y0, cy)
+                y1 = min(y1, cy + ch)
+            cur = parent_of.get(cur)
+            depth += 1
+        return (x0, y0, x1, y1)
+
+    text_boxes = [_effective_text_box(t) for t in vis_texts]
+    for i in range(len(vis_texts)):
+        a = vis_texts[i]
+        ax0, ay0, ax1, ay1 = text_boxes[i]
+        if ax1 <= ax0 or ay1 <= ay0:
+            continue
+        band_a = _geom_layer_band(a["layer"])
+        for j in range(i + 1, len(vis_texts)):
+            b = vis_texts[j]
+            if a["scroll_owner"] != b["scroll_owner"]:
+                continue
+            if band_a != _geom_layer_band(b["layer"]):
+                continue
+            bx0, by0, bx1, by1 = text_boxes[j]
+            if bx1 <= bx0 or by1 <= by0:
+                continue
+            ov_w = min(ax1, bx1) - max(ax0, bx0)
+            ov_h = min(ay1, by1) - max(ay0, by0)
+            if ov_w > tol and ov_h > tol:
+                violations.append({
+                    "page": page_id,
+                    "viewport": vp_label,
+                    "rule": "sibling_text_overlap",
+                    "node_path": a["native_path"],
+                    "other_path": b["native_path"],
+                    "rect": [round(a["x"], 2), round(a["y"], 2), round(a["w"], 2), round(a["h"], 2)],
+                    "parent_rect": [round(b["x"], 2), round(b["y"], 2), round(b["w"], 2), round(b["h"], 2)],
+                    "overlap": [round(ov_w, 2), round(ov_h, 2)],
+                    "text": "%s <-> %s" % (a["text"], b["text"]),
+                })
+
+    # --- Invariant 2b: Sibling Interactive Control Non-Overlap & Invariant 4: Non-Degeneracy ---
+    inter_nodes = []
+    for path, node in by_path.items():
+        ntype = node.get("type") or ""
+        if ntype not in ("button", "slider", "edit_box"):
+            continue
+        if not _is_effectively_visible(node):
+            continue
+        layer = eff_layer_of.get(path, 0)
+        if scrim_layer is not None and layer < scrim_layer:
+            continue
+        if _is_transparent_backdrop_button(node, by_path):
+            continue
+        gx, gy, gw, gh = _node_rect_logical(node)
+        enabled = (node.get("enabled", True) is not False)
+        # Invariant 4: Interactive Non-Degeneracy (w >= 8.0 and h >= 8.0)
+        if enabled and (gw < 8.0 or gh < 8.0):
+            pp = parent_of.get(path)
+            pr_rect = [round(v, 2) for v in _node_rect_logical(by_path[pp])] if (pp and pp in by_path) else [0.0, 0.0, round(vp_w, 2), round(vp_h, 2)]
+            violations.append({
+                "page": page_id,
+                "viewport": vp_label,
+                "rule": "interactive_non_degeneracy",
+                "node_path": path,
+                "kind": ntype,
+                "rect": [round(gx, 2), round(gy, 2), round(gw, 2), round(gh, 2)],
+                "parent_rect": pr_rect,
+                "text": "",
+            })
+        if gw > 0.5 and gh > 0.5:
+            inter_nodes.append({
+                "path": path,
+                "type": ntype,
+                "rect": (gx, gy, gw, gh),
+                "band": _geom_layer_band(layer),
+                "scroll_owner": _find_scroll_owner(path, by_path, parent_of),
+            })
+
+    for i in range(len(inter_nodes)):
+        a = inter_nodes[i]
+        ap = a["path"]
+        ax, ay, aw, ah = a["rect"]
+        for j in range(i + 1, len(inter_nodes)):
+            b = inter_nodes[j]
+            if a["scroll_owner"] != b["scroll_owner"] or a["band"] != b["band"]:
+                continue
+            bp = b["path"]
+            if ap.startswith(bp + "/") or bp.startswith(ap + "/"):
+                continue
+            bx, by, bw, bh = b["rect"]
+            ov_w = min(ax + aw, bx + bw) - max(ax, bx)
+            ov_h = min(ay + ah, by + bh) - max(ay, by)
+            if ov_w > tol and ov_h > tol:
+                violations.append({
+                    "page": page_id,
+                    "viewport": vp_label,
+                    "rule": "sibling_control_overlap",
+                    "node_path": ap,
+                    "other_path": bp,
+                    "rect": [round(ax, 2), round(ay, 2), round(aw, 2), round(ah, 2)],
+                    "parent_rect": [round(bx, 2), round(by, 2), round(bw, 2), round(bh, 2)],
+                    "overlap": [round(ov_w, 2), round(ov_h, 2)],
+                    "text": "",
+                })
+
+    # --- Invariant 3: Overlay Screen Containment (不出屏) ---
+    overlay_boxes = []
+    seen_ov = set()
+    for path, node in by_path.items():
+        if not _is_effectively_visible(node):
+            continue
+        base_name = path.rsplit("/", 1)[-1]
+        is_named_ov = (
+            base_name.startswith("drawer_box_anim__")
+            or base_name.startswith("dd_box__")
+            or base_name.startswith("snackbar_anim_wrap__")
+            or base_name.startswith("toast_anim_wrap__")
+        )
+        if is_named_ov and path not in seen_ov:
+            gx, gy, gw, gh = _node_rect_logical(node)
+            if gw > 1.0 and gh > 1.0:
+                seen_ov.add(path)
+                overlay_boxes.append((path, (gx, gy, gw, gh)))
+        # Detect OreModal dialog boxes (non-fullscreen panel sitting on layer >= 1000 inside modal overlay)
+        elif eff_layer_of.get(path, 0) >= 1000 and node.get("type") == "panel":
+            pp = parent_of.get(path)
+            pnode = by_path.get(pp) if pp else None
+            if pnode is not None and eff_layer_of.get(pp, 0) >= 1000:
+                pgx, pgy, pgw, pgh = _node_rect_logical(pnode)
+                gx, gy, gw, gh = _node_rect_logical(node)
+                if pgw >= vp_w * 0.95 and pgh >= vp_h * 0.95 and gw > 20.0 and gh > 20.0 and (gw < vp_w * 0.95 or gh < vp_h * 0.95):
+                    if "shield_shard_" not in path and path not in seen_ov:
+                        seen_ov.add(path)
+                        overlay_boxes.append((path, (gx, gy, gw, gh)))
+
+    for ov_path, (ox, oy, ow, oh) in overlay_boxes:
+        if ox < -tol or oy < -tol or (ox + ow) > (vp_w + tol) or (oy + oh) > (vp_h + tol):
+            violations.append({
+                "page": page_id,
+                "viewport": vp_label,
+                "rule": "overlay_containment",
+                "node_path": ov_path,
+                "rect": [round(ox, 2), round(oy, 2), round(ow, 2), round(oh, 2)],
+                "parent_rect": [0.0, 0.0, round(vp_w, 2), round(vp_h, 2)],
+                "text": "",
+            })
+
+    return {
+        "passed": len(violations) == 0,
+        "text_count": len(vis_texts),
+        "interactive_count": len(inter_nodes),
+        "rendered_rect_count": len(rendered),
+        "overlay_count": len(overlay_boxes),
+        "violation_count": len(violations),
+        "violations": violations,
+    }
+
+
+def _mount_ch2b_page(hl, page_kind, page_arg):
+    from oreui.templates.settings_screen import SettingsTemplate
+    from oreui.templates.worlds_edit import EditWorldTemplate
+
+    vp_w = float(hl.res["phys_width"]) / float(hl.gui_scale)
+    if page_kind == "settings_main":
+        _mount_fresh_screen(hl, SettingsTemplate(initialCategory=page_arg, inGame=False), settle_frames=4)
+        return
+    if page_kind == "settings_ingame":
+        _mount_fresh_screen(hl, SettingsTemplate(initialCategory=page_arg, inGame=True), settle_frames=4)
+        return
+    if page_kind == "edit_world":
+        _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab=page_arg), settle_frames=4)
+        if page_arg in ("resource_packs", "behavior_packs"):
+            tabs = _find_visible_buttons(
+                hl,
+                lambda n: ("/tab_0__" in (n.get("path") or "") or "/tab_1__" in (n.get("path") or ""))
+                and _node_rect_logical(n)[0] >= vp_w * 0.25,
+            )
+            tabs.sort(key=lambda n: _node_rect_logical(n)[0])
+            if tabs:
+                _click_node(hl, tabs[0], settle_frames=4)
+        return
+    if page_kind == "overlay":
+        min_sv_w = max(80.0, vp_w * 0.40)
+        min_x_right = vp_w * 0.25
+        if page_arg == "ew_delete_modal":
+            _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab="general"), settle_frames=4)
+            _scroll_right_pane(hl, 100.0, min_width=min_sv_w)
+            _click_text(hl, "删除世界", exact=True, min_x_logical=min_x_right, settle_frames=4)
+        elif page_arg == "ew_social_drawer":
+            _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab="general"), settle_frames=4)
+            btns = _find_visible_buttons(
+                hl,
+                lambda n: _node_rect_logical(n)[1] <= 12.0
+                and _node_rect_logical(n)[0] >= vp_w * 0.45
+                and _node_rect_logical(n)[2] >= 20.0,
+            )
+            btns.sort(key=lambda n: -_node_rect_logical(n)[0])
+            assert btns, "Could not find header Social button at vp_w=%.1f" % vp_w
+            _click_node(hl, btns[0], settle_frames=6)
+        elif page_arg == "ew_simdist_dropdown":
+            _mount_fresh_screen(hl, EditWorldTemplate(worldId="world-2", initialTab="advanced"), settle_frames=4)
+            _scroll_right_pane(hl, 100.0, min_width=min_sv_w)
+            _click_text(hl, "8 个区块", exact=True, min_x_logical=min_x_right, settle_frames=4)
+        elif page_arg == "settings_reset_modal":
+            _mount_fresh_screen(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=4)
+            _scroll_right_pane(hl, 100.0, min_width=min_sv_w)
+            _click_text(hl, "重置为默认", exact=True, min_x_logical=min_x_right, settle_frames=4)
+
+
+def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS):
+    """Run Algorithm A4 across all 45 reachable pages x 6 viewports in pure layout mode (0 PNG raster)."""
+    pages = []
+    for tab in _CH2B_SETTINGS_MAIN_TABS:
+        pages.append(("settings_main", tab, "settings_main__%s" % tab))
+    for tab in _CH2B_SETTINGS_INGAME_TABS:
+        pages.append(("settings_ingame", tab, "settings_ingame__%s" % tab))
+    for tab in _CH2B_EDIT_WORLD_TABS:
+        pages.append(("edit_world", tab, "edit_world__%s" % tab))
+    for ov in _CH2B_OVERLAY_PAGES:
+        pages.append(("overlay", ov, "overlay__%s" % ov))
+
+    t0 = time.time()
+    all_violations = []
+    by_rule = {}
+    errors = []
+    checks_total = 0
+    checks_passed = 0
+    per_viewport = {}
+
+    for (lw, lh, scale) in viewports:
+        phys_w = int(round(float(lw) * float(scale)))
+        phys_h = int(round(float(lh) * float(scale)))
+        vp_label = "%dx%d@%.0fx" % (lw, lh, scale)
+        vp_pass = 0
+        vp_fail = 0
+        vp_err = 0
+        with OreUiHeadlessSession(
+            res={"phys_width": phys_w, "phys_height": phys_h, "gui_scale": float(scale)},
+            touch_mode=False,
+            animations_enabled=False,
+            oracle_bg=False,
+        ) as hl:
+            for (pkind, parg, pid) in pages:
+                checks_total += 1
+                try:
+                    _mount_ch2b_page(hl, pkind, parg)
+                    res = _audit_page_geometry(hl, pid, vp_label)
+                    if res["passed"]:
+                        checks_passed += 1
+                        vp_pass += 1
+                    else:
+                        vp_fail += 1
+                        for v in res["violations"]:
+                            all_violations.append(v)
+                            rname = v["rule"]
+                            by_rule[rname] = by_rule.get(rname, 0) + 1
+                except Exception as exc:
+                    import traceback
+                    vp_err += 1
+                    errors.append({
+                        "page": pid,
+                        "viewport": vp_label,
+                        "error": traceback.format_exc(),
+                    })
+        per_viewport[vp_label] = {
+            "passed": vp_pass,
+            "failed": vp_fail,
+            "errors": vp_err,
+            "total": len(pages),
+        }
+        _safe_print("  [Ch2B] %-14s | %d / %d PASS (fail=%d, err=%d)" % (
+            vp_label, vp_pass, len(pages), vp_fail, vp_err,
+        ))
+
+    if all_violations:
+        _safe_print("  [Ch2B] Violations by rule: %s (total=%d)" % (
+            json.dumps(by_rule, ensure_ascii=True), len(all_violations),
+        ))
+        for v in all_violations[:20]:
+            _safe_print("    - [%s] %s @ %s | %s | rect=%s parent=%s text=%r" % (
+                v["rule"], v["page"], v["viewport"], v["node_path"],
+                v["rect"], v["parent_rect"], v.get("text", ""),
+            ))
+
+    return {
+        "passed": (len(all_violations) == 0 and len(errors) == 0),
+        "elapsed_seconds": round(time.time() - t0, 2),
+        "page_count": len(pages),
+        "viewport_count": len(viewports),
+        "checks_passed": checks_passed,
+        "checks_total": checks_total,
+        "violation_count": len(all_violations),
+        "error_count": len(errors),
+        "by_rule": by_rule,
+        "per_viewport": per_viewport,
+        "violations": all_violations,
+        "errors": errors,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Main Orchestrator
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="5-Channel Closed-Loop Checkpoint A Verifier (PC + Touch)")
-    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,causal,anim,fsm,viewer or all")
+    parser = argparse.ArgumentParser(description="6-Channel Closed-Loop Checkpoint A Verifier (PC + Touch)")
+    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,geom,causal,anim,fsm,viewer or all")
     parser.add_argument("--env", default="all", choices=["all", "pc", "touch"], help="Environment matrix: all (PC+Touch), pc, or touch")
     parser.add_argument("--states", default="", help="Optional comma-separated state_id substrings to run")
     parser.add_argument("--group", default="", help="Optional group filter (edit_world, social_drawer, settings_main, settings_ingame, edit_world_responsive)")
@@ -1469,7 +2016,7 @@ def main():
     parser.add_argument("--causal-states", default="", help="Optional comma-separated subset for causal probe (default: all selected states)")
     args = parser.parse_args()
 
-    ch_set = set(["pixel", "text", "causal", "anim", "fsm"]) if args.channels == "all" else set(c.strip() for c in args.channels.split(",") if c.strip())
+    ch_set = set(["pixel", "text", "geom", "causal", "anim", "fsm"]) if args.channels == "all" else set(c.strip() for c in args.channels.split(",") if c.strip())
     use_allowlist = not args.no_allowlist
     _ensure_dirs(args.out_dir)
 
@@ -1517,6 +2064,7 @@ def main():
         "min_component_area": args.min_area if args.min_area is not None else "adaptive(scale*scale)",
         "use_allowlist": use_allowlist,
         "states": {},
+        "geom_audit": None,
         "animation_audit": None,
         "fsm_audit": None,
         "viewer_stress": None,
@@ -1602,6 +2150,11 @@ def main():
                         ))
                     report["states"][sid] = st_res
 
+    if "geom" in ch_set:
+        _safe_print("=== Channel 2B (A4): Multi-Viewport Pure-Layout Geometric Conflict Gate ===")
+        geom_res = run_channel2b_geom_gate()
+        report["geom_audit"] = geom_res
+
     if "anim" in ch_set:
         _safe_print("=== Channel 3B v2: Full-Trajectory 60Hz Equivalence Gate + Mojang Toast Oracle ===")
         from verify_trajectory_v2 import run_channel3b_trajectory_v2
@@ -1645,6 +2198,7 @@ def main():
         "ch1_total": len(c1_list),
         "ch2_pass": sum(1 for x in c2_list if x["passed"]),
         "ch2_total": len(c2_list),
+        "ch2b_geom_pass": bool(report["geom_audit"]["passed"]) if report["geom_audit"] else None,
         "ch3_causal_pass": sum(1 for x in c3_list if x["passed"]),
         "ch3_causal_total": len(c3_list),
         "ch3_anim_pass": bool(report["animation_audit"]["passed"]) if report["animation_audit"] else None,
@@ -1661,6 +2215,13 @@ def main():
     _safe_print("  Ch2 Text (5 assertions):      %d / %d PASS" % (
         report["summary"]["ch2_pass"], report["summary"]["ch2_total"],
     ))
+    if report["geom_audit"] is not None:
+        _safe_print("  Ch2B Geom (45p x 6vp, A4):    %d / %d PASS (violations=%d, errors=%d)" % (
+            report["geom_audit"]["checks_passed"],
+            report["geom_audit"]["checks_total"],
+            report["geom_audit"]["violation_count"],
+            report["geom_audit"]["error_count"],
+        ))
     _safe_print("  Ch3A Causal Dead-Controls:    %d / %d PASS" % (
         report["summary"]["ch3_causal_pass"], report["summary"]["ch3_causal_total"],
     ))
@@ -1684,6 +2245,7 @@ def main():
         and report["summary"]["ch1_pass"] == report["summary"]["ch1_total"]
         and report["summary"]["ch2_pass"] == report["summary"]["ch2_total"]
         and report["summary"]["ch3_causal_pass"] == report["summary"]["ch3_causal_total"]
+        and (report["geom_audit"] is None or report["geom_audit"]["passed"])
         and (report["animation_audit"] is None or report["animation_audit"]["passed"])
         and (report["fsm_audit"] is None or report["fsm_audit"]["passed"])
         and (report["viewer_stress"] is None or report["viewer_stress"]["passed"])

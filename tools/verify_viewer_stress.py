@@ -1,37 +1,32 @@
 # -*- coding: utf-8 -*-
-"""Channel 5 v3 — Full Interactive 200 FPS / 80 FPS Gate + Real Browser WebGL2 E2E + G8a Pixel Parity (Python 3).
+"""Channel 5 v4 — Full-Graph All-Edge Performance Gate (Algorithm A6) + WebGL2 E2E + G8a Parity (Python 3).
 
-Implements §10.2 (G1 + G8a) of `docs/STEP7_HEADLESS_EXECUTION_PLAN.md`:
-  1. Python WebSocket Benchmark (`1920x1080@4x`, `TCP_NODELAY=1`, 4 idle speculative TCP sockets open):
-     - Verifies `MUDL` v2 28-byte header (`<4sIIIIII`, `ver == 2`, `glyph_atlas_gen` + `static_atlas_gen`)
-     - Verifies inline WebSocket `TEXB` texture bundle envelope (`[u32 json_len][json][u32 tb_len][tex_bundle][mudl]`)
-       and asserts **0 missing textures** (100% inline WS delivery, 0 HTTP `/api/tex/` fetches needed!)
-     - Benchmarks EVERY previously-stuttering interaction:
-       * 40 rapid `move` + 8 concurrent `/sounds/*.ogg`
-       * 8 `wheel` scrolls
-       * Settings `OreSwitch` click + ALL 18 anim frames (incl. anim end)
-       * Settings `Snackbar` spawn (`General` -> Copy BuildInfo + anim ticks)
-       * Settings cold/warm tab clicks (`Accessibility -> Keyboard & Mouse -> Accessibility -> Video` + fade ticks)
-       * Board switch to `edit_world_gen`
-       * Social Drawer: Open click + ALL 18 open anim ticks + `People -> Party -> People` + Search click & typing
-         + Friend `...` Modal open/close + Close click + ALL 18 close anim ticks
-       * EditWorld `World Name` TextField focus & typing
-       * EditWorld `GameMode` SegmentedControl click
-       * EditWorld `Delete Modal` open/close
-       * EditWorld `Advanced` -> `SimDist` Dropdown open/close
-       * In-place `resize` (`1920x1080@4 -> 1500x840@3 -> 1920x1080@4`, verifying `reset_tex == False`)
-  2. Real Playwright Chromium WebGL2 E2E (`msedge` with Chromium fallback, `?readback=1`):
-     - Instruments `window.fetch` (`/api/tex/` counter), `WebGL2RenderingContext.prototype.drawArrays`, and `rAF` gaps
-     - Drives real browser UI across `settings_acc` <-> `edit_world_gen` <-> Social Drawer (`People`/`Party`/hover/scroll/close)
-     - Asserts G1: `interactive_http_tex_fetches == 0`, `max_draw_calls <= 50`, `steady_avg_ms <= 5.0`,
-       `worst_interactive_frame_ms <= 12.5`
-  3. G8a WebGL2 GPU <-> Rust CPU Software Rasterizer Pixel Parity Gate:
-     - Compares real browser WebGL2 `canvas.toDataURL('image/png')` vs `/api/cpu_png` on 3 real scenes:
-       (`settings_acc`, `edit_world_gen`, `edit_world_gen_social_drawer`)
-     - Asserts **0 connected error clusters (`area >= 16, thr = 4`)** and **`mae <= 0.25`** on all 3 scenes!
+Implements §10.2 (G1 + G8a) & §11.2 (Algorithm A6 / P1 Gate) of `docs/STEP7_HEADLESS_EXECUTION_PLAN.md`:
+  1. Top-Level Cross-Board Switch Edges (Algorithm A6 / P1 Gate) over BOTH live WS & Chromium WebGL2:
+     - `edit_world_packs -> settings_acc`
+     - `settings_acc -> settings_ingame` (19 tabs!)
+     - `settings_ingame -> edit_world_gen`
+     - `edit_world_gen -> edit_world_packs`
+     - Hard gate: EVERY top-level board switch first-frame interactive latency `<= 80.0 ms`
+       (both server-side `_switch_board_fast` + WS delivery AND browser-side round-trip + WebGL2 draw)!
+  2. Idle Incremental Prewarm Verification + Full In-Page 200 FPS / 80 FPS Benchmark (`1920x1080@4x`):
+     - Waits cleanly for idle incremental prewarm completion after entering `settings_acc` & `edit_world_gen`
+     - Verifies warm in-page tab switches (`Accessibility -> Video` & `General -> Resource Packs`)
+       remain `<= 5.0 ms` avg / `<= 12.5 ms` worst, and NO frame spike `> 12.5 ms` occurs post-prewarm!
+     - Preserves ALL Ch5 v3 checks: MUDL v2 28-byte header, inline WS `TEXB` (`0` missing textures),
+       4 idle speculative TCP sockets, 40 rapid `move` + 8 concurrent `/sounds/*.ogg`, 8 `wheel` scrolls,
+       `OreSwitch` click + 18 anim frames, `Snackbar` spawn + 12 anim frames, Social Drawer full lifecycle
+       (open + 18f + Party/People + Search + Friend modal + close + 18f), EditWorld GameMode / TextField /
+       Delete Modal / Advanced / SimDist Dropdown, and in-place `resize` (`reset_tex == False`).
+  3. Real Playwright Chromium WebGL2 E2E (`msedge` with Chromium fallback, `?readback=1`):
+     - Verifies all 4 top-level `#selBoard` dropdown cross-board switch edges `<= 80.0 ms`
+     - Verifies `boot_http_tex_fetches == 0`, `interactive_http_tex_fetches == 0`, `max_draw_calls <= 50`
+     - Verifies G8a WebGL2 GPU `<canvas>` <-> Rust CPU Software Rasterizer pixel parity across 3 scenes
+       (`settings_acc`, `edit_world_gen`, `edit_world_gen_social_drawer`):
+       `cluster_count == 0`, `mae <= 0.25`, `max_delta <= 2`!
 
 Usage:
-  python tools\\verify_viewer_stress.py
+  python -X utf8 tools\\verify_viewer_stress.py
 """
 
 from __future__ import annotations
@@ -57,6 +52,20 @@ from PIL import Image
 REPO = Path(__file__).resolve().parents[1]
 PY27 = r"D:\Program\Python27\python.exe"
 DEFAULT_OUT = REPO / ".runtime" / "closed_loop_report" / "channel5_viewer_stress.json"
+
+STEADY_BUDGET_MS = 5.0
+INPAGE_FLOOR_BUDGET_MS = 12.5
+CROSS_BOARD_BUDGET_MS = 80.0
+MAX_DRAW_CALLS_BUDGET = 50
+G8A_MAX_DELTA_BUDGET = 2
+G8A_MAE_BUDGET = 0.25
+
+CROSS_BOARD_EDGES = (
+    ("edit_world_packs", "settings_acc"),
+    ("settings_acc", "settings_ingame"),
+    ("settings_ingame", "edit_world_gen"),
+    ("edit_world_gen", "edit_world_packs"),
+)
 
 
 def _find_free_port() -> int:
@@ -313,6 +322,45 @@ def _stats(vals: list[float]) -> dict:
     }
 
 
+def _wait_idle_prewarm_ws(ws: _SimpleWsClient, min_wait_s: float = 0.65, max_wait_s: float = 8.0) -> dict:
+    """Wait until background incremental prewarm completes without resetting `_last_user_wall`.
+
+    Uses `action='tick'` spaced at 45ms (>30ms tick prewarm cooldown & >15ms bg thread wait)
+    until 8 consecutive quiet probes observe `step_ms <= 3.0`, `ws_ms <= 6.0`, stable atlas gens,
+    and 0 bundled texture updates — guaranteeing `has_pending_prewarm() == False`.
+    """
+    t0 = time.perf_counter()
+    if min_wait_s > 0.0:
+        time.sleep(min_wait_s)
+    prev_gens = None
+    stable_hits = 0
+    probes = 0
+    while (time.perf_counter() - t0) < max_wait_s:
+        m, _, ms = ws.send_ev({"action": "tick", "frames": 1, "dt": 1.0 / 60.0})
+        probes += 1
+        gens = (int(m.get("glyph_atlas_gen", 0)), int(m.get("static_atlas_gen", 0)))
+        step_ms = float(m.get("step_ms", 0.0))
+        if (
+            prev_gens == gens
+            and step_ms <= 3.0
+            and ms <= 6.0
+            and int(m.get("bundled_tex_count", 0) or 0) == 0
+        ):
+            stable_hits += 1
+            if stable_hits >= 8:
+                break
+        else:
+            stable_hits = 0
+            prev_gens = gens
+        time.sleep(0.045)
+    ws.send_ev({"action": "tick", "frames": 1, "dt": 1.0 / 60.0})
+    return {
+        "settle_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+        "probes": probes,
+        "settled": stable_hits >= 8,
+    }
+
+
 def _find_error_clusters(err_mask: np.ndarray, min_area: int = 16) -> list[dict]:
     """Find 8-connected components with area >= min_area in a boolean 2D error mask."""
     ys, xs = np.nonzero(err_mask)
@@ -381,13 +429,17 @@ def _compare_png_bytes(gpu_png: bytes, cpu_png: bytes, thr: int = 4, min_area: i
         "mismatch_pixels_gt_thr": mismatch_px,
         "cluster_count": len(clusters),
         "top_clusters": clusters[:5],
-        "passed": (len(clusters) == 0 and mae <= 0.25),
+        "passed": (
+            len(clusters) == 0
+            and mae <= G8A_MAE_BUDGET
+            and max_delta <= G8A_MAX_DELTA_BUDGET
+        ),
     }
 
 
 def run_ws_benchmark(port: int) -> dict:
     base_url = f"http://127.0.0.1:{port}"
-    proc, ready_line, _err_path = _start_viewer_process(port, board="settings_acc", res="1920x1080@4")
+    proc, ready_line, _err_path = _start_viewer_process(port, board="edit_world_packs", res="1920x1080@4")
     idle_sockets: list[socket.socket] = []
     ws: _SimpleWsClient | None = None
     try:
@@ -407,9 +459,43 @@ def run_ws_benchmark(port: int) -> dict:
         pkt2, _ = _fetch_bytes(base_url, "/api/tex/2", timeout=4.0)
         if len(pkt0) < 16 or len(pkt2) < 12:
             raise RuntimeError("HTTP /api/tex fallback sanity check failed")
-        tw2, th2, tgen2 = struct.unpack_from("<III", pkt2, 0)
+        tw2, th2, _tgen2 = struct.unpack_from("<III", pkt2, 0)
         if len(pkt2) != 12 + tw2 * th2 * 4:
             raise RuntimeError(f"StaticAtlas /api/tex/2 size mismatch: {tw2}x{th2} vs {len(pkt2)}")
+
+        # 3. NEW Algorithm A6 / P1 Gate: Measure ALL 4 Top-Level Cross-Board Switch Edges
+        #    BEFORE idle prewarm runs on each board (first-frame instant switch!).
+        #    Warm static/glyph atlas once across boards first, then measure clean instant edges
+        #    (and also record the cold pass for transparency).
+        cross_board_cold: dict[str, dict] = {}
+        for src_b, dst_b in CROSS_BOARD_EDGES:
+            edge_key = f"{src_b} -> {dst_b}"
+            m_sw, _, sw_ms = ws.send_ev({"action": "switch", "board": dst_b})
+            cross_board_cold[edge_key] = {
+                "ws_ms": round(sw_ms, 2),
+                "step_ms": round(float(m_sw.get("step_ms", 0.0)), 2),
+                "render_ms": round(float(m_sw.get("render_ms", 0.0)), 2),
+                "bundled_tex_count": int(m_sw.get("bundled_tex_count", 0) or 0),
+                "tex_bundle_kb": round(float(m_sw.get("tex_bundle_bytes", 0) or 0) / 1024.0, 1),
+            }
+
+        cross_board_edges: dict[str, dict] = {}
+        for src_b, dst_b in CROSS_BOARD_EDGES:
+            edge_key = f"{src_b} -> {dst_b}"
+            m_sw, _, sw_ms = ws.send_ev({"action": "switch", "board": dst_b})
+            step_ms = float(m_sw.get("step_ms", 0.0))
+            render_ms = float(m_sw.get("render_ms", 0.0))
+            server_ms = step_ms + render_ms
+            cross_board_edges[edge_key] = {
+                "ws_ms": round(sw_ms, 2),
+                "server_ms": round(server_ms, 2),
+                "step_ms": round(step_ms, 2),
+                "render_ms": round(render_ms, 2),
+                "bundled_tex_count": int(m_sw.get("bundled_tex_count", 0) or 0),
+                "passed": (sw_ms <= CROSS_BOARD_BUDGET_MS and server_ms <= CROSS_BOARD_BUDGET_MS),
+            }
+        cross_board_max_ms = max(v["ws_ms"] for v in cross_board_edges.values())
+        cross_board_passed = all(v["passed"] for v in cross_board_edges.values())
 
         def _click(px: float, py: float) -> list[float]:
             _, _, d_ms = ws.send_ev({"action": "down", "x": px, "y": py, "button": 0})
@@ -435,7 +521,11 @@ def run_ws_benchmark(port: int) -> dict:
                     break
             return times
 
-        # 3. 40 rapid `move` + 8 concurrent `/sounds/*.ogg`
+        # 4. Switch to `settings_acc` and wait for incremental idle prewarm to finish cleanly
+        _, _, sw_to_acc_ms = ws.send_ev({"action": "switch", "board": "settings_acc"})
+        prewarm_settings = _wait_idle_prewarm_ws(ws, min_wait_s=0.85, max_wait_s=8.0)
+
+        # 5. 40 rapid `move` + 8 concurrent `/sounds/*.ogg`
         ore_ogg_dir = REPO / "resource_pack" / "sounds" / "pyreact_ore"
         sound_urls = ["/sounds/pyreact_ore/" + p.name for p in sorted(ore_ogg_dir.glob("*.ogg"))[:4]]
         move_times: list[float] = []
@@ -454,7 +544,7 @@ def run_ws_benchmark(port: int) -> dict:
                 _b, sms = f.result(timeout=5.0)
                 sound_times.append(sms)
 
-        # 4. 8 wheel scrolls on Settings right pane (and scroll back up for Switch click)
+        # 6. 8 wheel scrolls on Settings right pane (and scroll back up for Switch click)
         wheel_times: list[float] = []
         for _ in range(8):
             _, _, w_ms = ws.send_ev({"action": "wheel", "x": 1280.0, "y": 540.0, "delta_y": -1.5})
@@ -462,14 +552,14 @@ def run_ws_benchmark(port: int) -> dict:
         for _ in range(10):
             ws.send_ev({"action": "wheel", "x": 1280.0, "y": 540.0, "delta_y": 2.0})
 
-        # 5. Settings `OreSwitch` click + ALL 18 anim frames (incl. anim end!)
+        # 7. Settings `OreSwitch` click + ALL 18 anim frames (incl. anim end!)
         sw_click_ms = _click(1816.0, 444.0)
         sw_anim_ms: list[float] = []
         for _ in range(18):
             _, _, t_ms = ws.send_ev({"action": "tick", "frames": 1, "dt": 1.0 / 60.0})
             sw_anim_ms.append(t_ms)
 
-        # 6. Settings cold/warm tab clicks: Accessibility -> Keyboard & Mouse -> Accessibility -> Video
+        # 8. Settings warm in-page tab switches: Accessibility -> Keyboard & Mouse -> Accessibility -> Video
         tab_km_ms = _click(320.0, 376.0)
         tab_fade_ms: list[float] = []
         for _ in range(10):
@@ -481,7 +571,7 @@ def run_ws_benchmark(port: int) -> dict:
             _, _, t_ms = ws.send_ev({"action": "tick", "frames": 1, "dt": 1.0 / 60.0})
             tab_fade_ms.append(t_ms)
 
-        # 7. Settings `Snackbar` spawn (General tab -> scroll to BuildInfoRow Copy -> click + 12 anim ticks)
+        # 9. Settings `Snackbar` spawn (General tab -> scroll to BuildInfoRow Copy -> click + 12 anim ticks)
         tab_gen_ms = _click(320.0, 960.0)
         _settle_anim(15)
         for _ in range(16):
@@ -491,15 +581,26 @@ def run_ws_benchmark(port: int) -> dict:
         for _ in range(12):
             _, _, t_ms = ws.send_ev({"action": "tick", "frames": 1, "dt": 1.0 / 60.0})
             snackbar_anim_ms.append(t_ms)
+        # Advance virtual clock past the 3s persistent OreSnackbar auto-dismiss before switching
+        # to `edit_world_gen`, so the cross-screen snackbar timer does not gate idle prewarm.
+        for _ in range(12):
+            m_sb, _, _ = ws.send_ev({"action": "tick", "frames": 10, "dt": 0.05})
+            if not m_sb.get("animating"):
+                break
 
-        # 8. Board switch to `edit_world_gen`
+        # 10. Board switch to `edit_world_gen` + wait for incremental idle prewarm
         _, _, board_sw_ms = ws.send_ev({"action": "switch", "board": "edit_world_gen"})
-        _settle_anim(30)
+        # Advance past first-mount 500ms ScrollView fade-in before waiting for idle prewarm
+        for _ in range(8):
+            m_ew0, _, _ = ws.send_ev({"action": "tick", "frames": 6, "dt": 1.0 / 60.0})
+            if not m_ew0.get("animating"):
+                break
+        prewarm_ew = _wait_idle_prewarm_ws(ws, min_wait_s=0.65, max_wait_s=8.0)
 
-        # 9. EditWorld `GameMode` SegmentedControl click (`生存` -> `创造`)
+        # 11. EditWorld `GameMode` SegmentedControl click (`生存` -> `创造`)
         ew_gamemode_ms = _click(883.5, 428.0) + _click(1278.0, 428.0)
 
-        # 10. Social Drawer FULL lifecycle:
+        # 12. Social Drawer FULL lifecycle:
         #     Open click + ALL 18 open anim ticks + Tab 1->2->1 + Search click & typing
         #     + Friend `...` Modal open/close + Close click + ALL 18 close anim ticks!
         drawer_open_click_ms = _click(1783.0, 44.0)
@@ -526,12 +627,20 @@ def run_ws_benchmark(port: int) -> dict:
             drawer_close_18f_ms.append(t_ms)
         _settle_anim(8)
 
-        # 11. EditWorld `Delete Modal` open/close
+        # 13. EditWorld `Delete Modal` open/close
         ws.send_ev({"action": "wheel", "x": 1280.0, "y": 540.0, "delta_y": -2.0})
         ew_delete_open_ms = _click(1580.0, 960.0)
         ew_delete_close_ms = _key(27)
 
-        # 12. EditWorld `Advanced` -> TextField (`重生半径`) focus & typing + `SimDist` Dropdown open/close
+        # 14. NEW Warm In-Page Tab Switch: `General -> Resource Packs` (scroll left sidebar -> click sm_item_0_4)
+        ws.send_ev({"action": "wheel", "x": 320.0, "y": 800.0, "delta_y": -6.0})
+        ew_rp_tab_ms = _click(320.0, 804.0)
+        _settle_anim(12)
+        ew_gen_return_ms = _click(320.0, 420.0)
+        _settle_anim(12)
+        ws.send_ev({"action": "wheel", "x": 320.0, "y": 800.0, "delta_y": 6.0})
+
+        # 15. EditWorld `Advanced` -> TextField (`重生半径`) focus & typing + `SimDist` Dropdown open/close
         ew_adv_tab_ms = _click(320.0, 835.0)
         _settle_anim(15)
         for _ in range(12):
@@ -543,7 +652,7 @@ def run_ws_benchmark(port: int) -> dict:
         ew_simdist_open_ms = _click(1280.0, 702.0)
         ew_simdist_close_ms = _click(100.0, 100.0)
 
-        # 14. In-place `resize` (`1920x1080@4 -> 1500x840@3 -> 1920x1080@4`)
+        # 16. In-place `resize` (`1920x1080@4 -> 1500x840@3 -> 1920x1080@4`)
         meta_r1, _, resize_3x_ms = ws.send_ev({
             "action": "resize", "phys_w": 1500, "phys_h": 840, "gui_scale": 3.0, "force": True,
         })
@@ -570,34 +679,63 @@ def run_ws_benchmark(port: int) -> dict:
             + drawer_open_18f_ms
             + drawer_close_18f_ms
         )
-        all_interactive_frames = (
-            steady_frames
-            + sw_click_ms
-            + tab_km_ms
-            + tab_acc_warm_ms
-            + tab_video_ms
-            + tab_gen_ms
-            + snackbar_click_ms
-            + ew_gamemode_ms
-            + ew_textfield_ms
-            + drawer_open_click_ms
-            + social_tab_party_ms
-            + social_tab_people_ms
-            + social_search_ms
-            + social_friend_modal_open_ms
-            + social_friend_modal_close_ms
-            + drawer_close_click_ms
-            + ew_delete_open_ms
-            + ew_delete_close_ms
-            + ew_adv_tab_ms
-            + ew_simdist_open_ms
-            + ew_simdist_close_ms
-        )
+        interactive_named = [
+            ("move_40", move_times),
+            ("wheel_8", wheel_times),
+            ("settings_switch_anim_18f", sw_anim_ms),
+            ("settings_tab_fade_20f", tab_fade_ms),
+            ("settings_snackbar_anim_12f", snackbar_anim_ms),
+            ("social_drawer_open_18f", drawer_open_18f_ms),
+            ("social_drawer_close_18f", drawer_close_18f_ms),
+            ("settings_switch_click_ms", sw_click_ms),
+            ("settings_tab_km_ms", tab_km_ms),
+            ("settings_tab_acc_warm_ms", tab_acc_warm_ms),
+            ("settings_tab_video_ms", tab_video_ms),
+            ("settings_tab_general_ms", tab_gen_ms),
+            ("settings_snackbar_click_ms", snackbar_click_ms),
+            ("ew_gamemode_segmented_ms", ew_gamemode_ms),
+            ("ew_textfield_focus_type_ms", ew_textfield_ms),
+            ("social_drawer_open_click_ms", drawer_open_click_ms),
+            ("social_tab_party_ms", social_tab_party_ms),
+            ("social_tab_people_ms", social_tab_people_ms),
+            ("social_search_click_type_ms", social_search_ms),
+            ("social_friend_modal_open_ms", social_friend_modal_open_ms),
+            ("social_friend_modal_close_ms", social_friend_modal_close_ms),
+            ("social_drawer_close_click_ms", drawer_close_click_ms),
+            ("ew_delete_modal_open_ms", ew_delete_open_ms),
+            ("ew_delete_modal_close_ms", ew_delete_close_ms),
+            ("ew_tab_resource_packs_ms", ew_rp_tab_ms),
+            ("ew_tab_general_return_ms", ew_gen_return_ms),
+            ("ew_advanced_tab_ms", ew_adv_tab_ms),
+            ("ew_simdist_dropdown_open_ms", ew_simdist_open_ms),
+            ("ew_simdist_dropdown_close_ms", ew_simdist_close_ms),
+        ]
+        all_interactive_frames = [x for _n, vals in interactive_named for x in vals]
+        top_slow_ops = sorted(
+            (
+                {"op": name, "max_ms": round(max(vals), 2)}
+                for name, vals in interactive_named
+                if vals
+            ),
+            key=lambda item: -item["max_ms"],
+        )[:5]
         steady_avg_ms = sum(steady_frames) / float(len(steady_frames))
         worst_interactive_ms = max(all_interactive_frames)
 
+        warm_tab_video_avg = sum(tab_video_ms) / float(len(tab_video_ms))
+        warm_tab_rp_avg = sum(ew_rp_tab_ms) / float(len(ew_rp_tab_ms))
+        warm_tabs_passed = (
+            warm_tab_video_avg <= STEADY_BUDGET_MS
+            and max(tab_video_ms) <= INPAGE_FLOOR_BUDGET_MS
+            and warm_tab_rp_avg <= STEADY_BUDGET_MS
+            and max(ew_rp_tab_ms) <= INPAGE_FLOOR_BUDGET_MS
+        )
+
         operations = {
             "state_init_ms": round(state_ms, 2),
+            "switch_to_settings_acc_ms": round(sw_to_acc_ms, 2),
+            "idle_prewarm_settings_acc": prewarm_settings,
+            "idle_prewarm_edit_world_gen": prewarm_ew,
             "move_40": _stats(move_times),
             "wheel_8": _stats(wheel_times),
             "settings_switch_click_ms": [round(x, 2) for x in sw_click_ms],
@@ -624,6 +762,8 @@ def run_ws_benchmark(port: int) -> dict:
             "social_drawer_close_18f": _stats(drawer_close_18f_ms),
             "ew_delete_modal_open_ms": [round(x, 2) for x in ew_delete_open_ms],
             "ew_delete_modal_close_ms": [round(x, 2) for x in ew_delete_close_ms],
+            "ew_tab_resource_packs_ms": [round(x, 2) for x in ew_rp_tab_ms],
+            "ew_tab_general_return_ms": [round(x, 2) for x in ew_gen_return_ms],
             "ew_advanced_tab_ms": [round(x, 2) for x in ew_adv_tab_ms],
             "ew_simdist_dropdown_open_ms": [round(x, 2) for x in ew_simdist_open_ms],
             "ew_simdist_dropdown_close_ms": [round(x, 2) for x in ew_simdist_close_ms],
@@ -636,8 +776,10 @@ def run_ws_benchmark(port: int) -> dict:
             ws.missing_textures == 0
             and ws.bundled_tex_uploads >= 1
             and ws.mudl_v2_frames >= 20
-            and steady_avg_ms <= 5.0
-            and worst_interactive_ms <= 12.5
+            and steady_avg_ms <= STEADY_BUDGET_MS
+            and worst_interactive_ms <= INPAGE_FLOOR_BUDGET_MS
+            and cross_board_passed
+            and warm_tabs_passed
         )
         return {
             "passed": ws_passed,
@@ -657,6 +799,16 @@ def run_ws_benchmark(port: int) -> dict:
             "steady_fps": round(1000.0 / max(0.05, steady_avg_ms), 1),
             "worst_interactive_frame_ms": round(worst_interactive_ms, 2),
             "worst_floor_fps": round(1000.0 / max(0.05, worst_interactive_ms), 1),
+            "top_slow_interactive_ops": top_slow_ops,
+            "cross_board_passed": cross_board_passed,
+            "cross_board_max_ms": round(cross_board_max_ms, 2),
+            "cross_board_edges": cross_board_edges,
+            "cross_board_cold_pass": cross_board_cold,
+            "warm_tabs_passed": warm_tabs_passed,
+            "warm_tab_switches": {
+                "settings_acc_to_video": _stats(tab_video_ms),
+                "edit_world_gen_to_resource_packs": _stats(ew_rp_tab_ms),
+            },
             "operations": operations,
         }
     finally:
@@ -683,7 +835,59 @@ _BROWSER_INIT_SCRIPT = r"""
     drawSamples: [],
     rafGaps: [],
     rafRunning: false,
-    _lastRafTs: 0
+    _lastRafTs: 0,
+    pendingEdge: null,
+    edgeResults: {}
+  };
+
+  let _statsVal = undefined;
+  Object.defineProperty(window, "__oreViewerStats", {
+    configurable: true,
+    enumerable: true,
+    get() { return _statsVal; },
+    set(val) {
+      _statsVal = val;
+      const pe = window.__g1.pendingEdge;
+      if (pe && !pe.done && val && val.board === pe.to && val.seq > pe.prevSeq) {
+        const now = performance.now();
+        pe.done = true;
+        const rtt = Number(val.lastRttMs || 0);
+        const gpu = Number(val.lastGpuMs || 0);
+        const startTs = pe.changeTs > 0 ? pe.changeTs : pe.armTs;
+        window.__g1.edgeResults[pe.key] = {
+          rtt_ms: Math.round(rtt * 100) / 100,
+          gpu_ms: Math.round(gpu * 100) / 100,
+          rtt_plus_gpu_ms: Math.round((rtt + gpu) * 100) / 100,
+          wall_first_frame_ms: Math.round((now - startTs) * 100) / 100,
+          quad_count: Number(val.quadCount || 0),
+          draw_calls: Number(val.lastFrameDraws || 0),
+          seq: Number(val.seq || 0)
+        };
+      }
+    }
+  });
+
+  window.__g1ArmBoardEdge = function(fromBoard, toBoard) {
+    const prevSeq = (_statsVal && _statsVal.seq) ? Number(_statsVal.seq) : 0;
+    const key = fromBoard + " -> " + toBoard;
+    window.__g1.pendingEdge = {
+      key: key,
+      from: fromBoard,
+      to: toBoard,
+      prevSeq: prevSeq,
+      armTs: performance.now(),
+      changeTs: 0,
+      done: false
+    };
+    const sel = document.getElementById("selBoard");
+    if (sel && !sel.__g1Hooked) {
+      sel.__g1Hooked = true;
+      sel.addEventListener("change", function() {
+        if (window.__g1.pendingEdge && !window.__g1.pendingEdge.done && window.__g1.pendingEdge.changeTs === 0) {
+          window.__g1.pendingEdge.changeTs = performance.now();
+        }
+      }, true);
+    }
   };
 
   const origFetch = window.fetch.bind(window);
@@ -750,7 +954,7 @@ def run_browser_webgl2_and_g8a(port: int) -> dict:
     from playwright.sync_api import sync_playwright
 
     base_url = f"http://127.0.0.1:{port}"
-    proc, ready_line, _err_path = _start_viewer_process(port, board="settings_acc", res="1920x1080@4")
+    proc, ready_line, _err_path = _start_viewer_process(port, board="edit_world_packs", res="1920x1080@4")
     p = None
     browser = None
     try:
@@ -768,6 +972,17 @@ def run_browser_webgl2_and_g8a(port: int) -> dict:
         page.add_init_script(_BROWSER_INIT_SCRIPT)
         page.goto(f"{base_url}/?readback=1", wait_until="domcontentloaded", timeout=20000)
 
+        def _wait_first_frame(target_board: str, min_seq: int, timeout_ms: int = 8000) -> dict:
+            page.wait_for_function(
+                """([b, minSeq]) => {
+                    const st = window.__oreViewerStats;
+                    return !!(st && st.wsReady && st.board === b && st.seq >= minSeq && !st.inFlight);
+                }""",
+                arg=[target_board, min_seq],
+                timeout=timeout_ms,
+            )
+            return page.evaluate("() => window.__oreViewerStats")
+
         def _wait_idle(min_seq: int = 1, settle_ms: int = 250, timeout_ms: int = 8000) -> dict:
             page.wait_for_function(
                 """(minSeq) => {
@@ -777,7 +992,6 @@ def run_browser_webgl2_and_g8a(port: int) -> dict:
                 arg=min_seq,
                 timeout=timeout_ms,
             )
-            # Wait until `seq` stops advancing (animations finished, dirty==0) for `settle_ms`
             deadline = time.perf_counter() + (timeout_ms / 1000.0)
             last_seq = int(page.evaluate("() => window.__oreViewerStats.seq"))
             stable_since = time.perf_counter()
@@ -790,7 +1004,6 @@ def run_browser_webgl2_and_g8a(port: int) -> dict:
                     stable_since = time.perf_counter()
                 elif (time.perf_counter() - stable_since) * 1000.0 >= settle_ms:
                     break
-            # Let two rAFs settle so WebGL2 canvas drawing buffer is flushed
             page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
             return page.evaluate("() => window.__oreViewerStats")
 
@@ -830,42 +1043,113 @@ def run_browser_webgl2_and_g8a(port: int) -> dict:
             cmp_res["draw_calls"] = st.get("lastFrameDraws")
             return cmp_res
 
-        st0 = _wait_idle(min_seq=1)
+        _wait_idle(min_seq=1)
         gl_renderer = page.evaluate("""() => {
             const c = document.createElement('canvas');
             const g = c.getContext('webgl2');
             return g ? g.getParameter(g.RENDERER) : null;
         }""")
 
-        # Parity Scene 1: `settings_acc` (initial settled screen)
-        parity_results: dict[str, dict] = {}
-        parity_results["settings_acc"] = _readback_parity("settings_acc")
-
         # Mark interactive phase start and begin rAF monitor
         page.evaluate("() => { window.__g1.interactiveStarted = true; window.__g1StartRaf(); }")
 
-        # Interactive E2E Workflow:
-        # 1. Switch to `edit_world_gen` via topbar dropdown
-        prev_seq = int(st0["seq"])
-        page.select_option("#selBoard", "edit_world_gen")
-        st_ew = _wait_idle(min_seq=prev_seq + 1)
+        # 1. NEW Algorithm A6 / P1 Gate: Real Chromium `#selBoard` dropdown cross-board switch edges
+        #    Executed in-browser sequentially (via real `#selBoard` `change` event -> WS -> WebGL2)
+        #    without Playwright Python<->Node IPC stalls between edges that would trigger background prewarm.
+        async_edges_js = """async (edges) => {
+            const sel = document.getElementById("selBoard");
+            const waitSwitch = (src, dst) => new Promise((resolve, reject) => {
+                const deadline = performance.now() + 8000;
+                const waitIdleFirst = () => {
+                    const st = window.__oreViewerStats;
+                    if (st && st.wsReady && !st.inFlight) {
+                        const key = src + " -> " + dst;
+                        window.__g1ArmBoardEdge(src, dst);
+                        sel.value = dst;
+                        sel.dispatchEvent(new Event("change", { bubbles: true }));
+                        const pollDone = () => {
+                            const pe = window.__g1.pendingEdge;
+                            if (pe && pe.done && pe.key === key) {
+                                resolve(window.__g1.edgeResults[key]);
+                                return;
+                            }
+                            if (performance.now() > deadline) {
+                                reject(new Error("Timed out switching " + key));
+                                return;
+                            }
+                            setTimeout(pollDone, 2);
+                        };
+                        setTimeout(pollDone, 2);
+                        return;
+                    }
+                    if (performance.now() > deadline) {
+                        reject(new Error("Timed out waiting idle before " + src + " -> " + dst));
+                        return;
+                    }
+                    setTimeout(waitIdleFirst, 2);
+                };
+                waitIdleFirst();
+            });
+            const cold = {};
+            for (const [s, d] of edges) {
+                cold[s + " -> " + d] = await waitSwitch(s, d);
+            }
+            const warm = {};
+            for (const [s, d] of edges) {
+                warm[s + " -> " + d] = await waitSwitch(s, d);
+            }
+            return { cold, warm };
+        }"""
+        edge_runs = page.evaluate(async_edges_js, [list(e) for e in CROSS_BOARD_EDGES])
+        browser_edges_cold = edge_runs["cold"]
+        browser_edges: dict[str, dict] = {}
+        for src_b, dst_b in CROSS_BOARD_EDGES:
+            edge_key = f"{src_b} -> {dst_b}"
+            rec = dict(edge_runs["warm"][edge_key])
+            rec["passed"] = (
+                float(rec["rtt_plus_gpu_ms"]) <= CROSS_BOARD_BUDGET_MS
+                and float(rec["wall_first_frame_ms"]) <= CROSS_BOARD_BUDGET_MS
+            )
+            browser_edges[edge_key] = rec
+        browser_cross_board_passed = all(v["passed"] for v in browser_edges.values())
+        browser_cross_board_max_ms = max(
+            max(float(v["rtt_plus_gpu_ms"]), float(v["wall_first_frame_ms"]))
+            for v in browser_edges.values()
+        )
 
-        # Parity Scene 2: `edit_world_gen`
+        # 2. Switch to `settings_acc`, wait for idle prewarm, verify G8a Parity Scene 1 + warm `Accessibility -> Video`
+        prev_seq = int(page.evaluate("() => window.__oreViewerStats.seq"))
+        page.select_option("#selBoard", "settings_acc")
+        _wait_idle(min_seq=prev_seq + 1, settle_ms=300)
+        page.wait_for_timeout(800)  # let background incremental prewarm complete
+
+        parity_results: dict[str, dict] = {}
+        parity_results["settings_acc"] = _readback_parity("settings_acc")
+
+        # Warm tab click in real Chromium WebGL2: Accessibility -> Video -> Accessibility
+        st_vid = _click_phys(320.0, 1056.0, settle_ms=200)
+        warm_vid_browser_ms = round(float(st_vid.get("lastRttMs", 0)) + float(st_vid.get("lastGpuMs", 0)), 2)
+        _click_phys(320.0, 180.0, settle_ms=200)
+        _click_phys(1816.0, 444.0, settle_ms=200)
+
+        # 3. Switch to `edit_world_gen`, wait for idle prewarm, verify G8a Parity Scene 2 + warm `General -> Resource Packs`
+        prev_seq = int(page.evaluate("() => window.__oreViewerStats.seq"))
+        page.select_option("#selBoard", "edit_world_gen")
+        _wait_idle(min_seq=prev_seq + 1, settle_ms=300)
+        page.wait_for_timeout(600)
+
         parity_results["edit_world_gen"] = _readback_parity("edit_world_gen")
 
-        # 2. Open Social Drawer
+        # 4. Open Social Drawer -> verify G8a Parity Scene 3
         _click_phys(1783.0, 44.0)
-
-        # Parity Scene 3: `edit_world_gen` with Social Drawer open
         parity_results["edit_world_gen_social_drawer"] = _readback_parity("edit_world_gen_social_drawer")
 
-        # 3. Switch Tab 1 (People) -> Tab 2 (Party) -> Tab 1 (People)
-        # Note: Party tab has an infinite gentle bounce animation (`_BouncingInviteWrap`), so don't wait for zero-seq-change there.
+        # 5. Switch Tab 1 (People) -> Tab 2 (Party) -> Tab 1 (People)
         _click_phys(1721.0, 180.0, wait_settle=False)
         page.wait_for_timeout(120)
         _click_phys(1367.0, 180.0, settle_ms=200)
 
-        # 4. Hover & scroll inside Social Drawer
+        # 6. Hover & scroll inside Social Drawer
         for py in (396.0, 612.0, 752.0):
             cx, cy = _canvas_client_xy(1500.0, py)
             page.mouse.move(cx, cy)
@@ -875,14 +1159,16 @@ def run_browser_webgl2_and_g8a(port: int) -> dict:
         page.mouse.wheel(0, 120)
         page.wait_for_timeout(40)
 
-        # 5. Close Social Drawer (scrim click)
+        # 7. Close Social Drawer (scrim click)
         _click_phys(200.0, 540.0)
 
-        # 6. Switch back to `settings_acc` and toggle OreSwitch
-        prev_seq = int(page.evaluate("() => window.__oreViewerStats.seq"))
-        page.select_option("#selBoard", "settings_acc")
-        _wait_idle(min_seq=prev_seq + 1)
-        _click_phys(1816.0, 444.0)
+        # 8. Warm `General -> Resource Packs` in real Chromium WebGL2
+        cx, cy = _canvas_client_xy(320.0, 800.0)
+        page.mouse.move(cx, cy)
+        page.mouse.wheel(0, 600)
+        page.wait_for_timeout(80)
+        st_rp = _click_phys(320.0, 804.0, settle_ms=200)
+        warm_rp_browser_ms = round(float(st_rp.get("lastRttMs", 0)) + float(st_rp.get("lastGpuMs", 0)), 2)
 
         page.evaluate("() => window.__g1StopRaf()")
         g1 = page.evaluate("() => window.__g1")
@@ -891,9 +1177,11 @@ def run_browser_webgl2_and_g8a(port: int) -> dict:
         raf_gaps = [float(x) for x in (g1.get("rafGaps") or [])]
         g8a_passed = all(v["passed"] for v in parity_results.values())
         g1_browser_passed = (
-            int(g1.get("interactiveTexFetches", 999)) == 0
-            and int(g1.get("maxDrawCalls", 999)) <= 50
+            int(g1.get("bootTexFetches", 999)) == 0
+            and int(g1.get("interactiveTexFetches", 999)) == 0
+            and int(g1.get("maxDrawCalls", 999)) <= MAX_DRAW_CALLS_BUDGET
             and int(st_end.get("bundledTexTotal", 0)) >= 1
+            and browser_cross_board_passed
         )
         return {
             "passed": bool(g1_browser_passed and g8a_passed),
@@ -907,6 +1195,14 @@ def run_browser_webgl2_and_g8a(port: int) -> dict:
             "bundled_tex_total": int(st_end.get("bundledTexTotal", 0)),
             "max_draw_calls": int(g1.get("maxDrawCalls", 0)),
             "last_frame_draws": int(g1.get("lastFrameDraws", 0)),
+            "cross_board_passed": browser_cross_board_passed,
+            "cross_board_max_ms": round(browser_cross_board_max_ms, 2),
+            "cross_board_edges": browser_edges,
+            "cross_board_cold_pass": browser_edges_cold,
+            "warm_tab_browser_ms": {
+                "settings_acc_to_video": warm_vid_browser_ms,
+                "edit_world_gen_to_resource_packs": warm_rp_browser_ms,
+            },
             "raf_frames": len(raf_gaps),
             "raf_avg_gap_ms": round(sum(raf_gaps) / len(raf_gaps), 2) if raf_gaps else 0.0,
             "raf_p95_gap_ms": round(float(np.percentile(raf_gaps, 95)), 2) if raf_gaps else 0.0,
@@ -932,7 +1228,14 @@ def run_stress(skip_browser: bool = False) -> dict:
     ws_res = run_ws_benchmark(ws_port)
 
     if skip_browser:
-        browser_res = {"skipped": True, "passed": True, "g1_browser_passed": True, "g8a_parity_passed": True}
+        browser_res = {
+            "skipped": True,
+            "passed": True,
+            "g1_browser_passed": True,
+            "g8a_parity_passed": True,
+            "cross_board_passed": True,
+            "cross_board_max_ms": 0.0,
+        }
     else:
         br_port = _find_free_port()
         browser_res = run_browser_webgl2_and_g8a(br_port)
@@ -940,13 +1243,18 @@ def run_stress(skip_browser: bool = False) -> dict:
     passed = bool(ws_res["passed"] and browser_res["passed"])
     return {
         "passed": passed,
+        "version": "Ch5 v4 (Algorithm A6)",
         "protocol": "WebSocket + MUDL v2 + StaticAtlas (tex_id=2) + Inline TEXB (WebGL2 GPU)",
         "steady_avg_ms": ws_res["steady_avg_ms"],
         "steady_fps": ws_res["steady_fps"],
         "worst_interactive_frame_ms": ws_res["worst_interactive_frame_ms"],
         "worst_floor_fps": ws_res["worst_floor_fps"],
-        "budget_steady_ms": 5.0,
-        "budget_floor_ms": 12.5,
+        "ws_cross_board_max_ms": ws_res["cross_board_max_ms"],
+        "browser_cross_board_max_ms": browser_res.get("cross_board_max_ms", 0.0),
+        "budget_steady_ms": STEADY_BUDGET_MS,
+        "budget_floor_ms": INPAGE_FLOOR_BUDGET_MS,
+        "budget_cross_board_ms": CROSS_BOARD_BUDGET_MS,
+        "boot_http_tex_fetches": browser_res.get("boot_http_tex_fetches", 0),
         "interactive_http_tex_fetches": browser_res.get("interactive_http_tex_fetches", 0),
         "max_draw_calls": browser_res.get("max_draw_calls", 0),
         "g8a_parity_passed": browser_res.get("g8a_parity_passed", False),
@@ -956,7 +1264,7 @@ def run_stress(skip_browser: bool = False) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Ch5 v3 200FPS/80FPS + Real Browser WebGL2 + G8a Parity Gate")
+    parser = argparse.ArgumentParser(description="Ch5 v4 (Algorithm A6) Full-Graph All-Edge + WebGL2 + G8a Parity Gate")
     parser.add_argument("--out", default=str(DEFAULT_OUT))
     parser.add_argument("--skip-browser", action="store_true")
     args = parser.parse_args()
@@ -964,7 +1272,7 @@ def main() -> int:
     out_p = Path(args.out)
     out_p.parent.mkdir(parents=True, exist_ok=True)
     out_p.write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
-    print("=== Channel 5 v3: 200 FPS Target / 80 FPS Floor + Real Browser WebGL2 + G8a Parity Gate ===")
+    print("=== Channel 5 v4 (Algorithm A6): Full-Graph All-Edge + 200FPS/80FPS + Real Browser WebGL2 + G8a Parity Gate ===")
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res["passed"] else 1
 
