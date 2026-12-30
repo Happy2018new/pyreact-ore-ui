@@ -27,6 +27,7 @@ from .metrics import get_gui_scale
 from .pyreact_bridge import get_pyreact
 
 _TYPE_TEXTURE_PREFIX = "textures/pyreact_ore/type/"
+_TYPE_TEX_CACHE = {}
 _PIXEL_GLYPH_TEMPLATE = "/root/ore_pixel_glyph_tmpl"
 _SMOOTH_GLYPH_TEMPLATE = "/root/ore_smooth_glyph_tmpl"
 _FIELD_TEXT_TEMPLATE = "/root/ore_field_text_tmpl"
@@ -284,28 +285,59 @@ def _sync_single_pool(host, fiber, pool_spec, quads):
     state = fiber.primitive_state
     pool = state.setdefault(pool_key, [])
     needed = len(quads)
+    native_path = fiber.native_path
     while len(pool) < needed:
         name = "%s%d" % (prefix, len(pool))
-        _NATIVE.clone(host, tmpl_path, fiber.native_path, name)
-        pool.append(host.GetBaseUIControl(fiber.native_path + "/" + name))
+        _NATIVE.clone(host, tmpl_path, native_path, name)
+        ctrl = host.GetBaseUIControl(native_path + "/" + name)
+        img = ctrl.asImage() if ctrl is not None else None
+        # [ctrl, img, visible, tex_key, uv, uv_sz, rgb, pos, sz, alpha]
+        pool.append([ctrl, img, False, None, None, None, (1.0, 1.0, 1.0), None, None, 1.0])
 
-    for idx, ctrl in enumerate(pool):
+    tex_cache = _TYPE_TEX_CACHE
+    for idx, slot in enumerate(pool):
+        ctrl = slot[0]
         if ctrl is None:
             continue
         shown = idx < needed
-        ctrl.SetVisible(shown, False)
+        if slot[2] != shown:
+            slot[2] = shown
+            ctrl.SetVisible(shown, False)
         if not shown:
             continue
         data, gx, gy, gw, gh, item_rgb, item_alpha = quads[idx]
-        image = ctrl.asImage()
-        if image is not None:
-            image.SetSprite(_TYPE_TEXTURE_PREFIX + str(data[0]))
-            image.SetSpriteUV((data[1], data[2]))
-            image.SetSpriteUVSize((data[3], data[4]))
-            image.SetSpriteColor(item_rgb)
-        ctrl.SetPosition((gx, gy))
-        ctrl.SetSize((gw, gh))
-        ctrl.SetAlpha(item_alpha)
+        img = slot[1]
+        if img is not None:
+            page = data[0]
+            if slot[3] != page:
+                slot[3] = page
+                tex_path = tex_cache.get(page)
+                if tex_path is None:
+                    tex_path = _TYPE_TEXTURE_PREFIX + str(page)
+                    tex_cache[page] = tex_path
+                img.SetSprite(tex_path)
+            uv = (data[1], data[2])
+            if slot[4] != uv:
+                slot[4] = uv
+                img.SetSpriteUV(uv)
+            uv_sz = (data[3], data[4])
+            if slot[5] != uv_sz:
+                slot[5] = uv_sz
+                img.SetSpriteUVSize(uv_sz)
+            if slot[6] != item_rgb:
+                slot[6] = item_rgb
+                img.SetSpriteColor(item_rgb)
+        pos = (gx, gy)
+        if slot[7] != pos:
+            slot[7] = pos
+            ctrl.SetPosition(pos)
+        sz = (gw, gh)
+        if slot[8] != sz:
+            slot[8] = sz
+            ctrl.SetSize(sz)
+        if slot[9] != item_alpha:
+            slot[9] = item_alpha
+            ctrl.SetAlpha(item_alpha)
 
 
 def _commit_dual_glyph_pools(host, fiber, pixel_quads, smooth_quads):
@@ -385,6 +417,8 @@ class OreLabelPrimitive(_BaseLabelPrimitive):
         return _BaseLabelPrimitive.__call__(self, **kwargs)
 
     def props_affect_layout(self, prev_props, next_props, style):
+        if prev_props is not None and prev_props.get("fixedLayout") and next_props.get("fixedLayout"):
+            return False
         prev = prev_props or {}
         for k in ("fontFamily", "lineHeight", "bold", "letterSpacing", "singleLine", "ellipsis"):
             if prev.get(k) != next_props.get(k):

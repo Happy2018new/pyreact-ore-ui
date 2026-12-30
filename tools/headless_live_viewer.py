@@ -16,10 +16,12 @@ import base64
 import BaseHTTPServer
 import ctypes
 import errno
+import gc
 import hashlib
 import io
 import json
 import os
+import select
 import shutil
 import socket
 import SocketServer
@@ -220,10 +222,70 @@ class HeadlessViewerController(object):
         self._dyn_tex_cache = {}  # dynamic atlas tex_id (1, 2) -> (w, h, gen, rgba)
         self._atlas_slots = {}    # ping-pong ctypes buffers for zero-alloc atlas delta diff
         self._lock = threading.Lock()
+        self._overlays_prewarmed = False
+        self._last_activity_wall = time.clock()
+        self._last_user_wall = self._last_activity_wall
+        self._last_prewarm_wall = 0.0
+        self._last_gc_wall = self._last_activity_wall
+        self._orig_gc_thresh = gc.get_threshold()
+        self._bg_stop = threading.Event()
+        self._bg_thread = None
 
         self._start_session()
 
+    def _stop_bg_prewarm_thread(self):
+        self._bg_stop.set()
+        thr = self._bg_thread
+        if thr is not None and thr.is_alive():
+            try:
+                thr.join(0.5)
+            except Exception:
+                pass
+        self._bg_thread = None
+
+    def _start_bg_prewarm_thread(self):
+        self._stop_bg_prewarm_thread()
+        self._bg_stop = threading.Event()
+        stop_ev = self._bg_stop
+
+        def _bg_loop():
+            while not stop_ev.is_set():
+                if not self.has_pending_prewarm():
+                    now_g = time.clock()
+                    if (
+                        (now_g - self._last_user_wall) >= 0.400
+                        and (now_g - self._last_gc_wall) >= 1.500
+                    ):
+                        if self._lock.acquire(False):
+                            try:
+                                if (not stop_ev.is_set()) and (time.clock() - self._last_user_wall >= 0.400):
+                                    gc.collect()
+                                    self._last_gc_wall = time.clock()
+                            finally:
+                                self._lock.release()
+                    stop_ev.wait(0.08)
+                    continue
+                idle_s = time.clock() - self._last_user_wall
+                if idle_s < 0.150:
+                    stop_ev.wait(max(0.010, 0.150 - idle_s))
+                    continue
+                if self._lock.acquire(False):
+                    try:
+                        if (not stop_ev.is_set()) and (time.clock() - self._last_user_wall >= 0.150):
+                            self.step_idle_prewarm(1)
+                    finally:
+                        self._lock.release()
+                stop_ev.wait(0.015)
+
+        t = threading.Thread(target=_bg_loop, name="oreui_idle_prewarm")
+        t.daemon = True
+        self._bg_thread = t
+        t.start()
+
     def close(self):
+        self._stop_bg_prewarm_thread()
+        if getattr(self, "_orig_gc_thresh", None):
+            gc.set_threshold(*self._orig_gc_thresh)
         if self._hl is not None:
             try:
                 self._hl.__exit__(None, None, None)
@@ -275,11 +337,15 @@ class HeadlessViewerController(object):
                 hl.session.prewarm_textures(PREWARM_TEXTURE_DIRS)
             except Exception:
                 pass
-        # Enable eager hidden tab prewarm so even 1st tab clicks run in <3ms (>300 FPS)
-        # while still preserving official 500ms first-visit fade-in on first activation!
+        # Enable O(1) incremental idle prewarm (1 active tab on frame 0; hidden tabs warm 1/idle-tick)
+        # so top-level board switches avoid 19-tab sync freezes while warm tab switches remain < 5ms!
         try:
-            from oreui.core._page_cache import set_page_cache_eager_preload
-            set_page_cache_eager_preload(True)
+            from oreui.core._page_cache import (
+                set_page_cache_eager_preload,
+                set_page_cache_incremental_preload,
+            )
+            set_page_cache_eager_preload(False)
+            set_page_cache_incremental_preload(True)
         except Exception:
             pass
         self._hl = hl
@@ -299,9 +365,24 @@ class HeadlessViewerController(object):
         self._last_sound_count = 0
         self._last_anim_wall = 0.0
         self._set_viewer_board = None
+        self._overlays_prewarmed = False
         self._mount_viewer_host()
-        self._prewarm_hidden_textures()
+        if self._dl_supported:
+            try:
+                self._hl.session.export_display_list(draw_placeholders=False, no_text=False)
+            except Exception:
+                pass
+        self._last_dl_bytes = None
         hl.clear_sounds()
+        now_w = time.clock()
+        self._last_activity_wall = now_w
+        self._last_user_wall = now_w
+        self._last_gc_wall = now_w
+        # Raise Python 2.7 cyclic GC thresholds and collect during >=400ms idle windows
+        # so foreground board switches avoid stop-the-world Gen-2 spikes without risking 32-bit OOM.
+        gc.collect()
+        gc.set_threshold(25000, 20, 20)
+        self._start_bg_prewarm_thread()
 
     def _resize_in_place(self, nw, nh, new_sc=None):
         """Resize viewport in-place without restarting Rust session (preserves TextureStore & atlases)."""
@@ -359,9 +440,9 @@ class HeadlessViewerController(object):
             traceback.print_exc()
             return False
 
-    def _prewarm_hidden_textures(self):
-        """Temporarily show hidden cached tabs & keepMounted drawers for 1 DisplayList export so
-        all PNG textures & glyphs pack into StaticAtlas/GlyphAtlas ONCE at board load."""
+    def _prewarm_hidden_textures(self, target_prefixes=None, overlays_only=False):
+        """Temporarily show targeted hidden cached tab(s) or keepMounted drawers for 1 DisplayList
+        export so PNG textures & glyphs pack into StaticAtlas/GlyphAtlas without blocking board switch."""
         if self._hl is None or not self._dl_supported:
             return
         try:
@@ -373,6 +454,14 @@ class HeadlessViewerController(object):
             moved = []
             seen = set()
 
+            def _matches_prefix(base_name):
+                if target_prefixes is None:
+                    return base_name.startswith("ore_cached_page_")
+                for pref in target_prefixes:
+                    if base_name == pref or base_name.startswith(pref + "__"):
+                        return True
+                return False
+
             def _walk(fiber):
                 if fiber is None:
                     return
@@ -381,11 +470,18 @@ class HeadlessViewerController(object):
                     base = npath.rsplit("/", 1)[-1]
                     is_drawer_box = base.startswith("drawer_box_anim__")
                     is_trans_enter = base.startswith("trans_enter_")
-                    is_target = (
-                        base.startswith("ore_cached_page_")
-                        or is_drawer_box
-                        or base.startswith("social_tab_")
-                    )
+                    if target_prefixes is not None:
+                        is_target = _matches_prefix(base)
+                        is_drawer_box = False
+                        is_trans_enter = False
+                    elif overlays_only:
+                        is_target = is_drawer_box or base.startswith("social_tab_")
+                    else:
+                        is_target = (
+                            base.startswith("ore_cached_page_")
+                            or is_drawer_box
+                            or base.startswith("social_tab_")
+                        )
                     if is_target:
                         target_path = npath.rsplit("/", 1)[0] if is_drawer_box else npath
                         if target_path and target_path not in seen:
@@ -415,15 +511,89 @@ class HeadlessViewerController(object):
                 for ctrl in reversed(toggled):
                     ctrl.SetVisible(False, False)
                 top.UpdateScreen(False)
-            self._hl.session.export_display_list(draw_placeholders=False, no_text=False)
-            self._last_dl_bytes = None
+                self._last_dl_bytes = None
         except Exception:
             pass
+
+    def has_pending_prewarm(self):
+        """Return `True` while incremental hidden tabs or overlays remain to be prewarmed."""
+        if self._hl is None:
+            return False
+        try:
+            from oreui.core._page_cache import has_pending_page_cache_prewarm
+            if has_pending_page_cache_prewarm():
+                return True
+        except Exception:
+            pass
+        return not self._overlays_prewarmed
+
+    def _slot_is_actively_animating(self, slot, for_prewarm=False):
+        fiber = slot.get("fiber")
+        if not (slot.get("active") and fiber is not None and getattr(fiber, "_mounted", False)):
+            return False
+        cb = slot.get("callback")
+        if getattr(cb, "_ore_passive_watcher", False):
+            return False
+        if for_prewarm and getattr(cb, "_ore_allow_prewarm", False):
+            return False
+        busy_fn = getattr(cb, "_ore_is_busy", None)
+        if callable(busy_fn):
+            try:
+                return bool(busy_fn())
+            except Exception:
+                return False
+        return True
+
+    def _is_transition_animating(self):
+        """Return `True` only when a foreground UI transition animation is running.
+
+        Ignores passive `OreScrollContainer` scrollbar/fade watchers so idle prewarm is
+        never starved on scrollable screens while switches/drawers/sliders stay protected.
+        """
+        if not self.animations or self._hl is None:
+            return False
+        ctx = getattr(self._hl.session, "context", None)
+        top = ctx.get_top_screen() if ctx is not None else None
+        frames = getattr(top, "_animation_frames", None) if top is not None else None
+        if not frames:
+            return False
+        for slot in frames.itervalues():
+            if self._slot_is_actively_animating(slot, for_prewarm=True):
+                return True
+        return False
+
+    def step_idle_prewarm(self, max_pages=1):
+        """Prewarm at most `max_pages` hidden tabs (or keepMounted overlays) during idle time."""
+        if self._hl is None or self._is_transition_animating():
+            return False
+        try:
+            from oreui.core._page_cache import (
+                get_last_prewarmed_page_keys,
+                step_page_cache_prewarm,
+            )
+            did = step_page_cache_prewarm(max_pages=max_pages)
+            if did:
+                self._hl.step_frames(1)
+                new_keys = get_last_prewarmed_page_keys()
+                if new_keys:
+                    self._prewarm_hidden_textures(target_prefixes=tuple(new_keys))
+                else:
+                    self._prewarm_hidden_textures(overlays_only=True)
+                    self._overlays_prewarmed = True
+                self._last_prewarm_wall = time.clock()
+                return True
+            if not self._overlays_prewarmed:
+                self._prewarm_hidden_textures(overlays_only=True)
+                self._overlays_prewarmed = True
+                self._last_prewarm_wall = time.clock()
+                return True
+        except Exception:
+            pass
+        return False
 
     def _mount_viewer_host(self):
         hl = self._hl
         pr = hl.pyreact
-        from oreui.core._transitions import OreScreenTransition
         from oreui_showcase import boards
         ctrl = self
 
@@ -431,15 +601,14 @@ class HeadlessViewerController(object):
         def _ViewerRoot():
             st, set_st = pr.use_state((ctrl.board_id, "forward"))
             ctrl._set_viewer_board = set_st
-            bid, direction = st
-            return OreScreenTransition(
-                activeKey=bid,
-                renderScreen=boards.build_board,
-                mode="slide",
-                direction=direction,
+            bid, _direction = st
+            return pr.Panel(
+                key="viewer_board_" + str(bid),
+                style=pr.Style(width="100%", height="100%"),
+                children=boards.build_board(bid),
             )
 
-        hl.push_element(_ViewerRoot(), settle_frames=8)
+        hl.push_element(_ViewerRoot(), settle_frames=2)
 
     def _switch_board_fast(self, board_id, direction="forward"):
         self.board_id = str(board_id)
@@ -449,8 +618,9 @@ class HeadlessViewerController(object):
         try:
             if callable(self._set_viewer_board):
                 self._set_viewer_board((self.board_id, direction))
-                self._hl.step_frames(1 if self.animations else 6)
-                self._prewarm_hidden_textures()
+                self._hl.step_frames(1)
+                self._overlays_prewarmed = False
+                self._last_dl_bytes = None
                 self._hl.clear_sounds()
                 self._sound_history = []
                 self._last_sound_count = 0
@@ -461,7 +631,9 @@ class HeadlessViewerController(object):
             if not ok:
                 self._start_session()
                 return
-            self._hl.step_frames(8)
+            self._hl.step_frames(2)
+            self._overlays_prewarmed = False
+            self._last_dl_bytes = None
             self._hl.clear_sounds()
             self._sound_history = []
             self._last_sound_count = 0
@@ -878,8 +1050,7 @@ class HeadlessViewerController(object):
         if not frames:
             return False
         for slot in frames.itervalues():
-            fiber = slot.get("fiber")
-            if slot.get("active") and fiber is not None and getattr(fiber, "_mounted", False):
+            if self._slot_is_actively_animating(slot, for_prewarm=False):
                 return True
         return False
 
@@ -933,7 +1104,19 @@ class HeadlessViewerController(object):
     def handle_event_binary(self, req, prefer_dl=False):
         """Process one UI event and return `(meta_dict, raw_binary_payload)` in a single RTT."""
         t_step0 = time.clock()
+        self._last_activity_wall = t_step0
         action = str(req.get("action") or "")
+        if action != "tick":
+            self._last_user_wall = t_step0
+        try:
+            return self._handle_event_binary_inner(req, prefer_dl, t_step0, action)
+        finally:
+            if action != "tick":
+                now_done = time.clock()
+                self._last_activity_wall = now_done
+                self._last_user_wall = now_done
+
+    def _handle_event_binary_inner(self, req, prefer_dl, t_step0, action):
         hl = self._hl
         extra = {}
         force_full = bool(req.get("force_full", False))
@@ -1102,6 +1285,12 @@ class HeadlessViewerController(object):
             return self._meta_payload(fmt=fmt, dirty=dirty, rect=rect, new_sounds=new_snd), payload
 
         if action == "wheel":
+            try:
+                from oreui.core._page_cache import has_pending_page_cache_prewarm
+                if has_pending_page_cache_prewarm(min_priority=2):
+                    self.step_idle_prewarm(1)
+            except Exception:
+                pass
             px = float(req.get("x", 0.0))
             py = float(req.get("y", 0.0))
             dy = float(req.get("delta_y", 0.0))
@@ -1132,6 +1321,14 @@ class HeadlessViewerController(object):
             frames = max(1, min(10, int(req.get("frames", 1))))
             dt = float(req.get("dt", 1.0 / 60.0))
             hl.step_frames(frames, dt=dt)
+            now_t = time.clock()
+            if (
+                self.has_pending_prewarm()
+                and (not self._is_transition_animating())
+                and (now_t - self._last_user_wall) >= 0.120
+                and (now_t - self._last_prewarm_wall) >= 0.030
+            ):
+                self.step_idle_prewarm(1)
             self._last_anim_wall = time.clock() if self._is_animating() else 0.0
             new_snd = self._collect_new_sounds()
             self._last_step_ms = round((time.clock() - t_step0) * 1000.0, 2)
@@ -2242,6 +2439,7 @@ INDEX_HTML = r"""<!DOCTYPE html>
     if (useWebGL2) next.prefer_dl = true;
 
     inFlight = true;
+    if (window.__oreViewerStats) window.__oreViewerStats.inFlight = true;
     sendStartedAt = performance.now();
     if (wsReady && ws && ws.readyState === 1) {
       ws.send(JSON.stringify(next));
@@ -2575,6 +2773,17 @@ def make_handler(controller, verbose=False):
             sent_atlas_state = {}
             try:
                 while True:
+                    if controller.has_pending_prewarm():
+                        rlist, _, _ = select.select([sock], [], [], 0.040)
+                        if not rlist:
+                            if (time.clock() - controller._last_user_wall) >= 0.150:
+                                if controller._lock.acquire(False):
+                                    try:
+                                        controller.step_idle_prewarm(1)
+                                    finally:
+                                        controller._lock.release()
+                            continue
+                    controller._last_activity_wall = time.clock()
                     opcode, raw = _ws_read_frame(sock)
                     if opcode is None or opcode == 8:
                         break
@@ -2588,7 +2797,9 @@ def make_handler(controller, verbose=False):
                         tb_len = None
                         tb_chunks = None
                         with controller._lock:
+                            controller._last_activity_wall = time.clock()
                             meta, payload = controller.handle_event_binary(req, prefer_dl=True)
+                            controller._last_activity_wall = time.clock()
                             if meta.get("reset_tex"):
                                 sent_tex_gens.clear()
                                 sent_atlas_state.clear()

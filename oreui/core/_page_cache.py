@@ -14,6 +14,9 @@ from .pyreact_bridge import get_pyreact, register_configure_hook
 
 _PR = get_pyreact()
 _EAGER_PRELOAD = [False]
+_INCREMENTAL_PRELOAD = [False]
+_INCREMENTAL_PREWARM_HOOKS = []
+_LAST_PREWARMED_KEYS = []
 _SUBTREE_CACHE_SENTINEL = object()
 _PASS_CTX = [None]
 
@@ -430,6 +433,72 @@ def is_page_cache_eager_preload():
     return bool(_EAGER_PRELOAD[0])
 
 
+def set_page_cache_incremental_preload(enabled):
+    """Enable O(1) initial mount + 1-tab-per-idle-tick incremental prewarm for `OrePageCache`."""
+    _INCREMENTAL_PRELOAD[0] = bool(enabled)
+
+
+def is_page_cache_incremental_preload():
+    return bool(_INCREMENTAL_PRELOAD[0])
+
+
+def register_page_cache_prewarm_hook(has_pending_fn, step_fn, priority=0):
+    """Register an unmount-safe incremental prewarm hook and return its unregister callback."""
+    entry = {
+        "has_pending": has_pending_fn,
+        "step": step_fn,
+        "priority": int(priority),
+    }
+    _INCREMENTAL_PREWARM_HOOKS.append(entry)
+
+    def _unregister():
+        if entry in _INCREMENTAL_PREWARM_HOOKS:
+            _INCREMENTAL_PREWARM_HOOKS.remove(entry)
+
+    return _unregister
+
+
+def has_pending_page_cache_prewarm(min_priority=None):
+    """Return `True` if any mounted incremental prewarm hook still has unmounted hidden pages."""
+    for entry in list(_INCREMENTAL_PREWARM_HOOKS):
+        if min_priority is not None and int(entry.get("priority", 0)) < int(min_priority):
+            continue
+        fn = entry.get("has_pending")
+        if callable(fn) and fn():
+            return True
+    return False
+
+
+def get_last_prewarmed_page_keys():
+    """Return the sanitized `ore_cached_page_*` keys mounted by the most recent prewarm step."""
+    return list(_LAST_PREWARMED_KEYS)
+
+
+def step_page_cache_prewarm(max_pages=1):
+    """Mount at most `max_pages` not-yet-mounted hidden pages across active `OrePageCache` hooks.
+
+    Returns `True` if at least one hidden page/hook was prewarmed, `False` if all pages are warm.
+    """
+    budget = max(1, int(max_pages))
+    del _LAST_PREWARMED_KEYS[:]
+    mounted_total = 0
+    hooks = sorted(list(_INCREMENTAL_PREWARM_HOOKS), key=lambda e: -int(e.get("priority", 0)))
+    for entry in hooks:
+        if mounted_total >= budget:
+            break
+        step_fn = entry.get("step")
+        if not callable(step_fn):
+            continue
+        res = step_fn(budget - mounted_total)
+        if isinstance(res, (list, tuple)):
+            if res:
+                _LAST_PREWARMED_KEYS.extend(res)
+                mounted_total += len(res)
+        elif res:
+            mounted_total += int(res) if isinstance(res, int) else 1
+    return mounted_total > 0
+
+
 def _sanitize_ascii_id(raw_id):
     s = str(raw_id or "default")
     chars = []
@@ -448,8 +517,8 @@ def _sync_lru_pages(refs, active_key, safe_active, cfg):
         order.remove(safe_active)
     order.append(safe_active)
     limit = max(1, int(cfg["max_cached"]))
-    if cfg["eager"]:
-        preload_keys = cfg["preload_keys"]
+    preload_keys = cfg["preload_keys"]
+    if cfg["eager"] and preload_keys:
         limit = max(limit, len(preload_keys))
         for raw_k in preload_keys:
             if len(order) >= limit:
@@ -458,18 +527,28 @@ def _sync_lru_pages(refs, active_key, safe_active, cfg):
             if sk not in order:
                 order.insert(0, sk)
                 refs["builders"].current[sk] = cfg["render_page"](raw_k)
+                refs["builder_fns"].current[sk] = cfg["render_page"]
+    elif cfg["incremental"] and preload_keys:
+        limit = max(limit, len(preload_keys))
     while len(order) > limit:
         evicted = order.pop(0)
         refs["builders"].current.pop(evicted, None)
+        refs["builder_fns"].current.pop(evicted, None)
         refs["vp_cache"].current.pop(evicted, None)
     refs["lru"].current = order
-    refs["builders"].current[safe_active] = cfg["render_page"](active_key)
+    same_builder = (
+        safe_active in refs["builders"].current
+        and refs["builder_fns"].current.get(safe_active) is cfg["render_page"]
+    )
+    if not (same_builder and (cfg["skip_active_rebuild"] or cfg["eager"] or cfg["incremental"])):
+        refs["builders"].current[safe_active] = cfg["render_page"](active_key)
+        refs["builder_fns"].current[safe_active] = cfg["render_page"]
     return order
 
 
 def _build_cached_page_nodes(order, safe_active, refs, cfg):
     page_nodes = []
-    if cfg["eager"]:
+    if cfg["warm_glyphs"]:
         # Warm native TTF GlyphAtlas (tex_id=1) once at screen load via native SetText
         # (keeping `content=""` so PyreactMC `_has_unmeasured_text` never stalls layout!).
         page_nodes.append(
@@ -515,40 +594,95 @@ def _build_cached_page_nodes(order, safe_active, refs, cfg):
     return page_nodes
 
 
+def _use_incremental_prewarm(inc_active, refs, set_warm_rev):
+    def _reg_incremental():
+        if not inc_active:
+            return None
+
+        def _has_pending():
+            c = refs["cfg"].current
+            if not c or not c["preload_keys"]:
+                return False
+            order = refs["lru"].current
+            for raw_k in c["preload_keys"]:
+                if _sanitize_ascii_id(raw_k) not in order:
+                    return True
+            return False
+
+        def _step(budget):
+            c = refs["cfg"].current
+            if budget <= 0 or not c or not c["preload_keys"]:
+                return []
+            order = list(refs["lru"].current)
+            limit = max(max(1, int(c["max_cached"])), len(c["preload_keys"]))
+            added = []
+            for raw_k in c["preload_keys"]:
+                if len(added) >= budget or len(order) >= limit:
+                    break
+                sk = _sanitize_ascii_id(raw_k)
+                if sk not in order:
+                    order.insert(0, sk)
+                    refs["builders"].current[sk] = c["render_page"](raw_k)
+                    refs["builder_fns"].current[sk] = c["render_page"]
+                    added.append("ore_cached_page_" + sk)
+            if added:
+                refs["lru"].current = order
+                set_warm_rev(lambda n: n + 1)
+            return added
+
+        return register_page_cache_prewarm_hook(_has_pending, _step, priority=0)
+
+    _PR.use_effect(_reg_incremental, (inc_active,))
+
+
 @_PR.Component
 def OrePageCache(activeKey, renderPage, maxCached=8, style=None, **options):
     """Render `activeKey` and retain up to `maxCached` recently visited pages in LRU cache."""
     install_subtree_layout_cache()
     render_viewport = options.get("renderViewport", None)
     preload_keys = options.get("preloadKeys", None)
-    eager_active = bool(render_viewport is not None and preload_keys and _EAGER_PRELOAD[0] and (not is_oracle_mode()))
+    can_preload = bool(render_viewport is not None and preload_keys and (not is_oracle_mode()))
+    eager_active = bool(can_preload and _EAGER_PRELOAD[0])
+    inc_active = bool(can_preload and (not eager_active) and _INCREMENTAL_PRELOAD[0])
+    warm_glyphs = bool(eager_active or inc_active)
+    warm_rev, set_warm_rev = _PR.use_state(0)
     refs = {
         "lru": _PR.use_ref([]),
         "builders": _PR.use_ref({}),
+        "builder_fns": _PR.use_ref({}),
         "vp_cache": _PR.use_ref({}),
         "glyph_warm": _PR.use_ref(None),
+        "cfg": _PR.use_ref(None),
+        "last_warm_rev": _PR.use_ref(0),
+        "last_props_sig": _PR.use_ref(None),
     }
 
     def _warm_glyph_atlas():
-        if not eager_active:
-            return None
-        ctrl = refs["glyph_warm"].current
-        if ctrl is not None and hasattr(ctrl, "asLabel"):
-            lbl = ctrl.asLabel()
+        if warm_glyphs and refs["glyph_warm"].current is not None and hasattr(refs["glyph_warm"].current, "asLabel"):
+            lbl = refs["glyph_warm"].current.asLabel()
             if lbl is not None:
                 lbl.SetText("0123456789|")
         return None
 
-    _PR.use_effect(_warm_glyph_atlas, (eager_active,))
+    _PR.use_effect(_warm_glyph_atlas, (warm_glyphs,))
+    _use_incremental_prewarm(inc_active, refs, set_warm_rev)
+
     safe_active = _sanitize_ascii_id(activeKey)
+    props_sig = (activeKey, renderPage)
+    skip_active = bool(
+        warm_rev != refs["last_warm_rev"].current
+        and refs["last_props_sig"].current == props_sig
+        and safe_active in refs["builders"].current
+    )
+    refs["last_warm_rev"].current = warm_rev
+    refs["last_props_sig"].current = props_sig
     cfg = {
-        "max_cached": maxCached,
-        "eager": eager_active,
-        "preload_keys": preload_keys,
-        "render_page": renderPage,
-        "render_viewport": render_viewport,
-        "vp_key": options.get("viewportKey", None),
+        "max_cached": maxCached, "eager": eager_active, "incremental": inc_active,
+        "warm_glyphs": warm_glyphs, "preload_keys": preload_keys, "render_page": renderPage,
+        "render_viewport": render_viewport, "vp_key": options.get("viewportKey", None),
+        "skip_active_rebuild": skip_active,
     }
+    refs["cfg"].current = cfg
     order = _sync_lru_pages(refs, activeKey, safe_active, cfg)
     page_nodes = _build_cached_page_nodes(order, safe_active, refs, cfg)
     return _PR.Panel(

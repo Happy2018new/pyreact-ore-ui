@@ -34,7 +34,11 @@ from ..core import (
     queue_snackbar,
     rgba_to_color,
 )
-from ..core._page_cache import coerce_utf8_bytes, is_page_cache_eager_preload
+from ..core._page_cache import (
+    coerce_utf8_bytes,
+    is_page_cache_eager_preload,
+    is_page_cache_incremental_preload,
+)
 from ..core._portal import (
     pop_dropdown_dismiss,
     pop_modal_dismiss,
@@ -530,7 +534,7 @@ def _build_friend_modal_dialog(title_str, on_close, f_groups):
 def _KeepMountedFriendModal(friendMenu=None, onClose=None, onAction=None):
     """Persistent zero-relayout Friend Options modal (`visible` toggle, `0` layout_tree on open!)."""
     is_open = friendMenu is not None
-    keep_mounted = is_page_cache_eager_preload() and (not is_oracle_mode())
+    keep_mounted = (is_page_cache_eager_preload() or is_page_cache_incremental_preload()) and (not is_oracle_mode())
     gtag_ref = pr.use_ref("Player")
     if is_open:
         gtag_ref.current = coerce_utf8_bytes(friendMenu.get("gamertag", "Player"))
@@ -717,7 +721,7 @@ def _build_simdist_rows(distance, on_pick):
 def _KeepMountedSimDistModal(open=False, store=None, onClose=None):
     """Persistent zero-relayout ModalMenu for `模拟距离` (`visible` toggle, `0` layout_tree on open!)."""
     is_open = bool(open)
-    keep_mounted = is_page_cache_eager_preload() and (not is_oracle_mode())
+    keep_mounted = (is_page_cache_eager_preload() or is_page_cache_incremental_preload()) and (not is_oracle_mode())
     distance, set_distance = pr.use_state(lambda: int(store.state["adv"].get("simulationDistance", 8)))
 
     def _sub_dist():

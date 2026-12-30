@@ -265,6 +265,8 @@ def use_first_mount_fade_in(veil_ref, duration_ms=SCROLL_FADEIN_MS, enabled=True
                 ctrl.SetVisible(False, False)
             mark_native_dirty()
 
+    _on_tick._ore_is_busy = lambda: bool(st["active"])
+    _on_tick._ore_allow_prewarm = True
     _use_anim_frame(_on_tick, st["active"])
     return st["veil_alpha"]
 
@@ -327,6 +329,7 @@ def use_keyframe_timeline(trigger_val, duration_ms, enabled=True, on_frame=None,
         else:
             set_rev(lambda n: n + 1)
 
+    _on_tick._ore_is_busy = lambda: bool(st["active"])
     _use_anim_frame(_on_tick, st["active"])
     return st["active"], st["frac"]
 
@@ -389,6 +392,7 @@ def use_animated_value(target, duration_ms, easing=EASE_IN_OUT, enabled=True, on
         else:
             set_rev(lambda n: n + 1)
 
+    _on_tick._ore_is_busy = lambda: bool(st["active"])
     _use_anim_frame(_on_tick, st["active"])
     return st["current_val"], st["active"]
 
@@ -482,6 +486,7 @@ def use_presence_transition(is_open, enter_ms, exit_ms=None, **options):
         else:
             set_rev(lambda n: n + 1)
 
+    _on_tick._ore_is_busy = lambda: bool(st["active"])
     _use_anim_frame(_on_tick, st["active"])
     return st["mounted"], st["progress"], st["progress2"], st["active"]
 
@@ -528,6 +533,7 @@ def use_mount_transition(duration_ms, easing=EASE_IN_OUT, enabled=True, on_frame
         else:
             set_rev(lambda n: n + 1)
 
+    _on_tick._ore_is_busy = lambda: bool(st["active"])
     _use_anim_frame(_on_tick, st["active"])
     return st["progress"], st["active"]
 

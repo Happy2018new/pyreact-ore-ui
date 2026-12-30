@@ -749,7 +749,7 @@ def _build_floating_snackbar(eff_msg, mounted, sw, refs, cfg):
         style=pr.Style(
             position=pr.Position.absolute,
             left=0.0, right=0.0, bottom=cfg["target_bottom"], height=12.0,
-            visible=bool(mounted and eff_msg), zIndex=cfg["z_index"],
+            zIndex=cfg["z_index"],
         ),
         children=[
             _NativeSnackbarBox(
@@ -771,7 +771,7 @@ def _build_floating_snackbar(eff_msg, mounted, sw, refs, cfg):
                 ),
                 children=OreText(
                     content=eff_msg, variant="body", color=palette_color("white"),
-                    align=pr.TextAlignment.center, singleLine=True,
+                    align=pr.TextAlignment.center, singleLine=True, fixedLayout=True,
                     style=pr.Style(width="100%", height=body_lh),
                 ),
             ),
@@ -836,13 +836,20 @@ def OreSnackbar(message="", visible=True, style=None, **options):
     pr.use_effect(_notify_dismissed, (mounted, want_open, dismissed_key, item_key))
 
     def _sync_sb_native():
-        if (not is_inline) and mounted:
-            _apply_sb_frame(enter_p, enter_p)
+        if not is_inline:
+            wctrl = refs["wrap"].current
+            shown = bool(mounted and eff_msg)
+            if wctrl is not None and hasattr(wctrl, "SetVisible"):
+                wctrl.SetVisible(shown, False)
+            if shown:
+                _apply_sb_frame(enter_p, enter_p)
+            else:
+                mark_native_dirty()
         return None
 
-    pr.use_effect(_sync_sb_native, (is_inline, mounted, want_open, item_key, sh))
-
     eff_msg = (message if want_open else cached_msg_ref.current) if mounted else ""
+    pr.use_effect(_sync_sb_native, (is_inline, mounted, want_open, item_key, eff_msg, sh))
+
     if is_inline:
         return _build_inline_snackbar(eff_msg, style) if (mounted and eff_msg) else None
     return _build_floating_snackbar(

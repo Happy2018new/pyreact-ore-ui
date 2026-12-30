@@ -232,6 +232,7 @@ def _use_pc_scrollbar_snap(scroll_ref, active):
         thumb.SetPosition((0.0, 4.0 + 0.5 / scale))
         mark_native_dirty()
 
+    _on_tick._ore_passive_watcher = True
     fn = getattr(_PR, "use_animation_frame", None)
     if fn is None:
         fn = getattr(getattr(_PR, "hooks", None), "use_animation_frame", None)
@@ -315,6 +316,7 @@ def _use_touch_scrollbar_fade(scroll_ref, bar_ref, active):
                         bctrl.SetAlpha(na)
                     mark_native_dirty()
 
+    _on_tick._ore_is_busy = lambda: bool(st["visible_phase"])
     fn = getattr(_PR, "use_animation_frame", None)
     if fn is None:
         fn = getattr(getattr(_PR, "hooks", None), "use_animation_frame", None)

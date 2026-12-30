@@ -55,6 +55,7 @@ def OreText(content="", variant="body", role="neutral", style=None, **options):
         lineHeight=float(line_height),
         singleLine=single_line,
         ellipsis=ellipsis,
+        fixedLayout=bool(options.get("fixedLayout", False)),
         style=style,
     )
 
