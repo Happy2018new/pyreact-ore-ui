@@ -405,3 +405,51 @@
 ### 11.3 验收标准
 - 全量闭环（`Ch1 / Ch2 / Ch2B / Ch3A / Ch3B / Ch4 / Ch4B / Ch5 v4` + `verify_primitive_parity` + `verify_netease311_parity` + `cargo test` + `pytest` + `minecraft_py review`）`100% PASS`，真机退出后 `remaining_mc_procs=0`；
 - 双仓库按类别创建干净本地提交（绝不 `git push`），重启 `http://127.0.0.1:8765/` 实时预览服务。
+
+---
+
+## 12. 阶段十二：Windows 3.11 严格底座对齐、3 项实机交互缺陷根治与 4 条验证方法论封闭铁律（已定案并执行）
+
+> **触发复盘**：阶段十一后在网易 3.11 Windows 实机上手验证暴露出 3 项真机专属交互缺陷，以及验证方法论的 4 处非封闭盲区：
+> 1. **实机缺陷 1（PC & 触屏滑块无法连续拖动）**：
+>    - 逆向 `nemc-Minecraft.Windows.unpacked.exe`（`0x1471d0680` / `0x1471d2370` / `0x147549250` / `0x1475499b0`）并反射真机 `mod.client.ui.*` 证实：
+>      - `ButtonUIControl` 根本不存在 `SetHandleButtonMoveEvent` 方法；
+>      - `UIControlFactory` 仅当 JSON 显式声明 `"is_handle_button_move_event": true` 时才给 `button` 挂载 `GestureComponent`；
+>      - Windows 3.11 `GestureComponent::receive` Case 7 叠加 `enable_multi_touch == 1` 与 `checkMultiTouch(..., 0)`（`currentTouchId == -1` 拒绝 PC 鼠标），导致 `TouchMove (4)` 在 **PC 鼠标模式下永远被 C++ 双重阻断**，仅在触屏模式下生效。
+>    - 实机纯后台探针同时证实官方 `ActorMotionComponentClient.GetMousePosition()`（`gui.get_mouse_position` `0x14b5bc8f0`）在 PC 模式下按住拖动时实时返回精确 **UI 逻辑坐标 `(ui_x, ui_y)`**（与 `TouchPosX/Y` 同坐标系，非 PC 返回 `None`）。
+> 2. **实机缺陷 2（普通按钮按住拖出后底板弹起、文字仍卡在下沉态）**：
+>    - 普通 `pressable` 模板未声明 `"is_handle_button_move_event": true` 故无 `GestureComponent`，拖出时绝不触发 `TouchMoveOut (6)`；
+>    - 同时 Windows 3.11 `ButtonComponent::receive`（`0x147989fc0`）在 `Event 6 (Hover)` 移出时清空 `mPressed = 0` 使皮肤弹回 `/default`，而**移回时只设 `mHovered = 1`、绝不恢复 `mPressed = 1`**（皮肤保持抬起的 `/hover`，触屏保持 `/default`）。此前 Rust 与 `_button.py` 均误将拖回恢复成下沉态。
+> 3. **实机缺陷 3（设置页关闭动画后关窗重开，“启用界面动画”开关回弹为开启但全局动画仍关闭）**：
+>    - `_SettingsStore.__init__` 每次挂载仅深拷贝静态 fixture 默认值 `True`，未从全局运行时状态 `are_animations_enabled()` / `get_notification_duration_ms()` 反向水合，导致重载页面后控件 UI 与全局状态裂脑。
+
+### 12.1 底座收口与 3 项 OreUI 根治方案
+1. **严格对齐 Windows 3.11 的 Rust 无头引擎与 `mock_modsdk`（`pyreact-headless-mcui`）**：
+   - 固化 [spec_02_win311_delta.md](../../pyreact-headless-mcui/docs/spec_02_win311_delta.md) 与真机 14 类公开 API 白名单单测（含 `ActorMotionComponent`），彻底删除所有杜撰方法（如 `SetHandleButtonMoveEvent` / `GetAlpha` / `SetClipChildren` 等）；
+   - 按 `0x1471d0680` / `0x147549250` / `0x147989fc0` 严格对齐条件 `GestureComponent`、PC 阻断 `TouchMove (4)`、拖出清 `mPressed` 且拖回不恢复、以及 `AddTouchEventParams` / `AddHoverEventParams` / `mIsPC` / `INPUT_MODE` 门控；
+   - 实现官方 `ActorMotionComponent.GetMousePosition()`（UI 逻辑坐标，非 PC 返回 `None`）、`clientApi.GetLocalPlayerId()` 与 `clientApi.GetTouchPos()`。
+2. **滑块双端全功能拖动（`oreui/core/_slider.py` + `tools/build_skin.py` → `OreUI.json`）**：
+   - `slider_sensor@PyreactBase.button` 正式保留 `"is_handle_button_move_event": true` 驱动触屏原生 `TouchMove (4)`，删除不存在的 `SetHandleButtonMoveEvent` 调用；
+   - PC 鼠标拖动期通过 `screen.pyreact_register_animation_frame` 轮询官方 `ActorMotionComponent.GetMousePosition()`（缓存组件于 `screen` 实例）馈入与触屏共用的 `_apply_slider_drag_move`，并在松手帧补采终值，保持 0ms 线性跟手、连续拖动不卡格、松手 300ms 弹簧吸刻度、0 纵向抖动脱手与 0 倒退。
+3. **按钮皮肤与文字严格同步不变量（`oreui/core/_button.py` + `tools/build_skin.py` → `OreUI.json`）**：
+   - `pressable@PyreactBase.button` 声明 `"is_handle_button_move_event": true`（保障触屏拖出即时触发 `TouchMoveOut (6)`），同时 `pressOffset != 0` 的按钮始终绑定 `AddHoverEventParams` + `HoverIn/HoverOut`（保障 PC 拖出即时弹起）；
+   - 拆分 `rec["sunk"]` 与 `rec["inside"]`：拖出清 `inside=False, sunk=False` 并归零 `/content` 偏移；拖回**仅恢复 `inside=True`**（保证松手仍触发 `onClick`），**绝不再下沉 `/content`**，在所有中间态严格维持 `text_sunk ⇔ native_skin == /pressed`。
+4. **设置页全局状态水合（`oreui/templates/settings_screen.py` + `oreui/core/_notifications.py`）**：
+   - `_SettingsStore.__init__` 挂载时从 `are_animations_enabled()` 与 `get_notification_duration_preset()` 水合 `acc-screen-anim`、`vid-screen-anim`、`acc-notif-duration`，根除关窗重开后的状态裂脑。
+
+### 12.2 固化进验证流水线的 4 条方法论封闭铁律（R1–R4）
+1. **R1（零杜撰 API + 引擎树只读观测铁律）**：
+   - `mock_modsdk` 公开属性集合严格受限于真机反射白名单单测；验证脚本（`verify_control_fsm.py` / `verify_trajectory_v2.py`）严禁调用不存在于真机的 `ctrl.GetAlpha()` 等方法，内部状态观测统一经由无副作用引擎快照 `hl.node_by_path(path).get("alpha")` 读取。
+2. **R2（A1 实机对账禁用 Python 回调旁路，统一走真实纯后台 Win32 C++ 输入管线）**：
+   - `tools/verify_primitive_parity.py` 彻底移除对网易 3.11 手工调 `host._pp_btn_*` / `host._ore_slider_*` 的旁路代码；统一采用零抢焦点纯后台 Win32 `PostMessageW(hwnd, WM_MOUSEMOVE / WM_LBUTTONDOWN / WM_LBUTTONUP)`（按 `GetClientRect / GetScreenSize` 精确映射逻辑坐标），每步断言 `fg_pid_not_game == True`，驱动真实 Windows 3.11 C++ 完整输入管线与 Rust 无头逐项对账（含按钮皮肤与文字同步状态）。
+3. **R3（5 态边沿转换矩阵 + 终点到达断言 + 皮肤/文字通用不变量）**：
+   - `assert_visual_native_parity` #4 升级为强制校验每个可见按钮 `content_y == top_inset + (press_offset if visible_skin == "pressed" else 0.0)`；
+   - `_fsm_buttons` 在 12 种按钮角色的 PC & Touch 流程中，于**按住拖出中间帧**与**按住拖回中间帧**直接调用 `assert_visual_native_parity`；
+   - `_fsm_sliders` 场景 C（PC 拖动）新增终点到达断言（`abs(post_drag[-1] - 0.35) <= 0.02`）与中段位移断言，杜绝 `|0.85 - 0.85| == 0` 的空真通过。
+4. **R4（页面卸载/重挂全局状态一致性门禁）**：
+   - 在 `tools/verify_control_fsm.py` 新增 `_fsm_remount_global_coherence`：挂载 `SettingsTemplate` → 关闭 `acc-screen-anim` 并修改 `acc-notif-duration` → 彻底卸载页面 → 重新挂载 `SettingsTemplate` → 断言开关视觉状态、`are_animations_enabled() == False`、零帧动画生效与通知时长预设均严格一致，随后恢复开启并二次重挂验真。
+
+### 12.3 验收标准
+- `pyreact-headless-mcui`：`cargo test --workspace` + Py2.7 `unittest`（含白名单与实 DLL `GetMousePosition`）`100% PASS`；
+- `pyreact-ore-ui`：`verify_control_fsm.py`、`verify_trajectory_v2.py`、`verify_interactive_visual.py`、`verify_headless_oreui.py`、`pytest`、`minecraft_py review`，以及纯后台真实 Win32 `PostMessageW` 的 `verify_primitive_parity.py`（`fg_pid_not_game=true, remaining_mc_procs=0`）`100% PASS`；
+- 双仓库按类别创建干净本地提交（绝不 `git push`）。
