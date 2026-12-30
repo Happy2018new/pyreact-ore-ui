@@ -41,6 +41,7 @@ from ..core._slider import NativeOreSlider
 from ..core._text import NativeOreFieldText, NativeOreText
 from ..core.metrics import get_gui_scale, get_screen_size
 from ..core.pyreact_bridge import get_pyreact
+from ..core.sound import play_sound
 from ..core.theme import palette_color, resolve_semantic_color, rgba_to_color
 from ..tokens.assets_catalog import get_texture_path
 from ..tokens.spacing import LAYERS, LAYOUT
@@ -296,7 +297,7 @@ def _build_dd_option_btn(idx, opt, is_sel, row_h, cfg):
                         style=pr.Style(flexGrow=1, flexShrink=1)),
                 (
                     pr.Image(src=get_texture_path("hbui/checkmark_0_5x_icon-3a1f3dd3866716c7bc33ad20204c68ca"),
-                             color=ink, style=pr.Style(width=8.0, height=6.0, flexShrink=0))
+                             color=ink, style=pr.Style(width=8.0, height=6.0, top=0.6 / get_gui_scale(), flexShrink=0))
                     if modal else OreIcon(name="checkmarkIconMedium", size=10.0, color=ink)
                 ) if is_sel else None,
             ],
@@ -524,7 +525,8 @@ def _coerce_field_str(raw_val):
 
 def _on_text_change(uncontrolled, set_val, on_change, max_len, new_val):
     txt = _coerce_field_str(new_val)
-    if max_len is not None and len(txt) > int(max_len):
+    if max_len is not None and int(max_len) > 0 and len(txt) > int(max_len):
+        play_sound("ui.reject")
         txt = txt[:int(max_len)]
     if uncontrolled:
         set_val(txt)
@@ -586,7 +588,7 @@ def OreTextField(value=None, onChange=None, placeholder="", style=None, **option
                 fontFamily=OreFont.pixel,
                 singleLine=True,
                 ellipsis=True,
-                style=pr.Style(width="100%"),
+                style=pr.Style(width="100%", height=14.0),
             ),
         )
     else:
@@ -609,7 +611,7 @@ def OreTextField(value=None, onChange=None, placeholder="", style=None, **option
                 fontFamily=OreFont.pixel,
                 singleLine=True,
                 ellipsis=True,
-                style=pr.Style(width="100%"),
+                style=pr.Style(width="100%", height=14.0),
             ),
         )
 
@@ -735,7 +737,7 @@ def _build_search_input_prim(cur_text, display_str, disabled, height, change_cb,
             children=NativeOreText(
                 content=display_str, color=palette_color("border_light"),
                 fontSize=8.0, lineHeight=10.0, fontFamily=OreFont.pixel,
-                singleLine=True, ellipsis=True, style=pr.Style(width="100%"),
+                singleLine=True, ellipsis=True, style=pr.Style(width="100%", height=10.0),
             ),
         )
     return NativeOreSearchInput(
@@ -745,7 +747,7 @@ def _build_search_input_prim(cur_text, display_str, disabled, height, change_cb,
         children=NativeOreFieldText(
             content=display_str, color=palette_color("white" if cur_text else "text_dim"),
             fontSize=8.0, lineHeight=10.0, fontFamily=OreFont.pixel,
-            singleLine=True, ellipsis=True, style=pr.Style(width="100%"),
+            singleLine=True, ellipsis=True, style=pr.Style(width="100%", height=10.0),
         ),
     )
 
@@ -767,12 +769,26 @@ def OreSearchBar(value=None, onChange=None, placeholder="搜索...", style=None,
         max_len=max_len,
     )
     children = [input_el]
-    if cur_text and not disabled and bool(options.get("showClear", True)):
+    if (not disabled) and bool(options.get("showClear", True)):
         children.append(
             CloseButton(
+                key="sb_clear_btn",
                 light=False, size=16.0,
+                visualOutset=1.0,
+                skins={
+                    "default": "searchbar_clear_default",
+                    "hover": "searchbar_clear_hover",
+                    "pressed": "searchbar_clear_pressed",
+                    "disabled": "searchbar_clear_disabled",
+                },
                 onClick=partial(_clear_search, uncontrolled, set_internal_val, onChange, options.get("onClear", None)),
-                style=pr.Style(position=pr.Position.absolute, right=4.0, top=(height - 16.0) * 0.5, zIndex=4),
+                style=pr.Style(
+                    position=pr.Position.absolute,
+                    right=7.0 - 0.5 / get_gui_scale(),
+                    top=(height - 16.0) * 0.5,
+                    zIndex=4,
+                    visible=bool(cur_text),
+                ),
             )
         )
     return pr.Panel(
@@ -810,6 +826,11 @@ def OreToggleRow(title="", checked=False, onChange=None, style=None, **options):
                 style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column),
                 children=copy_items,
             ),
-            OreSwitch(checked=checked, onChange=onChange, disabled=disabled),
+            OreSwitch(
+                checked=checked,
+                onChange=onChange,
+                disabled=disabled,
+                style=pr.Style(left=LAYOUT["switch_track_left"]),
+            ),
         ],
     )

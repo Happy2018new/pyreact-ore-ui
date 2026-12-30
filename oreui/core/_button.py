@@ -11,6 +11,7 @@ Implements Section 3.4.2 of `docs/STEP7_EXECUTION_PLAN.md`:
 """
 
 from ._skins import apply_skin_to_image_control, get_skin, resolve_state_skins
+from .input_mode import is_touch_mode
 from .metrics import get_gui_scale, get_screen_size
 from .pyreact_bridge import get_pyreact
 from .sound import play_sound
@@ -25,8 +26,24 @@ _DISPATCH_VERSION = object()
 def _move_content(host, native_path, dy):
     content_ctrl = _NATIVE.get_control(host, native_path + "/content")
     if content_ctrl is not None:
-        content_ctrl.SetPosition((0.0, float(dy)))
+        rec = getattr(host, "_ore_press_states", {}).get(native_path)
+        base_y = float(rec.get("top_inset", 0.0)) if rec is not None else 0.0
+        content_ctrl.SetPosition((0.0, base_y + float(dy)))
         host._commit_native_dirty = True
+
+
+def _apply_button_top_inset(host, path, width, height, top_inset, press_off, should_sink):
+    inset = float(top_inset)
+    img_h = max(0.0, float(height) - inset)
+    for st in _STATE_NAMES:
+        ctrl = _NATIVE.get_control(host, path + "/" + st)
+        if ctrl is not None:
+            _NATIVE.set_size(ctrl, (float(width), img_h))
+            ctrl.SetPosition((0.0, inset))
+    content_ctrl = _NATIVE.get_control(host, path + "/content")
+    if content_ctrl is not None:
+        content_ctrl.SetPosition((0.0, inset + (float(press_off) if should_sink else 0.0)))
+    host._commit_native_dirty = True
 
 
 def _ore_dispatch_touch_down(screen, args):
@@ -94,14 +111,13 @@ def _ore_dispatch_touch_up(screen, args):
     _move_content(screen, path, 0.0)
     if callable(rec["on_press_out"]):
         rec["on_press_out"]()
+    if was_valid and rec["sound_id"]:
+        play_sound(rec["sound_id"])
     if rec.get("drag"):
         rec["drag"]("release", args)
         return
-    if was_valid:
-        if rec["sound_id"]:
-            play_sound(rec["sound_id"])
-        if callable(rec["on_click"]):
-            rec["on_click"]()
+    if was_valid and callable(rec["on_click"]):
+        rec["on_click"]()
 
 
 def _ore_dispatch_hover_in(screen, args):
@@ -228,6 +244,12 @@ def _sync_navigation_skins(host, fiber, selected):
         if default_part is not None:
             _NATIVE.set_visible(default_part, selected)
         _nav_sprite(host, path + "/hover/" + part, skin)
+    _nav_sprite(host, path + "/pressed/top_bevel", "nav_selected_pressed_top" if selected else "nav_pressed_top")
+    touch_unsel = is_touch_mode() and (not selected)
+    for part in ("top_bevel", "mid_fill", "bot_bevel"):
+        prs_part = _NATIVE.get_control(host, path + "/pressed/" + part)
+        if prs_part is not None:
+            _NATIVE.set_visible(prs_part, not touch_unsel)
     fiber.primitive_state.pop("ore_gradient", None)
     _sync_selected_gradient(host, fiber)
 
@@ -235,12 +257,14 @@ def _sync_navigation_skins(host, fiber, selected):
 def _sync_button_skins(host, fiber, next_props, is_nav):
     disabled = bool(next_props.get("disabled", False))
     vstate = next_props.get("visualState")
+    touch = is_touch_mode()
     skin_sig = (
         next_props.get("skinPrefix"),
         next_props.get("skins"),
         next_props.get("selected"),
         disabled,
         vstate,
+        touch,
     )
     if fiber.primitive_state.get("_ore_skin_sig") == skin_sig:
         return
@@ -249,10 +273,16 @@ def _sync_button_skins(host, fiber, next_props, is_nav):
     if is_nav and "selected" in next_props:
         _sync_navigation_skins(host, fiber, next_props["selected"])
     elif not is_nav:
-        skin_map = resolve_state_skins(next_props.get("skinPrefix"), next_props.get("skins"))
+        prefix = next_props.get("skinPrefix")
+        skin_map = resolve_state_skins(prefix, next_props.get("skins"))
         for st in _STATE_NAMES:
             ctrl = _NATIVE.get_control(host, fiber.native_path + "/" + st)
-            spec = skin_map["disabled"] if (disabled and vstate is None) else skin_map[st]
+            if disabled and vstate is None:
+                spec = skin_map["disabled"]
+            elif touch and st == "pressed" and prefix == "btn_primary" and vstate is None and next_props.get("skins") is None:
+                spec = "btn_primary_pressed_touch"
+            else:
+                spec = skin_map[st]
             apply_skin_to_image_control(ctrl, spec)
 
 
@@ -295,6 +325,7 @@ class _OreButtonBase(_BaseButtonPrimitive):
         disabled = bool(next_props.get("disabled", False))
         vstate = next_props.get("visualState")
         press_off = float(next_props.get("pressOffset", 0.0 if self.is_nav_button else 2.0))
+        top_inset = float(next_props.get("topInset", 0.0) or 0.0)
         sound_id = next_props.get("sound", "random.click")
         on_click = next_props.get("onClick")
 
@@ -302,6 +333,7 @@ class _OreButtonBase(_BaseButtonPrimitive):
             _bind_touch_callbacks(host, button)
 
         rec = host._ore_press_states.get(fiber.native_path)
+        prev_top_inset = rec.get("top_inset", 0.0) if rec is not None else 0.0
         locked = disabled or vstate is not None
         drag = next_props.get("onDrag")
         if drag and not fiber.primitive_state.get("ore_drag_bound"):
@@ -319,16 +351,20 @@ class _OreButtonBase(_BaseButtonPrimitive):
             fiber.primitive_state["ore_hover_bound"] = True
         if rec and rec["pressed"] and rec.get("drag") and (locked or not drag):
             rec["drag"]("cancel", {})
-        if rec is None or rec["disabled"] != disabled or rec["visual_state"] != vstate:
+        if rec is None:
+            rec = {"pressed": False, "inside": False, "top_inset": top_inset}
+            host._ore_press_states[fiber.native_path] = rec
+            state_changed = True
+        else:
+            state_changed = (rec["disabled"] != disabled or rec["visual_state"] != vstate)
+        rec["top_inset"] = top_inset
+        if state_changed:
             # SetTouchEnable resets the native state to /default. Lock first,
             # then select the real preview child, including navigation panels.
             button.SetTouchEnable(not locked)
             _show_button_state(host, fiber.native_path, vstate or "default")
             _move_content(host, fiber.native_path, press_off if vstate == "pressed" and not disabled else 0.0)
         _sync_button_skins(host, fiber, next_props, self.is_nav_button)
-        if rec is None:
-            rec = {"pressed": False, "inside": False}
-            host._ore_press_states[fiber.native_path] = rec
         if locked:
             rec["pressed"] = False
             rec["inside"] = False
@@ -336,6 +372,7 @@ class _OreButtonBase(_BaseButtonPrimitive):
             "disabled": disabled,
             "visual_state": vstate,
             "press_offset": press_off,
+            "top_inset": top_inset,
             "sound_id": None if disabled else sound_id,
             "hover_sound": None if disabled else hover_sound,
             "on_click": None if disabled else on_click,
@@ -344,6 +381,14 @@ class _OreButtonBase(_BaseButtonPrimitive):
             "on_hover_change": on_hover_change,
             "drag": drag,
         })
+        if prev_props is not None and prev_top_inset != top_inset and not next_props.get("indicatorSize"):
+            base_sz = fiber.primitive_state.get("_layout_base_size")
+            if base_sz is not None:
+                should_sink = (not disabled) and ((vstate == "pressed") or (rec["pressed"] and rec["inside"]))
+                _apply_button_top_inset(
+                    host, fiber.native_path, base_sz[0], base_sz[1], top_inset, press_off, should_sink
+                )
+                fiber.primitive_state["ore_top_inset"] = bool(top_inset > 0.0)
 
         def _ipc_click():
             if sound_id:
@@ -360,6 +405,8 @@ class _OreButtonBase(_BaseButtonPrimitive):
         disabled = rec["disabled"] if rec is not None else False
         _BaseButtonPrimitive.apply_layout(self, host, node)
         indicator = node.fiber.props.get("indicatorSize")
+        top_inset = float(node.fiber.props.get("topInset", 0.0) or 0.0)
+        vis_outset = float(node.fiber.props.get("visualOutset", 0.0) or 0.0)
         if indicator or node.fiber.primitive_state.get("ore_indicator"):
             # A labelled radio uses the entire row for input while its native
             # hover and pressed sprites occupy only the leading icon slot.
@@ -371,6 +418,23 @@ class _OreButtonBase(_BaseButtonPrimitive):
                     _NATIVE.set_size(ctrl, size)
                     ctrl.SetPosition(pos)
             node.fiber.primitive_state["ore_indicator"] = bool(indicator)
+        elif vis_outset > 0.0 or node.fiber.primitive_state.get("ore_vis_outset"):
+            size = (node.frame_w + 2.0 * vis_outset, node.frame_h + 2.0 * vis_outset)
+            pos = (-vis_outset, -vis_outset)
+            for state in _STATE_NAMES:
+                ctrl = _NATIVE.get_control(host, path + "/" + state)
+                if ctrl is not None:
+                    _NATIVE.set_size(ctrl, size)
+                    ctrl.SetPosition(pos)
+            node.fiber.primitive_state["ore_vis_outset"] = bool(vis_outset > 0.0)
+        elif top_inset > 0.0 or node.fiber.primitive_state.get("ore_top_inset"):
+            img_h = max(0.0, node.frame_h - top_inset)
+            for state in _STATE_NAMES:
+                ctrl = _NATIVE.get_control(host, path + "/" + state)
+                if ctrl is not None:
+                    _NATIVE.set_size(ctrl, (node.frame_w, img_h))
+                    ctrl.SetPosition((0.0, top_inset))
+            node.fiber.primitive_state["ore_top_inset"] = bool(top_inset > 0.0)
         if self.is_nav_button:
             node.fiber.primitive_state["ore_nav_rect"] = (node.frame_x, node.frame_y, node.frame_w, node.frame_h)
             _sync_selected_gradient(host, node.fiber)
@@ -381,7 +445,9 @@ class _OreButtonBase(_BaseButtonPrimitive):
             content_ctrl.SetAlpha(node.inherited_opacity)
             if rec is not None and not disabled:
                 should_sink = (vstate == "pressed") or (rec["pressed"] and rec["inside"])
-                content_ctrl.SetPosition((0.0, float(rec["press_offset"]) if should_sink else 0.0))
+                content_ctrl.SetPosition((0.0, top_inset + (float(rec["press_offset"]) if should_sink else 0.0)))
+            elif top_inset > 0.0:
+                content_ctrl.SetPosition((0.0, top_inset))
 
     def unmount(self, host, fiber):
         if hasattr(host, "_ore_press_states"):

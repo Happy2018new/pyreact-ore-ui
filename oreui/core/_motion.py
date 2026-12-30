@@ -66,9 +66,9 @@ SWITCH_ON_KEYFRAMES = (
     (0.75, 14.0, 16.0),
     (1.0, 14.0, 16.0),
 )
-# Mirrored for toggle OFF (`left = 30.0 - right - width`, `step-start` intervals)
+# Mirrored for toggle OFF (`step-start` intervals; Chromium renders visual 16px thumb at step 0!)
 SWITCH_OFF_KEYFRAMES = (
-    (0.0, 7.0, 20.0),
+    (0.0, 7.0, 16.0),
     (0.25, 0.0, 16.0),
     (0.50, 1.0, 16.0),
     (0.75, 0.0, 16.0),
@@ -396,85 +396,67 @@ def use_animated_value(target, duration_ms, easing=EASE_IN_OUT, enabled=True, on
 _UNSET_EASING = object()
 
 
-def use_presence_transition(
-    is_open,
-    enter_ms,
-    exit_ms=None,
-    enter_easing=EASE_IN_OUT,
-    exit_easing=_UNSET_EASING,
-    secondary_easing=None,
-    enabled=True,
-    on_frame=None,
-    initial_from_zero=False,
-):
+def _sync_presence_target(st, want_open, allow_anim, cfg):
+    if want_open != st["target_open"]:
+        st["target_open"] = want_open
+        dur_ms = cfg["enter_ms"] if want_open else cfg["out_ms"]
+        if (not allow_anim) or dur_ms <= 0.0:
+            val = 1.0 if want_open else 0.0
+            st.update({"active": False, "mounted": want_open, "start_p": val, "start_p2": val, "target_p": val, "progress": val, "progress2": val})
+        else:
+            if want_open:
+                st["mounted"] = True
+            st.update({
+                "start_p": st["progress"], "start_p2": st["progress2"],
+                "target_p": 1.0 if want_open else 0.0, "start_time": time.time(),
+                "duration_s": dur_ms / 1000.0,
+                "easing": cfg["enter_easing"] if want_open else cfg["out_easing"],
+                "active": True,
+            })
+    elif (not allow_anim) and st["active"]:
+        val = 1.0 if want_open else 0.0
+        st.update({"active": False, "mounted": want_open, "progress": val, "progress2": val, "start_p": val, "start_p2": val})
+
+
+def use_presence_transition(is_open, enter_ms, exit_ms=None, **options):
     """Mount/unmount presence transition driving `progress` (`0.0` closed <-> `1.0` open).
 
-    When `on_frame(progress, progress2)` is supplied, intermediate ticks mutate native
-    controls directly (ZERO React re-renders / ZERO `layout_tree()` per frame), re-rendering
-    ONLY at completion to unregister the animation slot or unmount a closed overlay.
-    Returns `(mounted, progress, secondary_progress, is_animating)`.
+    Accepts keyword options: `enter_easing`, `exit_easing`, `secondary_easing`, `enabled`,
+    `on_frame`, `initial_from_zero`. Returns `(mounted, progress, secondary_progress, is_animating)`.
     """
     pr = get_pyreact()
     want_open = bool(is_open)
+    in_ms = float(enter_ms)
     out_ms = float(enter_ms if exit_ms is None else exit_ms)
+    enter_easing = options.get("enter_easing", EASE_IN_OUT)
+    exit_easing = options.get("exit_easing", _UNSET_EASING)
     out_easing = enter_easing if exit_easing is _UNSET_EASING else exit_easing
-    allow_anim = _can_animate(enabled, max(float(enter_ms), out_ms))
+    secondary_easing = options.get("secondary_easing", None)
+    enabled = options.get("enabled", True)
+    on_frame = options.get("on_frame", None)
+    initial_from_zero = bool(options.get("initial_from_zero", False))
+    allow_anim = _can_animate(enabled, max(in_ms, out_ms))
 
     st_ref = pr.use_ref(None)
     if st_ref.current is None:
-        start_on_mount = bool(initial_from_zero and want_open and allow_anim and float(enter_ms) > 0.0)
+        start_on_mount = bool(initial_from_zero and want_open and allow_anim and in_ms > 0.0)
         init_p = 0.0 if start_on_mount else (1.0 if want_open else 0.0)
         st_ref.current = {
-            "mounted": want_open,
-            "target_open": want_open,
-            "active": start_on_mount,
-            "start_p": init_p,
-            "start_p2": init_p,
-            "target_p": 1.0 if want_open else 0.0,
-            "progress": init_p,
-            "progress2": init_p,
-            "start_time": time.time(),
-            "duration_s": float(enter_ms) / 1000.0 if start_on_mount else 0.0,
-            "easing": enter_easing,
-            "easing2": secondary_easing,
-            "on_frame": on_frame,
+            "mounted": want_open, "target_open": want_open, "active": start_on_mount,
+            "start_p": init_p, "start_p2": init_p, "target_p": 1.0 if want_open else 0.0,
+            "progress": init_p, "progress2": init_p, "start_time": time.time(),
+            "duration_s": in_ms / 1000.0 if start_on_mount else 0.0,
+            "easing": enter_easing, "easing2": secondary_easing, "on_frame": on_frame,
         }
 
     st = st_ref.current
     st["easing2"] = secondary_easing
     st["on_frame"] = on_frame
     _rev, set_rev = pr.use_state(0)
-
-    if want_open != st["target_open"]:
-        st["target_open"] = want_open
-        dur_ms = float(enter_ms) if want_open else out_ms
-        if (not allow_anim) or dur_ms <= 0.0:
-            val = 1.0 if want_open else 0.0
-            st["active"] = False
-            st["mounted"] = want_open
-            st["start_p"] = val
-            st["start_p2"] = val
-            st["target_p"] = val
-            st["progress"] = val
-            st["progress2"] = val
-        else:
-            if want_open:
-                st["mounted"] = True
-            st["start_p"] = st["progress"]
-            st["start_p2"] = st["progress2"]
-            st["target_p"] = 1.0 if want_open else 0.0
-            st["start_time"] = time.time()
-            st["duration_s"] = dur_ms / 1000.0
-            st["easing"] = enter_easing if want_open else out_easing
-            st["active"] = True
-    elif (not allow_anim) and st["active"]:
-        val = 1.0 if want_open else 0.0
-        st["active"] = False
-        st["mounted"] = want_open
-        st["progress"] = val
-        st["progress2"] = val
-        st["start_p"] = val
-        st["start_p2"] = val
+    _sync_presence_target(
+        st, want_open, allow_anim,
+        {"enter_ms": in_ms, "out_ms": out_ms, "enter_easing": enter_easing, "out_easing": out_easing},
+    )
 
     def _on_tick(now):
         if not st["active"]:
@@ -483,11 +465,8 @@ def use_presence_transition(
         frac = 1.0 if dur <= 1e-6 else max(0.0, min(1.0, (float(now) - st["start_time"]) / dur))
         e1 = eval_easing(frac, st["easing"])
         st["progress"] = st["start_p"] + (st["target_p"] - st["start_p"]) * e1
-        if st["easing2"] is not None:
-            e2 = eval_easing(frac, st["easing2"])
-            st["progress2"] = st["start_p2"] + (st["target_p"] - st["start_p2"]) * e2
-        else:
-            st["progress2"] = st["progress"]
+        e2 = eval_easing(frac, st["easing2"]) if st["easing2"] is not None else None
+        st["progress2"] = (st["start_p2"] + (st["target_p"] - st["start_p2"]) * e2) if e2 is not None else st["progress"]
         done = frac >= 1.0 - 1e-6
         if done:
             st["progress"] = st["target_p"]

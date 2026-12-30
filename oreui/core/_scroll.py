@@ -13,13 +13,12 @@ Implements Section 3.4.5 of `docs/STEP7_EXECUTION_PLAN.md`:
 """
 
 import math
-import time
 
 from ..tokens.spacing import LAYERS, LAYOUT
 from ._motion import EASE, SCROLL_FADEIN_MS, SCROLLBAR_FADE_MS, eval_easing, mark_native_dirty, use_first_mount_fade_in
 from ._skins import skin_image
 from .input_mode import is_touch_mode, use_input_mode
-from .metrics import are_animations_enabled, get_gui_scale
+from .metrics import get_gui_scale
 from .pyreact_bridge import get_pyreact, is_runtime_event_ready
 
 _PR = get_pyreact()
@@ -28,12 +27,20 @@ _BaseScrollViewPrimitive = _PR.primitives.ScrollViewPrimitive
 _MOUSE_THUMB = "/stack_panel/bar_and_track/stack_panel/panel/centered_panel/scroll_box/box/mouse_box"
 
 
-def _thumb_height(viewport, content, scale):
+def _thumb_height(viewport, content, scale, scroll_pos=0.0):
     # Official Mp computes the minimum in physical pixels. The source texture
     # also draws a one-logical-pixel shadow outside the handler's border box.
-    minimum = 40.0 if viewport * scale > 52.0 else 16.0
-    physical = max(minimum, (viewport * viewport / content - 8.0) * scale)
-    return math.floor(physical + 0.5) / scale + 1.0
+    # Match Chromium's exact [round(top_phys), round(bot_phys)) span at any scroll_pos,
+    # subtracting 1e-3 phys px so Bedrock's ceil_vec2 never bumps integer heights by +1.
+    minimum = (40.0 if viewport * scale > 52.0 else 16.0) / scale
+    ideal_body = max(minimum, viewport * viewport / content - 8.0)
+    max_scroll = max(0.0, content - viewport)
+    ratio = min(1.0, max(0.0, float(scroll_pos) / max_scroll)) if max_scroll > 0.5 else 0.0
+    raw_top = 4.0 + ratio * max(0.0, viewport - viewport * viewport / content)
+    top_phys = math.floor(raw_top * scale + 0.5)
+    bot_phys = math.floor((raw_top + ideal_body) * scale + 0.5)
+    body_phys = max(1.0, bot_phys - top_phys)
+    return (body_phys - 1e-3) / scale + 1.0
 
 
 class _OreScrollBase(_BaseScrollViewPrimitive):
@@ -55,13 +62,7 @@ class _OreScrollBase(_BaseScrollViewPrimitive):
                     scale = float(get_gui_scale())
                     height = _thumb_height(node.frame_h, node.content_h, scale)
                     _NATIVE.set_size(thumb, (LAYOUT["scrollbar_width_pc"], height))
-                    # Compensate sub-pixel downward rounding of the thumb body so
-                    # bottom-aligned scrolling lands flush with the 4px track inset
-                    # without disturbing the 4px top inset at scroll_pos == 0.
-                    ideal_body = node.frame_h * node.frame_h / node.content_h - 8.0
-                    body_err = ideal_body - (height - 1.0)
-                    y_off = 4.0 + min(0.5 / scale, max(0.0, body_err))
-                    thumb.SetPosition((0.0, y_off))
+                    thumb.SetPosition((0.0, 4.0 + 0.5 / scale))
         reset_key = fiber.props.get("scrollResetKey")
         if state.get("ore_scroll_key", reset_key) != reset_key:
             path = self._real_scroll_view_path(fiber.native_path, host)
@@ -197,6 +198,47 @@ def get_scrollbar_gutter(touch=None):
     return 0.0 if use_touch else LAYOUT["scrollbar_gutter_pc"]
 
 
+def _use_pc_scrollbar_snap(scroll_ref, active):
+    """Keep PC 3D thumb height locked to Chromium's [round(top), round(bot)) span as scroll_pos changes."""
+    last_pos_ref = _PR.use_ref(None)
+
+    def _on_tick(_now):
+        sctrl = scroll_ref.current
+        if sctrl is None or not hasattr(sctrl, "GetChildByPath"):
+            return
+        sv_ctrl = sctrl.GetChildByPath("/scroll_mouse/scroll_view")
+        sv = sv_ctrl.asScrollView() if sv_ctrl is not None and hasattr(sv_ctrl, "asScrollView") else None
+        if sv is None or not hasattr(sv, "GetScrollViewPos"):
+            return
+        pos = float(sv.GetScrollViewPos() or 0.0)
+        if last_pos_ref.current is not None and abs(pos - last_pos_ref.current) <= 0.05:
+            return
+        last_pos_ref.current = pos
+        vp_sz = sctrl.GetSize() if hasattr(sctrl, "GetSize") else None
+        vp_h = float(vp_sz[1]) if vp_sz and vp_sz[1] else 0.0
+        c_ctrl = sctrl.GetChildByPath(
+            "/scroll_mouse/scroll_view/stack_panel/background_and_viewport/scrolling_view_port/scrolling_content"
+        )
+        c_sz = c_ctrl.GetSize() if (c_ctrl is not None and hasattr(c_ctrl, "GetSize")) else None
+        c_h = float(c_sz[1]) if c_sz and c_sz[1] else 0.0
+        if vp_h <= 8.0 or c_h <= vp_h + 0.5:
+            return
+        thumb = sctrl.GetChildByPath("/scroll_mouse/scroll_view" + _MOUSE_THUMB)
+        if thumb is None:
+            return
+        scale = float(get_gui_scale())
+        height = _thumb_height(vp_h, c_h, scale, scroll_pos=pos)
+        _NATIVE.set_size(thumb, (LAYOUT["scrollbar_width_pc"], height))
+        thumb.SetPosition((0.0, 4.0 + 0.5 / scale))
+        mark_native_dirty()
+
+    fn = getattr(_PR, "use_animation_frame", None)
+    if fn is None:
+        fn = getattr(getattr(_PR, "hooks", None), "use_animation_frame", None)
+    if callable(fn):
+        fn(_on_tick, active=bool(active and is_runtime_event_ready()))
+
+
 def _use_touch_scrollbar_fade(scroll_ref, bar_ref, active):
     """Official Bedrock 1.26.71 Touch Scrollbar (`nf`): 0s snap to alpha=0.9 on scroll, 2s fade to 0."""
     st_ref = _PR.use_ref(None)
@@ -227,19 +269,29 @@ def _use_touch_scrollbar_fade(scroll_ref, bar_ref, active):
             st["last_pos"] = pos
             st["last_move_at"] = float(now)
             st["visible_phase"] = True
-            # Position & size slim 4px indicator proportionally inside viewport
+            # Position & size slim 4px indicator proportionally inside viewport (right=1px, top/bottom=2px)
             vp_sz = sctrl.GetSize() if hasattr(sctrl, "GetSize") else None
             vp_h = float(vp_sz[1]) if vp_sz and vp_sz[1] else 0.0
             if vp_h > 8.0:
                 pct = float(sv.GetScrollViewPercentValue() or 0.0) / 100.0
                 pct = max(0.0, min(1.0, pct))
-                bar_h = max(16.0, min(vp_h * 0.45, vp_h * 0.30))
+                c_ctrl = sctrl.GetChildByPath(
+                    "/scroll_touch/scroll_view/panel/background_and_viewport/scrolling_view_port/scrolling_content"
+                )
+                c_sz = c_ctrl.GetSize() if (c_ctrl is not None and hasattr(c_ctrl, "GetSize")) else None
+                c_h = float(c_sz[1]) if c_sz and c_sz[1] else 0.0
+                scale = float(get_gui_scale())
+                if c_h > vp_h + 0.5:
+                    phys_h = max(16.0 * scale, (vp_h * vp_h / c_h - 4.0) * scale)
+                    bar_h = math.floor(phys_h + 0.5) / scale
+                else:
+                    bar_h = max(16.0, min(vp_h * 0.45, vp_h * 0.30))
                 bar_y = pct * max(0.0, vp_h - bar_h - 4.0) + 2.0
                 if hasattr(bctrl, "SetSize"):
                     bctrl.SetSize((4.0, bar_h))
                 if hasattr(bctrl, "SetPosition"):
                     vp_w = float(vp_sz[0]) if vp_sz else 0.0
-                    bctrl.SetPosition((max(0.0, vp_w - 6.0), bar_y))
+                    bctrl.SetPosition((max(0.0, vp_w - 5.0), bar_y))
             if st["alpha"] != 0.9:
                 st["alpha"] = 0.9
                 if hasattr(bctrl, "SetAlpha"):
@@ -247,7 +299,7 @@ def _use_touch_scrollbar_fade(scroll_ref, bar_ref, active):
                 mark_native_dirty()
         elif st["visible_phase"]:
             elapsed = float(now) - st["last_move_at"]
-            dur = (SCROLLBAR_FADE_MS / 1000.0) if are_animations_enabled() else 0.05
+            dur = SCROLLBAR_FADE_MS / 1000.0
             if elapsed >= dur:
                 st["alpha"] = 0.0
                 st["visible_phase"] = False
@@ -270,6 +322,43 @@ def _use_touch_scrollbar_fade(scroll_ref, bar_ref, active):
         fn(_on_tick, active=bool(active and is_runtime_event_ready()))
 
 
+def _build_scroll_overlays(scroll_el, cfg, refs):
+    parts = [scroll_el]
+    if cfg["fade_on_mount"]:
+        bg_col = cfg["fade_color"] if cfg["fade_color"] is not None else _PR.Color(72.0 / 255.0, 73.0 / 255.0, 74.0 / 255.0)
+        parts.append(
+            _PR.Image(
+                key="sv_fade_veil", ref=refs["veil"], color=bg_col,
+                style=_PR.Style(
+                    position=_PR.Position.absolute, left=0, top=0, right=0, bottom=0,
+                    zIndex=max(1, LAYERS["top_shadow"] - 1),
+                ),
+            )
+        )
+    if cfg["use_touch"] and cfg["show_scrollbar"]:
+        parts.append(
+            _PR.Image(
+                key="ore_touch_scrollbar", ref=refs["touch_bar"],
+                color=_PR.Color(170.0 / 255.0, 170.0 / 255.0, 170.0 / 255.0),
+                style=_PR.Style(
+                    position=_PR.Position.absolute, right=1.0, top=2.0, width=4.0, height=24.0,
+                    opacity=0.0, zIndex=LAYERS["scrollbar"],
+                ),
+            )
+        )
+    if cfg["top_shadow"]:
+        parts.append(
+            skin_image(
+                "content_top_shadow",
+                style=_PR.Style(
+                    position=_PR.Position.absolute, left=0, top=0, width="100%", height=2.0,
+                    zIndex=LAYERS["top_shadow"],
+                ),
+            )
+        )
+    return parts
+
+
 @_PR.Component
 def OreScrollContainer(**props):
     """Dual-mode PC (`scroll_mouse_only`) / Touch (`scroll_touch_only`) scroll container."""
@@ -289,8 +378,7 @@ def OreScrollContainer(**props):
     prim = NativeOreTouchScrollView if use_touch else NativeOreMouseScrollView
 
     inner_scroll_ref = _PR.use_ref(None)
-    touch_bar_ref = _PR.use_ref(None)
-    veil_ref = _PR.use_ref(None)
+    refs = {"touch_bar": _PR.use_ref(None), "veil": _PR.use_ref(None)}
 
     def _bind_scroll_ref(ctrl):
         inner_scroll_ref.current = ctrl
@@ -300,12 +388,12 @@ def OreScrollContainer(**props):
             else:
                 scrollRef.current = ctrl
 
-    veil_alpha = use_first_mount_fade_in(veil_ref, SCROLL_FADEIN_MS, enabled=fadeOnMount, active=fadeActive)
-    _use_touch_scrollbar_fade(inner_scroll_ref, touch_bar_ref, active=(use_touch and bool(showScrollbar) and fadeActive))
+    use_first_mount_fade_in(refs["veil"], SCROLL_FADEIN_MS, enabled=fadeOnMount, active=fadeActive)
+    _use_pc_scrollbar_snap(inner_scroll_ref, active=((not use_touch) and bool(showScrollbar) and fadeActive))
+    _use_touch_scrollbar_fade(inner_scroll_ref, refs["touch_bar"], active=(use_touch and bool(showScrollbar) and fadeActive))
 
     inner_style = _PR.Style(width="100%", flexShrink=0).merge(contentStyle)
     scroll_el = prim(
-        # Changing the key here would destroy the entire page cache on every tab switch.
         key="sv_touch" if use_touch else "sv_pc",
         scrollResetKey=scrollResetKey,
         ref=_bind_scroll_ref,
@@ -313,60 +401,11 @@ def OreScrollContainer(**props):
         style=_PR.Style(width="100%", height="100%"),
         children=_PR.Panel(style=inner_style, children=children),
     )
-
-    overlay_parts = [scroll_el]
-    if fadeOnMount:
-        # Solid backdrop veil (`#48494A` default) fading 1.0 -> 0.0 over 500ms ease-out.
-        # Keep React props/style strictly constant so finishing the fade NEVER triggers `layout_tree()`;
-        # native `SetAlpha` / `SetVisible` is managed imperatively by `use_first_mount_fade_in`.
-        bg_col = fadeColor if fadeColor is not None else _PR.Color(72.0 / 255.0, 73.0 / 255.0, 74.0 / 255.0)
-        overlay_parts.append(
-            _PR.Image(
-                key="sv_fade_veil",
-                ref=veil_ref,
-                color=bg_col,
-                style=_PR.Style(
-                    position=_PR.Position.absolute,
-                    left=0,
-                    top=0,
-                    right=0,
-                    bottom=0,
-                    zIndex=max(1, LAYERS["top_shadow"] - 1),
-                ),
-            )
-        )
-    if use_touch and bool(showScrollbar):
-        overlay_parts.append(
-            _PR.Image(
-                key="ore_touch_scrollbar",
-                ref=touch_bar_ref,
-                color=_PR.Color(170.0 / 255.0, 170.0 / 255.0, 170.0 / 255.0),
-                style=_PR.Style(
-                    position=_PR.Position.absolute,
-                    right=2.0,
-                    top=2.0,
-                    width=4.0,
-                    height=24.0,
-                    opacity=0.0,
-                    zIndex=LAYERS["scrollbar"],
-                ),
-            )
-        )
-    if topShadow:
-        overlay_parts.append(
-            skin_image(
-                "content_top_shadow",
-                style=_PR.Style(
-                    position=_PR.Position.absolute,
-                    left=0,
-                    top=0,
-                    width="100%",
-                    height=2.0,
-                    zIndex=LAYERS["top_shadow"],
-                ),
-            )
-        )
-
+    overlay_parts = _build_scroll_overlays(
+        scroll_el,
+        {"fade_on_mount": fadeOnMount, "fade_color": fadeColor, "use_touch": use_touch, "show_scrollbar": bool(showScrollbar), "top_shadow": topShadow},
+        refs,
+    )
     return _PR.Panel(
         style=_PR.Style(flexGrow=1, flexShrink=0).merge(style),
         children=overlay_parts if len(overlay_parts) > 1 else scroll_el,

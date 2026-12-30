@@ -24,7 +24,7 @@ from ..core import OreAssetImage
 from ..core._joined import NativeOreJoinedRow
 from ..core._skins import skin_image
 from ..core.input_mode import is_touch_mode, use_input_mode
-from ..core.metrics import use_viewport
+from ..core.metrics import get_gui_scale, use_viewport
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import palette_color
 from ..tokens.spacing import BREAKPOINTS, LAYOUT
@@ -93,7 +93,13 @@ def _build_tab_inner(tab, is_active, ink, ind_col, options):
         off_style = pr.Style(marginLeft=ioff) if ioff else None
         if tab["iconSrc"] and (iw is not None or ih is not None):
             sz = float(options.get("iconSize", 10.0))
-            label_row.append(pr.Image(src=tab["iconSrc"], color=ink, style=merge_style(pr.Style(width=float(iw or sz), height=float(ih or sz), flexShrink=0), off_style)))
+            base_icon_style = pr.Style(
+                width=float(iw or sz),
+                height=float(ih or sz),
+                left=(0.5 / get_gui_scale()) if not ioff else None,
+                flexShrink=0,
+            )
+            label_row.append(pr.Image(src=tab["iconSrc"], color=ink, style=merge_style(base_icon_style, off_style)))
         else:
             label_row.append(OreIcon(name=tab["icon"], src=tab["iconSrc"], size=float(options.get("iconSize", 10.0)), color=ink, style=off_style))
     if tab["label"]:
@@ -106,28 +112,27 @@ def _build_tab_inner(tab, is_active, ink, ind_col, options):
             style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, gap=4.0),
             children=label_row,
         ),
+        pr.Panel(
+            key="tab_ind",
+            style=pr.Style(
+                position=pr.Position.absolute,
+                left=0.0,
+                right=0.0,
+                bottom=1.0,
+                height=1.0,
+                alignItems=pr.AlignItems.center,
+                visible=is_active,
+            ),
+            children=pr.Image(color=ind_col, style=pr.Style(width=24.0, height=1.0)),
+        ),
     ]
-    if is_active:
-        inner_children.append(
-            pr.Panel(
-                style=pr.Style(
-                    position=pr.Position.absolute,
-                    left=0.0,
-                    right=0.0,
-                    bottom=1.0,
-                    height=1.0,
-                    alignItems=pr.AlignItems.center,
-                ),
-                children=pr.Image(color=ind_col, style=pr.Style(width=24.0, height=1.0)),
-            )
-        )
     return inner_children
 
 
 def _build_single_tab(tab, is_active, idx, on_change, options):
     disabled = tab["disabled"]
     base_h = 20.0 if options.get("condensed") else 24.0
-    tab_h = base_h - 2.0 if is_active else base_h
+    face_h = base_h - 2.0
     lip = 0.0 if is_active else 2.0
     ink = palette_color("secondary_grey" if disabled else "white")
     ind_col = coerce_color(options.get("indicatorColor", None), palette_color("white"))
@@ -138,16 +143,17 @@ def _build_single_tab(tab, is_active, idx, on_change, options):
         disabled=disabled,
         visualState=options.get("visualState", None),
         pressOffset=lip,
+        topInset=2.0 if is_active else 0.0,
         sound=None if is_active else "random.click",
         onClick=None if is_active else partial(_emit_key, tab["key"], on_change),
         style=pr.Style(
-            flexGrow=1, flexShrink=0, flexBasis=0, height=tab_h,
-            marginTop=2.0 if is_active else 0.0,
+            flexGrow=1, flexShrink=0, flexBasis=0, height=base_h,
             marginLeft=-1.0 if idx > 0 else 0.0,
+            justifyContent=pr.JustifyContent.flex_start,
             zIndex=2 if is_active else 1,
         ),
         children=pr.Panel(
-            style=pr.Style(width="100%", height="100%", paddingBottom=lip, paddingHorizontal=6.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
+            style=pr.Style(width="100%", height=face_h, paddingHorizontal=6.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
             children=_build_tab_inner(tab, is_active, ink, ind_col, options),
         ),
     )
@@ -173,16 +179,17 @@ def OreTabBar(tabs=None, activeKey=None, onChange=None, style=None, **options):
         children=tab_els,
     )
 
-    show_brackets = bool(options.get("showKeyHints", False)) and not is_touch_mode(options.get("inputMode", None))
-    if show_brackets and options.get("overlayHints"):
+    is_touch = is_touch_mode(options.get("inputMode", None))
+    show_brackets = bool(options.get("showKeyHints", False)) and not is_touch
+    if options.get("overlayHints") and not is_touch:
         return pr.Panel(
             style=merge_style(pr.Style(width="100%", flexDirection=pr.FlexDirection.row, flexShrink=0), style),
             children=[
                 joined,
                 OreAssetImage(src="hbui/bracketopen", width=12.0, height=12.0, fit="fill", smooth=True, style=pr.Style(
-                    position=pr.Position.absolute, left=-5.0, top=6.0, zIndex=3)),
+                    position=pr.Position.absolute, left=-5.0, top=6.0, zIndex=3, visible=show_brackets)),
                 OreAssetImage(src="hbui/bracketclose", width=12.0, height=12.0, fit="fill", smooth=True, style=pr.Style(
-                    position=pr.Position.absolute, right=-5.0, top=6.0, zIndex=3)),
+                    position=pr.Position.absolute, right=-5.0, top=6.0, zIndex=3, visible=show_brackets)),
             ],
         )
     if not show_brackets:

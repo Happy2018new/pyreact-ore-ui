@@ -426,33 +426,33 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     button_palettes = {
         "btn_settings": {
             "default": ((208, 209, 212), (255, 255, 255, 0.4), (255, 255, 255, 0.4), (88, 88, 90), (0, 0, 0), False),
-            "hover": ((177, 178, 181), (255, 255, 255, 0.8), (255, 255, 255, 0.6), (88, 88, 90), (0, 0, 0), False),
-            "pressed": ((177, 178, 181), (255, 255, 255, 0.2), (255, 255, 255, 0.1), (88, 88, 90), (0, 0, 0), True),
+            "hover": ((177, 178, 181), (255, 255, 255, 0.6), (255, 255, 255, 0.6), (88, 88, 90), (0, 0, 0), False),
+            "pressed": ((177, 178, 181), (255, 255, 255, 0.2), (255, 255, 255, 0.1), (88, 88, 90), (30, 30, 31), True),
             "disabled": ((177, 178, 181), (255, 255, 255, 0), (255, 255, 255, 0), (140, 141, 144), (88, 88, 90), False),
         },
         "btn_primary": {
             "default": ((60, 133, 39), (255, 255, 255, 0.2), (255, 255, 255, 0.1), (29, 77, 19), (30, 30, 31), False),
             "hover": ((42, 100, 28), (255, 255, 255, 0.4), (255, 255, 255, 0.3), (29, 77, 19), (30, 30, 31), False),
             "pressed": ((29, 77, 19), (255, 255, 255, 0.4), (255, 255, 255, 0.3), (29, 77, 19), (30, 30, 31), True),
-            "disabled": ((177, 178, 181), (255, 255, 255, 0.35), (255, 255, 255, 0.2), (140, 141, 144), (88, 88, 90), False),
+            "disabled": ((177, 178, 181), (255, 255, 255, 0.0), (255, 255, 255, 0.0), (140, 141, 144), (88, 88, 90), False),
         },
         "btn_secondary": {
             "default": ((208, 209, 212), (255, 255, 255, 0.6), (255, 255, 255, 0.4), (88, 88, 90), (30, 30, 31), False),
             "hover": ((177, 178, 181), (255, 255, 255, 0.8), (255, 255, 255, 0.6), (88, 88, 90), (30, 30, 31), False),
             "pressed": ((177, 178, 181), (255, 255, 255, 0.8), (255, 255, 255, 0.6), (88, 88, 90), (30, 30, 31), True),
-            "disabled": ((177, 178, 181), (255, 255, 255, 0.35), (255, 255, 255, 0.2), (140, 141, 144), (88, 88, 90), False),
+            "disabled": ((177, 178, 181), (255, 255, 255, 0.0), (255, 255, 255, 0.0), (140, 141, 144), (88, 88, 90), False),
         },
         "btn_destructive": {
             "default": ((202, 54, 54), (255, 255, 255, 0.2), (255, 255, 255, 0.1), (173, 29, 29), (30, 30, 31), False),
             "hover": ((192, 45, 45), (255, 255, 255, 0.5), (255, 255, 255, 0.4), (173, 29, 29), (30, 30, 31), False),
-            "pressed": ((173, 29, 29), (255, 255, 255, 0.4), (255, 255, 255, 0.3), (173, 29, 29), (30, 30, 31), True),
-            "disabled": ((177, 178, 181), (255, 255, 255, 0.35), (255, 255, 255, 0.2), (140, 141, 144), (88, 88, 90), False),
+            "pressed": ((173, 29, 29), (255, 255, 255, 0.5), (255, 255, 255, 0.4), (173, 29, 29), (30, 30, 31), True),
+            "disabled": ((177, 178, 181), (255, 255, 255, 0.0), (255, 255, 255, 0.0), (140, 141, 144), (88, 88, 90), False),
         },
         "btn_realms": {
             "default": ((115, 69, 229), (208, 131, 255, 0.5), (182, 81, 245, 0.4), (74, 28, 172), (30, 30, 31), False),
             "hover": ((93, 44, 198), (208, 131, 255, 0.7), (182, 81, 245, 0.6), (74, 28, 172), (30, 30, 31), False),
             "pressed": ((74, 28, 172), (208, 131, 255, 0.7), (182, 81, 245, 0.6), (74, 28, 172), (30, 30, 31), True),
-            "disabled": ((177, 178, 181), (255, 255, 255, 0.35), (255, 255, 255, 0.2), (140, 141, 144), (88, 88, 90), False),
+            "disabled": ((177, 178, 181), (255, 255, 255, 0.0), (255, 255, 255, 0.0), (140, 141, 144), (88, 88, 90), False),
         },
         "btn_neutral": {
             "default": ((72, 73, 74), (255, 255, 255, 0.2), (255, 255, 255, 0.1), (49, 50, 51), (30, 30, 31), False),
@@ -466,6 +466,15 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
             im = _make_3d_button_skin(fill_c, st_c, sb_c, lip_c, brd_c, pressed=is_pressed)
             sl = (2, 2, 4, 2) if is_pressed else (2, 2, 2, 4)
             _save_skin(f"{prefix}_{st_name}", im, slices=sl)
+    # Touch primary pressed keeps default 0.2/0.1 specular (no :hover bump under Touch)
+    _save_skin(
+        "btn_primary_pressed_touch",
+        _make_3d_button_skin(
+            (29, 77, 19), (255, 255, 255, 0.2), (255, 255, 255, 0.1),
+            (29, 77, 19), (30, 30, 31), pressed=True,
+        ),
+        slices=(2, 2, 4, 2),
+    )
 
     for state, (fill, _, _, lip, border, _) in button_palettes["btn_neutral"].items():
         im = _make_3d_button_skin(
@@ -503,6 +512,14 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         ("disabled", (72, 73, 74, 0)),
     ):
         _save_skin(f"btn_header_dark_{st_name}", Image.new("RGBA", (8, 8), rgba), slices=(2, 2, 2, 2))
+    # Official BaseTextField clear button (`.e74df34bbe84aa7bb133` on `#313233` recessed field)
+    for st_name, rgba in (
+        ("default", (49, 50, 51, 0)),
+        ("hover", (72, 73, 74, 255)),
+        ("pressed", (36, 36, 37, 255)),
+        ("disabled", (49, 50, 51, 0)),
+    ):
+        _save_skin(f"searchbar_clear_{st_name}", Image.new("RGBA", (8, 8), rgba), slices=(2, 2, 2, 2))
 
     # 2. Segmented control & TabBar skins (selected sunken dark face + unselected 3D light/dark face)
     for st_name, fill_c, st_a, sb_a, is_pressed in (
@@ -516,10 +533,11 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         im = _make_3d_button_skin(fill_c, (255, 255, 255, st_a), (255, 255, 255, sb_a), lip, brd, pressed=is_pressed)
         _save_skin(f"segment_{st_name}", im, slices=(2, 2, 4, 2) if is_pressed else (2, 2, 2, 4))
 
+    # Official Bedrock 1.26.71 locks selected segmented button in sunken state (`default == hover == pressed`)
     for st_name, fill_c, st_a, sb_a, brd_c in (
         ("default", (60, 133, 39), 0.20, 0.10, (30, 30, 31)),
-        ("hover", (42, 100, 28), 0.40, 0.30, (30, 30, 31)),
-        ("pressed", (29, 77, 19), 0.30, 0.20, (30, 30, 31)),
+        ("hover", (60, 133, 39), 0.20, 0.10, (30, 30, 31)),
+        ("pressed", (60, 133, 39), 0.20, 0.10, (30, 30, 31)),
         ("disabled", (177, 178, 181), 0.0, 0.0, (88, 88, 90)),
     ):
         # Selected segment sits at marginTop=2.0 (h=28px) with flat green face & 1px dark border
@@ -572,8 +590,8 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     # adjacent handle | header | action cells form exact 1px shadow (50,51,52) | 1px highlight (91,92,92) seams).
     for st_name, fill_c, hi_c, sh_c in (
         ("default", (72, 73, 74), (91, 92, 92, 255), (50, 51, 52, 255)),
-        ("hover", (88, 88, 90), (112, 112, 114, 255), (62, 62, 64, 255)),
-        ("pressed", (49, 50, 51), (36, 36, 37, 255), (72, 73, 74, 255)),
+        ("hover", (88, 88, 90), (105, 105, 107, 255), (61, 61, 63, 255)),
+        ("pressed", (49, 50, 51), (70, 71, 72, 255), (34, 35, 36, 255)),
         ("disabled", (58, 59, 60), (66, 67, 68, 255), (46, 47, 48, 255)),
     ):
         im = Image.new("RGBA", (16, 16), (*fill_c, 255))
@@ -582,6 +600,11 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         d.line((0, 0, 0, 15), fill=hi_c)
         d.line((0, 15, 15, 15), fill=sh_c)
         d.line((15, 0, 15, 15), fill=sh_c)
+        if st_name != "disabled":
+            # Exact Cohtml bevel intersection: 30% black shadow composited over 10% white highlight
+            cor_c = _premul_over(hi_c, (0, 0, 0, 0.30))
+            d.point((15, 0), fill=cor_c)
+            d.point((0, 15), fill=cor_c)
         _save_skin(f"pack_cell_{st_name}", im, slices=(2, 2, 2, 2))
 
     # 3. A center sample belongs to the first half of the bevel. An odd source
@@ -623,6 +646,11 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         _blend_over(prs_fill, (0, 0, 0), 0.8),
     )
     _save_2row_strip(
+        "nav_selected_pressed_top",
+        _blend_over(parent_dark, (0, 0, 0), 0.4),
+        _blend_over(prs_fill, (0, 0, 0), 0.4),
+    )
+    _save_2row_strip(
         "nav_pressed_bottom",
         _blend_over(prs_fill, (255, 255, 255), 0.1),
         _blend_over(parent_dark, (255, 255, 255), 0.1),
@@ -646,29 +674,40 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     _save_skin("switch_track_default", _make_switch_30x16(True, "default", hardcore=False, include_thumb=False), slices=None)
     _save_skin("hardcore_switch_track_default", _make_switch_30x16(True, "default", hardcore=True, include_thumb=False), slices=None)
 
-    # 5. Checkbox (12x12) & Diamond Radio (12x12)
+    # 5. Checkbox (12x12) & Diamond Radio (12x12) — exact Bedrock 1.26.71 neutral50 / primary interactive palette
     for checked in (False, True):
         for st in ("default", "hover", "pressed", "disabled"):
             im = Image.new("RGBA", (12, 12), (72, 73, 74, 0))
             d = ImageDraw.Draw(im)
-            brd = (88, 88, 90, 255) if st == "disabled" else (30, 30, 31, 255)
-            if checked:
-                bg = (98, 128, 90) if st == "disabled" else ((42, 100, 28) if st != "default" else (60, 133, 39))
+            if st == "disabled":
+                brd = (88, 88, 90, 255) if checked else (140, 141, 144, 255)
+                bg = (177, 178, 181)
+            elif checked:
+                brd = (30, 30, 31, 255)
+                bg = (42, 100, 28) if st == "hover" else ((29, 77, 19) if st == "pressed" else (60, 133, 39))
             else:
-                bg = (88, 88, 90) if st == "disabled" else ((114, 115, 118) if st == "hover" else (72, 73, 74))
+                brd = (30, 30, 31, 255)
+                bg = (177, 178, 181) if st == "hover" else ((88, 88, 90) if st == "pressed" else (140, 141, 144))
             d.rectangle((0, 0, 11, 11), fill=brd)
             d.rectangle((1, 1, 10, 10), fill=(*bg, 255))
-            d.line((1, 1, 10, 1), fill=_blend_over(bg, (255, 255, 255), 0.2) if checked else _blend_over(bg, (0, 0, 0), 0.35))
+            if st != "disabled":
+                cb_top = _blend_over(bg, (255, 255, 255), 0.2)
+                cb_bot = _blend_over(bg, (255, 255, 255), 26 / 255)
+                cb_cor = _blend_over(cb_top[:3], (255, 255, 255), 26 / 255)
+                d.line((1, 1, 10, 1), fill=cb_top)
+                d.line((1, 1, 1, 10), fill=cb_top)
+                d.line((1, 10, 10, 10), fill=cb_bot)
+                d.line((10, 1, 10, 10), fill=cb_bot)
+                d.point((10, 1), fill=cb_cor)
+                d.point((1, 10), fill=cb_cor)
             if checked:
                 ck = (220, 222, 226, 255) if st == "disabled" else (255, 255, 255, 255)
-                for px, py in ((3, 6), (4, 7), (5, 8), (6, 7), (7, 6), (8, 5), (9, 4)):
+                for px, py in ((2, 6), (3, 7), (4, 8), (5, 7), (6, 6), (7, 5), (8, 4), (9, 3)):
                     d.point((px, py), fill=ck)
-                    d.point((px, py - 1), fill=ck)
             _save_skin(f"checkbox_{'on' if checked else 'off'}_{st}", im, slices=None)
 
             # Diamond Radio (exact pixel diamond silhouette inside 12x12)
             rim = Image.new("RGBA", (12, 12), (255, 255, 255, 0))
-            rd = ImageDraw.Draw(rim)
             cx_r = 5.5
             for y in range(12):
                 for x in range(12):
@@ -702,39 +741,79 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         for suffix in ("", "_hover"):
             _save_skin(name + suffix, bar, slices=(2, 2, 2, 2))
 
-    disabled = Image.new("RGBA", (12, 6), (88, 88, 90, 255))
-    ImageDraw.Draw(disabled).line((1, 1, 10, 1), fill=_blend_over((88, 88, 90), (0, 0, 0), 0.15))
-    _save_skin("track_disabled", disabled, slices=(2, 2, 2, 2))
-    fill = (98, 128, 90)
-    progress = Image.new("RGBA", (12, 6), (88, 88, 90, 255))
-    draw = ImageDraw.Draw(progress)
-    draw.rectangle((1, 1, 10, 4), fill=(*fill, 255))
-    draw.line((1, 4, 1, 1, 10, 1), fill=_blend_over(fill, (255, 255, 255), 0.2))
-    draw.line((1, 4, 10, 4, 10, 1), fill=_blend_over(fill, (255, 255, 255), 0.1))
-    _save_skin("progress_disabled", progress, slices=(2, 2, 2, 2))
+    # Official Bedrock 1.26.71 disabled slider rail:
+    #   track_disabled:    #b1b2b5 fill, #8c8d90 border, 20%/10% white bevels
+    #   progress_disabled: #b1b2b5 fill, #58585a border, 20%/10% white bevels
+    dis_fill = (177, 178, 181)
+    d_top = _blend_over(dis_fill, (255, 255, 255), 0.2)
+    d_bot = _blend_over(dis_fill, (255, 255, 255), 26 / 255)
+    d_cor = _blend_over(d_top[:3], (255, 255, 255), 26 / 255)
+    for d_name, d_brd in (("track_disabled", (140, 141, 144, 255)), ("progress_disabled", (88, 88, 90, 255))):
+        disabled = Image.new("RGBA", (12, 6), d_brd)
+        ddraw = ImageDraw.Draw(disabled)
+        ddraw.rectangle((1, 1, 10, 4), fill=(*dis_fill, 255))
+        ddraw.line((1, 1, 10, 1), fill=d_top)
+        ddraw.line((1, 1, 1, 4), fill=d_top)
+        ddraw.line((1, 4, 10, 4), fill=d_bot)
+        ddraw.line((10, 1, 10, 4), fill=d_bot)
+        ddraw.point((1, 4), fill=d_cor)
+        ddraw.point((10, 1), fill=d_cor)
+        _save_skin(d_name, disabled, slices=(2, 2, 2, 2))
     for st in ("default", "hover", "pressed", "disabled"):
         tim = Image.new("RGBA", (16, 16), (208, 209, 212, 0))
         _draw_thumb_16x16(tim, 0, 0, st)
         _save_skin(f"thumb_{st}", tim, slices=(2, 2, 4, 2) if st == "pressed" else (2, 2, 2, 4))
+    # Touch switch pressed thumb darkens fill to #b1b2b5 while keeping default 0.6/0.4 specular (no :hover)
+    ttim = Image.new("RGBA", (16, 16), (177, 178, 181, 0))
+    ttd = ImageDraw.Draw(ttim)
+    tt_top = _blend_over((177, 178, 181), (255, 255, 255), 0.6)
+    tt_bot = _blend_over((177, 178, 181), (255, 255, 255), 0.4)
+    tt_cor = _blend_over(tt_top[:3], (255, 255, 255), 0.4)
+    ttd.rectangle((0, 0, 15, 15), fill=(30, 30, 31, 255))
+    ttd.rectangle((1, 1, 14, 12), fill=(177, 178, 181, 255))
+    ttd.line((1, 1, 14, 1), fill=tt_top)
+    ttd.line((1, 1, 1, 12), fill=tt_top)
+    ttd.line((1, 12, 14, 12), fill=tt_bot)
+    ttd.line((14, 1, 14, 12), fill=tt_bot)
+    ttd.point((14, 1), fill=tt_cor)
+    ttd.point((1, 12), fill=tt_cor)
+    ttd.rectangle((1, 13, 14, 14), fill=(88, 88, 90, 255))
+    _save_skin("thumb_pressed_touch", ttim, slices=(2, 2, 2, 4))
+    # Official disabled slider thumb keeps 0.6/0.4 white specular bevel over #b1b2b5 face & #58585a border
+    stim = Image.new("RGBA", (16, 16), (177, 178, 181, 0))
+    std = ImageDraw.Draw(stim)
+    st_top = _blend_over((177, 178, 181), (255, 255, 255), 0.6)
+    st_bot = _blend_over((177, 178, 181), (255, 255, 255), 0.4)
+    st_cor = _blend_over(st_top[:3], (255, 255, 255), 0.4)
+    std.rectangle((0, 0, 15, 15), fill=(88, 88, 90, 255))
+    std.rectangle((1, 1, 14, 12), fill=(177, 178, 181, 255))
+    std.line((1, 1, 14, 1), fill=st_top)
+    std.line((1, 1, 1, 12), fill=st_top)
+    std.line((1, 12, 14, 12), fill=st_bot)
+    std.line((14, 1, 14, 12), fill=st_bot)
+    std.point((14, 1), fill=st_cor)
+    std.point((1, 12), fill=st_cor)
+    std.rectangle((1, 13, 14, 14), fill=(140, 141, 144, 255))
+    _save_skin("slider_thumb_disabled", stim, slices=(2, 2, 2, 4))
 
     _save_skin("step_active", Image.new("RGBA", (2, 4), (29, 77, 19, 255)), slices=None)
     _save_skin("step_inactive", Image.new("RGBA", (1, 4), (30, 30, 31, 255)), slices=None)
-    _save_skin("step_disabled", Image.new("RGBA", (2, 4), (114, 115, 118, 255)), slices=None)
+    _save_skin("step_disabled", Image.new("RGBA", (1, 4), (140, 141, 144, 255)), slices=None)
+    _save_skin("step_disabled_active", Image.new("RGBA", (1, 4), (88, 88, 90, 255)), slices=None)
 
-    # 7. Recessed Input / SearchBar skins (`baseTextField` 2px top recessed inner shadow; 1.26.71 hover keeps #313233!)
-    for st_name, fill_c, brd_c, shadow_c, focus_ring in (
-        ("default", (49, 50, 51), (30, 30, 31), (36, 36, 37), None),
-        ("hover", (49, 50, 51), (30, 30, 31), (36, 36, 37), None),
-        ("focused", (49, 50, 51), (255, 255, 255), (36, 36, 37), (255, 255, 255)),
-        ("disabled", (177, 178, 181), (88, 88, 90), (140, 141, 144), None),
+    # 7. Recessed Input / SearchBar skins (`baseTextField` 2px top recessed inner shadow;
+    # Official Bedrock 1.26.71 PC mouse maps default/hover/pressed/focused identically with 0px border diff!)
+    for st_name, fill_c, brd_c, shadow_c in (
+        ("default", (49, 50, 51), (30, 30, 31), (36, 36, 37)),
+        ("hover", (49, 50, 51), (30, 30, 31), (36, 36, 37)),
+        ("focused", (49, 50, 51), (30, 30, 31), (36, 36, 37)),
+        ("disabled", (177, 178, 181), (88, 88, 90), (140, 141, 144)),
     ):
         fim = Image.new("RGBA", (12, 12), (*brd_c, 255))
         fd = ImageDraw.Draw(fim)
         fd.rectangle((1, 1, 10, 10), fill=(*fill_c, 255))
         # Top 2px recessed inner shadow matching baseTextField_recessed_default
         fd.rectangle((1, 1, 10, 2), fill=(*shadow_c, 255))
-        if focus_ring is not None and st_name == "focused":
-            fd.rectangle((0, 0, 11, 11), outline=(*focus_ring, 255))
         _save_skin(f"field_{st_name}", fim, slices=(2, 2, 3, 2))
 
     # 8. Header, Dividers, Scrollbar & Shadows
@@ -765,10 +844,11 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     ImageDraw.Draw(strk).rectangle((2, 0, 3, 11), fill=(88, 88, 90, 255))
     _save_skin("scroll_track", strk, slices=(2, 2, 2, 2))
 
+    # Official Bedrock 1.26.71 `.c2111d6c73db18cc62d4` has static #e6e8eb face (0px hover/pressed diff)
     for st_name, fill_c in (
         ("default", (230, 232, 235)),
-        ("hover", (244, 246, 249)),
-        ("pressed", (208, 209, 212)),
+        ("hover", (230, 232, 235)),
+        ("pressed", (230, 232, 235)),
     ):
         sth = Image.new("RGBA", (6, 14), (0, 0, 0, 0))
         sd = ImageDraw.Draw(sth)
@@ -1021,20 +1101,6 @@ def _build_input_controls(search: bool = False, multiline: bool = False, readonl
         )
 
     center_controls = []
-    if search:
-        center_controls.append(
-            {
-                "search_icon": {
-                    "type": "image",
-                    "texture": "textures/pyreact_ore/hbui/magnifying-glass_0_5x_icon-941c198c21242dfff5f5885019680016",
-                    "layer": 4,
-                    "size": [10, 10],
-                    "offset": [7, 0],
-                    "anchor_from": "left_middle",
-                    "anchor_to": "left_middle",
-                }
-            }
-        )
     center_controls.append(
         {
             "clipper_panel": {
@@ -1042,7 +1108,7 @@ def _build_input_controls(search: bool = False, multiline: bool = False, readonl
                 "anchor_from": "top_left",
                 "anchor_to": "top_left",
                 "size": ["100% - 26px" if search else "100% - 14px", "100%"],
-                "offset": [18 if search else 7, 0],
+                "offset": [7, 0],
                 "clips_children": True,
                 "controls": clipper_controls,
             }
@@ -1398,6 +1464,8 @@ def build_oreui_json() -> dict:
                         "$slider_box_layout": "$slider_box_layout",
                         "$slider_box_size": "$slider_box_size",
                         "$slider_track_button": "$slider_name",
+                        "hover_enabled": False,
+                        "consume_hover_events": False,
                     }
                 },
                 {"slider_bar_default@OreUI.slider_bar_default": {}},

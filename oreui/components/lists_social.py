@@ -437,7 +437,7 @@ def _bind_drop_row(controls, item_id, control):
 def _drag_handle(index, on_drag):
     return NativeOrePressable(
         key="drag_handle",
-        skinPrefix="pack_cell", sound=None, pressOffset=0.0, onDrag=on_drag,
+        skinPrefix="pack_cell", sound="random.click", pressOffset=0.0, onDrag=on_drag,
         style=pr.Style(width=17.5, height=34.0, flexShrink=0),
         children=pr.Panel(
             style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.row,

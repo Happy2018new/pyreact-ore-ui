@@ -958,7 +958,9 @@
         "slider_box@common.slider_box": {
           "$slider_box_layout": "$slider_box_layout",
           "$slider_box_size": "$slider_box_size",
-          "$slider_track_button": "$slider_name"
+          "$slider_track_button": "$slider_name",
+          "hover_enabled": false,
+          "consume_hover_events": false
         }
       },
       {
@@ -1179,23 +1181,6 @@
           ],
           "controls": [
             {
-              "search_icon": {
-                "type": "image",
-                "texture": "textures/pyreact_ore/hbui/magnifying-glass_0_5x_icon-941c198c21242dfff5f5885019680016",
-                "layer": 4,
-                "size": [
-                  10,
-                  10
-                ],
-                "offset": [
-                  7,
-                  0
-                ],
-                "anchor_from": "left_middle",
-                "anchor_to": "left_middle"
-              }
-            },
-            {
               "clipper_panel": {
                 "type": "panel",
                 "anchor_from": "top_left",
@@ -1205,7 +1190,7 @@
                   "100%"
                 ],
                 "offset": [
-                  18,
+                  7,
                   0
                 ],
                 "clips_children": true,
@@ -1637,23 +1622,6 @@
           ],
           "controls": [
             {
-              "search_icon": {
-                "type": "image",
-                "texture": "textures/pyreact_ore/hbui/magnifying-glass_0_5x_icon-941c198c21242dfff5f5885019680016",
-                "layer": 4,
-                "size": [
-                  10,
-                  10
-                ],
-                "offset": [
-                  7,
-                  0
-                ],
-                "anchor_from": "left_middle",
-                "anchor_to": "left_middle"
-              }
-            },
-            {
               "clipper_panel": {
                 "type": "panel",
                 "anchor_from": "top_left",
@@ -1663,7 +1631,7 @@
                   "100%"
                 ],
                 "offset": [
-                  18,
+                  7,
                   0
                 ],
                 "clips_children": true,

@@ -14,6 +14,7 @@ Implements Section 3.4.4 of `docs/STEP7_EXECUTION_PLAN.md`:
 
 from ._portal import clear_focused_input, register_focused_input
 from .pyreact_bridge import get_pyreact
+from .sound import play_sound
 
 _PR = get_pyreact()
 _NATIVE = _PR.native
@@ -41,6 +42,9 @@ class _OreEditableInputBase(_BaseInputPrimitive):
     template_path = "/root/ore_input_tmpl"
     is_search = False
 
+    def props_affect_layout(self, prev_props, next_props, style):
+        return False
+
     def children_path(self, native_path, host=None):
         _ = host
         return native_path + "/centering_panel/clipper_panel"
@@ -58,6 +62,8 @@ class _OreEditableInputBase(_BaseInputPrimitive):
         user_change = next_props.get("onChange")
         native_path = fiber.native_path
 
+        max_len = next_props.get("maxLength")
+
         def _blur_self():
             ctrl = _NATIVE.get_control(host, native_path)
             if ctrl is not None and hasattr(ctrl, "SetTouchEnable"):
@@ -66,16 +72,32 @@ class _OreEditableInputBase(_BaseInputPrimitive):
 
         def _tracked_change(val):
             register_focused_input(native_path, _blur_self)
+            out_val = val
+            if max_len is not None and int(max_len) > 0 and val is not None:
+                is_bytes = isinstance(val, bytes)
+                utxt = val.decode("utf-8", "replace") if is_bytes else val
+                if len(utxt) > int(max_len):
+                    play_sound("ui.reject")
+                    clamped_u = utxt[:int(max_len)]
+                    clamped_b = clamped_u.encode("utf-8") if is_bytes else clamped_u
+                    ctrl_cur = _NATIVE.get_control(host, native_path)
+                    eb_cur = ctrl_cur.asTextEditBox() if ctrl_cur is not None else None
+                    if eb_cur is not None and hasattr(eb_cur, "SetEditText"):
+                        eb_cur.SetEditText(clamped_b)
+                    if hasattr(host, "_input_values"):
+                        host._input_values[native_path] = clamped_b
+                    out_val = clamped_b
             if callable(user_change):
-                user_change(val)
+                user_change(out_val)
 
         wrapped_next = dict(next_props, onChange=_tracked_change)
         _BaseInputPrimitive.apply_props(self, host, fiber, control, prev_props, wrapped_next)
-        max_len = next_props.get("maxLength")
         if max_len is not None and (prev_props is None or prev_props.get("maxLength") != max_len):
             eb = control.asTextEditBox() if control is not None else None
             if eb is not None and hasattr(eb, "SetEditTextMaxLength"):
-                eb.SetEditTextMaxLength(int(max_len))
+                # Allow 1 overflow character through the native box so `_tracked_change`
+                # can catch the rejection edge, emit `ui.reject`, and clamp back cleanly.
+                eb.SetEditTextMaxLength(int(max_len) + 1 if int(max_len) > 0 else 0)
         if prev_props is None:
             for st in ("default", "hover", "pressed", "locked"):
                 sc = _NATIVE.get_control(host, native_path + "/" + st)
@@ -90,9 +112,8 @@ class _OreEditableInputBase(_BaseInputPrimitive):
         )
         if clip is not None:
             pad_x = 26.0 if self.is_search else 14.0
-            off_x = 18.0 if self.is_search else 7.0
             clip.SetSize((max(0.0, node.frame_w - pad_x), max(0.0, node.frame_h - 1.0)))
-            clip.SetPosition((off_x, 1.0))
+            clip.SetPosition((7.0, 1.0))
 
     def unmount(self, host, fiber):
         clear_focused_input(fiber.native_path)
@@ -119,9 +140,8 @@ class _OreReadOnlyInputBase(_BasePanelPrimitive):
         )
         if clip is not None:
             pad_x = 26.0 if self.is_search else 14.0
-            off_x = 18.0 if self.is_search else 7.0
             clip.SetSize((max(0.0, node.frame_w - pad_x), max(0.0, node.frame_h - 1.0)))
-            clip.SetPosition((off_x, 1.0))
+            clip.SetPosition((7.0, 1.0))
 
 
 OreInputPrimitive = type("InputPrimitive", (_OreEditableInputBase,), {

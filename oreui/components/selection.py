@@ -25,9 +25,11 @@ from ..core._motion import (
     step_start_keyframes,
     use_keyframe_timeline,
 )
-from ..core._skins import apply_skin_to_image_control, skin_image
+from ..core._skins import apply_skin_to_image_control, resolve_state_skins, skin_image
+from ..core.input_mode import is_touch_mode
 from ..core.metrics import get_gui_scale
 from ..core.pyreact_bridge import get_pyreact
+from ..core.sound import play_sound
 from ..core.theme import palette_color
 from ..tokens.spacing import LAYERS, LAYOUT
 from ._utils import merge_style, to_text_str
@@ -42,6 +44,98 @@ def _toggle_cb(checked, on_change):
         on_change(not bool(checked))
 
 
+def _apply_switch_track_skins(btn_ctrl, prefix_name, is_dis, vstate):
+    if btn_ctrl is None or not hasattr(btn_ctrl, "GetChildByPath"):
+        return
+    skin_map = resolve_state_skins(prefix_name, None)
+    for st_name in ("default", "hover", "pressed"):
+        sc = btn_ctrl.GetChildByPath("/" + st_name)
+        spec = skin_map["disabled"] if (is_dis and vstate is None) else skin_map[st_name]
+        apply_skin_to_image_control(sc, spec)
+
+
+def _resolve_switch_rest_thumb_skin(st_cur, hover_press):
+    if st_cur["is_dis"] and st_cur["vstate"] is None:
+        return "thumb_disabled"
+    if st_cur["vstate"] == "hover":
+        return "thumb_hover"
+    if st_cur["vstate"] == "pressed":
+        return "thumb_pressed_touch" if is_touch_mode() else "thumb_hover"
+    if st_cur["vstate"] is None:
+        if hover_press[0]:
+            return "thumb_hover"
+        if hover_press[1]:
+            return "thumb_pressed_touch" if is_touch_mode() else "thumb_hover"
+    return "thumb_default"
+
+
+def _restore_non_hc_switch_resting(st_cur, refs):
+    st_cur["animating"] = False
+    refs["last_kf"].current = None
+    ctrl = refs["thumb"].current
+    if ctrl is not None:
+        rest_x = 14.0 if st_cur["is_on"] else 0.0
+        ctrl.SetPosition((rest_x, 0.0))
+        ctrl.SetSize((float(LAYOUT["switch_thumb"]), float(LAYOUT["switch_thumb"])))
+        apply_skin_to_image_control(ctrl, _resolve_switch_rest_thumb_skin(st_cur, refs["hp"].current))
+    _apply_switch_track_skins(refs["btn"].current, st_cur["rest_prefix"], st_cur["is_dis"], st_cur["vstate"])
+    mark_native_dirty()
+
+
+def _build_switch_thumb_node(hardcore, anim_active, anim_frac, st_cur, refs):
+    if hardcore:
+        if not anim_active:
+            refs["last_kf"].current = None
+            return st_cur["rest_prefix"], None
+        _, kf_x, kf_w = step_start_keyframes(anim_frac, st_cur["stops"])
+        refs["last_kf"].current = (kf_x, kf_w)
+        thumb = skin_image(
+            "thumb_default",
+            key="sw_anim_thumb",
+            ref=refs["thumb"],
+            style=pr.Style(
+                position=pr.Position.absolute, left=kf_x, top=0.0,
+                width=kf_w, height=LAYOUT["switch_thumb"], zIndex=LAYERS["top_shadow"] + 1,
+            ),
+        )
+        return "hardcore_switch_track", thumb
+
+    eff_skin = _resolve_switch_rest_thumb_skin(st_cur, refs["hp"].current)
+    thumb = skin_image(
+        eff_skin,
+        key="sw_anim_thumb",
+        ref=refs["thumb"],
+        style=pr.Style(
+            position=pr.Position.absolute, left=0.0, top=0.0,
+            width=LAYOUT["switch_thumb"], height=LAYOUT["switch_thumb"],
+            transform=[pr.Translate(14.0 if st_cur["is_on"] else 0.0, 0.0)],
+            zIndex=LAYERS["top_shadow"] + 1,
+        ),
+    )
+    return st_cur["rest_prefix"], thumb
+
+
+def _resolve_switch_sound(hardcore, is_on, options):
+    if hardcore:
+        return "ui.hardcore_disable" if is_on else "ui.hardcore_enable"
+    if "soundEffectPressed" in options:
+        return options["soundEffectPressed"]
+    return options.get("sound", "random.click")
+
+
+def _sync_non_hc_anim_start(st_cur, refs):
+    st_cur["animating"] = True
+    _, kf_x, kf_w = step_start_keyframes(0.0, st_cur["stops"])
+    refs["last_kf"].current = (kf_x, kf_w)
+    _apply_switch_track_skins(refs["btn"].current, "switch_track", st_cur["is_dis"], st_cur["vstate"])
+    ctrl = refs["thumb"].current
+    if ctrl is not None:
+        apply_skin_to_image_control(ctrl, _resolve_switch_rest_thumb_skin(st_cur, refs["hp"].current))
+        ctrl.SetPosition((float(kf_x), 0.0))
+        ctrl.SetSize((float(kf_w), float(LAYOUT["switch_thumb"])))
+    mark_native_dirty()
+
+
 @pr.Component
 def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **options):
     """Exact `30x16` Bedrock 1.26.71 Ore UI switch with protruding `16x16` 3D thumb."""
@@ -49,131 +143,116 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
     is_dis = bool(disabled)
     hardcore = bool(options.get("hardcore", False))
     vstate = options.get("visualState", None)
-    thumb_ref = pr.use_ref(None)
-    rest_thumb_ref = pr.use_ref(None)
-    hover_press_ref = pr.use_ref([False, False])
-    last_kf_ref = pr.use_ref(None)
-    stops = SWITCH_ON_KEYFRAMES if is_on else SWITCH_OFF_KEYFRAMES
+    refs = {
+        "btn": pr.use_ref(None), "thumb": pr.use_ref(None),
+        "hp": pr.use_ref([False, False]), "last_kf": pr.use_ref(None),
+    }
+    scale = max(2, min(4, int(round(get_gui_scale()))))
+    rest_prefix = "%s_%s" % ("hardcore_switch" if hardcore else "switch", "on" if is_on else "off")
+    if hardcore or (is_on and scale == 4):
+        rest_prefix += "_%dx" % scale
 
-    def _sync_rest_thumb():
-        ctrl = rest_thumb_ref.current
-        if ctrl is None or is_dis or vstate is not None:
+    state_ref = pr.use_ref(None)
+    if state_ref.current is None:
+        state_ref.current = {"animating": False}
+    st_cur = state_ref.current
+    st_cur.update({
+        "is_on": is_on, "is_dis": is_dis, "vstate": vstate,
+        "rest_prefix": rest_prefix,
+        "stops": SWITCH_ON_KEYFRAMES if is_on else SWITCH_OFF_KEYFRAMES,
+    })
+
+    def _sync_hover_thumb(idx, val):
+        refs["hp"].current[idx] = bool(val)
+        ctrl = refs["thumb"].current
+        if ctrl is None or st_cur["is_dis"] or st_cur["vstate"] is not None:
             return
-        hov, prs = hover_press_ref.current
-        apply_skin_to_image_control(ctrl, "thumb_hover" if (hov or prs) else "thumb_default")
+        hov, prs = refs["hp"].current
+        if hov:
+            sk = "thumb_hover"
+        elif prs:
+            sk = "thumb_pressed_touch" if is_touch_mode() else "thumb_hover"
+        else:
+            sk = "thumb_default"
+        apply_skin_to_image_control(ctrl, sk)
         mark_native_dirty()
 
-    def _on_hover_chg(hovered):
-        hover_press_ref.current[0] = bool(hovered)
-        _sync_rest_thumb()
-
-    def _on_press_in():
-        hover_press_ref.current[1] = True
-        _sync_rest_thumb()
-
-    def _on_press_out():
-        hover_press_ref.current[1] = False
-        _sync_rest_thumb()
-
     def _apply_switch_frame(frac):
-        ctrl = thumb_ref.current
+        ctrl = refs["thumb"].current
         if ctrl is None:
             return
-        _, x_val, w_val = step_start_keyframes(frac, stops)
+        if (not hardcore) and float(frac) >= 1.0 - 1e-6:
+            _restore_non_hc_switch_resting(st_cur, refs)
+            return
+        _, x_val, w_val = step_start_keyframes(frac, st_cur["stops"])
         pair = (x_val, w_val)
-        if last_kf_ref.current != pair:
-            last_kf_ref.current = pair
+        if refs["last_kf"].current != pair:
+            refs["last_kf"].current = pair
             ctrl.SetPosition((float(x_val), 0.0))
             ctrl.SetSize((float(w_val), float(LAYOUT["switch_thumb"])))
             mark_native_dirty()
 
     anim_active, anim_frac = use_keyframe_timeline(
         is_on, SWITCH_DURATION_MS, enabled=(not is_dis and vstate is None),
-        on_frame=_apply_switch_frame, rerender_on_end=True,
+        on_frame=_apply_switch_frame, rerender_on_end=hardcore,
     )
 
-    if anim_active:
-        prefix = "hardcore_switch_track" if hardcore else "switch_track"
-        _, kf_x, kf_w = step_start_keyframes(anim_frac, stops)
-        last_kf_ref.current = (kf_x, kf_w)
-        anim_children = skin_image(
-            "thumb_default",
-            key="sw_anim_thumb",
-            ref=thumb_ref,
-            style=pr.Style(
-                position=pr.Position.absolute,
-                left=kf_x,
-                top=0.0,
-                width=kf_w,
-                height=LAYOUT["switch_thumb"],
-                zIndex=LAYERS["top_shadow"] + 1,
-            ),
-        )
-    else:
-        last_kf_ref.current = None
-        base = "hardcore_switch" if hardcore else "switch"
-        prefix = "%s_%s" % (base, "on" if is_on else "off")
-        scale = max(2, min(4, int(round(get_gui_scale()))))
-        if hardcore or (is_on and scale == 4):
-            prefix += "_%dx" % scale
-        if hardcore:
-            anim_children = None
-        else:
-            if is_dis and vstate is None:
-                rest_skin = "thumb_disabled"
-            elif vstate in ("hover", "pressed"):
-                rest_skin = "thumb_hover"
-            elif vstate is None and (hover_press_ref.current[0] or hover_press_ref.current[1]):
-                rest_skin = "thumb_hover"
-            else:
-                rest_skin = "thumb_default"
-            anim_children = skin_image(
-                rest_skin,
-                key="sw_rest_thumb",
-                ref=rest_thumb_ref,
-                style=pr.Style(
-                    position=pr.Position.absolute,
-                    left=14.0 if is_on else 0.0,
-                    top=0.0,
-                    width=LAYOUT["switch_thumb"],
-                    height=LAYOUT["switch_thumb"],
-                    zIndex=LAYERS["top_shadow"] + 1,
-                ),
-            )
+    def _sync_non_hc_anim_edge():
+        if not hardcore:
+            if anim_active:
+                _sync_non_hc_anim_start(st_cur, refs)
+            elif st_cur["animating"]:
+                _restore_non_hc_switch_resting(st_cur, refs)
+        return None
 
-    if hardcore:
-        snd = "ui.hardcore_disable" if is_on else "ui.hardcore_enable"
-    elif "soundEffectPressed" in options:
-        snd = options["soundEffectPressed"]
-    else:
-        snd = options.get("sound", "random.click")
-    hover_snd = options.get("hoverSound", options.get("soundEffectHovered", None))
+    pr.use_effect(_sync_non_hc_anim_edge, (is_on, anim_active, is_dis, vstate))
+    prefix, anim_children = _build_switch_thumb_node(hardcore, anim_active, anim_frac, st_cur, refs)
+    interactive = (not hardcore) and (not is_dis) and (vstate is None)
+    hc_press_snd = hardcore and (not is_on) and (not is_dis) and (vstate is None)
+    on_press_in = (
+        partial(_sync_hover_thumb, 1, True) if interactive
+        else (partial(play_sound, "ui.hardcore_toggle_press") if hc_press_snd else None)
+    )
 
     return NativeOrePressable(
-        skinPrefix=prefix,
-        disabled=is_dis,
-        visualState=vstate,
-        pressOffset=0.0,
-        sound=snd,
-        hoverSound=hover_snd,
-        onHoverChange=None if (hardcore or is_dis or vstate is not None) else _on_hover_chg,
-        onPressIn=None if (hardcore or is_dis or vstate is not None) else _on_press_in,
-        onPressOut=None if (hardcore or is_dis or vstate is not None) else _on_press_out,
+        ref=refs["btn"], skinPrefix=prefix, disabled=is_dis, visualState=vstate, pressOffset=0.0,
+        sound=_resolve_switch_sound(hardcore, is_on, options),
+        hoverSound=options.get("hoverSound", options.get("soundEffectHovered", None)),
+        onHoverChange=(lambda h: _sync_hover_thumb(0, h)) if interactive else None,
+        onPressIn=on_press_in,
+        onPressOut=partial(_sync_hover_thumb, 1, False) if interactive else None,
         onClick=partial(_toggle_cb, is_on, onChange),
         style=merge_style(
             pr.Style(
-                width=LAYOUT["switch_width"],
-                height=LAYOUT["switch_height"],
-                # The 14px track participates in flex layout. Its 16px thumb
-                # protrudes above it and the whole painting stays clickable.
+                width=LAYOUT["switch_width"], height=LAYOUT["switch_height"],
                 marginTop=LAYOUT["switch_track_height"] - LAYOUT["switch_height"],
-                left=LAYOUT["switch_track_left"],
+                left=0.25 / get_gui_scale(),
                 flexShrink=0,
             ),
             style,
         ),
         children=anim_children,
     )
+
+
+def _build_hardcore_pulse_edges(pulse_frac, pulse_refs, row_mode):
+    _, init_rgb = step_start_keyframes(pulse_frac, HARDCORE_BORDER_KEYFRAMES)
+    pcol = pr.Color(init_rgb[0], init_rgb[1], init_rgb[2])
+
+    def _bind_edge(idx, ctrl):
+        pulse_refs.current[idx] = ctrl
+
+    if row_mode:
+        return [
+            pr.Image(key="hc_pulse_t", ref=partial(_bind_edge, 0), color=pcol, style=pr.Style(position=pr.Position.absolute, left=0.0, right=0.0, top=0.0, height=1.0, zIndex=6)),
+            pr.Image(key="hc_pulse_b", ref=partial(_bind_edge, 1), color=pcol, style=pr.Style(position=pr.Position.absolute, left=0.0, right=0.0, bottom=0.0, height=1.0, zIndex=6)),
+        ]
+    return [
+        pr.Image(key="hc_pulse_t", ref=partial(_bind_edge, 0), color=pcol, style=pr.Style(position=pr.Position.absolute, left=-1.0, right=-1.0, top=-1.0, height=1.0, zIndex=6)),
+        pr.Image(key="hc_pulse_b", ref=partial(_bind_edge, 1), color=pcol, style=pr.Style(position=pr.Position.absolute, left=-1.0, right=-1.0, bottom=-1.0, height=1.0, zIndex=6)),
+        pr.Image(key="hc_pulse_l", ref=partial(_bind_edge, 2), color=pcol, style=pr.Style(position=pr.Position.absolute, left=-1.0, top=-1.0, bottom=-1.0, width=1.0, zIndex=6)),
+        pr.Image(key="hc_pulse_r", ref=partial(_bind_edge, 3), color=pcol, style=pr.Style(position=pr.Position.absolute, right=-1.0, top=-1.0, bottom=-1.0, width=1.0, zIndex=6)),
+    ]
 
 
 @pr.Component
@@ -207,24 +286,14 @@ def HardcoreSwitch(checked=False, onChange=None, disabled=False, style=None, **o
         disabled=disabled,
         hardcore=True,
         visualState=options.get("visualState", None),
-        style=None if (title or description) else style,
+        style=pr.Style(left=LAYOUT["switch_track_left"]) if (title or description) else style,
     )
     if not title and not description:
         if not pulse_active:
             return sw
-        _, init_rgb = step_start_keyframes(pulse_frac, HARDCORE_BORDER_KEYFRAMES)
-        pcol = pr.Color(init_rgb[0], init_rgb[1], init_rgb[2])
-        def _bind_edge(idx, ctrl):
-            pulse_refs.current[idx] = ctrl
         return pr.Panel(
             style=pr.Style(flexShrink=0),
-            children=[
-                sw,
-                pr.Image(key="hc_pulse_t", ref=partial(_bind_edge, 0), color=pcol, style=pr.Style(position=pr.Position.absolute, left=-1.0, right=-1.0, top=-1.0, height=1.0, zIndex=6)),
-                pr.Image(key="hc_pulse_b", ref=partial(_bind_edge, 1), color=pcol, style=pr.Style(position=pr.Position.absolute, left=-1.0, right=-1.0, bottom=-1.0, height=1.0, zIndex=6)),
-                pr.Image(key="hc_pulse_l", ref=partial(_bind_edge, 2), color=pcol, style=pr.Style(position=pr.Position.absolute, left=-1.0, top=-1.0, bottom=-1.0, width=1.0, zIndex=6)),
-                pr.Image(key="hc_pulse_r", ref=partial(_bind_edge, 3), color=pcol, style=pr.Style(position=pr.Position.absolute, right=-1.0, top=-1.0, bottom=-1.0, width=1.0, zIndex=6)),
-            ],
+            children=[sw] + _build_hardcore_pulse_edges(pulse_frac, pulse_refs, row_mode=False),
         )
 
     copy_col = []
@@ -232,17 +301,7 @@ def HardcoreSwitch(checked=False, onChange=None, disabled=False, style=None, **o
         copy_col.append(OreLabel(content=title, disabled=disabled))
     if description:
         copy_col.append(OreCaption(content=description))
-
-    pulse_edges = []
-    if pulse_active:
-        _, init_rgb = step_start_keyframes(pulse_frac, HARDCORE_BORDER_KEYFRAMES)
-        pcol = pr.Color(init_rgb[0], init_rgb[1], init_rgb[2])
-        def _bind_row_edge(idx, ctrl):
-            pulse_refs.current[idx] = ctrl
-        pulse_edges = [
-            pr.Image(key="hc_pulse_t", ref=partial(_bind_row_edge, 0), color=pcol, style=pr.Style(position=pr.Position.absolute, left=0.0, right=0.0, top=0.0, height=1.0, zIndex=6)),
-            pr.Image(key="hc_pulse_b", ref=partial(_bind_row_edge, 1), color=pcol, style=pr.Style(position=pr.Position.absolute, left=0.0, right=0.0, bottom=0.0, height=1.0, zIndex=6)),
-        ]
+    pulse_edges = _build_hardcore_pulse_edges(pulse_frac, pulse_refs, row_mode=True) if pulse_active else []
 
     return pr.Panel(
         style=merge_style(
@@ -261,11 +320,8 @@ def HardcoreSwitch(checked=False, onChange=None, disabled=False, style=None, **o
         children=[
             pr.Panel(
                 style=pr.Style(
-                    flexGrow=1,
-                    flexShrink=1,
-                    flexDirection=pr.FlexDirection.row,
-                    alignItems=pr.AlignItems.center,
-                    gap=6.0,
+                    flexGrow=1, flexShrink=1,
+                    flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=6.0,
                 ),
                 children=[
                     pr.Panel(
@@ -349,8 +405,8 @@ def OreRadio(selected=False, onSelect=None, label=None, style=None, **options):
         scale = max(2, min(4, int(round(get_gui_scale()))))
         return NativeOrePressable(
             skinPrefix="settings_%s_%dx" % (prefix, scale), indicatorSize=16.0,
-            disabled=is_dis, visualState=vstate, pressOffset=0.0, sound="random.click",
-            onClick=partial(_select_cb, sel_cb), style=merge_style(pr.Style(flexShrink=0), style),
+            disabled=is_dis, visualState=vstate, pressOffset=0.0, sound=None if is_sel else "random.click",
+            onClick=None if is_sel else partial(_select_cb, sel_cb), style=merge_style(pr.Style(flexShrink=0), style),
             children=pr.Panel(
                 style=pr.Style(width="100%", height="100%", paddingLeft=18.0,
                                flexDirection=pr.FlexDirection.column, justifyContent=pr.JustifyContent.center),
@@ -368,9 +424,9 @@ def OreRadio(selected=False, onSelect=None, label=None, style=None, **options):
             disabled=is_dis,
             visualState=vstate,
             pressOffset=0.0,
-            sound=snd,
+            sound=None if is_sel else snd,
             hoverSound=hover_snd,
-            onClick=partial(_select_cb, sel_cb),
+            onClick=None if is_sel else partial(_select_cb, sel_cb),
             style=pr.Style(width=rad_sz, height=rad_sz, flexShrink=0),
         )
         return pr.Panel(style=style, children=box_btn) if style is not None else box_btn
@@ -381,9 +437,9 @@ def OreRadio(selected=False, onSelect=None, label=None, style=None, **options):
         disabled=is_dis,
         visualState=vstate,
         pressOffset=0.0,
-        sound=snd,
+        sound=None if is_sel else snd,
         hoverSound=hover_snd,
-        onClick=partial(_select_cb, sel_cb),
+        onClick=None if is_sel else partial(_select_cb, sel_cb),
         style=merge_style(pr.Style(minHeight=rad_sz, flexShrink=0), style),
         children=pr.Panel(
             style=pr.Style(
@@ -454,7 +510,7 @@ def _build_segment_btn(idx, raw_opt, value, cfg):
     is_sel = value == opt_val
     is_dis = cfg["disabled"] or opt_dis
     base_h = cfg["height"]
-    seg_h = max(16.0, base_h - 2.0) if is_sel else base_h
+    face_h = max(16.0, base_h - 2.0)
     lip = 0.0 if is_sel else 2.0
     ink = palette_color("bg_surface_elevated" if is_dis else ("white" if is_sel else "text_dark"))
     vstate = raw_opt.get("visualState", cfg["vstate"]) if isinstance(raw_opt, dict) else cfg["vstate"]
@@ -473,21 +529,22 @@ def _build_segment_btn(idx, raw_opt, value, cfg):
                 label,
             ],
         )
-    face_children = [label]
-    if is_sel:
-        face_children.append(
-            pr.Panel(
-                style=pr.Style(
-                    position=pr.Position.absolute,
-                    left=0.0,
-                    right=0.0,
-                    bottom=1.0,
-                    height=1.0,
-                    alignItems=pr.AlignItems.center,
-                ),
-                children=pr.Image(color=ink, style=pr.Style(width=24.0, height=1.0)),
-            )
-        )
+    face_children = [
+        label,
+        pr.Panel(
+            key="seg_ind",
+            style=pr.Style(
+                position=pr.Position.absolute,
+                left=0.0,
+                right=0.0,
+                bottom=1.0,
+                height=1.0,
+                alignItems=pr.AlignItems.center,
+                visible=is_sel,
+            ),
+            children=pr.Image(color=ink, style=pr.Style(width=24.0, height=1.0)),
+        ),
+    ]
 
     return NativeOrePressable(
         key="seg_" + str(idx),
@@ -495,17 +552,18 @@ def _build_segment_btn(idx, raw_opt, value, cfg):
         disabled=is_dis,
         visualState=vstate,
         pressOffset=lip,
+        topInset=2.0 if is_sel else 0.0,
         sound=None if is_sel else "random.click",
         onClick=None if is_sel else partial(_emit_choice, cfg["on_change"], opt_val),
         style=pr.Style(
-            flexGrow=1, flexShrink=0, flexBasis=0, height=seg_h,
-            marginTop=2.0 if is_sel else 0.0,
+            flexGrow=1, flexShrink=0, flexBasis=0, height=base_h,
             marginLeft=-1.0,
+            justifyContent=pr.JustifyContent.flex_start,
             zIndex=2 if is_sel else 1,
         ),
         children=pr.Panel(
             style=pr.Style(
-                width="100%", height="100%", paddingBottom=lip, paddingHorizontal=6.0,
+                width="100%", height=face_h, paddingHorizontal=6.0,
                 alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center,
             ),
             children=face_children,

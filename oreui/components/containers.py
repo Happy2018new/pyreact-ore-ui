@@ -155,10 +155,14 @@ def _build_option_top_row(title, description, control, disabled, show_lock):
         if disabled and show_lock:
             right_slot.append(OreIcon(name="lockIcon", size=10.0, color=palette_color("secondary_grey")))
         right_slot.append(control)
+        ctrl_name = getattr(getattr(control, "comp_type", None), "__name__", "")
+        is_switch = ctrl_name in ("OreSwitch", "HardcoreSwitch")
         top_items.append(
             pr.Panel(
                 style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, flexShrink=0,
-                               height=20.0 if not description else None, gap=4.0),
+                               height=20.0 if not description else None,
+                               left=LAYOUT["switch_track_left"] if is_switch else None,
+                               gap=4.0),
                 children=right_slot,
             )
         )
@@ -522,6 +526,7 @@ def _split_body(content, wide, touch, height, options):
     return OrePageCache(
         activeKey=cache["activeKey"], renderPage=cache["renderPage"], maxCached=cache["maxCached"],
         preloadKeys=cache.get("preloadKeys"),
+        viewportKey=(wide, touch, height, bottom_gap),
         style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height="100%", width=None),
         renderViewport=_viewport,
     )
@@ -554,7 +559,7 @@ def OreTwoColumnLayout(header=None, sidebar=None, content=None, footer=None, **o
     column_width = min(vp["safe_w"] - 24.0, BREAKPOINTS["desktop"]) if wide else vp["safe_w"]
     sidebar_w = "100%" if collapse else options.get("sidebarWidth", column_width / 3.0)
     left_style = pr.Style(width=sidebar_w, height="100%", paddingHorizontal=4.0 if wide else 0.0, flexShrink=0)
-    body_children = [pr.Panel(style=left_style, children=sidebar)]
+    body_children = [pr.Panel(key="two_col_sidebar", _oreStaticShell=True, style=left_style, children=sidebar)]
     if not collapse:
         body_children.append(_split_body(content, wide, touch, vp["safe_h"], options))
 
@@ -579,7 +584,17 @@ def OreTwoColumnLayout(header=None, sidebar=None, content=None, footer=None, **o
         style=merge_style(pr.Style(width="100%", height="100%"), options.get("style", None)),
         children=_split_background(options.get("backdropTexture"), vp) + [
             pr.Panel(
-                style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column, zIndex=4),
+                key="two_col_chrome",
+                _oreStaticShell=True,
+                style=pr.Style(
+                    position=pr.Position.absolute,
+                    left=0.0,
+                    top=0.0,
+                    width="100%",
+                    height="100%",
+                    flexDirection=pr.FlexDirection.column,
+                    zIndex=4,
+                ),
                 children=[
                     pr.Panel(style=pr.Style(width="100%", zIndex=LAYERS["sticky"], flexShrink=0), children=header) if header is not None else None,
                     pr.Panel(

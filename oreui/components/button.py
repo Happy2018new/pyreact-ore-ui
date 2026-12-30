@@ -262,14 +262,17 @@ def _header_icon_button(icon_name, on_click, style, options):
         )
     else:
         icon = OreIcon(name=icon_name, size=12.0, color=icon_col)
-    skins = (
-        {"default": "btn_header_default", "hover": "btn_header_hover", "pressed": "btn_header_pressed", "disabled": "btn_header_disabled"}
-        if light else {"default": "btn_header_dark_default", "hover": "btn_header_dark_hover", "pressed": "btn_header_dark_pressed", "disabled": "btn_header_dark_disabled"}
-    )
+    skins = options.get("skins", None)
+    if skins is None:
+        skins = (
+            {"default": "btn_header_default", "hover": "btn_header_hover", "pressed": "btn_header_pressed", "disabled": "btn_header_disabled"}
+            if light else {"default": "btn_header_dark_default", "hover": "btn_header_dark_hover", "pressed": "btn_header_dark_pressed", "disabled": "btn_header_dark_disabled"}
+        )
     return NativeOrePressable(
         skins=skins,
         disabled=disabled,
         visualState=options.get("visualState", None),
+        visualOutset=options.get("visualOutset", 0.0),
         pressOffset=0.0,
         sound="random.click",
         onClick=on_click,
@@ -360,12 +363,12 @@ def LinkButton(label="", onClick=None, icon="externalLinkIcon", style=None, **op
 
     inner = [
         pr.Panel(
-            style=pr.Style(width=content_w, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=3.0),
+            style=pr.Style(width=content_w, marginTop=2.0, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=3.0),
             children=row_items,
         ),
     ]
     if options.get("underline", True) and content_w > 0.0:
-        inner.append(pr.Image(color=ink_col, style=pr.Style(width=content_w, height=1.0, marginTop=1.0)))
+        inner.append(pr.Image(color=ink_col, style=pr.Style(width=content_w, height=1.0, marginTop=-1.0)))
 
     return NativeOrePressable(
         skins=_TRANSPARENT_SKINS,

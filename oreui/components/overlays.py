@@ -13,6 +13,7 @@ Implements Section 3.5 of `docs/STEP7_EXECUTION_PLAN.md`:
 """
 
 from functools import partial
+import math
 import time
 
 from ..core._button import NativeOrePressable
@@ -41,11 +42,12 @@ from ..core._portal import (
 )
 from ..core._shield import OreTouchShield
 from ..core._skins import skin_image
-from ..core.metrics import are_animations_enabled, get_screen_size
+from ..core.metrics import are_animations_enabled, get_gui_scale, get_screen_size
 from ..core.pyreact_bridge import get_pyreact
 from ..core.sound import play_sound
 from ..core.theme import palette_color, rgba_to_color
 from ..tokens.spacing import LAYERS, LAYOUT
+from ..tokens.typography import get_typography_spec, layout_text
 from ._utils import coerce_color, merge_style, normalize_children_list
 from .button import CloseButton, OreButton
 from .containers import OreScrollView
@@ -178,7 +180,9 @@ def _build_modal_body(children, scrollable, body_height, body_padding=None, has_
                 style=pr.Style(width="100%", flexShrink=0),
                 children=[
                     pr.Image(color=rgba_to_color((91.0 / 255.0, 92.0 / 255.0, 92.0 / 255.0, 1.0)),
-                             style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, height=1.0, zIndex=1)),
+                             style=pr.Style(position=pr.Position.absolute, left=1.0, right=0, top=0, height=1.0, zIndex=1)),
+                    pr.Image(color=rgba_to_color((124.0 / 255.0, 124.0 / 255.0, 125.0 / 255.0, 1.0)),
+                             style=pr.Style(position=pr.Position.absolute, left=0, top=0, width=1.0, height=1.0, zIndex=1)),
                     pr.Image(color=palette_color("border_dark"),
                              style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=1.0, height=1.0, zIndex=1)),
                     pr.Panel(style=pr.Style(width="100%", paddingTop=2.0, zIndex=2), children=content),
@@ -192,7 +196,9 @@ def _build_modal_body(children, scrollable, body_height, body_padding=None, has_
                 style=pr.Style(width="100%", flexShrink=0),
                 children=[
                     pr.Image(color=rgba_to_color((91.0 / 255.0, 92.0 / 255.0, 92.0 / 255.0, 1.0)),
-                             style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, height=1.0, zIndex=1)),
+                             style=pr.Style(position=pr.Position.absolute, left=1.0, right=0, top=0, height=1.0, zIndex=1)),
+                    pr.Image(color=rgba_to_color((124.0 / 255.0, 124.0 / 255.0, 125.0 / 255.0, 1.0)),
+                             style=pr.Style(position=pr.Position.absolute, left=0, top=0, width=1.0, height=1.0, zIndex=1)),
                     pr.Image(color=palette_color("bg_dark"),
                              style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=1.0, bottom=0.0, zIndex=1)),
                     pr.Panel(style=pr.Style(width="100%", paddingTop=1.0, zIndex=2), children=content),
@@ -205,7 +211,9 @@ def _build_modal_body(children, scrollable, body_height, body_padding=None, has_
             style=pr.Style(width="100%", flexShrink=0),
             children=[
                 pr.Image(color=rgba_to_color((91.0 / 255.0, 92.0 / 255.0, 92.0 / 255.0, 1.0)),
-                         style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=0, height=1.0, zIndex=1)),
+                         style=pr.Style(position=pr.Position.absolute, left=1.0, right=0, top=0, height=1.0, zIndex=1)),
+                pr.Image(color=rgba_to_color((124.0 / 255.0, 124.0 / 255.0, 125.0 / 255.0, 1.0)),
+                         style=pr.Style(position=pr.Position.absolute, left=0, top=0, width=1.0, height=1.0, zIndex=1)),
                 pr.Image(color=palette_color("bg_dark"),
                          style=pr.Style(position=pr.Position.absolute, left=0, right=0, top=1.0, bottom=1.0, zIndex=1)),
                 pr.Image(color=rgba_to_color((91.0 / 255.0, 92.0 / 255.0, 92.0 / 255.0, 1.0)),
@@ -295,11 +303,13 @@ def OreModal(open=True, title="", onClose=None, children=None, style=None, **opt
             pr.Image(color=palette_color("bg_surface"),
                      style=pr.Style(position=pr.Position.absolute, left=1.0, top=2.0, right=1.0, bottom=2.0, zIndex=1)),
             pr.Image(color=rgba_to_color((109.0 / 255.0, 109.0 / 255.0, 110.0 / 255.0, 1.0)),
-                     style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, height=1.0, zIndex=1)),
+                     style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=2.0, height=1.0, zIndex=1)),
             pr.Image(color=rgba_to_color((109.0 / 255.0, 109.0 / 255.0, 110.0 / 255.0, 1.0)),
                      style=pr.Style(position=pr.Position.absolute, left=1.0, top=2.0, width=1.0, height=23.0, zIndex=1)),
             pr.Image(color=rgba_to_color((91.0 / 255.0, 92.0 / 255.0, 92.0 / 255.0, 1.0)),
-                     style=pr.Style(position=pr.Position.absolute, right=1.0, top=1.0, width=1.0, height=23.0, zIndex=1)),
+                     style=pr.Style(position=pr.Position.absolute, right=1.0, top=2.0, width=1.0, height=22.0, zIndex=1)),
+            pr.Image(color=rgba_to_color((124.0 / 255.0, 124.0 / 255.0, 125.0 / 255.0, 1.0)),
+                     style=pr.Style(position=pr.Position.absolute, right=1.0, top=1.0, width=1.0, height=1.0, zIndex=1)),
             pr.Image(color=rgba_to_color((50.0 / 255.0, 51.0 / 255.0, 52.0 / 255.0, 1.0)),
                      style=pr.Style(position=pr.Position.absolute, left=1.0, right=1.0, bottom=1.0, height=1.0, zIndex=1)),
             pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, zIndex=2), children=sections),
@@ -368,19 +378,14 @@ def _close_drawer_cb(on_close, disable_sound=False):
         on_close()
 
 
-def _build_drawer_box(title, close_cb, children, style, options, slide_progress=1.0, box_ref=None):
-    anchor = options.get("anchor", "right")
-    drawer_w = float(options.get("width", LAYOUT["drawer_width"]))
+def _build_drawer_header(title, close_cb, options):
     custom_hdr = options.get("headerContent", None)
     if custom_hdr is not None:
         close_el = None
         if close_cb is not None and not bool(options.get("hideCloseButton", False)):
             if options.get("closeButtonBox", False):
                 close_el = NativeOrePressable(
-                    skinPrefix="btn_flat_neutral",
-                    pressOffset=0.0,
-                    sound="random.click",
-                    onClick=close_cb,
+                    skinPrefix="btn_flat_neutral", pressOffset=0.0, sound="random.click", onClick=close_cb,
                     style=pr.Style(width=24.0, height=24.0, flexShrink=0),
                     children=pr.Panel(
                         style=pr.Style(width="100%", height="100%", alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
@@ -389,7 +394,7 @@ def _build_drawer_box(title, close_cb, children, style, options, slide_progress=
                 )
             else:
                 close_el = CloseButton(onClick=close_cb, light=False, size=20.0)
-        header_row = pr.Panel(
+        return pr.Panel(
             style=pr.Style(
                 width="100%", height=float(options.get("headerHeight", 32.0)), paddingHorizontal=4.0,
                 flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
@@ -397,39 +402,48 @@ def _build_drawer_box(title, close_cb, children, style, options, slide_progress=
             ),
             children=[custom_hdr, close_el],
         )
-    else:
-        header_items = [OreText(content=title, variant="title", color=palette_color("white"), singleLine=True, style=pr.Style(flexGrow=1, flexShrink=1))]
-        if close_cb is not None and not bool(options.get("hideCloseButton", False)):
-            header_items.append(CloseButton(onClick=close_cb, light=False, size=18.0))
-        header_row = pr.Panel(
-            style=pr.Style(
-                width="100%", height=24.0, paddingHorizontal=8.0,
-                flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
-                justifyContent=pr.JustifyContent.space_between, flexShrink=0,
-            ),
-            children=header_items,
-        )
+    header_items = [OreText(content=title, variant="title", color=palette_color("white"), singleLine=True, style=pr.Style(flexGrow=1, flexShrink=1))]
+    if close_cb is not None and not bool(options.get("hideCloseButton", False)):
+        header_items.append(CloseButton(onClick=close_cb, light=False, size=18.0))
+    return pr.Panel(
+        style=pr.Style(
+            width="100%", height=24.0, paddingHorizontal=8.0,
+            flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+            justifyContent=pr.JustifyContent.space_between, flexShrink=0,
+        ),
+        children=header_items,
+    )
 
+
+def _build_drawer_body(children, options):
     body_pad = float(options.get("bodyPadding", 8.0))
     body_children = normalize_children_list(children)
     body_el = (
         OreScrollView(style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, width="100%"), contentStyle=pr.Style(padding=body_pad, flexDirection=pr.FlexDirection.column, gap=4.0), children=body_children)
         if bool(options.get("scrollable", True)) else pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, width="100%", padding=body_pad, flexDirection=pr.FlexDirection.column, gap=0.0 if body_pad <= 0.0 else 4.0), children=body_children)
     )
-    if options.get("darkBody", False):
-        dark_bottom = 4.0 if options.get("bottomStrip", False) else 0.0
-        body_el = pr.Panel(
-            style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, width="100%", paddingHorizontal=4.0, paddingBottom=dark_bottom),
-            children=pr.Panel(
-                style=pr.Style(width="100%", height="100%"),
-                children=[
-                    pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
-                    pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1.0, top=0.0, right=1.0, bottom=1.0 if dark_bottom > 0.0 else 0.0, zIndex=1)),
-                    pr.Panel(style=pr.Style(position=pr.Position.absolute, left=1.0, top=0.0, right=1.0, bottom=1.0 if dark_bottom > 0.0 else 0.0, zIndex=2), children=body_el),
-                ],
-            ),
-        )
-    panel_parts = [header_row]
+    if not options.get("darkBody", False):
+        return body_el
+    dark_bottom = 4.0 if options.get("bottomStrip", False) else 0.0
+    return pr.Panel(
+        style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, width="100%", paddingHorizontal=4.0, paddingBottom=dark_bottom),
+        children=pr.Panel(
+            style=pr.Style(width="100%", height="100%"),
+            children=[
+                pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+                pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1.0, top=0.0, right=1.0, bottom=1.0 if dark_bottom > 0.0 else 0.0, zIndex=1)),
+                pr.Panel(style=pr.Style(position=pr.Position.absolute, left=1.0, top=0.0, right=1.0, bottom=1.0 if dark_bottom > 0.0 else 0.0, zIndex=2), children=body_el),
+            ],
+        ),
+    )
+
+
+def _build_drawer_box(title, close_cb, children, style, options, **geom):
+    slide_progress = float(geom.get("slide_progress", 1.0))
+    box_ref = geom.get("box_ref", None)
+    anchor = options.get("anchor", "right")
+    drawer_w = float(options.get("width", LAYOUT["drawer_width"]))
+    panel_parts = [_build_drawer_header(title, close_cb, options)]
     if options.get("subHeader", None) is not None:
         if bool(options.get("subHeaderDivider", True)):
             panel_parts.append(pr.Image(color=palette_color("border_dark"), style=pr.Style(width="100%", height=1.0, flexShrink=0)))
@@ -440,7 +454,7 @@ def _build_drawer_box(title, close_cb, children, style, options, slide_progress=
             panel_parts.append(options["subHeader"])
     else:
         panel_parts.append(OreDivider())
-    panel_parts.append(body_el)
+    panel_parts.append(_build_drawer_body(children, options))
     footer_items = normalize_children_list(options.get("footer", None))
     if footer_items:
         panel_parts.append(_build_modal_footer(footer_items, True))
@@ -449,18 +463,13 @@ def _build_drawer_box(title, close_cb, children, style, options, slide_progress=
         panel_parts.append(pr.Image(color=palette_color("bg_surface"), style=pr.Style(width="100%", height=4.0, flexShrink=0)))
 
     pos_kwargs = {"position": pr.Position.absolute, "top": 0.0, "bottom": 0.0, "width": drawer_w, "flexDirection": pr.FlexDirection.column, "zIndex": 4}
-    # Keep resting layout coordinate constant (`0.0`) when `keepMounted` is active so opening/closing
-    # and animation settle trigger ZERO `layout_tree()` passes (slide offset applied via `box_ref.SetPosition`).
     if options.get("keepMounted", False):
         pos_kwargs["left" if anchor == "left" else "right"] = 0.0
     else:
-        slide_off = -drawer_w * (1.0 - max(0.0, min(1.0, float(slide_progress))))
-        pos_kwargs["left" if anchor == "left" else "right"] = slide_off
+        pos_kwargs["left" if anchor == "left" else "right"] = -drawer_w * (1.0 - max(0.0, min(1.0, slide_progress)))
     if options.get("flatShell", False):
         shell = pr.Panel(
-            key="drawer_box_anim",
-            ref=box_ref,
-            style=merge_style(pr.Style(**pos_kwargs), style),
+            key="drawer_box_anim", ref=box_ref, style=merge_style(pr.Style(**pos_kwargs), style),
             children=[
                 pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
                 pr.Image(color=palette_color("bg_surface"), style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, zIndex=1)),
@@ -469,9 +478,7 @@ def _build_drawer_box(title, close_cb, children, style, options, slide_progress=
         )
         return anchor, drawer_w, shell
     return anchor, drawer_w, pr.Panel(
-        key="drawer_box_anim",
-        ref=box_ref,
-        style=merge_style(pr.Style(**pos_kwargs), style),
+        key="drawer_box_anim", ref=box_ref, style=merge_style(pr.Style(**pos_kwargs), style),
         children=NineSlicePanel(textureId="modal_dialog_dark", style=pr.Style(width="100%", height="100%", flexDirection=pr.FlexDirection.column), children=panel_parts),
     )
 
@@ -550,9 +557,9 @@ def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **op
             comp_kwargs["right"] = drawer_w
         comp_bar = pr.Image(ref=comp_ref, color=palette_color("border_dark"), style=pr.Style(**comp_kwargs))
     scrim_col = palette_color("black", 0.70) if keep_mounted else palette_color("black", 0.70 * max(0.0, min(1.0, float(scrim_p))))
-    tree = pr.Panel(
-        style=pr.Style(position=pr.Position.absolute, left=0, top=0, width="100%", height="100%", zIndex=drawer_layer, visible=bool(mounted)),
-        children=[
+    tree_kwargs = {
+        "style": pr.Style(position=pr.Position.absolute, left=0, top=0, width="100%", height="100%", zIndex=drawer_layer, visible=bool(mounted)),
+        "children": [
             pr.Image(
                 key="drawer_scrim_anim",
                 ref=scrim_ref,
@@ -563,7 +570,10 @@ def OreDrawer(open=True, title="", onClose=None, children=None, style=None, **op
             comp_bar,
             drawer_box,
         ],
-    )
+    }
+    if keep_mounted:
+        tree_kwargs["_oreStaticShell"] = True
+    tree = pr.Panel(**tree_kwargs)
     if options.get("inline", True) and not options.get("usePortal", False):
         return tree
     return OrePortal(portalId=pid_ref.current, layer=drawer_layer, children=tree)
@@ -650,86 +660,62 @@ def OreTooltip(text="", visible=True, style=None, **options):
     )
 
 
-@pr.Component
-def OreSnackbar(message="", visible=True, itemId=None, durationMs=DEFAULT_SNACKBAR_DURATION_MS, onDismiss=None, style=None, **options):
-    """Mojang Bedrock `toast_screen.json` Ore UI bottom-center compact snackbar (`#1f1f1f` + `2px` drop shadow).
+_BaseImagePrimitive = pr.primitives.ImagePrimitive
 
-    Auto-dismisses cleanly via main-thread `use_animation_frame` + `time.time()` (compatible
-    with headless `_vclock`), never obscures the top navigation bar, and never blocks clicks
-    on the underlying UI.
-    """
-    is_inline = bool(options.get("inline", False))
-    target_bottom = float(options.get("offset", 12.0))
-    start_bottom = -18.0
-    wrap_ref = pr.use_ref(None)
-    _sw, sh = get_screen_size()
 
-    item_key = (itemId, message)
-    dismissed_key, set_dismissed_key = pr.use_state(None)
-    want_open = bool(visible) and bool(message) and (dismissed_key != item_key)
-    cached_msg_ref = pr.use_ref(message)
-    if want_open and message:
-        cached_msg_ref.current = message
+class _OreSnackbarBoxBase(_BaseImagePrimitive):
+    """Zero-relayout native-sized fill/shadow box for persistent `OreSnackbar` shell."""
 
-    def _begin_exit():
-        set_dismissed_key(item_key)
+    def props_affect_layout(self, prev_props, next_props, style):
+        return False
 
-    _use_auto_dismiss_timer(
-        want_open and (not is_inline) and float(durationMs or 0.0) > 0.0,
-        item_key,
-        (SNACKBAR_DURATION_MS if are_animations_enabled() else 0.0) + float(durationMs or 0.0),
-        _begin_exit,
-    )
-
-    def _apply_sb_frame(p, _p2):
-        ctrl = wrap_ref.current
-        if ctrl is None:
+    def _apply_bar_rect(self, control, rect):
+        if control is None or rect is None:
             return
-        prog = max(0.0, min(1.0, float(p)))
-        cur_bot = start_bottom + (target_bottom - start_bottom) * prog
-        if hasattr(ctrl, "SetPosition"):
-            h = float(ctrl.GetSize()[1]) if hasattr(ctrl, "GetSize") and ctrl.GetSize() else 16.0
-            ctrl.SetPosition((0.0, sh - h - cur_bot))
-        if hasattr(ctrl, "SetAlpha"):
-            ctrl.SetAlpha(prog)
-        mark_native_dirty()
+        bx, by, bw, bh = rect
+        control.SetPosition((float(bx), float(by)))
+        pr.native.set_size(control, (max(0.0, float(bw)), max(0.0, float(bh))))
 
-    mounted, enter_p, _p2, is_anim = use_presence_transition(
-        want_open,
-        SNACKBAR_DURATION_MS,
-        SNACKBAR_DURATION_MS,
-        enter_easing=EASE_OUT,
-        exit_easing=EASE_IN_OUT,
-        enabled=(not is_inline),
-        on_frame=_apply_sb_frame,
-        initial_from_zero=True,
+    def apply_props(self, host, fiber, control, prev_props, next_props):
+        _BaseImagePrimitive.apply_props(self, host, fiber, control, prev_props, next_props)
+        rect = next_props.get("barRect")
+        if prev_props is None or prev_props.get("barRect") != rect:
+            self._apply_bar_rect(control, rect)
+            host._commit_native_dirty = True
+
+    def apply_layout(self, host, node):
+        rect = node.fiber.props.get("barRect") if node.fiber.props else None
+        if rect is not None:
+            ctrl = pr.native.get_control(host, node.fiber.native_path)
+            self._apply_bar_rect(ctrl, rect)
+
+
+_OreSnackbarBoxPrimitive = type("ImagePrimitive", (_OreSnackbarBoxBase,), {})
+_NativeSnackbarBox = _OreSnackbarBoxPrimitive()
+
+
+def _measure_snackbar_bar_width(message):
+    if not message:
+        return 0.0
+    spec = get_typography_spec("body")
+    _pieces, widths = layout_text(
+        message,
+        spec["font_size"],
+        width=None,
+        spacing=spec["letter_spacing"],
+        font_family=spec["font_family"],
+        bold=spec["bold"],
+        gui_scale=get_gui_scale(),
+        single_line=True,
+        ellipsis=False,
     )
+    text_w = math.ceil(max(widths)) if widths else 0.0
+    return text_w + 8.0
 
-    # Notify caller/FIFO queue once exit animation finishes and snackbar unmounts
-    notified_ref = pr.use_ref(None)
 
-    def _notify_dismissed():
-        if (not mounted) and (not want_open) and dismissed_key == item_key and notified_ref.current != item_key:
-            notified_ref.current = item_key
-            if callable(onDismiss):
-                onDismiss()
-
-    pr.use_effect(_notify_dismissed, (mounted, want_open, dismissed_key, item_key))
-
-    if not mounted:
-        return None
-    eff_msg = message if want_open else cached_msg_ref.current
-    if not eff_msg:
-        return None
-
-    # Exact Mojang `vanilla/ui/toast_screen.json` snackbar geometry:
-    # 12px height, #1f1f1f ([0.12, 0.12, 0.12]) bar offset (-2px, 0) over 2px #000000 bottom shadow,
-    # 4px left/right padding, 1px top padding, bottom_middle anchor.
-    bar = pr.Panel(
-        style=merge_style(
-            pr.Style(minHeight=12.0, height=12.0, flexShrink=0),
-            style,
-        ),
+def _build_inline_snackbar(eff_msg, style):
+    return pr.Panel(
+        style=merge_style(pr.Style(minHeight=12.0, height=12.0, flexShrink=0), style),
         children=[
             pr.Image(
                 color=palette_color("black", 1.0),
@@ -741,41 +727,127 @@ def OreSnackbar(message="", visible=True, itemId=None, durationMs=DEFAULT_SNACKB
             ),
             pr.Panel(
                 style=pr.Style(
-                    height=12.0,
-                    paddingHorizontal=4.0,
-                    paddingTop=1.0,
-                    alignItems=pr.AlignItems.center,
-                    justifyContent=pr.JustifyContent.center,
-                    zIndex=3,
+                    height=12.0, paddingHorizontal=4.0, paddingTop=1.0,
+                    alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, zIndex=3,
                 ),
                 children=OreText(
-                    content=eff_msg,
-                    variant="body",
-                    color=palette_color("white"),
-                    align=pr.TextAlignment.center,
-                    singleLine=True,
+                    content=eff_msg, variant="body", color=palette_color("white"),
+                    align=pr.TextAlignment.center, singleLine=True,
                 ),
             ),
         ],
     )
-    if is_inline:
-        return bar
 
-    prog = max(0.0, min(1.0, float(enter_p)))
-    cur_bot = start_bottom + (target_bottom - start_bottom) * prog
+
+def _build_floating_snackbar(eff_msg, mounted, sw, refs, cfg):
+    bar_w = _measure_snackbar_bar_width(eff_msg) if (mounted and eff_msg) else 0.0
+    bar_x = (sw - bar_w) * 0.5
+    body_lh = float(get_typography_spec("body")["line_height"])
     return pr.Panel(
         key="snackbar_anim_wrap",
-        ref=wrap_ref,
+        ref=refs["wrap"],
         style=pr.Style(
             position=pr.Position.absolute,
-            left=0.0,
-            right=0.0,
-            bottom=cur_bot,
-            alignItems=pr.AlignItems.center,
-            opacity=prog,
-            zIndex=int(options.get("zIndex", LAYERS["toast"])),
+            left=0.0, right=0.0, bottom=cfg["target_bottom"], height=12.0,
+            visible=bool(mounted and eff_msg), zIndex=cfg["z_index"],
         ),
-        children=bar,
+        children=[
+            _NativeSnackbarBox(
+                key="sb_shadow", ref=refs["shadow"], color=palette_color("black", 1.0),
+                barRect=(bar_x + 2.0, 12.0, bar_w, 2.0),
+                style=pr.Style(position=pr.Position.absolute, left=0.0, top=12.0, width=0.0, height=2.0, zIndex=1),
+            ),
+            _NativeSnackbarBox(
+                key="sb_bg", ref=refs["bg"],
+                color=rgba_to_color((31.0 / 255.0, 31.0 / 255.0, 31.0 / 255.0, 1.0)),
+                barRect=(bar_x, 0.0, bar_w, 12.0),
+                style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, width=0.0, height=12.0, zIndex=2),
+            ),
+            pr.Panel(
+                key="sb_text_wrap",
+                style=pr.Style(
+                    position=pr.Position.absolute, left=0.0, right=0.0, top=0.0, height=12.0,
+                    paddingTop=1.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, zIndex=3,
+                ),
+                children=OreText(
+                    content=eff_msg, variant="body", color=palette_color("white"),
+                    align=pr.TextAlignment.center, singleLine=True,
+                    style=pr.Style(width="100%", height=body_lh),
+                ),
+            ),
+        ],
+    )
+
+
+@pr.Component
+def OreSnackbar(message="", visible=True, style=None, **options):
+    """Mojang Bedrock `toast_screen.json` bottom-center compact snackbar with persistent zero-relayout shell."""
+    item_id = options.get("itemId", None)
+    duration_ms = options.get("durationMs", DEFAULT_SNACKBAR_DURATION_MS)
+    on_dismiss = options.get("onDismiss", None)
+    is_inline = bool(options.get("inline", False))
+    target_bottom = float(options.get("offset", 12.0))
+    start_bottom = -18.0
+    refs = {"wrap": pr.use_ref(None), "bg": pr.use_ref(None), "shadow": pr.use_ref(None)}
+    sw, sh = get_screen_size()
+
+    item_key = (item_id, message)
+    dismissed_key, set_dismissed_key = pr.use_state(None)
+    want_open = bool(visible) and bool(message) and (dismissed_key != item_key)
+    cached_msg_ref = pr.use_ref(message)
+    if want_open and message:
+        cached_msg_ref.current = message
+
+    _use_auto_dismiss_timer(
+        want_open and (not is_inline) and float(duration_ms or 0.0) > 0.0,
+        item_key,
+        (SNACKBAR_DURATION_MS if are_animations_enabled() else 0.0) + float(duration_ms or 0.0),
+        partial(set_dismissed_key, item_key),
+    )
+
+    def _apply_sb_frame(p, _p2):
+        ctrl = refs["wrap"].current
+        if ctrl is None:
+            return
+        prog = max(0.0, min(1.0, float(p)))
+        cur_bot = start_bottom + (target_bottom - start_bottom) * prog
+        if hasattr(ctrl, "SetPosition"):
+            ctrl.SetPosition((0.0, sh - 12.0 - cur_bot))
+        for k in ("wrap", "bg", "shadow"):
+            c = refs[k].current
+            if c is not None and hasattr(c, "SetAlpha"):
+                c.SetAlpha(prog)
+        mark_native_dirty()
+
+    mounted, enter_p, _p2, _is_anim = use_presence_transition(
+        want_open, SNACKBAR_DURATION_MS, SNACKBAR_DURATION_MS,
+        enter_easing=EASE_OUT, exit_easing=EASE_IN_OUT,
+        enabled=(not is_inline), on_frame=_apply_sb_frame, initial_from_zero=True,
+    )
+
+    notified_ref = pr.use_ref(None)
+
+    def _notify_dismissed():
+        if (not mounted) and (not want_open) and dismissed_key == item_key and notified_ref.current != item_key:
+            notified_ref.current = item_key
+            if callable(on_dismiss):
+                on_dismiss()
+
+    pr.use_effect(_notify_dismissed, (mounted, want_open, dismissed_key, item_key))
+
+    def _sync_sb_native():
+        if (not is_inline) and mounted:
+            _apply_sb_frame(enter_p, enter_p)
+        return None
+
+    pr.use_effect(_sync_sb_native, (is_inline, mounted, want_open, item_key, sh))
+
+    eff_msg = (message if want_open else cached_msg_ref.current) if mounted else ""
+    if is_inline:
+        return _build_inline_snackbar(eff_msg, style) if (mounted and eff_msg) else None
+    return _build_floating_snackbar(
+        eff_msg, mounted, sw, refs,
+        {"target_bottom": target_bottom, "z_index": int(options.get("zIndex", LAYERS["toast"]))},
     )
 
 
@@ -794,6 +866,41 @@ def OreSnackbarHost(item=None, onDismiss=None, style=None):
         durationMs=eff_item.get("duration_ms", DEFAULT_SNACKBAR_DURATION_MS),
         onDismiss=cb,
         style=style,
+    )
+
+
+def _build_toast_card(role, eff_title, eff_msg, style, options):
+    default_icon, accent_rgba = _TOAST_ROLES.get(role, _TOAST_ROLES["informative"])
+    icon_name = options.get("icon", default_icon)
+    accent_col = coerce_color(options.get("accentColor", None)) or rgba_to_color(accent_rgba)
+    on_close = options.get("onClose", None)
+
+    copy_items = []
+    if eff_title:
+        copy_items.append(OreText(content=eff_title, variant="row_title", color=palette_color("white")))
+    if eff_msg:
+        copy_items.append(OreText(content=eff_msg, variant="body", color=palette_color("secondary_grey")))
+
+    row_items = []
+    if icon_name:
+        row_items.append(OreIcon(name=icon_name, size=13.0, color=accent_col))
+    row_items.append(
+        pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column, gap=1.0), children=copy_items)
+    )
+    if callable(on_close):
+        row_items.append(CloseButton(onClick=on_close, light=False, size=16.0))
+
+    return BevelBox(
+        role="neutral90", borderWidth=1.0, bevelWidth=1.0, bottomLip=1.0,
+        backgroundColor=palette_color("bg_darker"), borderColor=palette_color("border_dark"),
+        style=merge_style(
+            pr.Style(
+                minWidth=140.0, maxWidth=260.0, paddingHorizontal=7.0, paddingVertical=5.0,
+                flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=6.0,
+            ),
+            style,
+        ),
+        children=row_items,
     )
 
 
@@ -817,14 +924,11 @@ def OreToast(message="", visible=True, role="informative", style=None, **options
     if want_open:
         cached_copy_ref.current = (options.get("title", None), message)
 
-    def _begin_exit():
-        set_dismissed_key(item_key)
-
     _use_auto_dismiss_timer(
         want_open and (not is_inline) and auto_dismiss and duration_ms > 0.0,
         item_key,
         (TOAST_DURATION_MS if are_animations_enabled() else 0.0) + duration_ms,
-        _begin_exit,
+        partial(set_dismissed_key, item_key),
     )
 
     played_ref = pr.use_ref(None)
@@ -867,58 +971,15 @@ def OreToast(message="", visible=True, role="informative", style=None, **options
 
     if not mounted:
         return None
-    default_icon, accent_rgba = _TOAST_ROLES.get(role, _TOAST_ROLES["informative"])
-    icon_name = options.get("icon", default_icon)
-    accent_col = coerce_color(options.get("accentColor", None)) or rgba_to_color(accent_rgba)
     eff_title, eff_msg = (options.get("title", None), message) if want_open else cached_copy_ref.current
-    on_close = options.get("onClose", None)
-
-    copy_items = []
-    if eff_title:
-        copy_items.append(OreText(content=eff_title, variant="row_title", color=palette_color("white")))
-    if eff_msg:
-        copy_items.append(OreText(content=eff_msg, variant="body", color=palette_color("secondary_grey")))
-
-    row_items = []
-    if icon_name:
-        row_items.append(OreIcon(name=icon_name, size=13.0, color=accent_col))
-    row_items.append(
-        pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column, gap=1.0), children=copy_items)
-    )
-    if callable(on_close):
-        row_items.append(CloseButton(onClick=on_close, light=False, size=16.0))
-
-    card = BevelBox(
-        role="neutral90",
-        borderWidth=1.0,
-        bevelWidth=1.0,
-        bottomLip=1.0,
-        backgroundColor=palette_color("bg_darker"),
-        borderColor=palette_color("border_dark"),
-        style=merge_style(
-            pr.Style(
-                minWidth=140.0,
-                maxWidth=260.0,
-                paddingHorizontal=7.0,
-                paddingVertical=5.0,
-                flexDirection=pr.FlexDirection.row,
-                alignItems=pr.AlignItems.center,
-                gap=6.0,
-            ),
-            style,
-        ),
-        children=row_items,
-    )
+    card = _build_toast_card(role, eff_title, eff_msg, style, options)
     if is_inline:
         return card
 
     cur_off = start_off + (target_off - start_off) * float(enter_p)
     anchor_kwargs = {
-        "position": pr.Position.absolute,
-        "left": 0.0,
-        "right": 0.0,
-        "alignItems": pr.AlignItems.center,
-        "zIndex": int(options.get("zIndex", LAYERS["toast"])),
+        "position": pr.Position.absolute, "left": 0.0, "right": 0.0,
+        "alignItems": pr.AlignItems.center, "zIndex": int(options.get("zIndex", LAYERS["toast"])),
     }
     anchor_kwargs["bottom" if is_bottom else "top"] = cur_off
     return pr.Panel(key="toast_anim_wrap", ref=wrap_ref, style=pr.Style(**anchor_kwargs), children=card)
