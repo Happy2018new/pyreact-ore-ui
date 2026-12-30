@@ -367,3 +367,41 @@
 - Live Viewer 真实浏览器 WebGL2 + WebSocket 实测全操作 **`worst <= 12.5 ms`（`>= 80 FPS`）**、**`steady <= 5.0 ms`（`>= 200 FPS`）**、**交互期 `0` HTTP 拉图**、**`DrawCalls <= 40`**；
 - `verify_netease311_parity.py` 纯后台实机自动回归 `PASS`（`fg_pid_not_game=true, remaining_mc_procs=0`）；
 - 重启最新 `http://127.0.0.1:8765/` 实时预览，并在两仓库按类别创建干净本地提交（绝不 `git push`）。
+
+---
+
+## 11. 阶段十一：6 原语双端对齐、通用几何/热区/轨迹闭环与全边流畅度（已定案并执行）
+
+> **触发复盘**：阶段十后由用户在真机（网易 3.11 交互窗口 `442×267` 等）与无头预览器上手实测，集中暴露 6 个具体问题：
+> 1. **P1（跨 Board 切页 1.27–2.25 s 卡顿）**：`headless_live_viewer.py` 开启全量 `eager_preload` 并在顶层套 `OreScreenTransition`，导致切换至 `settings_ingame`（19 页）或 `edit_world_packs` 时首帧同步建树+双树并存卸载耗时高达 `1267–2252 ms`；
+> 2. **P2（真机滑块裂脑，点击中间刻度无反应）**：`libminecraftpe.so 0x6f44da4` 在 `mouse_down` 只置 `mDragging=1` 不发事件、直到 `mouse_up` 才发 `finished=True`，而 Rust `widgets.rs` 在 `pointer_down` 误发了 `finished=False` 掩盖了 `_slider.py` 提前污染 `_ore_raw_val` 导致的 `PyreactMC` 受控回滚裂脑（实机探针实锤 `vis_norm` 与 `native_slider_val` 永久错位）；
+> 3. **P3（滑块/阶梯滑块连续按住慢拖怪异）**：未按官方 Bedrock 1.26.71 JS (`Cme`) 实现“拖动期连续 `0ms linear` 跟随鼠标 X、松手才 `300ms` 弹簧吸刻度”，且 `_slider.py` 误把慢拖第一格判为 `track_click` 触发过冲弹簧，叠加原生 `1px` 纵向手抖脱手；
+> 4. **P4（真机控件首次 Hover 轻微闪烁）**：`libminecraftpe.so` `SpriteComponent::render 0x6f489d0` 对未加载进 `TextureGroup` 的 `/hover` 贴图在异步加载期间直接 `return`（画空 1–2 帧），而 Rust 同步解码抹平了该行为；
+> 5. **P5（窄窗下「图形模式 → 绚丽视觉 (Vibrant Visuals)」文字左右溢出）**：`settings_screen.py` 未复用官方 `que + IK` 响应式降级规则，且 `OreSegmentedControl` 强制单行无换行无裁切；
+> 6. **P6（Step Slider 左右两端 8px 视觉轨道红框死区）**：`OreSlider` 外层 `paddingHorizontal=8` 导致热区仅 `[8, W-8]`，而视觉轨道 `100% + 16px` 覆盖 `[0, W]`，两端各出现 8px 死区。
+
+### 11.1 工程治理（一次性根治 P1–P6）
+1. **Rust 无头底座 6 原语逆向核对与审计能力（`pyreact-headless-mcui`）**：
+   - 核对 `Panel / Image / Button / Slider / TextEdit / ScrollView` 对照 `spec_02~04`：修正 `SliderComponent` `mouse_down`（仅置 `dragging=true`，不提前发 `SliderChanged`）与 `mouse_up`（按 `hovered || drag_locked` 结算），确认 `GestureComponent` 按住拖动期间无论指针是否在控件内均发射精确 `TouchPosX/Y` 的 `button_touch_move`；
+   - 新增可开关的 `cold_texture_audit` 模式（模拟 `0x6f489d0` 未预热贴图首帧画空并记录 `cold_misses`）以及 `hit_test(x, y)` / `get_rendered_rects()` 引擎查询 FFI。
+2. **OreUI 滑块按官方 `Cme` 重构 + 全宽热区 + 零裂脑（`oreui/core/_slider.py`, `oreui/components/inputs.py`, `tools/build_skin.py` → `OreUI.json`）**：
+   - 滑块交互热区覆盖完整视觉宽度 `[0, W]`（消除左右 8px 红框死区），内部按 `[8, W-8]` 映射比例并 `clamp(0, 1)`；
+   - 通过原生 `TouchDown/TouchMove/TouchUp/TouchCancel`（`SetHandleButtonMoveEvent(True)`）实时捕获连续指针 X：拖动期 PC `0ms linear` 连续跟手（不卡格、不反跳、上下手抖不脱手），松手瞬间阶梯滑块以 `300ms` 弹簧吸附到最近刻度；原子同步 `vis_norm` 与底层原生 `Slider` 状态（兼顾 `simulate.py`），彻底杜绝裂脑。
+3. **通用交互皮肤首帧预热（`oreui/core/_preloader.py`）**：
+   - 挂载轻量 `OreSkinPreloader`（2 帧后自动隐藏，稳态 0 DrawCall、0 像素差），提前将 `skins_manifest.py` 活跃交互态贴图送入网易 C++ `TextureGroup` 缓存，根除真机首次 Hover 闪烁。
+4. **通用响应式选项组件与自动换行（`oreui/components/selection.py`, `settings_screen.py`, `worlds_edit.py`）**：
+   - 统一抽出 `OreResponsiveChoice` 严格实现官方 `que + IK` 降级规则；`OreSegmentedControl` 支持 `wrapToggleText=True` 多行居中换行自适应高度及安全边界裁切。
+5. **空闲时间分片预热与瞬切 Board（`oreui/core/_page_cache.py`, `tools/headless_live_viewer.py`）**：
+   - 将 `eager_preload` 升级为 `incremental_preload`：切页首帧只建当前可见 1 页（取消顶层双巨树并存过渡），空闲帧每帧后台预热 1 个隐藏子页，将跨 Board 切换首帧从 `1.27–2.25 s` 压至 **`<= 80 ms`**，页内热切继续保持 **`<= 5 ms`（200+ FPS）**。
+
+### 11.2 固化进自动验证机的 6 条通用闭环算法（A1–A6）
+1. **A1 — 6 原语事件流同构对账（`tools/verify_primitive_parity.py`）**：用 1 张含 6 个原生原语的对账板向 Rust 无头与网易 3.11 纯后台真机喂入同一原子操作序列，断言事件顺序、参数与最终原生状态 100% 一致；
+2. **A2 — 全树“表里一致”扫描 + 冷贴图集合模拟（`verify_control_fsm.py`）**：每步操作静置后遍历全树受控原生控件断言 `视觉状态 == 原生状态`（0 裂脑）；开启 Rust `cold_texture_audit` 扫描全交互首次触发断言 `cold_miss_textures == 0`；
+3. **A3 — 连续带抖动轨迹对比 + 单调性检验（`verify_control_fsm.py`）**：FSM 补齐通用 `Drag` 动作家族（Button 拖出取消/拖回、Slider/StepSlider 带 `±2px` 纵向手抖连续慢拖与松手收敛、ScrollView 拖块与 5px 吞点击、DragAndDrop 排序），并与官方 HTML 连续轨迹对比；
+4. **A4 — 无截图“矩形几何冲突检测”（`verify_closed_loop.py` `Ch2B`）**：在多视口网格（`320×240`、`442×267`、`480×270`、`640×360`、`960×540` × `2x/3x/4x`）遍历有向图全量页面（含 `settings_ingame` 19 页），纯扫布局树断言：文字不出父框、兄弟不重叠、浮层不出屏；
+5. **A5 — “所见即所点”热区等价检验（`verify_control_fsm.py` `Ch4B`）**：从引擎实际绘制矩形取每个可见交互控件的绘制边界，校验边界内缩 `1px` 采样点必命中自身、外扩 `2px` 空白绝不误命中（彻底杜绝边缘死区与幽灵热区）；
+6. **A6 — 有向图全边耗时门禁（`verify_viewer_stress.py` Ch5 v4）**：纳入顶部下拉框全部跨 Board 切换边，硬门槛：高频交互 `<= 5.0 ms`（`>= 200 FPS`）、页内切换 `<= 12.5 ms`（`>= 80 FPS`）、跨顶层 Board 首帧 `<= 80 ms`。
+
+### 11.3 验收标准
+- 全量闭环（`Ch1 / Ch2 / Ch2B / Ch3A / Ch3B / Ch4 / Ch4B / Ch5 v4` + `verify_primitive_parity` + `verify_netease311_parity` + `cargo test` + `pytest` + `minecraft_py review`）`100% PASS`，真机退出后 `remaining_mc_procs=0`；
+- 双仓库按类别创建干净本地提交（绝不 `git push`），重启 `http://127.0.0.1:8765/` 实时预览服务。
