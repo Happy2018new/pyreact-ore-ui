@@ -23,6 +23,7 @@ from ..core._motion import (
 )
 from ..core._page_cache import OrePageCache
 from ..core._portal import OrePortalHost
+from ..core._preloader import OreSkinPreloader
 from ..core._protocol_visuals import OreAssetImage, cover_texture
 from ..core._scroll import OreScrollContainer, get_scrollbar_gutter
 from ..core.input_mode import is_touch_mode, use_input_mode
@@ -612,6 +613,7 @@ def OreTwoColumnLayout(header=None, sidebar=None, content=None, footer=None, **o
                 ],
             ),
             OrePortalHost(),
+            OreSkinPreloader(),
         ],
     )
 
@@ -665,5 +667,6 @@ def OreCenteredPageLayout(header=None, children=None, footer=None, **options):
                 ],
             ),
             OrePortalHost(),
+            OreSkinPreloader(),
         ],
     )

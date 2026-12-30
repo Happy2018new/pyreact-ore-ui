@@ -433,14 +433,13 @@ def BuildInfoRow(label="", value="", onCopy=None, style=None, **options):
             showDivider=bool(options.get("showDivider", True)), style=style,
         )
     clip_val = bool(options.get("clipValue", True))
-    container = NativeOreClipPanel if clip_val else pr.Panel
     val_style = (
         pr.Style(width="50%" if btn else "100%", height=26.0, justifyContent=pr.JustifyContent.center)
         if clip_val else pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, marginRight=8.0 if btn else 0.0, height=26.0, justifyContent=pr.JustifyContent.center)
     )
-    version = container(
+    version = NativeOreClipPanel(
         style=val_style,
-        children=OreCaption(content=to_text_str(value), singleLine=True),
+        children=OreCaption(content=to_text_str(value), singleLine=True, ellipsis=True),
     )
     return OreOptionPanel(
         children=pr.Panel(

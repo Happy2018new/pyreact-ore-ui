@@ -785,7 +785,7 @@
     "anchor_from": "center",
     "anchor_to": "center",
     "size": [
-      "100% + 16px",
+      "100%",
       6
     ],
     "controls": [
@@ -827,7 +827,7 @@
     "anchor_from": "center",
     "anchor_to": "center",
     "size": [
-      "100% + 16px",
+      "100%",
       6
     ],
     "controls": [
@@ -861,6 +861,35 @@
             -5
           ]
         }
+      }
+    ]
+  },
+  "slider_sensor@PyreactBase.button": {
+    "$focus_enabled": false,
+    "focus_enabled": false,
+    "visible": true,
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "layer": 8,
+    "sound_name": "random.click",
+    "sound_volume": 0.0,
+    "controls": [
+      {
+        "default@OreUI.empty_image": {}
+      },
+      {
+        "hover@OreUI.empty_image": {}
+      },
+      {
+        "pressed@OreUI.empty_image": {}
       }
     ]
   },
@@ -967,7 +996,12 @@
         "slider_bar_default@OreUI.slider_bar_default": {}
       },
       {
-        "slider_bar_hover@OreUI.slider_bar_hover": {}
+        "slider_bar_hover@OreUI.slider_bar_hover": {
+          "visible": false
+        }
+      },
+      {
+        "ore_drag_sensor@OreUI.slider_sensor": {}
       }
     ]
   },

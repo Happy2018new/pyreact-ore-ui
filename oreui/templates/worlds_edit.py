@@ -11,7 +11,12 @@ against `:4173/harness/index.html?route=/edit-world/world-2/<tab>`.
 from functools import partial
 from math import floor
 
-from ..core._page_cache import coerce_utf8_bytes, wrap_cached_row
+from ..core._page_cache import (
+    coerce_utf8_bytes,
+    is_page_cache_incremental_preload,
+    register_page_cache_prewarm_hook,
+    wrap_cached_row,
+)
 from ..core.metrics import get_gui_scale, snap_physical_px
 
 from ..components import (
@@ -21,10 +26,10 @@ from ..components import (
     OreCaption,
     OreConfirmModal,
     OreDragAndDrop,
-    OreDropdown,
     OreImage,
     OreNavigationBar,
     OreOptionPanel,
+    OreResponsiveChoice,
     OreScrollView,
     OreSegmentedControl,
     OreSideMenu,
@@ -254,6 +259,7 @@ class _EditWorldStore(object):
             grp, sub = key_or_tuple
             if (grp, sub) in (("adv", "respawnRadius"), ("cheats", "randomTickSpeed")):
                 val = coerce_utf8_bytes(val)
+            prev_val = self.state[grp].get(sub)
             self.state[grp][sub] = val
             if grp == "adv":
                 self._notify(("adv", sub))
@@ -266,7 +272,8 @@ class _EditWorldStore(object):
             elif grp == "cheats":
                 self._notify("tab_cheats")
             elif grp == "packTabs":
-                self._notify("tab_packs_" + str(sub))
+                if prev_val != val:
+                    self._notify("tab_packs_" + str(sub))
             elif grp == "exp":
                 self._notify(("exp", sub))
             return
@@ -365,12 +372,18 @@ def _SidebarPreviewHeader(store=None, vpW=480.0, touch=False, onPlay=None):
     )
 
 
-def _world_choice(vp_w, title, options, value, on_change):
-    # hbui index IK/Os: Toggles need 15rem per option in the 66.66666% pane.
+def _world_choice(vp_w, title, options, value, on_change, **extra):
+    # Official Bedrock 1.26.71 `que + IK` responsive choice in the 66.66666% pane.
     pane_width = min(float(vp_w), BREAKPOINTS["desktop"]) * 0.6666666
-    if pane_width < rem_to_px(15 * len(options)):
-        return OreDropdown(menuTitle=title, options=options, value=value, onChange=on_change)
-    return OreSegmentedControl(options=options, value=value, onChange=on_change)
+    return OreResponsiveChoice(
+        options=options,
+        value=value,
+        onChange=on_change,
+        title=title,
+        disabled=bool(extra.get("disabled", False)),
+        paneWidth=pane_width,
+        wrapToggleText=True,
+    )
 
 
 @pr.Component
@@ -605,7 +618,7 @@ _PERMISSION_HINTS = {
 
 
 @pr.Component
-def _MultiplayerTab(store=None):
+def _MultiplayerTab(store=None, vpW=480.0):
     _use_store_tick(store, "tab_mp")
     mp = store.state["mp"]
     mut = store.mut
@@ -626,8 +639,7 @@ def _MultiplayerTab(store=None):
         disabled = not enabled or (field == "platformPlayerAccess" and not mp.get("platformPlayerAccessEnabled"))
         return OreOptionPanel(
             title=title, description=caption, descriptionAbove=above, disabled=disabled,
-            children=OreSegmentedControl(options=choices, value=mp.get(field), disabled=disabled,
-                                         onChange=partial(_set_nested, mut, "mp", field)),
+            children=_world_choice(vpW, title, choices, mp.get(field), partial(_set_nested, mut, "mp", field), disabled=disabled),
         )
 
     rows = [
@@ -650,7 +662,7 @@ def _MultiplayerTab(store=None):
 
 
 @pr.Component
-def _CheatsTab(store=None):
+def _CheatsTab(store=None, vpW=480.0):
     _use_store_tick(store, "tab_cheats")
     ch = store.state["cheats"]
     mut = store.mut
@@ -669,11 +681,13 @@ def _CheatsTab(store=None):
             title="日照时长",
             description=hints.get(daylight),
             disabled=not enabled,
-            children=OreSegmentedControl(
-                options=[("普通", 0), ("终为白日", 1), ("锁定时间", 2)],
-                value=daylight,
+            children=_world_choice(
+                vpW,
+                "日照时长",
+                [("普通", 0), ("终为白日", 1), ("锁定时间", 2)],
+                daylight,
+                partial(_set_nested, mut, "cheats", "daylightCycle"),
                 disabled=not enabled,
-                onChange=partial(_set_nested, mut, "cheats", "daylightCycle"),
             ),
         ),
     ]
@@ -1018,6 +1032,65 @@ def _ExperimentalTab(store=None):
     return pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=rows)
 
 
+def _use_deferred_social_bus(social_bus):
+    """Defer mounting `_EditWorldSocialHost` to idle prewarm tick 1 when incremental preload is active."""
+    inc_mode = is_page_cache_incremental_preload()
+    social_mounted, set_social_mounted = pr.use_state(not inc_mode)
+    social_mounted_ref = pr.use_ref(social_mounted)
+    social_mounted_ref.current = social_mounted
+    inner_bus = pr.use_ref({})
+    pending = pr.use_ref([])
+
+    def _proxy_social(method, val):
+        fn = (inner_bus.current or {}).get(method)
+        if callable(fn):
+            fn(val)
+            return
+        pending.current.append((method, val))
+        if not social_mounted_ref.current:
+            social_mounted_ref.current = True
+            set_social_mounted(True)
+
+    if social_bus is not None:
+        social_bus.current = {
+            "set_open": partial(_proxy_social, "set_open"),
+            "set_tab": partial(_proxy_social, "set_tab"),
+            "set_friend_menu": partial(_proxy_social, "set_friend_menu"),
+        }
+
+    def _flush_pending():
+        if social_mounted and pending.current:
+            queued = list(pending.current)
+            del pending.current[:]
+            bus = inner_bus.current or {}
+            for method, val in queued:
+                fn = bus.get(method)
+                if callable(fn):
+                    fn(val)
+        return None
+
+    pr.use_effect(_flush_pending, (social_mounted,))
+
+    def _reg_prewarm():
+        if (not inc_mode) or social_mounted_ref.current:
+            return None
+
+        def _has_pending():
+            return not social_mounted_ref.current
+
+        def _step(budget):
+            if budget <= 0 or social_mounted_ref.current:
+                return 0
+            social_mounted_ref.current = True
+            set_social_mounted(True)
+            return 1
+
+        return register_page_cache_prewarm_hook(_has_pending, _step, priority=1)
+
+    pr.use_effect(_reg_prewarm, (inc_mode,))
+    return social_mounted, inner_bus
+
+
 @pr.Component
 def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, store=None):
     """Isolated overlay host for Delete/Thumbnail modals, Tech Details/Marketplace subpages & Snackbar.
@@ -1030,6 +1103,7 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
     simdist_open, set_simdist_open = pr.use_state(False)
     tech_pack, set_tech_pack = pr.use_state(None)
     market_route, set_market_route = pr.use_state(None)
+    social_mounted, inner_social_bus = _use_deferred_social_bus(socialBus)
 
     def _close_subpage():
         if tech_pack is not None:
@@ -1078,11 +1152,14 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
             zIndex=550,
             keyPrefix="ew_subpage_slide",
         ),
-        _EditWorldSocialHost(
-            key="ew_social_host",
-            socialBus=socialBus,
-            hasOuterModal=has_outer_modal,
-            mut=store.mut if store is not None else None,
+        (
+            _EditWorldSocialHost(
+                key="ew_social_host",
+                socialBus=inner_social_bus,
+                hasOuterModal=has_outer_modal,
+                mut=store.mut if store is not None else None,
+            )
+            if social_mounted else None
         ),
         _KeepMountedSimDistModal(
             key="ew_simdist_modal",
@@ -1123,9 +1200,9 @@ def _EditWorldPage(tabKey="general", store=None, vpW=480.0):
     if tabKey == "advanced":
         return _AdvancedTab(store=store, vpW=vpW)
     if tabKey == "multiplayer":
-        return _MultiplayerTab(store=store)
+        return _MultiplayerTab(store=store, vpW=vpW)
     if tabKey == "cheats":
-        return _CheatsTab(store=store)
+        return _CheatsTab(store=store, vpW=vpW)
     if tabKey == "resource_packs":
         return _PacksTab(store=store, kind="resource")
     if tabKey == "behavior_packs":
@@ -1146,6 +1223,12 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     on_marketplace = options.get("onMarketplace")
     if store_ref.current is None or store_ref.current.world_id != worldId:
         store_ref.current = _EditWorldStore(worldId, overlay_bus, social_bus, on_marketplace=on_marketplace)
+        if is_page_cache_incremental_preload():
+            st0 = store_ref.current.state
+            if active_tab != "resource_packs" and st0["packTabs"].get("resource") is None:
+                st0["packTabs"]["resource"] = "active" if st0["activeRp"] else "available"
+            if active_tab != "behavior_packs" and st0["packTabs"].get("behavior") is None:
+                st0["packTabs"]["behavior"] = "active" if st0["activeBp"] else "available"
     store = store_ref.current
     store.on_marketplace = on_marketplace
     vp = use_viewport()

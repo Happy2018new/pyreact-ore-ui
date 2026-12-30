@@ -150,6 +150,38 @@ def OreScreenTransition(activeKey, renderScreen, mode="slide", direction="forwar
     return _PR.Panel(style=base_style.merge(style) if style is not None else base_style, children=layers)
 
 
+def _restore_subpage_parent(parent_ref):
+    pctrl = parent_ref.current if parent_ref is not None else None
+    if pctrl is None:
+        return
+    if hasattr(pctrl, "SetPosition"):
+        pctrl.SetPosition((0.0, 0.0))
+    if hasattr(pctrl, "SetVisible"):
+        pctrl.SetVisible(True, False)
+    mark_native_dirty()
+
+
+def _sync_subpage_parent(parent_ref, mounted, is_anim, is_open, prog, sw):
+    pctrl = parent_ref.current if parent_ref is not None else None
+    if pctrl is None:
+        return
+    if not mounted:
+        _restore_subpage_parent(parent_ref)
+    elif not is_anim and is_open:
+        if hasattr(pctrl, "SetPosition"):
+            pctrl.SetPosition((float(-sw), 0.0))
+        if hasattr(pctrl, "SetVisible"):
+            pctrl.SetVisible(False, False)
+        mark_native_dirty()
+    elif is_anim:
+        cur_p = max(0.0, min(1.0, float(prog)))
+        if hasattr(pctrl, "SetPosition"):
+            pctrl.SetPosition((float(-sw * cur_p) if cur_p > 0.0 else 0.0, 0.0))
+        if hasattr(pctrl, "SetVisible"):
+            pctrl.SetVisible(True, False)
+        mark_native_dirty()
+
+
 @_PR.Component
 def OreSubpageSlideOverlay(
     open=False,
@@ -197,43 +229,11 @@ def OreSubpageSlideOverlay(
         initial_from_zero=True,
     )
 
-    def _sync_parent_rest():
-        pctrl = parentRef.current if parentRef is not None else None
-        if pctrl is not None:
-            if not mounted:
-                if hasattr(pctrl, "SetPosition"):
-                    pctrl.SetPosition((0.0, 0.0))
-                if hasattr(pctrl, "SetVisible"):
-                    pctrl.SetVisible(True, False)
-                mark_native_dirty()
-            elif not is_anim and is_open:
-                if hasattr(pctrl, "SetPosition"):
-                    pctrl.SetPosition((float(-sw), 0.0))
-                if hasattr(pctrl, "SetVisible"):
-                    pctrl.SetVisible(False, False)
-                mark_native_dirty()
-            elif is_anim:
-                cur_p = max(0.0, min(1.0, float(prog)))
-                if hasattr(pctrl, "SetPosition"):
-                    pctrl.SetPosition((float(-sw * cur_p) if cur_p > 0.0 else 0.0, 0.0))
-                if hasattr(pctrl, "SetVisible"):
-                    pctrl.SetVisible(True, False)
-                mark_native_dirty()
-
-    _PR.use_effect(_sync_parent_rest, (mounted, is_anim, is_open, sw))
-
-    def _restore_on_unmount():
-        def _cleanup():
-            pctrl = parentRef.current if parentRef is not None else None
-            if pctrl is not None:
-                if hasattr(pctrl, "SetPosition"):
-                    pctrl.SetPosition((0.0, 0.0))
-                if hasattr(pctrl, "SetVisible"):
-                    pctrl.SetVisible(True, False)
-                mark_native_dirty()
-        return _cleanup
-
-    _PR.use_effect(_restore_on_unmount, ())
+    _PR.use_effect(
+        lambda: _sync_subpage_parent(parentRef, mounted, is_anim, is_open, prog, sw),
+        (mounted, is_anim, is_open, sw),
+    )
+    _PR.use_effect(lambda: (lambda: _restore_subpage_parent(parentRef)), ())
 
     if not mounted:
         cached_el_ref.current = None

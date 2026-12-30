@@ -83,6 +83,11 @@ from ._page_cache import (
     is_page_cache_eager_preload,
     set_page_cache_eager_preload,
 )
+from ._preloader import (
+    OreSkinPreloader,
+    get_preload_skin_textures,
+    reset_skin_preloader_cache,
+)
 from ._transitions import OreScreenTransition, OreSubpageSlideOverlay
 from ._portal import (
     OrePortal,
@@ -337,6 +342,9 @@ __all__ = [
     "use_navigation_stack",
     "measure_control_global_rect",
     "OrePageCache",
+    "OreSkinPreloader",
+    "get_preload_skin_textures",
+    "reset_skin_preloader_cache",
     "is_protocol_uri",
     "resolve_protocol_fallback",
     "OreItemVisual",

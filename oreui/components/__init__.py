@@ -32,6 +32,7 @@ from .selection import (
     OreCheckbox,
     OreRadio,
     OreRadioGroup,
+    OreResponsiveChoice,
     OreSegmentedControl,
     OreSwitch,
 )
@@ -161,6 +162,7 @@ __all__ = [
     "OreCheckbox",
     "OreRadio",
     "OreRadioGroup",
+    "OreResponsiveChoice",
     "OreSegmentedControl",
     "OreDivider",
     "OreTag",

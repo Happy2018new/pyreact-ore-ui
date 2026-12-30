@@ -20,11 +20,11 @@ from ..components import (
     OreButton,
     OreCaption,
     OreConfirmModal,
-    OreDropdown,
     OreHeading,
     OreNavigationBar,
     OreOptionPanel,
     OreRadio,
+    OreResponsiveChoice,
     OreSegmentedControl,
     OreSideMenu,
     OreSlider,
@@ -44,7 +44,12 @@ from ..core import (
     use_navigation_stack,
 )
 from ..core._image import OreImage
-from ..core._page_cache import coerce_utf8_bytes, wrap_cached_row
+from ..core._page_cache import (
+    coerce_utf8_bytes,
+    is_page_cache_incremental_preload,
+    register_page_cache_prewarm_hook,
+    wrap_cached_row,
+)
 from ..core._protocol_visuals import OreAssetImage, cover_texture
 from ..core._skins import skin_image
 from ..core.metrics import (
@@ -54,12 +59,14 @@ from ..core.metrics import (
     is_oracle_mode,
     set_animations_enabled,
     snap_physical_px,
+    use_viewport,
 )
 from ..core.theme import palette_color
 from ..core.pyreact_bridge import safe_use_event
 from ..tokens.assets_catalog import get_texture_path
 from ..tokens.harness_fixtures import get_fixture
 from ..tokens.icons import SETTINGS_TAB_ICONS
+from ..tokens.spacing import BREAKPOINTS
 from ..tokens.typography import OreFont
 
 pr = get_pyreact()
@@ -265,36 +272,48 @@ def _NumberSettingRow(itemId, store):
     )
 
 
+def _render_touch_control_mode_row(item_id, item, cfg):
+    preview = _TOUCH_PREVIEWS.get(cfg["cur"], "crosshair")
+    scale = get_gui_scale()
+    unit = max(0.5, scale // 2) / scale
+    return OreOptionPanel(
+        key="op_" + item_id,
+        style=pr.Style(gap=6.0),
+        children=[
+            pr.Panel(
+                style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=6.0),
+                children=[
+                    pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0,
+                                            flexDirection=pr.FlexDirection.column),
+                             children=[OreText(content=item["name"], variant="row_title"),
+                                       OreCaption(content=item["description"])]),
+                    skin_image("settings_preview_" + preview,
+                               style=pr.Style(width=291 * unit, height=156 * unit, flexShrink=0)),
+                ],
+            ),
+            OreSegmentedControl(
+                options=cfg["raw_opts"], value=cfg["cur"], disabled=cfg["disabled"],
+                onChange=cfg["on_chg"], wrapToggleText=True, paneWidth=cfg["pane_w"],
+            ),
+        ],
+    )
+
+
 @pr.Component
-def _OptionSettingRow(itemId, store):
+def _OptionSettingRow(itemId, store, vpW=None):
     item = store.data["options"][itemId]
     disabled = int(item.get("state", 0)) == 1
     raw_opts = item.get("options") or []
     raw_cur = _use_setting_value(store, "options", itemId)
     cur = 0 if raw_cur is None else raw_cur
     on_chg = partial(store.set_val, "options", itemId, item.get("confirmationRequests"))
+    eff_vp_w = float(vpW) if vpW is not None else float(get_viewport_size()[0])
+    pane_w = min(eff_vp_w, BREAKPOINTS["desktop"]) * 0.6666666
 
     if itemId == "touch.controlMode":
-        preview = _TOUCH_PREVIEWS.get(cur, "crosshair")
-        scale = get_gui_scale()
-        unit = max(0.5, scale // 2) / scale
-        return OreOptionPanel(
-            key="op_" + itemId,
-            style=pr.Style(gap=6.0),
-            children=[
-                pr.Panel(
-                    style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=6.0),
-                    children=[
-                        pr.Panel(style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0,
-                                                flexDirection=pr.FlexDirection.column),
-                                 children=[OreText(content=item["name"], variant="row_title"),
-                                           OreCaption(content=item["description"])]),
-                        skin_image("settings_preview_" + preview,
-                                   style=pr.Style(width=291 * unit, height=156 * unit, flexShrink=0)),
-                    ],
-                ),
-                OreSegmentedControl(options=raw_opts, value=cur, disabled=disabled, onChange=on_chg),
-            ],
+        return _render_touch_control_mode_row(
+            itemId, item,
+            {"raw_opts": raw_opts, "cur": cur, "disabled": disabled, "on_chg": on_chg, "pane_w": pane_w},
         )
 
     if itemId in ("language.options", "creator.scriptDebugger.attach.attachMode"):
@@ -313,10 +332,10 @@ def _OptionSettingRow(itemId, store):
         return OreOptionPanel(key="op_" + itemId, style=pr.Style(gap=0.0, paddingTop=8.0, paddingBottom=6.0),
                               children=lang_rows)
 
-    norm_opts = [(opt.get("label", str(opt.get("value"))), opt.get("value")) for opt in raw_opts]
-    ctrl = (
-        OreSegmentedControl(options=norm_opts, value=cur, disabled=disabled, onChange=on_chg)
-        if len(norm_opts) <= 4 else OreDropdown(options=norm_opts, value=cur, disabled=disabled, onChange=on_chg)
+    ctrl = OreResponsiveChoice(
+        options=raw_opts, value=cur, onChange=on_chg,
+        title=item.get("name", itemId), disabled=disabled,
+        paneWidth=pane_w, wrapToggleText=True,
     )
     return OreOptionPanel(
         key="op_" + itemId,
@@ -578,27 +597,45 @@ def _render_group_header(gid, info):
     )
 
 
-def _render_group_entries(gid, data, store, is_top_tab=False):
+_ROW_HEIGHT_EST = {0: 50.0, 1: 42.0, 2: 54.0, 3: 64.0, 4: 42.0, 5: 32.0, 7: 36.0}
+
+
+def _render_group_entries(gid, data, store, is_top_tab=False, ctx=None):
     grp = data["groups"].get(gid) or {}
     raw_members = grp.get("settings") or []
     vis = [m for m in raw_members if _is_visible_entry(m, data)]
     if not vis:
         return None
+    vp_w = ctx.get("vp_w") if ctx else None
+    px_budget = ctx.get("px_budget") if ctx else None
+    if px_budget is not None and px_budget[0] <= 0.0:
+        return None
     if len(vis) == 2 and vis[0]["type"] == 2 and vis[1]["type"] == 4:
+        if px_budget is not None:
+            px_budget[0] -= 56.0
         return wrap_cached_row("cw_jg_" + gid, _render_joined_str_action_group(gid, vis, data, store))
     if not is_top_tab and "inputGroup" in gid:
+        if px_budget is not None:
+            px_budget[0] -= 180.0
         return wrap_cached_row("cw_kbg_" + gid, _render_keybind_group(gid, vis, data, store))
 
     nodes = []
     info = data["groupInfo"].get(gid) or {}
     if not is_top_tab and info.get("name"):
+        if px_budget is not None:
+            px_budget[0] -= 26.0
         nodes.append(wrap_cached_row("cw_gh_" + gid, _render_group_header(gid, info)))
     for idx, entry in enumerate(vis):
+        if px_budget is not None and px_budget[0] <= 0.0:
+            break
         is_last = idx == len(vis) - 1
         et, eid = entry["type"], entry["id"]
         if et == 6:
-            nodes.append(_render_group_entries(eid, data, store, is_top_tab=False))
-        elif et == 7:
+            nodes.append(_render_group_entries(eid, data, store, is_top_tab=False, ctx=ctx))
+            continue
+        if px_budget is not None:
+            px_budget[0] -= _ROW_HEIGHT_EST.get(et, 42.0)
+        if et == 7:
             if not is_top_tab:
                 nodes.append(wrap_cached_row("cw_bn_" + eid, _render_banner_item(eid, data["banners"][eid])))
         elif et == 1:
@@ -606,7 +643,7 @@ def _render_group_entries(gid, data, store, is_top_tab=False):
         elif et == 0:
             nodes.append(wrap_cached_row("cw_nm_" + eid, _NumberSettingRow(key="nm_" + eid, itemId=eid, store=store)))
         elif et == 3:
-            nodes.append(wrap_cached_row("cw_op_" + eid, _OptionSettingRow(key="op_" + eid, itemId=eid, store=store)))
+            nodes.append(wrap_cached_row("cw_op_" + eid, _OptionSettingRow(key="op_" + eid, itemId=eid, store=store, vpW=vp_w)))
         elif et == 2:
             nodes.append(wrap_cached_row("cw_st_" + eid, _StringSettingRow(key="st_" + eid, itemId=eid, store=store)))
         elif et == 4:
@@ -714,10 +751,52 @@ def _render_gamma_fullscreen(gamma_val, set_gamma, on_back, backdrop_texture):
     )
 
 
+def _estimate_group_height(gid, data):
+    total = 0.0
+    for entry in (data["groups"].get(gid) or {}).get("settings") or ():
+        if not _is_visible_entry(entry, data):
+            continue
+        if entry["type"] == 6:
+            total += _estimate_group_height(entry["id"], data)
+        else:
+            total += _ROW_HEIGHT_EST.get(entry["type"], 42.0)
+    return total
+
+
+def _use_progressive_page_hydration(tab_id, total_est_h, fold_px, is_initial_active):
+    need_defer = bool(is_page_cache_incremental_preload() and is_initial_active and total_est_h > fold_px + 60.0)
+    hydrated, set_hydrated = pr.use_state(not need_defer)
+    hydrated_ref = pr.use_ref(hydrated)
+    hydrated_ref.current = hydrated
+
+    def _reg():
+        if (not need_defer) or hydrated_ref.current:
+            return None
+
+        def _has_pending():
+            return not hydrated_ref.current
+
+        def _step(budget):
+            if budget <= 0 or hydrated_ref.current:
+                return 0
+            hydrated_ref.current = True
+            set_hydrated(True)
+            return 1
+
+        return register_page_cache_prewarm_hook(_has_pending, _step, priority=2)
+
+    pr.use_effect(_reg, (tab_id, need_defer))
+    return hydrated
+
+
 @pr.Component
-def _SettingsPage(tab_id, store):
+def _SettingsPage(tab_id, store, vpW=None, initialActive=False):
     data = store.data
     info = data["groupInfo"].get(tab_id) or {}
+    vp_h = float(get_viewport_size()[1])
+    fold_px = max(240.0, vp_h)
+    total_est_h = _estimate_group_height(tab_id, data) if initialActive else 0.0
+    hydrated = _use_progressive_page_hydration(tab_id, total_est_h, fold_px, initialActive)
     head = pr.Panel(
         key="tab_head_" + tab_id,
         _oreCacheSubtree=True,
@@ -734,8 +813,13 @@ def _SettingsPage(tab_id, store):
     entries = data["groups"].get(tab_id, {}).get("settings", [])
     banners = [wrap_cached_row("cw_top_bn_" + entry["id"], _render_banner_item(entry["id"], data["banners"][entry["id"]]))
                for entry in entries if entry["type"] == 7 and _is_visible_entry(entry, data)]
-    body = _render_group_entries(tab_id, data, store, is_top_tab=True)
-    return pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=banners + [head, body])
+    px_budget = [max(160.0, fold_px - 36.0 * len(banners) - 24.0)] if not hydrated else None
+    body = _render_group_entries(tab_id, data, store, is_top_tab=True, ctx={"vp_w": vpW, "px_budget": px_budget})
+    tail_spacer = (
+        pr.Panel(key="deferred_tail_" + tab_id, style=pr.Style(width="100%", height=max(0.0, total_est_h - fold_px), flexShrink=0))
+        if not hydrated else None
+    )
+    return pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=banners + [head, body, tail_spacer])
 
 
 _KEY_NAMES = {
@@ -994,9 +1078,14 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
         set_active_tab(tid)
 
     use_navigation_stack(_handle_back)
+    vp = use_viewport()
+    vp_w = float(vp["safe_w"])
     select_tab = pr.use_callback(_select_tab, ())
     back = pr.use_callback(_handle_back, (onBack,))
-    render_page = pr.use_callback(lambda tid: _SettingsPage(tab_id=tid, store=store), (store,))
+    render_page = pr.use_callback(
+        lambda tid: _SettingsPage(tab_id=tid, store=store, vpW=vp_w, initialActive=(tid == norm_init)),
+        (store, vp_w, norm_init),
+    )
 
     backdrop_tex = options.get("backdropTexture", "hbui/background-main")
     return pr.Panel(

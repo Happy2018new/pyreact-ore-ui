@@ -1,20 +1,19 @@
 # -*- coding: utf-8 -*-
-"""Zero-Rewind Visual-Layer & Inset-Travel NativeOreSlider Primitive (Python 2.7).
+"""Full-Width, Zero-Split-Brain Bedrock 1.26.71 `Cme` NativeOreSlider Primitive (Python 2.7).
 
-Implements §8.2 of `docs/STEP7_HEADLESS_EXECUTION_PLAN.md`:
+Implements Section 11 (P2, P3, P6):
   - Preserves `__class__.__name__ == "SliderPrimitive"` for `PyreactMC` & `simulate.py`.
-  - Uses native `SliderComponent` strictly as an invisible pointer/drag input sensor while
-    driving dedicated zero-relayout visual controls (`ore_vis_progress`, `ore_vis_progress_hover`,
-    `ore_vis_thumb`, `ore_vis_thumb_hover`) directly at 60 Hz!
-  - Eliminates native `mouse_down` visual teleport & `mouse_up` rewind completely, achieving
-    1:1 physical trajectory equivalence with official Bedrock 1.26.71 `Cme`:
-      * PC Track Click: immediately starts 300ms `cubic-bezier(0.39, 1.34, 0.66, 1.02)` spring
-        from current `vis_norm -> target_norm` on `mouse_down` (0 teleport, 0 rewind on `mouse_up`).
-      * PC Thumb Drag: `0ms` linear pointer tracking (matching official `.a039c6` class),
-        zero phantom bounce on `mouse_up`.
-      * Touch Drag: `300ms` spring interpolation chasing finger (matching official `Cme` without `.a039c6`).
-      * Mid-Animation Interruption: seamlessly redirects from current `vis_norm(t_now)`.
-      * Programmatic Value Change (e.g. Reset): `300ms` spring (or `0ms` when animations disabled).
+  - Full-width `[0, W] x [0, 16]` hitbox matching the visual track with ZERO 8px dead zones;
+    internal thumb travel maps `[8, W - 8]` cleanly to `[0.0, 1.0]` and clamps outside ends.
+  - Transparent `ore_drag_sensor` button (`layer: 8`, `isSwallow: True`) drives exact official
+    Bedrock 1.26.71 `Cme` dynamics on both PC and Touch:
+      * PC Track Click (`not hit_thumb`): immediately updates domain value + starts 300ms
+        `cubic-bezier(0.39, 1.34, 0.66, 1.02)` spring with zero teleport and zero rewind.
+      * PC Thumb Drag: `0ms` linear continuous tracking (even for stepped sliders!) with zero
+        vertical-jitter abort, followed by a `300ms` spring snap to the nearest step on release.
+      * Touch Drag: `300ms` spring chasing finger, yielding vertical swipes to ScrollView.
+  - Atomic synchronization of native `SliderComponent`, `PropertyBag`, PyreactMC host caches,
+    and visual layer prevents split-brain across pointer, `simulate.py`, and programmatic updates.
 """
 
 import struct
@@ -36,12 +35,12 @@ _STEP_TEX_DISABLED = "textures/pyreact_ore/skin/step_disabled"
 _STEP_TEX_DISABLED_ACTIVE = "textures/pyreact_ore/skin/step_disabled_active"
 _THUMB_TEX_DEFAULT = "textures/pyreact_ore/skin/thumb_default"
 _THUMB_TEX_HOVER = "textures/pyreact_ore/skin/thumb_hover"
-_THUMB_TEX_PRESSED = "textures/pyreact_ore/skin/thumb_pressed"
 _THUMB_TEX_DISABLED = "textures/pyreact_ore/skin/slider_thumb_disabled"
 _TRACK_TEX_DEFAULT = "textures/pyreact_ore/skin/track"
 _TRACK_TEX_DISABLED = "textures/pyreact_ore/skin/track_disabled"
 _PROG_TEX_DEFAULT = "textures/pyreact_ore/skin/progress"
 _PROG_TEX_DISABLED = "textures/pyreact_ore/skin/progress_disabled"
+_SLIDER_VERSION = object()
 
 
 def _quantize_f32(val):
@@ -78,51 +77,131 @@ def _domain_to_raw(domain_val, rec):
     return ratio
 
 
-def _apply_slider_visual(host, path, control, rec, norm, width_override=None):
+def _quantize_norm(n_raw, rec):
+    n = max(0.0, min(1.0, float(n_raw)))
+    steps = rec["steps"]
+    if steps > 1:
+        idx = max(0, min(steps - 1, int(round(n * float(steps - 1)))))
+        raw_val = _quantize_f32(float(idx))
+        return _raw_to_domain(raw_val, rec), raw_val, float(idx) / float(steps - 1)
+    mn = rec["min"]
+    mx = rec["max"]
+    step = rec["step"]
+    dom = mn + n * (mx - mn)
+    if step and step > 0.0:
+        dom = mn + round((dom - mn) / step) * step
+    mapped = max(mn, min(mx, dom))
+    raw_val = _quantize_f32(_domain_to_raw(mapped, rec))
+    return mapped, raw_val, _raw_to_norm(raw_val, rec)
+
+
+def _pointer_to_norm(touch_x, gx, gw):
+    inset = float(LAYOUT["slider_inset"])
+    travel = max(1.0, float(gw) - 2.0 * inset)
+    return max(0.0, min(1.0, (float(touch_x) - (float(gx) + inset)) / travel))
+
+
+def _measure_slider_span(control, fiber):
+    gx = 0.0
+    gw = 0.0
+    if control is not None:
+        if hasattr(control, "GetGlobalPosition"):
+            pos = control.GetGlobalPosition()
+            if pos:
+                gx = float(pos[0])
+        if hasattr(control, "GetSize"):
+            sz = control.GetSize()
+            if sz and float(sz[0]) > 0.0:
+                gw = float(sz[0])
+    if gw <= 0.0 and fiber is not None:
+        applied = fiber.primitive_state.get("_layout_applied")
+        if applied:
+            gw = float(applied[0])
+    return gx, gw
+
+
+def _sync_slider_hover_visual(host, path, rec):
+    show_hover = (not bool(rec.get("disabled"))) and (bool(rec.get("hovered")) or bool(rec.get("dragging")))
+    def_bar = host.GetBaseUIControl(path + "/slider_bar_default")
+    if def_bar is not None:
+        def_bar.SetVisible(not show_hover, False)
+    hov_bar = host.GetBaseUIControl(path + "/slider_bar_hover")
+    if hov_bar is not None:
+        hov_bar.SetVisible(show_hover, False)
+
+
+def _sync_native_slider_atomic(host, path, rec, raw_val):
+    """Atomically align native SliderComponent, PropertyBag, PyreactMC caches, and fiber state."""
+    q_raw = _quantize_f32(raw_val)
+    control = rec.get("control")
+    fiber = rec.get("fiber")
+    steps = max(1, int(rec.get("steps", 1)))
+    if control is not None:
+        bag = {}
+        if hasattr(control, "GetPropertyBag"):
+            cur_bag = control.GetPropertyBag()
+            if isinstance(cur_bag, dict):
+                bag = dict(cur_bag)
+        bag["#slider_steps"] = steps
+        bag["#slider_value"] = q_raw
+        if hasattr(control, "SetPropertyBag"):
+            control.SetPropertyBag(bag)
+        slider = control.asSlider() if hasattr(control, "asSlider") else None
+        if slider is not None and hasattr(slider, "SetSliderValue"):
+            slider.SetSliderValue(q_raw)
+    if hasattr(host, "_slider_values"):
+        host._slider_values[path] = q_raw
+    if hasattr(host, "_slider_controlled_values"):
+        host._slider_controlled_values[path] = q_raw
+    if fiber is not None:
+        fiber.primitive_state["_ore_raw_val"] = q_raw
+    _sync_slider_hover_visual(host, path, rec)
+    return q_raw
+
+
+def _sync_bar_sprites(host, path, rec, disabled):
+    if rec.get("_bar_dis_state") == disabled:
+        return
+    rec["_bar_dis_state"] = disabled
+    t_tex = _TRACK_TEX_DISABLED if disabled else _TRACK_TEX_DEFAULT
+    p_tex = _PROG_TEX_DISABLED if disabled else _PROG_TEX_DEFAULT
+    for rel in ("/slider_bar_default/slider_background", "/slider_bar_hover/slider_background_hover"):
+        bctrl = host.GetBaseUIControl(path + rel)
+        bimg = bctrl.asImage() if bctrl is not None else None
+        if bimg is not None:
+            bimg.SetSprite(t_tex)
+    for rel in ("/slider_bar_default/ore_vis_progress", "/slider_bar_hover/ore_vis_progress_hover"):
+        pctrl = host.GetBaseUIControl(path + rel)
+        pimg = pctrl.asImage() if pctrl is not None else None
+        if pimg is not None:
+            pimg.SetSprite(p_tex)
+
+
+def _apply_slider_visual(host, path, rec, norm, width_override=None):
     """Write visual progress clip and thumb position directly to `ore_vis_*` (0 layout_tree!)."""
     n = max(0.0, min(1.0, float(norm)))
     rec["vis_norm"] = n
     clip = 1.0 - n
-
     disabled = bool(rec.get("disabled"))
-    if rec.get("_bar_dis_state") != disabled:
-        rec["_bar_dis_state"] = disabled
-        t_tex = _TRACK_TEX_DISABLED if disabled else _TRACK_TEX_DEFAULT
-        p_tex = _PROG_TEX_DISABLED if disabled else _PROG_TEX_DEFAULT
-        for rel in ("/slider_bar_default/slider_background", "/slider_bar_hover/slider_background_hover"):
-            bctrl = host.GetBaseUIControl(path + rel)
-            bimg = bctrl.asImage() if bctrl is not None else None
-            if bimg is not None:
-                bimg.SetSprite(t_tex)
-        for rel in ("/slider_bar_default/ore_vis_progress", "/slider_bar_hover/ore_vis_progress_hover"):
-            pctrl = host.GetBaseUIControl(path + rel)
-            pimg = pctrl.asImage() if pctrl is not None else None
-            if pimg is not None:
-                pimg.SetSprite(p_tex)
+    _sync_bar_sprites(host, path, rec, disabled)
 
     for rel in ("/slider_bar_default/ore_vis_progress", "/slider_bar_hover/ore_vis_progress_hover"):
         pctrl = host.GetBaseUIControl(path + rel)
-        if pctrl is not None:
-            img = pctrl.asImage()
-            if img is not None and hasattr(img, "SetSpriteClipRatio"):
-                img.SetSpriteClipRatio(clip)
+        pimg = pctrl.asImage() if pctrl is not None else None
+        if pimg is not None and hasattr(pimg, "SetSpriteClipRatio"):
+            pimg.SetSpriteClipRatio(clip)
 
     w = width_override
-    if w is None and control is not None and hasattr(control, "GetSize"):
-        sz = control.GetSize()
-        if sz:
-            w = float(sz[0])
     if w is None:
-        applied = rec["fiber"].primitive_state.get("_layout_applied") if rec.get("fiber") is not None else None
-        if applied:
-            w = float(applied[0])
-    if w is None or w <= 0.0:
+        _gx, measured_w = _measure_slider_span(rec.get("control"), rec.get("fiber"))
+        w = measured_w if measured_w > 0.0 else None
+    if w is None or float(w) <= 0.0:
         return
 
-    tx = n * float(w)
+    inset = float(LAYOUT["slider_inset"])
+    travel = max(1.0, float(w) - 2.0 * inset)
+    tx = n * travel
     ty = -5.0
-    disabled = bool(rec.get("disabled"))
-    dragging = bool(rec.get("dragging"))
 
     def_thumb = host.GetBaseUIControl(path + "/slider_bar_default/ore_vis_thumb")
     if def_thumb is not None:
@@ -154,8 +233,55 @@ def _stop_slider_anim(host, rec):
     rec["anim"] = None
 
 
-def _start_visual_spring(host, fiber, control, rec, target_norm):
+def _stop_touch_hold_timer(host, rec):
+    slot = rec.pop("hold_slot", None)
+    if slot is not None:
+        slot["active"] = False
+        if hasattr(host, "pyreact_unregister_animation_frame"):
+            host.pyreact_unregister_animation_frame(slot)
+
+
+def _commit_track_click(screen, path, rec, touch_x, gx, gw):
+    rec["drag_mode"] = "track_click"
+    rec.pop("pending_track_x", None)
+    _stop_touch_hold_timer(screen, rec)
+    n_raw = _pointer_to_norm(touch_x, gx, gw)
+    mapped, raw_val, snap_norm = _quantize_norm(n_raw, rec)
+    rec["last_raw"] = raw_val
+    rec["domain_value"] = mapped
+    rec["last_emitted_domain"] = mapped
+    _sync_native_slider_atomic(screen, path, rec, raw_val)
+    _start_visual_spring(screen, path, rec, snap_norm)
+    _sync_ticks_if_laid_out(screen, rec)
+    cb = rec.get("on_change")
+    if callable(cb):
+        cb(mapped)
+    return mapped
+
+
+def _start_touch_hold_timer(screen, path, rec, touch_x, gx, gw):
+    _stop_touch_hold_timer(screen, rec)
+    fiber = rec.get("fiber")
+    if fiber is None or (not hasattr(screen, "pyreact_register_animation_frame")):
+        return
+    start_t = time.time()
+
+    def _on_hold_tick(now):
+        if (not fiber._mounted) or (not rec.get("dragging")) or rec.get("drag_mode") != "touch_track_pending":
+            _stop_touch_hold_timer(screen, rec)
+            return
+        if (float(now) - start_t) >= 0.045:
+            px = rec.get("pending_track_x", touch_x)
+            _commit_track_click(screen, path, rec, float(px), gx, gw)
+
+    slot = {"type": "animation_frame", "fiber": fiber, "active": True, "callback": _on_hold_tick}
+    rec["hold_slot"] = slot
+    screen.pyreact_register_animation_frame(slot)
+
+
+def _start_visual_spring(host, path, rec, target_norm):
     """Animate visual layer from current `vis_norm` to `target_norm` via 300ms Bedrock spring."""
+    fiber = rec.get("fiber")
     tgt = max(0.0, min(1.0, float(target_norm)))
     rec["target_norm"] = tgt
     cur_vis = float(rec.get("vis_norm", tgt))
@@ -163,10 +289,11 @@ def _start_visual_spring(host, fiber, control, rec, target_norm):
         (not are_animations_enabled())
         or (not is_runtime_event_ready())
         or bool(rec.get("disabled"))
+        or fiber is None
         or abs(tgt - cur_vis) < 1e-4
     ):
         _stop_slider_anim(host, rec)
-        _apply_slider_visual(host, fiber.native_path, control, rec, tgt)
+        _apply_slider_visual(host, path, rec, tgt)
         host._commit_native_dirty = True
         return
 
@@ -178,9 +305,8 @@ def _start_visual_spring(host, fiber, control, rec, target_norm):
         "duration_s": SLIDER_DURATION_MS / 1000.0,
     }
     rec["anim"] = anim
-    path = fiber.native_path
     # Keep visual at cur_vis on frame 0 (ZERO teleport!)
-    _apply_slider_visual(host, path, control, rec, cur_vis)
+    _apply_slider_visual(host, path, rec, cur_vis)
     host._commit_native_dirty = True
 
     def _tick(now):
@@ -191,69 +317,19 @@ def _start_visual_spring(host, fiber, control, rec, target_norm):
         dur = cur_anim["duration_s"]
         frac = 1.0 if dur <= 1e-6 else max(0.0, min(1.0, (float(now) - cur_anim["start_time"]) / dur))
         if frac >= 1.0 - 1e-6:
-            _apply_slider_visual(host, path, control, rec, cur_anim["target"])
+            _apply_slider_visual(host, path, rec, cur_anim["target"])
             host._commit_native_dirty = True
             _stop_slider_anim(host, rec)
             return
         eased = eval_easing(frac, SLIDER_SPRING)
         val = cur_anim["start"] + (cur_anim["target"] - cur_anim["start"]) * eased
-        _apply_slider_visual(host, path, control, rec, val)
+        _apply_slider_visual(host, path, rec, val)
         host._commit_native_dirty = True
 
     slot = {"type": "animation_frame", "fiber": fiber, "active": True, "callback": _tick}
     rec["anim_slot"] = slot
     if hasattr(host, "pyreact_register_animation_frame"):
         host.pyreact_register_animation_frame(slot)
-
-
-_SLIDER_VERSION = object()
-
-
-def _install_host_slider_hooks(host):
-    cls = host.__class__
-    if not hasattr(host, "_ore_slider_records"):
-        host._ore_slider_records = {}
-    if getattr(cls, "_ore_slider_version", None) is _SLIDER_VERSION:
-        return
-    if not hasattr(cls, "_ore_original_slider_handlers"):
-        cls._ore_original_slider_handlers = (cls._pyreact_dispatch_slider_change, cls._pyreact_sync_controlled_sliders)
-    orig_dispatch, orig_sync = cls._ore_original_slider_handlers
-
-    def _wrapped_dispatch(self, value=None, is_finish=False):
-        orig_dispatch(self, value, is_finish)
-        if is_finish:
-            for path, rec in list(getattr(self, "_ore_slider_records", {}).items()):
-                if not rec.get("dragging"):
-                    continue
-                rec["dragging"] = False
-                rec["drag_mode"] = "none"
-                rec["drag_changes"] = 0
-                rec["last_release_domain"] = rec.get("last_emitted_domain")
-                # Restore hover thumb texture (no longer pressed), NEVER rewind vis_norm!
-                if rec.get("control") is not None:
-                    _apply_slider_visual(self, path, rec["control"], rec, rec.get("vis_norm", rec.get("target_norm", 0.0)))
-                    self._commit_native_dirty = True
-                if rec.get("sound_id"):
-                    play_sound(rec["sound_id"])
-                if callable(rec.get("on_change_end")):
-                    rec["on_change_end"](rec["last_emitted_domain"])
-                if path in self._slider_controlled_values:
-                    self._slider_sync_pending = True
-
-    def _wrapped_sync(self):
-        recs = getattr(self, "_ore_slider_records", {})
-        held = {}
-        for path, rec in recs.items():
-            if rec.get("dragging") and path in self._slider_controlled_values:
-                held[path] = self._slider_controlled_values.pop(path)
-        try:
-            orig_sync(self)
-        finally:
-            self._slider_controlled_values.update(held)
-
-    cls._pyreact_dispatch_slider_change = _wrapped_dispatch
-    cls._pyreact_sync_controlled_sliders = _wrapped_sync
-    cls._ore_slider_version = _SLIDER_VERSION
 
 
 def _step_positions(span, count, scale, split_column):
@@ -277,13 +353,14 @@ def _sync_step_ticks(host, fiber, width, height, rec):
         _NATIVE.clone(host, _STEP_TEMPLATE, fiber.native_path, name)
         pool.append(host.GetBaseUIControl(fiber.native_path + "/" + name))
 
-    inset = LAYOUT["slider_inset"]
-    span = float(width) + 2.0 * inset
+    inset = float(LAYOUT["slider_inset"])
+    span = float(width)
+    travel = max(1.0, span - 2.0 * inset)
     tick_y = (float(height) - 4.0) * 0.5
     scale = get_gui_scale()
     edges = _step_positions(span, steps - 1, scale, rec["split_column"]) if needed else []
 
-    thumb_x = float(rec.get("vis_norm", rec.get("target_norm", 0.0))) * float(width)
+    thumb_center_x = inset + float(rec.get("vis_norm", rec.get("target_norm", 0.0))) * travel
     for idx, ctrl in enumerate(pool):
         if ctrl is None:
             continue
@@ -291,16 +368,25 @@ def _sync_step_ticks(host, fiber, width, height, rec):
         ctrl.SetVisible(shown, False)
         if not shown:
             continue
-        tx = edges[idx] - inset - 1.0
+        tx = edges[idx] - 1.0
         ctrl.SetPosition((tx, tick_y))
         ctrl.SetSize((1.0, 4.0))
         img = ctrl.asImage()
         if img is not None:
             if rec["disabled"]:
-                step_tex = _STEP_TEX_DISABLED_ACTIVE if (tx <= thumb_x) else _STEP_TEX_DISABLED
+                step_tex = _STEP_TEX_DISABLED_ACTIVE if (tx <= thumb_center_x) else _STEP_TEX_DISABLED
             else:
                 step_tex = _STEP_TEX
             img.SetSprite(step_tex)
+
+
+def _sync_ticks_if_laid_out(host, rec):
+    fiber = rec.get("fiber")
+    if fiber is None:
+        return
+    applied = fiber.primitive_state.get("_layout_applied")
+    if applied:
+        _sync_step_ticks(host, fiber, applied[0], applied[1], rec)
 
 
 def _slider_steps(explicit_steps, span, step):
@@ -312,64 +398,321 @@ def _slider_steps(explicit_steps, span, step):
     return count if 2 <= count <= 65 else 1
 
 
-def _thumb_half_norm(control, fiber):
-    w = 0.0
-    if control is not None and hasattr(control, "GetSize"):
-        sz = control.GetSize()
-        if sz:
-            w = float(sz[0])
-    if w <= 0.0:
-        applied = fiber.primitive_state.get("_layout_applied")
-        if applied:
-            w = float(applied[0])
-    if w <= 1.0:
-        return 0.06
-    return min(0.18, max(0.03, 9.0 / w))
+def _resolve_sensor_rec(screen, args):
+    btn_path = args.get("ButtonPath") if isinstance(args, dict) else None
+    if not btn_path:
+        return None, None
+    slider_path = getattr(screen, "_ore_slider_sensors", {}).get(btn_path)
+    if not slider_path:
+        return None, None
+    rec = getattr(screen, "_ore_slider_records", {}).get(slider_path)
+    return slider_path, rec
 
 
-def _make_slider_raw_change_handler(host, fiber, control, rec, user_cb):
+def _ore_slider_hover_in(screen, args):
+    path, rec = _resolve_sensor_rec(screen, args)
+    if rec is None or rec.get("disabled"):
+        return
+    rec["hovered"] = True
+    _sync_slider_hover_visual(screen, path, rec)
+    screen._commit_native_dirty = True
+
+
+def _ore_slider_hover_out(screen, args):
+    path, rec = _resolve_sensor_rec(screen, args)
+    if rec is None:
+        return
+    rec["hovered"] = False
+    _sync_slider_hover_visual(screen, path, rec)
+    screen._commit_native_dirty = True
+
+
+def _ore_slider_touch_down(screen, args):
+    path, rec = _resolve_sensor_rec(screen, args)
+    if rec is None or rec.get("disabled"):
+        return
+    gx, gw = _measure_slider_span(rec.get("control"), rec.get("fiber"))
+    if gw <= 0.0:
+        return
+    touch_x = float(args.get("TouchPosX", gx))
+    touch_y = float(args.get("TouchPosY", 0.0))
+    inset = float(LAYOUT["slider_inset"])
+    travel = max(1.0, gw - 2.0 * inset)
+    cur_vis = float(rec.get("vis_norm", rec.get("target_norm", 0.0)))
+    thumb_center_x = gx + inset + cur_vis * travel
+    hit_thumb = abs(touch_x - thumb_center_x) <= 9.0
+
+    rec["dragging"] = True
+    rec["drag_start_x"] = touch_x
+    rec["drag_start_y"] = touch_y
+    rec["drag_gx"] = gx
+    rec["drag_gw"] = gw
+    rec["drag_moved"] = False
+    rec["hit_thumb"] = hit_thumb
+
+    if hit_thumb:
+        _stop_touch_hold_timer(screen, rec)
+        rec["drag_mode"] = "thumb_drag"
+        rec.pop("pending_track_x", None)
+        _sync_slider_hover_visual(screen, path, rec)
+        screen._commit_native_dirty = True
+        return
+
+    if is_touch_mode():
+        # In Touch mode, defer track_click for 45ms (or until tap release / horizontal drag)
+        # so a vertical scroll swipe over the track never hijacks the slider value.
+        rec["drag_mode"] = "touch_track_pending"
+        rec["pending_track_x"] = touch_x
+        _start_touch_hold_timer(screen, path, rec, touch_x, gx, gw)
+        return
+
+    _commit_track_click(screen, path, rec, touch_x, gx, gw)
+
+
+def _ore_slider_touch_move(screen, args):
+    path, rec = _resolve_sensor_rec(screen, args)
+    if rec is None or rec.get("disabled") or (not rec.get("dragging")):
+        return
+    gx = float(rec.get("drag_gx", 0.0))
+    gw = float(rec.get("drag_gw", 0.0))
+    if gw <= 0.0:
+        return
+    touch_x = float(args.get("TouchPosX", rec.get("drag_start_x", gx)))
+    touch_y = float(args.get("TouchPosY", rec.get("drag_start_y", 0.0)))
+
+    if not rec.get("drag_moved"):
+        dx = abs(touch_x - float(rec.get("drag_start_x", touch_x)))
+        dy = abs(touch_y - float(rec.get("drag_start_y", touch_y)))
+        if is_touch_mode() and (not rec.get("hit_thumb")) and dy > 3.0 and dy > dx * 1.5:
+            _stop_touch_hold_timer(screen, rec)
+            rec["dragging"] = False
+            rec["drag_mode"] = "none"
+            rec.pop("pending_track_x", None)
+            _sync_slider_hover_visual(screen, path, rec)
+            screen._commit_native_dirty = True
+            return
+        if is_touch_mode() and rec.get("drag_mode") == "touch_track_pending" and dx < 3.0:
+            return
+        if dx < 0.5:
+            return
+        _stop_touch_hold_timer(screen, rec)
+        rec["drag_moved"] = True
+        rec["drag_mode"] = "thumb_drag"
+        rec.pop("pending_track_x", None)
+
+    n_raw = _pointer_to_norm(touch_x, gx, gw)
+    mapped, raw_val, _snap_norm = _quantize_norm(n_raw, rec)
+    if is_touch_mode():
+        _start_visual_spring(screen, path, rec, n_raw)
+    else:
+        _stop_slider_anim(screen, rec)
+        rec["target_norm"] = n_raw
+        _apply_slider_visual(screen, path, rec, n_raw)
+        screen._commit_native_dirty = True
+
+    if abs(mapped - float(rec.get("domain_value", mapped))) > 1e-4 or rec.get("last_raw") != raw_val:
+        rec["last_raw"] = raw_val
+        rec["domain_value"] = mapped
+        rec["last_emitted_domain"] = mapped
+        _sync_native_slider_atomic(screen, path, rec, raw_val)
+        _sync_ticks_if_laid_out(screen, rec)
+        cb = rec.get("on_change")
+        if callable(cb):
+            cb(mapped)
+
+
+def _finish_sensor_drag(screen, args, is_cancel):
+    path, rec = _resolve_sensor_rec(screen, args)
+    if rec is None or (not rec.get("dragging")):
+        return
+    was_pending_touch = (rec.get("drag_mode") == "touch_track_pending")
+    pending_x = rec.pop("pending_track_x", None)
+    _stop_touch_hold_timer(screen, rec)
+    rec["dragging"] = False
+    rec["drag_mode"] = "none"
+    rec["drag_moved"] = False
+    if is_cancel or is_touch_mode():
+        rec["hovered"] = False
+
+    if was_pending_touch:
+        if is_cancel or pending_x is None:
+            _sync_slider_hover_visual(screen, path, rec)
+            screen._commit_native_dirty = True
+            return
+        gx = float(rec.get("drag_gx", 0.0))
+        gw = float(rec.get("drag_gw", 0.0))
+        if gw > 0.0:
+            n_raw = _pointer_to_norm(float(pending_x), gx, gw)
+            mapped, raw_val, snap_norm = _quantize_norm(n_raw, rec)
+            rec["last_raw"] = raw_val
+            rec["domain_value"] = mapped
+            rec["last_emitted_domain"] = mapped
+            rec["last_release_domain"] = mapped
+            _sync_native_slider_atomic(screen, path, rec, raw_val)
+            _start_visual_spring(screen, path, rec, snap_norm)
+            _sync_ticks_if_laid_out(screen, rec)
+            cb = rec.get("on_change")
+            if callable(cb):
+                cb(mapped)
+            _sync_slider_hover_visual(screen, path, rec)
+            screen._commit_native_dirty = True
+            if rec.get("sound_id"):
+                play_sound(rec["sound_id"])
+            on_end = rec.get("on_change_end")
+            if callable(on_end):
+                on_end(mapped)
+            return
+
+    dom_val = float(rec.get("domain_value", rec["min"]))
+    raw_val = _quantize_f32(_domain_to_raw(dom_val, rec))
+    snap_norm = _raw_to_norm(raw_val, rec)
+    rec["last_release_domain"] = dom_val
+    _sync_native_slider_atomic(screen, path, rec, raw_val)
+
+    cur_anim = rec.get("anim")
+    same_target = (
+        cur_anim is not None
+        and abs(float(cur_anim.get("target", -1.0)) - snap_norm) <= 1e-4
+    )
+    if (not same_target) and abs(float(rec.get("vis_norm", snap_norm)) - snap_norm) > 1e-4:
+        _start_visual_spring(screen, path, rec, snap_norm)
+    elif cur_anim is None:
+        rec["target_norm"] = snap_norm
+        _apply_slider_visual(screen, path, rec, snap_norm)
+
+    _sync_slider_hover_visual(screen, path, rec)
+    screen._commit_native_dirty = True
+    if rec.get("sound_id"):
+        play_sound(rec["sound_id"])
+    on_end = rec.get("on_change_end")
+    if callable(on_end):
+        on_end(dom_val)
+
+
+def _ore_slider_touch_up(screen, args):
+    _finish_sensor_drag(screen, args, False)
+
+
+def _ore_slider_touch_cancel(screen, args):
+    _finish_sensor_drag(screen, args, True)
+
+
+def _install_host_slider_hooks(host):
+    cls = host.__class__
+    if not hasattr(host, "_ore_slider_records"):
+        host._ore_slider_records = {}
+    if not hasattr(host, "_ore_slider_sensors"):
+        host._ore_slider_sensors = {}
+    if getattr(cls, "_ore_slider_version", None) is _SLIDER_VERSION:
+        return
+    if not hasattr(cls, "_ore_original_slider_handlers"):
+        cls._ore_original_slider_handlers = (cls._pyreact_dispatch_slider_change, cls._pyreact_sync_controlled_sliders)
+    orig_dispatch, orig_sync = cls._ore_original_slider_handlers
+
+    def _wrapped_dispatch(self, value=None, is_finish=False):
+        orig_dispatch(self, value, is_finish)
+        if is_finish:
+            for path, rec in list(getattr(self, "_ore_slider_records", {}).items()):
+                if not rec.get("dragging"):
+                    continue
+                rec["dragging"] = False
+                rec["drag_mode"] = "none"
+                dom_val = rec.get("last_emitted_domain", rec.get("domain_value"))
+                rec["last_release_domain"] = dom_val
+                raw_val = _quantize_f32(_domain_to_raw(dom_val, rec))
+                snap_norm = _raw_to_norm(raw_val, rec)
+                _sync_native_slider_atomic(self, path, rec, raw_val)
+                if rec.get("anim") is None:
+                    _apply_slider_visual(self, path, rec, snap_norm)
+                self._commit_native_dirty = True
+                if rec.get("sound_id"):
+                    play_sound(rec["sound_id"])
+                if callable(rec.get("on_change_end")):
+                    rec["on_change_end"](dom_val)
+
+    def _wrapped_sync(self):
+        recs = getattr(self, "_ore_slider_records", {})
+        held = {}
+        for path, rec in recs.items():
+            if rec.get("dragging") and path in self._slider_controlled_values:
+                held[path] = self._slider_controlled_values.pop(path)
+        try:
+            orig_sync(self)
+        finally:
+            self._slider_controlled_values.update(held)
+
+    cls._pyreact_dispatch_slider_change = _wrapped_dispatch
+    cls._pyreact_sync_controlled_sliders = _wrapped_sync
+    cls._ore_slider_touch_down = _ore_slider_touch_down
+    cls._ore_slider_touch_move = _ore_slider_touch_move
+    cls._ore_slider_touch_up = _ore_slider_touch_up
+    cls._ore_slider_touch_cancel = _ore_slider_touch_cancel
+    cls._ore_slider_hover_in = _ore_slider_hover_in
+    cls._ore_slider_hover_out = _ore_slider_hover_out
+    cls._ore_slider_version = _SLIDER_VERSION
+
+
+def _make_slider_raw_change_handler(host, path, rec):
+    """Fallback handler for native SliderComponent / `simulate.py slider` / unit test dispatch."""
     def _on_raw_change(raw_v):
         if rec["disabled"]:
             return
-        raw_f = float(raw_v)
-        prev_raw = fiber.primitive_state.get("_ore_raw_val")
+        fiber = rec.get("fiber")
+        raw_f = _quantize_f32(float(raw_v))
+        prev_raw = fiber.primitive_state.get("_ore_raw_val") if fiber is not None else None
         mapped = _raw_to_domain(raw_f, rec)
         if (not rec["dragging"]) and prev_raw is not None:
             if abs(raw_f - float(prev_raw)) < 1e-5 or abs(mapped - rec["domain_value"]) < 1e-4:
-                fiber.primitive_state["_ore_raw_val"] = raw_f
+                if fiber is not None:
+                    fiber.primitive_state["_ore_raw_val"] = raw_f
                 return
 
         next_norm = _raw_to_norm(raw_f, rec)
-        cur_vis = float(rec.get("vis_norm", next_norm))
-        if not rec["dragging"]:
-            rec["dragging"] = True
-            rec["drag_changes"] = 1
-            hit_thumb = abs(next_norm - cur_vis) <= _thumb_half_norm(control, fiber)
-            rec["drag_mode"] = "thumb_drag" if hit_thumb else "track_click"
-        else:
-            rec["drag_changes"] = int(rec.get("drag_changes", 0)) + 1
-            rec["drag_mode"] = "thumb_drag"
-
+        rec["dragging"] = True
+        rec["drag_mode"] = "track_click"
         rec["last_raw"] = raw_f
         rec["domain_value"] = mapped
         rec["last_emitted_domain"] = mapped
         rec["target_norm"] = next_norm
-        fiber.primitive_state["_ore_raw_val"] = raw_f
-
-        if rec["drag_mode"] == "track_click" or is_touch_mode():
-            _start_visual_spring(host, fiber, control, rec, next_norm)
-        else:
-            _stop_slider_anim(host, rec)
-            _apply_slider_visual(host, fiber.native_path, control, rec, next_norm)
-            host._commit_native_dirty = True
-
-        applied = fiber.primitive_state.get("_layout_applied")
-        if applied:
-            _sync_step_ticks(host, fiber, applied[0], applied[1], rec)
-        if callable(user_cb):
-            user_cb(mapped)
+        _sync_native_slider_atomic(host, path, rec, raw_f)
+        _start_visual_spring(host, path, rec, next_norm)
+        _sync_ticks_if_laid_out(host, rec)
+        cb = rec.get("on_change")
+        if callable(cb):
+            cb(mapped)
 
     return _on_raw_change
+
+
+def _bind_drag_sensor(host, fiber, rec, disabled):
+    sensor_path = fiber.native_path + "/ore_drag_sensor"
+    sensor_ctrl = host.GetBaseUIControl(sensor_path)
+    sensor_btn = sensor_ctrl.asButton() if sensor_ctrl is not None else None
+    if sensor_btn is None:
+        return
+    host._ore_slider_sensors[sensor_path] = fiber.native_path
+    if not fiber.primitive_state.get("_ore_sensor_bound"):
+        sensor_btn.AddTouchEventParams({"isSwallow": True})
+        if hasattr(sensor_btn, "SetHandleButtonMoveEvent"):
+            sensor_btn.SetHandleButtonMoveEvent(True)
+        if hasattr(sensor_btn, "SetButtonTouchDownCallback"):
+            sensor_btn.SetButtonTouchDownCallback(host._ore_slider_touch_down)
+        if hasattr(sensor_btn, "SetButtonTouchMoveCallback"):
+            sensor_btn.SetButtonTouchMoveCallback(host._ore_slider_touch_move)
+        if hasattr(sensor_btn, "SetButtonTouchUpCallback"):
+            sensor_btn.SetButtonTouchUpCallback(host._ore_slider_touch_up)
+        if hasattr(sensor_btn, "SetButtonTouchCancelCallback"):
+            sensor_btn.SetButtonTouchCancelCallback(host._ore_slider_touch_cancel)
+        if hasattr(sensor_btn, "AddHoverEventParams"):
+            sensor_btn.AddHoverEventParams()
+        if hasattr(sensor_btn, "SetButtonHoverInCallback"):
+            sensor_btn.SetButtonHoverInCallback(host._ore_slider_hover_in)
+        if hasattr(sensor_btn, "SetButtonHoverOutCallback"):
+            sensor_btn.SetButtonHoverOutCallback(host._ore_slider_hover_out)
+        fiber.primitive_state["_ore_sensor_bound"] = True
+    if rec.get("_sensor_disabled") != disabled:
+        rec["_sensor_disabled"] = disabled
+        sensor_btn.SetTouchEnable(not disabled)
 
 
 class _OreSliderBase(_BaseSliderPrimitive):
@@ -385,33 +728,37 @@ class _OreSliderBase(_BaseSliderPrimitive):
         steps = _slider_steps(next_props.get("steps"), mx - mn, step)
         disabled = bool(next_props.get("disabled", False))
         dom_val = float(next_props.get("value", mn) if next_props.get("value") is not None else mn)
+        path = fiber.native_path
 
-        rec = host._ore_slider_records.setdefault(fiber.native_path, {"dragging": False, "drag_mode": "none"})
+        rec = host._ore_slider_records.setdefault(path, {"dragging": False, "drag_mode": "none", "hovered": False})
         previous_steps = rec.get("steps")
         if disabled or previous_steps != steps:
             rec["dragging"] = False
             rec["drag_mode"] = "none"
+            if disabled:
+                rec["hovered"] = False
         rec.update({
             "min": mn, "max": mx, "step": step, "steps": steps,
             "disabled": disabled, "domain_value": dom_val,
             "show_ticks": bool(next_props.get("showTicks", steps > 1)),
             "split_column": bool(next_props.get("splitColumn")),
+            "on_change": next_props.get("onChange"),
             "on_change_end": next_props.get("onChangeEnd"),
             "sound_id": next_props.get("sound"),
             "fiber": fiber, "control": control,
         })
+        _bind_drag_sensor(host, fiber, rec, disabled)
 
         raw_val = _quantize_f32(_domain_to_raw(dom_val, rec))
         target_norm = _raw_to_norm(raw_val, rec)
         if "vis_norm" not in rec:
             rec["vis_norm"] = target_norm
             rec["target_norm"] = target_norm
-        on_raw_change = _make_slider_raw_change_handler(host, fiber, control, rec, next_props.get("onChange"))
+        on_raw_change = _make_slider_raw_change_handler(host, path, rec)
 
         if rec["dragging"]:
-            host.pyreact_register_slider(fiber.native_path, on_raw_change)
-            host.pyreact_set_slider_controlled_value(fiber.native_path, raw_val)
-            fiber.primitive_state["_ore_raw_val"] = raw_val
+            host.pyreact_register_slider(path, on_raw_change)
+            _sync_native_slider_atomic(host, path, rec, raw_val)
             return
 
         prev_raw = fiber.primitive_state.get("_ore_raw_val")
@@ -419,12 +766,12 @@ class _OreSliderBase(_BaseSliderPrimitive):
         is_release_echo = (rel_dom is not None and abs(dom_val - float(rel_dom)) < 1e-3)
         prev_target_norm = float(rec.get("target_norm", target_norm))
 
-        mapped_prev = dict(prev_props, value=prev_raw, steps=previous_steps) if prev_props else None
-        mapped_next = dict(next_props, value=raw_val, steps=steps, onChange=on_raw_change)
-        fiber.primitive_state["_ore_raw_val"] = raw_val
-        _BaseSliderPrimitive.apply_props(self, host, fiber, control, mapped_prev, mapped_next)
-        if hasattr(control, "SetTouchEnable"):
-            control.SetTouchEnable(not disabled)
+        host.pyreact_register_slider(path, on_raw_change)
+        _sync_native_slider_atomic(host, path, rec, raw_val)
+        if rec.get("_ctrl_disabled") != disabled:
+            rec["_ctrl_disabled"] = disabled
+            if hasattr(control, "SetTouchEnable"):
+                control.SetTouchEnable(not disabled)
 
         can_spring = (
             (not is_release_echo)
@@ -434,26 +781,31 @@ class _OreSliderBase(_BaseSliderPrimitive):
             and abs(target_norm - prev_target_norm) > 1e-4
         )
         if can_spring:
-            _start_visual_spring(host, fiber, control, rec, target_norm)
+            _start_visual_spring(host, path, rec, target_norm)
         elif rec.get("anim") is None:
             rec["target_norm"] = target_norm
-            _apply_slider_visual(host, fiber.native_path, control, rec, target_norm)
+            _apply_slider_visual(host, path, rec, target_norm)
 
     def apply_layout(self, host, node):
-        rec = getattr(host, "_ore_slider_records", {}).get(node.fiber.native_path)
+        path = node.fiber.native_path
+        rec = getattr(host, "_ore_slider_records", {}).get(path)
         if rec is not None:
             _sync_step_ticks(host, node.fiber, node.frame_w, node.frame_h, rec)
-            ctrl = host.GetBaseUIControl(node.fiber.native_path)
             _apply_slider_visual(
-                host, node.fiber.native_path, ctrl, rec,
+                host, path, rec,
                 rec.get("vis_norm", rec.get("target_norm", 0.0)),
                 width_override=node.frame_w,
             )
+            _sync_slider_hover_visual(host, path, rec)
 
     def unmount(self, host, fiber):
+        path = fiber.native_path
+        if hasattr(host, "_ore_slider_sensors"):
+            host._ore_slider_sensors.pop(path + "/ore_drag_sensor", None)
         if hasattr(host, "_ore_slider_records"):
-            rec = host._ore_slider_records.pop(fiber.native_path, None)
+            rec = host._ore_slider_records.pop(path, None)
             if rec is not None:
+                _stop_touch_hold_timer(host, rec)
                 _stop_slider_anim(host, rec)
                 rec["fiber"] = None
                 rec["control"] = None

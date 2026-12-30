@@ -151,7 +151,6 @@ def OreSlider(value=None, minValue=0.0, maxValue=100.0, onChange=None, style=Non
             style=pr.Style(
                 width="100%",
                 height=LAYOUT["slider_thumb_height"],
-                paddingHorizontal=LAYOUT["slider_inset"],
                 flexShrink=0,
             ),
             children=NativeOreSlider(

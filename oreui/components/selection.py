@@ -13,6 +13,7 @@ Implements Section 3.2 of `docs/STEP7_EXECUTION_PLAN.md`:
 from functools import partial
 
 from ..core._button import NativeOrePressable
+from ..core._clip import NativeOreClipPanel
 from ..core._image import OreImage
 from ..core._joined import NativeOreJoinedRow
 from ..core._motion import (
@@ -27,16 +28,19 @@ from ..core._motion import (
 )
 from ..core._skins import apply_skin_to_image_control, resolve_state_skins, skin_image
 from ..core.input_mode import is_touch_mode
-from ..core.metrics import get_gui_scale
+from ..core.metrics import get_gui_scale, get_viewport_size
 from ..core.pyreact_bridge import get_pyreact
 from ..core.sound import play_sound
 from ..core.theme import palette_color
-from ..tokens.spacing import LAYERS, LAYOUT
+from ..tokens.spacing import BREAKPOINTS, LAYERS, LAYOUT, rem_to_px
+from ..tokens.typography import get_typography_spec, layout_text
 from ._utils import merge_style, to_text_str
 from .button import inline_label_width
 from .typography import OreCaption, OreLabel, OreText
 
 pr = get_pyreact()
+_DROPDOWN_CLS_REF = [None]
+_SEG_FIT_CACHE = {}
 
 
 def _toggle_cb(checked, on_change):
@@ -505,6 +509,108 @@ def OreRadioGroup(options=None, value=None, onChange=None, style=None, **extra):
     )
 
 
+def _get_dropdown_component():
+    cached = _DROPDOWN_CLS_REF[0]
+    if cached is not None:
+        return cached
+    from .inputs import OreDropdown
+    _DROPDOWN_CLS_REF[0] = OreDropdown
+    return OreDropdown
+
+
+def _utf8_char_len(text):
+    txt = to_text_str(text)
+    if isinstance(txt, bytes):
+        return len(txt.decode("utf-8", "replace"))
+    return len(txt)
+
+
+def _default_choice_pane_width():
+    vp_w = float(get_viewport_size()[0])
+    return min(vp_w, BREAKPOINTS["desktop"]) * 0.6666666
+
+
+def _estimate_control_width(pane_w):
+    gutter = 0.0 if is_touch_mode() else 8.0
+    return max(40.0, float(pane_w) - 24.0 - gutter)
+
+
+def _measure_segmented_fit(raw_opts, ctrl_w):
+    n_opts = len(raw_opts)
+    if n_opts <= 0:
+        return (False, 1, False)
+    gscale = get_gui_scale()
+    key_items = []
+    for raw_opt in raw_opts:
+        _val, opt_label, _dis = _normalize_choice_option(raw_opt)
+        has_icon = isinstance(raw_opt, dict) and bool(raw_opt.get("icon"))
+        key_items.append((to_text_str(opt_label), has_icon))
+    cache_key = (tuple(key_items), round(float(ctrl_w), 1), round(float(gscale), 2))
+    cached = _SEG_FIT_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    seg_w = float(ctrl_w) / float(n_opts)
+    spec = get_typography_spec("button")
+    needs_wrap = False
+    max_lines = 1
+    still_overflows = False
+    for opt_label, has_icon in key_items:
+        seg_inner_w = max(12.0, seg_w - 12.0 - (16.0 if has_icon else 0.0))
+        if inline_label_width(opt_label, "button") > seg_inner_w + 0.5:
+            needs_wrap = True
+            _pieces, widths = layout_text(
+                opt_label,
+                spec["font_size"],
+                width=seg_inner_w,
+                spacing=spec["letter_spacing"],
+                font_family=spec["font_family"],
+                bold=spec["bold"],
+                gui_scale=gscale,
+                single_line=False,
+            )
+            n_lines = max(1, len(widths))
+            max_lw = max(widths) if widths else 0.0
+            if n_lines > max_lines:
+                max_lines = n_lines
+            if max_lw > seg_inner_w + 1.0:
+                still_overflows = True
+    res = (needs_wrap, max_lines, still_overflows)
+    if len(_SEG_FIT_CACHE) > 256:
+        _SEG_FIT_CACHE.clear()
+    _SEG_FIT_CACHE[cache_key] = res
+    return res
+
+
+def _build_segment_label(raw_opt, opt_label, ink, wrapped):
+    icon = raw_opt.get("icon") if isinstance(raw_opt, dict) else None
+    if wrapped:
+        lbl_style = pr.Style(flexGrow=1, flexShrink=1) if icon else pr.Style(width="100%", flexShrink=1)
+        label = OreText(content=opt_label, variant="button", color=ink, align=pr.TextAlignment.center,
+                        singleLine=False, style=lbl_style)
+    else:
+        label_width = inline_label_width(opt_label, "button") if icon else None
+        label = OreText(content=opt_label, variant="button", color=ink, align=pr.TextAlignment.center,
+                        singleLine=True, style=pr.Style(width=label_width, marginRight=1.0))
+    if not icon:
+        return label
+    half_pixel = 0.5 / get_gui_scale()
+    row_style = pr.Style(
+        width="100%" if wrapped else None,
+        flexDirection=pr.FlexDirection.row,
+        alignItems=pr.AlignItems.center,
+        justifyContent=pr.JustifyContent.center if wrapped else None,
+        gap=4.0,
+    )
+    return pr.Panel(
+        style=row_style,
+        children=[
+            OreImage(src=icon, width=12.0, height=raw_opt.get("iconHeight", 12.0), color=ink,
+                     style=pr.Style(left=half_pixel, top=half_pixel, flexShrink=0)),
+            label,
+        ],
+    )
+
+
 def _build_segment_btn(idx, raw_opt, value, cfg):
     opt_val, opt_label, opt_dis = _normalize_choice_option(raw_opt)
     is_sel = value == opt_val
@@ -514,38 +620,19 @@ def _build_segment_btn(idx, raw_opt, value, cfg):
     lip = 0.0 if is_sel else 2.0
     ink = palette_color("bg_surface_elevated" if is_dis else ("white" if is_sel else "text_dark"))
     vstate = raw_opt.get("visualState", cfg["vstate"]) if isinstance(raw_opt, dict) else cfg["vstate"]
-
-    icon = raw_opt.get("icon") if isinstance(raw_opt, dict) else None
-    label_width = inline_label_width(opt_label, "button") if icon else None
-    label = OreText(content=opt_label, variant="button", color=ink, align=pr.TextAlignment.center,
-                    singleLine=True, style=pr.Style(width=label_width, marginRight=1.0))
-    if icon:
-        half_pixel = 0.5 / get_gui_scale()
-        label = pr.Panel(
-            style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=4.0),
-            children=[
-                OreImage(src=icon, width=12.0, height=raw_opt.get("iconHeight", 12.0), color=ink,
-                         style=pr.Style(left=half_pixel, top=half_pixel)),
-                label,
-            ],
-        )
     face_children = [
-        label,
+        _build_segment_label(raw_opt, opt_label, ink, bool(cfg.get("wrapped", False))),
         pr.Panel(
             key="seg_ind",
             style=pr.Style(
-                position=pr.Position.absolute,
-                left=0.0,
-                right=0.0,
-                bottom=1.0,
-                height=1.0,
-                alignItems=pr.AlignItems.center,
-                visible=is_sel,
+                position=pr.Position.absolute, left=0.0, right=0.0, bottom=1.0, height=1.0,
+                alignItems=pr.AlignItems.center, visible=is_sel,
             ),
             children=pr.Image(color=ink, style=pr.Style(width=24.0, height=1.0)),
         ),
     ]
-
+    is_wrapped = bool(cfg.get("wrapped", False))
+    face_box = NativeOreClipPanel if is_wrapped else pr.Panel
     return NativeOrePressable(
         key="seg_" + str(idx),
         skinPrefix="segment_selected" if is_sel else "segment",
@@ -557,11 +644,10 @@ def _build_segment_btn(idx, raw_opt, value, cfg):
         onClick=None if is_sel else partial(_emit_choice, cfg["on_change"], opt_val),
         style=pr.Style(
             flexGrow=1, flexShrink=0, flexBasis=0, height=base_h,
-            marginLeft=-1.0,
-            justifyContent=pr.JustifyContent.flex_start,
+            marginLeft=-1.0, justifyContent=pr.JustifyContent.flex_start,
             zIndex=2 if is_sel else 1,
         ),
-        children=pr.Panel(
+        children=face_box(
             style=pr.Style(
                 width="100%", height=face_h, paddingHorizontal=6.0,
                 alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center,
@@ -574,19 +660,36 @@ def _build_segment_btn(idx, raw_opt, value, cfg):
 @pr.Component
 def OreSegmentedControl(options=None, value=None, onChange=None, style=None, **extra):
     """Joined horizontal segmented toggle group (`30px` unselected / `28px` + `24x1` white bar selected)."""
-    height = float(extra.get("height", 30.0))
+    base_height = float(extra.get("height", 30.0))
+    raw_list = list(options or ())
+    wrap_toggle = bool(extra.get("wrapToggleText", False))
+    wrapped = False
+    eff_height = base_height
+    if wrap_toggle and raw_list:
+        ctrl_w = extra.get("controlWidth", None)
+        if ctrl_w is None:
+            pw = extra.get("paneWidth", None)
+            pane_w = float(pw) if pw is not None else _default_choice_pane_width()
+            ctrl_w = _estimate_control_width(pane_w)
+        needs_wrap, max_lines, _overflows = _measure_segmented_fit(raw_list, float(ctrl_w))
+        if needs_wrap:
+            wrapped = True
+            line_h = float(get_typography_spec("button").get("line_height", 10.0))
+            eff_height = max(base_height, 30.0 + float(max(1, max_lines) - 1) * line_h)
+
     cfg = {
         "disabled": bool(extra.get("disabled", False)),
-        "height": height,
+        "height": eff_height,
         "on_change": onChange,
         "vstate": extra.get("visualState", None),
+        "wrapped": wrapped,
     }
-    btns = [_build_segment_btn(idx, raw_opt, value, cfg) for idx, raw_opt in enumerate(options or ())]
+    btns = [_build_segment_btn(idx, raw_opt, value, cfg) for idx, raw_opt in enumerate(raw_list)]
     return NativeOreJoinedRow(
         style=merge_style(
             pr.Style(
                 width="100%",
-                height=height,
+                height=eff_height,
                 flexDirection=pr.FlexDirection.row,
                 alignItems=pr.AlignItems.flex_end,
                 flexShrink=0,
@@ -594,4 +697,66 @@ def OreSegmentedControl(options=None, value=None, onChange=None, style=None, **e
             style,
         ),
         children=btns,
+    )
+
+
+def _should_use_dropdown(raw_list, pane_w, eff_ctrl_w, wrap_toggle):
+    n_opts = len(raw_list)
+    max_chars = 0
+    for raw_opt in raw_list:
+        _val, opt_label, _dis = _normalize_choice_option(raw_opt)
+        ch_len = _utf8_char_len(opt_label)
+        if ch_len > max_chars:
+            max_chars = ch_len
+    # Official Bedrock 1.26.71 `que` (`index.js` @ 1609622) & `IK` (`index.js` @ 946680) rules:
+    if (
+        (n_opts > 5)
+        or (max_chars > 40)
+        or (pane_w < rem_to_px(70) and max_chars > 26)
+        or (pane_w < rem_to_px(15 * n_opts))
+    ):
+        return True
+    if n_opts > 0:
+        needs_wrap, max_lines, still_overflows = _measure_segmented_fit(raw_list, eff_ctrl_w)
+        if needs_wrap and ((not wrap_toggle) or max_lines > 2 or still_overflows):
+            return True
+    return False
+
+
+@pr.Component
+def OreResponsiveChoice(options=None, value=None, onChange=None, style=None, **extra):
+    """Official Bedrock 1.26.71 `que + IK` responsive choice (`OreSegmentedControl` <-> `OreDropdown`).
+
+    Accepts keyword props `title=""`, `disabled=False`, `paneWidth=None`, `wrapToggleText=True`.
+    Switches to `OreDropdown(menuTitle=title)` when options exceed count/length/15rem-per-option
+    or wrap budgets; otherwise renders `OreSegmentedControl` with clean auto-wrap and clipping.
+    """
+    raw_list = list(options or ())
+    title = extra.get("title", "")
+    disabled = bool(extra.get("disabled", False))
+    pw = extra.get("paneWidth", None)
+    wrap_toggle = bool(extra.get("wrapToggleText", True))
+    pane_w = float(pw) if pw is not None else _default_choice_pane_width()
+    ctrl_w = extra.get("controlWidth", None)
+    eff_ctrl_w = float(ctrl_w) if ctrl_w is not None else _estimate_control_width(pane_w)
+
+    if _should_use_dropdown(raw_list, pane_w, eff_ctrl_w, wrap_toggle):
+        dd_cls = _get_dropdown_component()
+        dd_extra = {}
+        for k in ("visualState", "role", "placeholder", "defaultValue", "defaultOpen", "isOpen", "onOpenChange", "height"):
+            if k in extra:
+                dd_extra[k] = extra[k]
+        menu_title = extra.get("menuTitle", title if title else None)
+        return dd_cls(
+            options=raw_list, value=value, onChange=onChange, disabled=disabled,
+            menuTitle=menu_title, style=style, **dd_extra
+        )
+
+    seg_extra = {}
+    for k in ("visualState", "height"):
+        if k in extra:
+            seg_extra[k] = extra[k]
+    return OreSegmentedControl(
+        options=raw_list, value=value, onChange=onChange, disabled=disabled,
+        wrapToggleText=wrap_toggle, controlWidth=eff_ctrl_w, style=style, **seg_extra
     )

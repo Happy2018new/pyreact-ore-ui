@@ -1366,7 +1366,7 @@ def build_oreui_json() -> dict:
             "type": "panel",
             "anchor_from": "center",
             "anchor_to": "center",
-            "size": ["100% + 16px", 6],
+            "size": ["100%", 6],
             "controls": [
                 {
                     "slider_background@OreUI.slider_track": {
@@ -1402,7 +1402,7 @@ def build_oreui_json() -> dict:
             "type": "panel",
             "anchor_from": "center",
             "anchor_to": "center",
-            "size": ["100% + 16px", 6],
+            "size": ["100%", 6],
             "controls": [
                 {
                     "slider_background_hover@OreUI.slider_track_hover": {
@@ -1432,6 +1432,23 @@ def build_oreui_json() -> dict:
                         "offset": [0, -5],
                     }
                 },
+            ],
+        },
+        "slider_sensor@PyreactBase.button": {
+            "$focus_enabled": False,
+            "focus_enabled": False,
+            "visible": True,
+            "anchor_from": "top_left",
+            "anchor_to": "top_left",
+            "offset": [0, 0],
+            "size": ["100%", "100%"],
+            "layer": 8,
+            "sound_name": "random.click",
+            "sound_volume": 0.0,
+            "controls": [
+                {"default@OreUI.empty_image": {}},
+                {"hover@OreUI.empty_image": {}},
+                {"pressed@OreUI.empty_image": {}},
             ],
         },
         "slider_thumb_default": _patch_img("thumb_default", size=(16, 16), slices=(2, 2, 2, 4)),
@@ -1469,7 +1486,8 @@ def build_oreui_json() -> dict:
                     }
                 },
                 {"slider_bar_default@OreUI.slider_bar_default": {}},
-                {"slider_bar_hover@OreUI.slider_bar_hover": {}},
+                {"slider_bar_hover@OreUI.slider_bar_hover": {"visible": False}},
+                {"ore_drag_sensor@OreUI.slider_sensor": {}},
             ],
         },
         # 3.11 common.text_edit_box hardcodes focus_enabled. A $focus_enabled
