@@ -157,11 +157,10 @@ def _mount(hl, element, settle=5):
 
 
 def _ctrl_alpha(hl, path):
-    top = hl.session.context.get_top_screen()
-    ctrl = top.GetBaseUIControl(path) if top is not None else None
-    if ctrl is None or not hasattr(ctrl, "GetAlpha"):
+    node = hl.node_by_path(path)
+    if node is None:
         return None
-    return float(ctrl.GetAlpha())
+    return float(node.get("alpha", 1.0))
 
 
 def _slider_vis_norm(hl, sl_path):
@@ -317,22 +316,33 @@ def assert_visual_native_parity(hl, label="parity"):
             "%s: pressable %s expected strictly 1 visible state child, got %r"
             % (label, path, vis_states)
         )
+        vis_st = vis_states[0]
         vstate = rec.get("visual_state")
         if vstate in ("default", "hover", "pressed"):
-            assert vis_states[0] == vstate, (
+            assert vis_st == vstate, (
                 "%s: pressable %s visualState=%r mismatch, visible=%r" % (label, path, vstate, vis_states)
             )
         elif rec.get("disabled"):
-            assert vis_states[0] == "default", (
+            assert vis_st == "default", (
                 "%s: disabled pressable %s stuck in state %r" % (label, path, vis_states)
             )
-        elif rec.get("pressed") and rec.get("inside"):
-            assert vis_states[0] == "pressed", (
-                "%s: active pressed pressable %s visible=%r" % (label, path, vis_states)
+        elif rec.get("pressed") and rec.get("sunk"):
+            assert vis_st == "pressed", (
+                "%s: active pressed+sunk pressable %s visible=%r" % (label, path, vis_states)
             )
         else:
-            assert vis_states[0] in ("default", "hover"), (
-                "%s: idle pressable %s stuck in pressed state %r" % (label, path, vis_states)
+            assert vis_st in ("default", "hover"), (
+                "%s: non-sunk pressable %s stuck in pressed state %r" % (label, path, vis_states)
+            )
+        content_node = by_path.get(path + "/content")
+        if content_node is not None and not rec.get("disabled"):
+            top_inset = float(rec.get("top_inset", 0.0) or 0.0)
+            press_off = float(rec.get("press_offset", 0.0) or 0.0)
+            exp_cy = top_inset + (press_off if vis_st == "pressed" else 0.0)
+            got_cy = float((content_node.get("pos") or [0.0, 0.0])[1])
+            assert abs(got_cy - exp_cy) <= 0.5, (
+                "%s: pressable %s skin(%s) <-> /content y desync (got_y=%.2f != exp_y=%.2f, press_off=%.2f)"
+                % (label, path, vis_st, got_cy, exp_cy, press_off)
             )
         counts["pressables"] += 1
 
@@ -522,23 +532,38 @@ def _fsm_buttons(hl, mode="pc"):
         sink_dy = round(y_down - y_before, 2) if (y_before is not None and y_down is not None) else 0.0
         if exp_sink:
             assert abs(sink_dy - 2.0) <= 0.5, "%s (%s): expected ~2.0px press sink, got %.2f" % (key, mode, sink_dy)
+        assert_visual_native_parity(hl, "fsm1_%s_%s_down" % (mode, key))
+
+        # Drag-out while STILL HELD -> skin pops UP & /content MUST pop UP in lockstep (Rule R3)!
+        hl.session.move_mouse(2.0, 2.0)
+        hl.step_frames(1)
+        assert_visual_native_parity(hl, "fsm1_%s_%s_drag_out_held" % (mode, key))
+        if exp_sink and y_before is not None:
+            c_out = hl.node_by_path(node["path"] + "/content")
+            y_out = _node_rect_logical(c_out)[1] if c_out else y_before
+            assert abs(y_out - y_before) <= 0.5, (
+                "%s (%s): drag-out while held left /content sunk! before=%.2f out=%.2f"
+                % (key, mode, y_before, y_out)
+            )
 
         # Drag-out cancel: release outside -> 0 clicks, 0 sounds, visual back to default!
-        hl.session.move_mouse(2.0, 2.0)
         hl.session.mouse_up(2.0, 2.0, button=0)
         hl.step_frames(2)
         assert len(clicks) == 0, "%s (%s): drag-out cancel wrongly fired clicks=%r" % (key, mode, clicks)
         assert len(hl.sounds(clear=True)) == 0, "%s (%s): drag-out cancel wrongly fired sounds" % (key, mode)
         assert _diff_pixel_count(c_def, _node_crop(hl, node)) == 0, "%s (%s): drag-out cancel did not restore default" % (key, mode)
 
-        # Drag-out then re-arm inside -> fires strictly 1 click + 1 sound!
+        # Drag-out then re-arm inside while held -> skin stays RAISED (/hover or /default), /content stays RAISED,
+        # and releasing back inside fires strictly 1 click + 1 sound!
         hl.session.move_mouse(cx, cy)
         hl.session.mouse_down(cx, cy, button=0)
         hl.step_frames(1)
         hl.session.move_mouse(2.0, 2.0)
         hl.step_frames(1)
+        assert_visual_native_parity(hl, "fsm1_%s_%s_rearm_out" % (mode, key))
         hl.session.move_mouse(cx, cy)
         hl.step_frames(1)
+        assert_visual_native_parity(hl, "fsm1_%s_%s_rearm_in_held" % (mode, key))
         hl.session.mouse_up(cx, cy, button=0)
         hl.step_frames(2)
         rearm_snds = hl.sounds(clear=True)
@@ -793,6 +818,7 @@ def _fsm_sliders(hl, mode="pc"):
         hl.session.mouse_down(x85, y85, button=0)
         hl.step_frames(1)
         drag_targets = [0.83, 0.75, 0.65, 0.55, 0.45, 0.35]
+        drag_vis_trace = []
         max_pc_lag = 0.0
         touch_step1_lag = 0.0
         for idx, tgt in enumerate(drag_targets):
@@ -801,6 +827,7 @@ def _fsm_sliders(hl, mode="pc"):
             hl.step_frames(1)
             vn = _slider_vis_norm(hl, c_path)
             sn = _slider_sensor_norm(hl, c_path)
+            drag_vis_trace.append(vn)
             lag = abs(vn - sn)
             if not is_touch:
                 max_pc_lag = max(max_pc_lag, lag)
@@ -812,6 +839,12 @@ def _fsm_sliders(hl, mode="pc"):
             hl.step_frames(1)
             post_drag.append(_slider_vis_norm(hl, c_path))
         if not is_touch:
+            assert drag_vis_trace[-1] < drag_vis_trace[0] - 0.35, (
+                "PC thumb drag did not actively follow pointer! trace=%r" % (drag_vis_trace,)
+            )
+            assert abs(post_drag[-1] - 0.35) <= 0.02, (
+                "PC thumb drag did not reach 0.35 target! got %.4f (trace=%r)" % (post_drag[-1], drag_vis_trace)
+            )
             assert max_pc_lag <= 0.04, "PC thumb drag should be 0ms linear, got max_lag=%.4f" % max_pc_lag
             assert (max(post_drag) - min(post_drag)) <= 0.015, "PC thumb drag had post-release bounce: %r" % (post_drag[:8],)
         else:
@@ -1678,7 +1711,7 @@ def _mount_synthetic_hover_control(hl, ctrl, cid):
 
 def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, extra_diff_vp_controls=None):
     """Run strict 8-connected component + text-ink verification across ALL controls in `manifest_path`."""
-    from oreui.core.metrics import set_animations_enabled
+    from oreui.core.metrics import are_animations_frozen, set_animations_frozen
     from oreui.templates.settings_screen import SettingsTemplate
     from oreui.templates.worlds_edit import EditWorldTemplate
     from verify_closed_loop import (
@@ -1869,8 +1902,9 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
         per_ctrl[cid] = ctrl_res
 
     prev_hl_anim = bool(getattr(hl, "animations_enabled", True))
+    prev_frozen = are_animations_frozen()
     hl.animations_enabled = False
-    set_animations_enabled(False)
+    set_animations_frozen(True)
     try:
         # Evaluate controls matching current viewport inside `hl` without nesting OreUiHeadlessSession!
         # Any mismatched-viewport controls (e.g. `ore_dropdown` @ 1080x720) are collected into
@@ -1895,7 +1929,7 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
             }
     finally:
         hl.animations_enabled = prev_hl_anim
-        set_animations_enabled(prev_hl_anim)
+        set_animations_frozen(prev_frozen)
 
     all_fails = failures + ["INK:" + x for x in ink_failures]
     assert not all_fails, (
@@ -3287,6 +3321,121 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
     }
 
 
+def _fsm_remount_global_coherence(hl, mode="pc"):
+    """Rule R4: Unmount -> Remount global runtime state coherence gate (Settings screen animations & notif duration)."""
+    pr = hl.pyreact
+    from oreui.core import (
+        are_animations_enabled,
+        get_notification_duration_preset,
+        set_animations_enabled,
+        set_notification_duration_preset,
+    )
+    from oreui.templates.settings_screen import SettingsTemplate
+
+    def _find_anim_switch_and_thumb():
+        def _pick_sw():
+            cands = hl.find_nodes(
+                lambda n: n.get("type") == "button"
+                and _is_effectively_visible(n)
+                and "cw_bl_acc_screen_anim__" in (n.get("path") or "")
+                and 26.0 <= _node_rect_logical(n)[2] <= 34.0
+                and 14.0 <= _node_rect_logical(n)[3] <= 18.0
+            )
+            return cands[0] if cands else None
+
+        sw = _pick_sw()
+        if sw is None:
+            hl.step_frames(8)  # allow progressive hydration of below-fold settings rows
+            sw = _pick_sw()
+        assert sw is not None, "Missing 'cw_bl_acc_screen_anim' OreSwitch button on Settings -> accessibility"
+        sw_x, sw_y, sw_w, sw_h = _node_rect_logical(sw)
+        # Scroll switch into viewport if off-screen
+        vp_h = float(hl.res["phys_height"]) / float(hl.gui_scale)
+        if sw_y < 36.0 or (sw_y + sw_h) > (vp_h - 24.0):
+            svs = [
+                n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
+                if _node_rect_logical(n)[2] >= 200.0
+            ]
+            if svs:
+                sv = hl.session.context.get_top_screen().GetBaseUIControl(svs[0]["path"]).asScrollView()
+                sv.SetScrollViewPos(max(0.0, float(sv.GetScrollViewPos() or 0.0) + (sw_y - vp_h * 0.45)))
+                hl.step_frames(3)
+                sw = _pick_sw()
+        def_node = hl.node_by_path(sw["path"] + "/default")
+        def_tex = str((def_node or {}).get("texture") or "")
+        assert ("switch_on" in def_tex) or ("switch_off" in def_tex), (
+            "Unexpected OreSwitch /default texture for acc-screen-anim: %r" % (def_tex,)
+        )
+        return sw, ("switch_on" in def_tex), def_tex
+
+    set_animations_enabled(True)
+    set_notification_duration_preset(0)
+    try:
+        # 1. Mount Settings -> accessibility; initial switch MUST be ON
+        _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=10)
+        sw1, on1, tex1 = _find_anim_switch_and_thumb()
+        assert are_animations_enabled() is True and on1 is True, (
+            "Initial acc-screen-anim expected ON (tex=%r, global=%r)" % (tex1, are_animations_enabled())
+        )
+
+        # 2. Click acc-screen-anim OFF & switch global notif duration to preset 2 (30s)
+        hl.click_phys(*hl.node_center_phys(sw1), settle_frames=16)
+        assert are_animations_enabled() is False, "Clicking acc-screen-anim did not disable global animations"
+        _sw_off, on_after_click, tex_off = _find_anim_switch_and_thumb()
+        assert on_after_click is False, "acc-screen-anim visual switch did not move OFF (tex=%r)" % (tex_off,)
+        set_notification_duration_preset(2)
+        assert get_notification_duration_preset() == 2
+
+        # 3. UNMOUNT Settings completely -> mount empty placeholder screen
+        _mount(hl, pr.Panel(style=pr.Style(width="100%", height="100%")), settle=4)
+
+        # 4. REMOUNT fresh SettingsTemplate -> UI MUST hydrate OFF & preset 2 (30s)!
+        _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=10)
+        sw2, on2, tex2 = _find_anim_switch_and_thumb()
+        assert are_animations_enabled() is False, "Global animations unexpectedly reset on remount"
+        assert on2 is False, (
+            "R4 FAIL: remounted SettingsTemplate bounced acc-screen-anim back ON while global animations=False (tex=%r)!"
+            % (tex2,)
+        )
+        assert get_notification_duration_preset() == 2
+        dur_btns = hl.find_nodes(
+            lambda x: x.get("type") == "button"
+            and "cw_op_acc_notif_duration__" in (x.get("path") or "")
+        )
+        sel_segs = [
+            b["path"].rsplit("/", 1)[-1].split("__", 1)[0]
+            for b in dur_btns
+            if "segment_selected" in str((hl.node_by_path(b["path"] + "/default") or {}).get("texture") or "")
+        ]
+        assert sel_segs == ["seg_2"], (
+            "R4 FAIL: remounted SettingsTemplate did not hydrate acc-notif-duration preset 2 (selected=%r)"
+            % (sel_segs,)
+        )
+        # Re-align acc-screen-anim into view before clicking back ON
+        sw2, on2_re, _tex2_re = _find_anim_switch_and_thumb()
+        assert on2_re is False
+
+        # 5. Toggle back ON -> unmount -> remount -> MUST hydrate ON!
+        hl.click_phys(*hl.node_center_phys(sw2), settle_frames=4)
+        assert are_animations_enabled() is True
+        _mount(hl, pr.Panel(style=pr.Style(width="100%", height="100%")), settle=4)
+        _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=10)
+        _sw3, on3, tex3 = _find_anim_switch_and_thumb()
+        assert on3 is True, "R4 FAIL: remounted SettingsTemplate did not hydrate acc-screen-anim ON (tex=%r)" % (tex3,)
+        assert_visual_native_parity(hl, "fsm14_remount_coherence")
+    finally:
+        set_animations_enabled(True)
+        set_notification_duration_preset(0)
+
+    return {
+        "mode": mode,
+        "initial_tex": tex1.rsplit("/", 1)[-1],
+        "remount_off_tex": tex2.rsplit("/", 1)[-1],
+        "remount_on_tex": tex3.rsplit("/", 1)[-1],
+        "notif_preset_hydrated": True,
+    }
+
+
 def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
     """Run all atomic FSM suites parameterized across PC, Touch, and Compact 1920x1080@4x modes."""
     per_mode_suites = [
@@ -3322,6 +3471,7 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
                 suites.append(("fsm_11_cold_texture_audit", _fsm_cold_texture_audit))
                 suites.append(("fsm_12_universal_drag_fsm", _fsm_universal_drag_fsm))
                 suites.append(("fsm_13_visual_hitbox_parity", _fsm_visual_hitbox_parity))
+                suites.append(("fsm_14_remount_global_coherence", _fsm_remount_global_coherence))
             elif mode == "compact_4x":
                 suites.append(("fsm_9_hover_pressed_official_oracle", _fsm_hover_pressed_4x_official_oracle))
             elif mode == "touch":

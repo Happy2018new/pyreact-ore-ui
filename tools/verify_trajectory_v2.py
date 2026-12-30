@@ -144,9 +144,8 @@ def _slider_norm_phys(hl, sl, norm):
 
 
 def _ctrl_alpha(hl, path):
-    top = hl.session.context.get_top_screen()
-    ctrl = top.GetBaseUIControl(path) if top is not None else None
-    return float(ctrl.GetAlpha()) if (ctrl is not None and hasattr(ctrl, "GetAlpha")) else None
+    node = hl.node_by_path(path)
+    return float(node.get("alpha", 1.0)) if node is not None else None
 
 
 def _render_no_text_rgba(hl, bg_rgba=None):

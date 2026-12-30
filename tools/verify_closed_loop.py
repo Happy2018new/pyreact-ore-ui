@@ -472,9 +472,9 @@ def _click_header_social_button(hl):
 
 def _mount_fresh_screen(hl, element, settle_frames=8):
     from oreui.core._notifications import reset_notification_queues
-    from oreui.core.metrics import set_animations_enabled
+    from oreui.core.metrics import set_animations_frozen
     reset_notification_queues()
-    set_animations_enabled(bool(getattr(hl, "animations_enabled", False)))
+    set_animations_frozen(not bool(getattr(hl, "animations_enabled", False)))
     if hl.pyreact.navigator.depth > 0:
         hl.pyreact.navigator.replace(element)
         hl.step_frames(settle_frames)

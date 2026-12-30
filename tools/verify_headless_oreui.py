@@ -196,14 +196,14 @@ class OreUiHeadlessSession(object):
         self.oreui = oreui
         oreui.configure_pyreact(pyreact)
 
-        from oreui.core import set_animations_enabled, set_input_mode, set_oracle_mode
+        from oreui.core import set_animations_frozen, set_input_mode, set_oracle_mode
 
         pyreact.runtime_init(self.session.client_system, debug=False)
         self.session.fire_ui_init_finished()
         self.step_frames(2)
 
         set_input_mode(1 if self.touch_mode else 2)
-        set_animations_enabled(self.animations_enabled)
+        set_animations_frozen(not self.animations_enabled)
         if self.oracle_bg:
             set_oracle_mode(True, (49.0 / 255.0, 50.0 / 255.0, 51.0 / 255.0, 1.0))
         return self

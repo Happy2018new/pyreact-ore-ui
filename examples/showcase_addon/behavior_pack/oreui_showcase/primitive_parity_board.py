@@ -144,8 +144,6 @@ def _bind_pp_btn_events(host, ctrl):
         return
     _ensure_pp_button_hooks(host)
     _PARITY["paths"]["pp_btn"] = ctrl.GetPath()
-    if hasattr(btn, "SetHandleButtonMoveEvent"):
-        btn.SetHandleButtonMoveEvent(True)
     btn.SetButtonTouchDownCallback(host._pp_btn_down)
     btn.SetButtonTouchMoveCallback(host._pp_btn_move)
     if hasattr(btn, "SetButtonTouchMoveOutCallback"):
@@ -273,6 +271,23 @@ def _read_live_input_text(host, input_fiber):
     return _to_utf8(raw)
 
 
+def _read_btn_visual_diag(host, path):
+    if host is None or not path:
+        return None
+    vis_states = []
+    for st in ("default", "hover", "pressed"):
+        sc = host.GetBaseUIControl(path + "/" + st)
+        if sc is not None and sc.GetVisible():
+            vis_states.append(st)
+    content = host.GetBaseUIControl(path + "/content")
+    cy = None
+    if content is not None:
+        pos = content.GetPosition()
+        if pos and len(pos) >= 2:
+            cy = round(float(pos[1]), 2)
+    return {"visible_states": vis_states, "content_y": cy}
+
+
 def _read_screen_size():
     game = clientApi.GetEngineCompFactory().CreateGame(clientApi.GetLevelId())
     sz = game.GetScreenSize() if game is not None else None
@@ -307,6 +322,7 @@ def get_parity_snapshot():
 
     scroll_pos = _read_live_scroll_pos(host, targets.get("pp_scroll"))
     live_input = _read_live_input_text(host, targets.get("pp_input"))
+    btn_visual = _read_btn_visual_diag(host, _PARITY["paths"].get("pp_btn"))
 
     st = _PARITY["states"]
     return {
@@ -320,6 +336,7 @@ def get_parity_snapshot():
             "input_text": _to_utf8(st["input_text"]),
             "native_input_text": live_input,
             "scroll_pos": scroll_pos,
+            "btn_visual": btn_visual,
             "native_slider_vals": native_slider_vals,
             "slider_sync": slider_sync,
             "control_rects": control_rects,
