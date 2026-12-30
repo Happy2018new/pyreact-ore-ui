@@ -44,6 +44,7 @@ from ..core import (
     use_navigation_stack,
 )
 from ..core._image import OreImage
+from ..core._page_cache import coerce_utf8_bytes, wrap_cached_row
 from ..core._protocol_visuals import OreAssetImage, cover_texture
 from ..core._skins import skin_image
 from ..core.metrics import (
@@ -169,16 +170,46 @@ def _render_banner_item(item_id, item):
     )
 
 
-def _render_boolean_item(item_id, item, ctx):
+def _use_setting_value(store, bucket, item_id):
+    def _read():
+        return (store.data[bucket].get(item_id) or {}).get("value")
+
+    val, set_val = pr.use_state(_read)
+
+    def _sub():
+        return store.subscribe(bucket, item_id, lambda: set_val(_read()))
+
+    pr.use_effect(_sub, (store, bucket, item_id))
+    return val
+
+
+def _use_keybind_state(store, bid):
+    def _read():
+        action = store.data["actions"][bid]
+        cur = store.data["keybinds"].get(bid, action.get("actionLabel", ""))
+        return (cur, store.capturing_kb == bid)
+
+    state, set_state = pr.use_state(_read)
+
+    def _sub():
+        return store.subscribe("keybinds", bid, lambda: set_state(_read()))
+
+    pr.use_effect(_sub, (store, bid))
+    return state
+
+
+@pr.Component
+def _BooleanSettingRow(itemId, store):
+    item = store.data["booleans"][itemId]
     disabled = int(item.get("state", 0)) == 1
-    checked = bool(item.get("value", False))
-    on_toggle = partial(ctx["set_val"], "booleans", item_id, item.get("confirmationRequests"))
-    if item_id == "game.general.isHardcore":
+    checked = bool(_use_setting_value(store, "booleans", itemId))
+    on_toggle = partial(store.set_val, "booleans", itemId, item.get("confirmationRequests"))
+    if itemId == "game.general.isHardcore":
         return OreOptionPanel(
-            key="bl_" + item_id,
+            key="bl_" + itemId,
             style=pr.Style(paddingLeft=0.0, paddingRight=0.0, paddingTop=0.0, paddingBottom=0.0),
             children=HardcoreSwitch(
-                title=item.get("name", item_id),
+                title=item.get("name", itemId),
                 description=item.get("description") or None,
                 checked=checked,
                 disabled=disabled,
@@ -186,8 +217,8 @@ def _render_boolean_item(item_id, item, ctx):
             ),
         )
     return OreOptionPanel(
-        key="bl_" + item_id,
-        title=item.get("name", item_id),
+        key="bl_" + itemId,
+        title=item.get("name", itemId),
         description=item.get("description") or None,
         disabled=disabled,
         onRowClick=partial(on_toggle, not checked) if not disabled else None,
@@ -206,17 +237,20 @@ def _format_setting_slider_value(cur, raw_val_txt):
     return replaced if replaced != txt else None
 
 
-def _render_number_item(item_id, item, ctx):
+@pr.Component
+def _NumberSettingRow(itemId, store):
+    item = store.data["numbers"][itemId]
     disabled = int(item.get("state", 0)) == 1
     mn = float(item.get("min", 0.0))
     mx = float(item.get("max", 100.0))
     step = float(item.get("step", 1.0) or 1.0)
-    cur = float(item.get("value", mn))
+    raw_cur = _use_setting_value(store, "numbers", itemId)
+    cur = float(mn if raw_cur is None else raw_cur)
     val_txt = _format_setting_slider_value(cur, item.get("valueText"))
     return OreOptionPanel(
-        key="nm_" + item_id,
+        key="nm_" + itemId,
         children=OreSlider(
-            title=item.get("name", item_id),
+            title=item.get("name", itemId),
             description=item.get("description") or None,
             value=cur,
             minValue=mn,
@@ -226,23 +260,26 @@ def _render_number_item(item_id, item, ctx):
             splitColumn=True,
             valueText=val_txt,
             disabled=disabled,
-            onChange=partial(ctx["set_val"], "numbers", item_id, None),
+            onChange=partial(store.set_val, "numbers", itemId, None),
         ),
     )
 
 
-def _render_option_item(item_id, item, ctx):
+@pr.Component
+def _OptionSettingRow(itemId, store):
+    item = store.data["options"][itemId]
     disabled = int(item.get("state", 0)) == 1
     raw_opts = item.get("options") or []
-    cur = item.get("value", 0)
-    on_chg = partial(ctx["set_val"], "options", item_id, item.get("confirmationRequests"))
+    raw_cur = _use_setting_value(store, "options", itemId)
+    cur = 0 if raw_cur is None else raw_cur
+    on_chg = partial(store.set_val, "options", itemId, item.get("confirmationRequests"))
 
-    if item_id == "touch.controlMode":
+    if itemId == "touch.controlMode":
         preview = _TOUCH_PREVIEWS.get(cur, "crosshair")
         scale = get_gui_scale()
         unit = max(0.5, scale // 2) / scale
         return OreOptionPanel(
-            key="op_" + item_id,
+            key="op_" + itemId,
             style=pr.Style(gap=6.0),
             children=[
                 pr.Panel(
@@ -260,7 +297,7 @@ def _render_option_item(item_id, item, ctx):
             ],
         )
 
-    if item_id in ("language.options", "creator.scriptDebugger.attach.attachMode"):
+    if itemId in ("language.options", "creator.scriptDebugger.attach.attachMode"):
         lang_rows = [
             OreRadio(
                 key="lang_%d" % idx,
@@ -273,7 +310,7 @@ def _render_option_item(item_id, item, ctx):
             )
             for idx, opt in enumerate(raw_opts)
         ]
-        return OreOptionPanel(key="op_" + item_id, style=pr.Style(gap=0.0, paddingTop=8.0, paddingBottom=6.0),
+        return OreOptionPanel(key="op_" + itemId, style=pr.Style(gap=0.0, paddingTop=8.0, paddingBottom=6.0),
                               children=lang_rows)
 
     norm_opts = [(opt.get("label", str(opt.get("value"))), opt.get("value")) for opt in raw_opts]
@@ -282,8 +319,8 @@ def _render_option_item(item_id, item, ctx):
         if len(norm_opts) <= 4 else OreDropdown(options=norm_opts, value=cur, disabled=disabled, onChange=on_chg)
     )
     return OreOptionPanel(
-        key="op_" + item_id,
-        title=item.get("name", item_id),
+        key="op_" + itemId,
+        title=item.get("name", itemId),
         description=item.get("description") or None,
         descriptionAbove=True,
         disabled=disabled,
@@ -291,19 +328,22 @@ def _render_option_item(item_id, item, ctx):
     )
 
 
-def _render_string_item(item_id, item, ctx):
+@pr.Component
+def _StringSettingRow(itemId, store):
+    item = store.data["strings"][itemId]
     disabled = int(item.get("state", 0)) == 1
+    raw_val = _use_setting_value(store, "strings", itemId)
     return OreOptionPanel(
-        key="st_" + item_id,
+        key="st_" + itemId,
         style=pr.Style(paddingBottom=6.0 if item.get("description") else 8.0),
         children=OreTextField(
-            label=item.get("name", item_id),
-            value=str(item.get("value", "")),
+            label=item.get("name", itemId),
+            value=coerce_utf8_bytes(raw_val),
             placeholder=item.get("placeholder", ""),
             disabled=disabled,
             maxLength=item.get("maxLength", 64),
             helperText=item.get("description") or None,
-            onChange=partial(ctx["set_val"], "strings", item_id, None),
+            onChange=partial(store.set_val, "strings", itemId, None),
         ),
     )
 
@@ -363,7 +403,7 @@ def _storage_usage_row(title, used, total):
     )
 
 
-def _render_text_item(item_id, item, ctx):
+def _render_text_item(item_id, item, store):
     if item_id == "storage.localStorage":
         usage = pr.Panel(
             style=pr.Style(width="100%", paddingHorizontal=9.0, paddingVertical=7.0,
@@ -396,7 +436,7 @@ def _render_text_item(item_id, item, ctx):
                                   style=pr.Style(position=pr.Position.absolute, left=10.0, top=0),
                               ) if get_gui_scale() == 3 else None],
                           ),
-                          OreText(content=ctx["gamertag"], variant="row_title")],
+                          OreText(content=store.gamertag, variant="row_title")],
             ),
         )
     return _render_group_header(item_id, item)
@@ -406,7 +446,7 @@ def _toast_copy(toast_fn, msg, _val=None):
     toast_fn(msg)
 
 
-def _render_action_item(item_id, item, is_last, ctx):
+def _render_action_item(item_id, item, is_last, store):
     disabled = int(item.get("state", 0)) == 1
     if item_id in ("general.buildInfo", "account.account_information"):
         return BuildInfoRow(
@@ -414,10 +454,11 @@ def _render_action_item(item_id, item, is_last, ctx):
             skinPrefix="btn_settings" if item_id == "account.account_information" else None,
             clipValue=item_id != "account.account_information",
             copyLabel=item.get("actionLabel") or "复制",
+            copied=False,
             value=item.get("description") or "Minecraft Bedrock 1.26.7101.0 (Pyreact Ore UI v2)",
             disabled=disabled,
             showDivider=not is_last,
-            onCopy=partial(_toast_copy, ctx["toast"], "已复制构建版本信息"),
+            onCopy=partial(_toast_copy, store.toast, "已复制构建版本信息"),
         )
     action_type = int(item.get("actionType", 1))
     role = "destructive" if action_type == 2 else "secondary"
@@ -432,7 +473,7 @@ def _render_action_item(item_id, item, is_last, ctx):
         iconStyle=(pr.Style(transform=[{"translateX": 1.0 / get_gui_scale()}])
                    if icon and get_gui_scale() > 2.5 else None),
         skinPrefix="btn_settings" if role == "secondary" else None,
-        disabled=disabled, onClick=partial(ctx["run_action"], item_id, item),
+        disabled=disabled, onClick=partial(store.run_action, item_id, item),
     )
     return OreOptionPanel(
         key="ac_" + item_id,
@@ -444,19 +485,17 @@ def _render_action_item(item_id, item, is_last, ctx):
     )
 
 
-def _render_joined_str_action_group(gid, members, data, ctx):
-    str_id = members[0]["id"]
-    act_id = members[1]["id"]
-    s_item = data["strings"].get(str_id) or {}
-    a_item = data["actions"].get(act_id) or {}
-    if int(s_item.get("state", 0)) == 2:
-        return None
+@pr.Component
+def _JoinedStrActionRow(gid, strId, actId, store):
+    s_item = store.data["strings"].get(strId) or {}
+    a_item = store.data["actions"].get(actId) or {}
+    raw_val = _use_setting_value(store, "strings", strId)
     s_dis = int(s_item.get("state", 0)) == 1
     return OreOptionPanel(
         key="jg_" + gid,
         children=OreTextFieldWithButton(
             label=s_item.get("name", gid),
-            value=str(s_item.get("value", "")),
+            value=coerce_utf8_bytes(raw_val),
             readOnly=s_dis,
             disabled=False,
             buttonLabel=a_item.get("actionLabel") or a_item.get("name") or "操作",
@@ -464,15 +503,40 @@ def _render_joined_str_action_group(gid, members, data, ctx):
             gap=4.0,
             buttonDisabled=(int(a_item.get("state", 0)) == 1),
             helperText=s_item.get("description") or None,
-            onChange=partial(ctx["set_val"], "strings", str_id, None),
-            onButtonClick=partial(ctx["run_action"], act_id, a_item),
+            onChange=partial(store.set_val, "strings", strId, None),
+            onButtonClick=partial(store.run_action, actId, a_item),
         ),
     )
 
 
-def _render_keybind_group(gid, members, data, ctx):
+def _render_joined_str_action_group(gid, members, data, store):
+    str_id = members[0]["id"]
+    act_id = members[1]["id"]
+    s_item = data["strings"].get(str_id) or {}
+    if int(s_item.get("state", 0)) == 2:
+        return None
+    return _JoinedStrActionRow(key="jg_" + gid, gid=gid, strId=str_id, actId=act_id, store=store)
+
+
+@pr.Component
+def _KeybindSettingRow(bid, controller, store):
+    action = store.data["actions"][bid]
+    current, is_capturing = _use_keybind_state(store, bid)
+    default = store.data["keybindDefaults"].get(bid, current)
+    reset = store.data["actions"].get(bid[:-5] + ".reset")
+    return KeybindRow(
+        key="kb_" + bid, label=action["name"], binding=current, defaultBinding=default,
+        capturing=is_capturing, controller=controller,
+        disabled=action.get("state") == 1, recessed=True,
+        showReset=bool(reset and (current != default or reset.get("state") != 2)),
+        onRebind=partial(store.rebind, bid), onReset=partial(store.commit_binding, bid),
+    )
+
+
+def _render_keybind_group(gid, members, data, store):
     info = data["groupInfo"].get(gid) or {}
     rows = [_render_group_header(gid, info)] if info.get("name") else []
+    is_ctrl = (gid == "controller.inputGroup")
     for member in members:
         group = data["groups"].get(member["id"])
         entries = group["settings"] if group else [member]
@@ -480,17 +544,7 @@ def _render_keybind_group(gid, members, data, ctx):
             bid = entry["id"]
             if not bid.endswith(".bind") or not _is_visible_entry(entry, data):
                 continue
-            action = data["actions"][bid]
-            current = data["keybinds"].get(bid, action.get("actionLabel", ""))
-            default = data["keybindDefaults"].get(bid, current)
-            reset = data["actions"].get(bid[:-5] + ".reset")
-            rows.append(KeybindRow(
-                key="kb_" + bid, label=action["name"], binding=current, defaultBinding=default,
-                capturing=ctx["capturing_kb"] == bid, controller=gid == "controller.inputGroup",
-                disabled=action.get("state") == 1, recessed=True,
-                showReset=bool(reset and (current != default or reset.get("state") != 2)),
-                onRebind=partial(ctx["rebind"], bid), onReset=partial(ctx["reset_kb"], bid),
-            ))
+            rows.append(_KeybindSettingRow(key="kb_" + bid, bid=bid, controller=is_ctrl, store=store))
     return pr.Panel(key="kbg_" + gid, style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=rows)
 
 
@@ -524,42 +578,47 @@ def _render_group_header(gid, info):
     )
 
 
-def _render_group_entries(gid, data, ctx, is_top_tab=False):
+def _render_group_entries(gid, data, store, is_top_tab=False):
     grp = data["groups"].get(gid) or {}
     raw_members = grp.get("settings") or []
     vis = [m for m in raw_members if _is_visible_entry(m, data)]
     if not vis:
         return None
     if len(vis) == 2 and vis[0]["type"] == 2 and vis[1]["type"] == 4:
-        return _render_joined_str_action_group(gid, vis, data, ctx)
+        return wrap_cached_row("cw_jg_" + gid, _render_joined_str_action_group(gid, vis, data, store))
     if not is_top_tab and "inputGroup" in gid:
-        return _render_keybind_group(gid, vis, data, ctx)
+        return wrap_cached_row("cw_kbg_" + gid, _render_keybind_group(gid, vis, data, store))
 
     nodes = []
     info = data["groupInfo"].get(gid) or {}
     if not is_top_tab and info.get("name"):
-        nodes.append(_render_group_header(gid, info))
+        nodes.append(wrap_cached_row("cw_gh_" + gid, _render_group_header(gid, info)))
     for idx, entry in enumerate(vis):
         is_last = idx == len(vis) - 1
         et, eid = entry["type"], entry["id"]
         if et == 6:
-            nodes.append(_render_group_entries(eid, data, ctx, is_top_tab=False))
+            nodes.append(_render_group_entries(eid, data, store, is_top_tab=False))
         elif et == 7:
             if not is_top_tab:
-                nodes.append(_render_banner_item(eid, data["banners"][eid]))
+                nodes.append(wrap_cached_row("cw_bn_" + eid, _render_banner_item(eid, data["banners"][eid])))
         elif et == 1:
-            nodes.append(_render_boolean_item(eid, data["booleans"][eid], ctx))
+            nodes.append(wrap_cached_row("cw_bl_" + eid, _BooleanSettingRow(key="bl_" + eid, itemId=eid, store=store)))
         elif et == 0:
-            nodes.append(_render_number_item(eid, data["numbers"][eid], ctx))
+            nodes.append(wrap_cached_row("cw_nm_" + eid, _NumberSettingRow(key="nm_" + eid, itemId=eid, store=store)))
         elif et == 3:
-            nodes.append(_render_option_item(eid, data["options"][eid], ctx))
+            nodes.append(wrap_cached_row("cw_op_" + eid, _OptionSettingRow(key="op_" + eid, itemId=eid, store=store)))
         elif et == 2:
-            nodes.append(_render_string_item(eid, data["strings"][eid], ctx))
+            nodes.append(wrap_cached_row("cw_st_" + eid, _StringSettingRow(key="st_" + eid, itemId=eid, store=store)))
         elif et == 4:
-            nodes.append(_render_action_item(eid, data["actions"][eid], is_last, ctx))
+            nodes.append(wrap_cached_row("cw_ac_" + eid, _render_action_item(eid, data["actions"][eid], is_last, store)))
         elif et == 5:
-            nodes.append(_render_text_item(eid, data["texts"][eid], ctx))
-    return pr.Panel(key="grp_" + gid, style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=nodes)
+            nodes.append(wrap_cached_row("cw_tx_" + eid, _render_text_item(eid, data["texts"][eid], store)))
+    return pr.Panel(
+        key="grp_" + gid,
+        _oreCacheSubtree=True,
+        style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column),
+        children=nodes,
+    )
 
 
 def _build_gamma_backdrop_layers(vp, backdrop_texture):
@@ -656,10 +715,12 @@ def _render_gamma_fullscreen(gamma_val, set_gamma, on_back, backdrop_texture):
 
 
 @pr.Component
-def _SettingsPage(tab_id, data, subpage, gamma_state, ctx):
-    _ = (subpage, gamma_state)
+def _SettingsPage(tab_id, store):
+    data = store.data
     info = data["groupInfo"].get(tab_id) or {}
     head = pr.Panel(
+        key="tab_head_" + tab_id,
+        _oreCacheSubtree=True,
         style=pr.Style(
             width="100%", paddingHorizontal=12.0,
             paddingTop=12.0, paddingBottom=4.0,
@@ -671,45 +732,10 @@ def _SettingsPage(tab_id, data, subpage, gamma_state, ctx):
         ],
     )
     entries = data["groups"].get(tab_id, {}).get("settings", [])
-    banners = [_render_banner_item(entry["id"], data["banners"][entry["id"]])
+    banners = [wrap_cached_row("cw_top_bn_" + entry["id"], _render_banner_item(entry["id"], data["banners"][entry["id"]]))
                for entry in entries if entry["type"] == 7 and _is_visible_entry(entry, data)]
-    body = _render_group_entries(tab_id, data, ctx, is_top_tab=True)
+    body = _render_group_entries(tab_id, data, store, is_top_tab=True)
     return pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=banners + [head, body])
-
-
-def _commit_setting_val(set_data, bucket, item_id, next_val):
-    is_anim_toggle = (bucket == "booleans" and item_id in ("acc-screen-anim", "vid-screen-anim"))
-    if is_anim_toggle:
-        set_animations_enabled(bool(next_val))
-    elif bucket == "options" and item_id == "acc-notif-duration":
-        set_notification_duration_preset(next_val)
-
-    def _upd(prev):
-        nxt = dict(prev)
-        b = dict(prev[bucket])
-        item = dict(b[item_id])
-        item["value"] = next_val
-        b[item_id] = item
-        if is_anim_toggle:
-            mirror_id = "vid-screen-anim" if item_id == "acc-screen-anim" else "acc-screen-anim"
-            if mirror_id in b:
-                m_item = dict(b[mirror_id])
-                m_item["value"] = bool(next_val)
-                b[mirror_id] = m_item
-        nxt[bucket] = b
-        return nxt
-    set_data(_upd)
-
-
-def _commit_binding(set_data, set_cap, bid, value=None):
-    def _upd(prev):
-        nxt = dict(prev)
-        kb = dict(prev["keybinds"])
-        kb[bid] = value if value is not None else prev["keybindDefaults"].get(bid, kb.get(bid, ""))
-        nxt["keybinds"] = kb
-        return nxt
-    set_data(_upd)
-    set_cap(None)
 
 
 _KEY_NAMES = {
@@ -719,88 +745,157 @@ _KEY_NAMES = {
 }
 
 
-def _capture_binding(bid, set_data, set_cap, args):
-    if not bid or str(args.get("isDown")) != "1":
-        return
-    code = int(args["key"])
-    # Esc is handled on release by the existing navigation stack.
-    if 65 <= code <= 90 or 48 <= code <= 57:
-        name = chr(code)
-    elif 112 <= code <= 124:
-        name = "F%d" % (code - 111)
-    else:
-        name = _KEY_NAMES.get(code)
-    if name:
-        _commit_binding(set_data, set_cap, bid, name)
+class _SettingsStore(object):
+    """Per-screen mutable store isolating setting updates to the affected row component."""
 
+    def __init__(self, is_ingame, overlay_bus):
+        self.is_ingame = bool(is_ingame)
+        self.overlay_bus = overlay_bus
+        self.data = _clone_settings_data(self.is_ingame)
+        self.capturing_kb = None
+        self.gamertag = get_fixture("friends_social_zh")["playerProfile"]["playerProfiles"][0]["data"]["gamertag"]
+        self.toast = queue_snackbar
+        self._subs = {}
 
-def _reset_category(category, is_ingame, previous):
-    defaults = _clone_settings_data(is_ingame)
-    result = dict(previous)
-    pending = [category]
-    visited = set()
-    while pending:
-        gid = pending.pop()
-        if gid in visited:
-            continue
-        visited.add(gid)
-        for item in defaults["groups"].get(gid, {}).get("settings", ()):
-            ident = item["id"]
-            if item["type"] == 6:
-                pending.append(ident)
-            for bucket in ("numbers", "booleans", "options", "strings", "keybinds"):
-                if ident in defaults[bucket]:
-                    if result[bucket] is previous[bucket]:
-                        result[bucket] = dict(previous[bucket])
-                    result[bucket][ident] = defaults[bucket][ident]
-    return result
+    def subscribe(self, bucket, item_id, callback):
+        key = (bucket, item_id)
+        lst = self._subs.get(key)
+        if lst is None:
+            lst = []
+            self._subs[key] = lst
+        lst.append(callback)
+        return partial(self._unsubscribe, key, callback)
 
+    def _unsubscribe(self, key, callback):
+        lst = self._subs.get(key)
+        if lst is not None and callback in lst:
+            lst.remove(callback)
+            if not lst:
+                self._subs.pop(key, None)
 
-def _build_settings_ctx(is_ingame, capturing_kb, setters):
-    def _confirm_or_run(req, default_title, callback):
+    def _notify(self, bucket, item_id):
+        lst = self._subs.get((bucket, item_id))
+        if lst:
+            for cb in list(lst):
+                cb()
+
+    def _sync_side_effects(self, bucket, item_id, next_val):
+        is_anim_toggle = (bucket == "booleans" and item_id in ("acc-screen-anim", "vid-screen-anim"))
+        if is_anim_toggle:
+            val = bool(next_val)
+            set_animations_enabled(val)
+            mirror = "vid-screen-anim" if item_id == "acc-screen-anim" else "acc-screen-anim"
+            if mirror in self.data[bucket]:
+                self.data[bucket][mirror]["value"] = val
+                self._notify(bucket, mirror)
+        elif bucket == "options" and item_id == "acc-notif-duration":
+            set_notification_duration_preset(next_val)
+
+    def commit_val(self, bucket, item_id, next_val):
+        if bucket == "strings":
+            next_val = coerce_utf8_bytes(next_val)
+        self.data[bucket][item_id]["value"] = next_val
+        self._notify(bucket, item_id)
+        self._sync_side_effects(bucket, item_id, next_val)
+
+    def _confirm_or_run(self, req, default_title, callback):
         if req is None:
             callback()
             return
-        setters["confirm"]({
-            "title": req.get("title", default_title),
-            "description": req.get("description", ""),
-            "confirmLabel": req.get("acceptLabel") or req.get("confirmLabel") or "确认",
-            "cancelLabel": req.get("cancelLabel") or "取消",
-            "onConfirm": callback,
-        })
+        fn = (self.overlay_bus.current or {}).get("set_confirm")
+        if callable(fn):
+            fn({
+                "title": req.get("title", default_title),
+                "description": req.get("description", ""),
+                "confirmLabel": req.get("acceptLabel") or req.get("confirmLabel") or "确认",
+                "cancelLabel": req.get("cancelLabel") or "取消",
+                "onConfirm": callback,
+            })
 
-    def _set_val(bucket, item_id, confirm_reqs, next_val):
+    def set_val(self, bucket, item_id, confirm_reqs, next_val):
         req = _find_confirm(confirm_reqs, next_val)
-        commit = partial(_commit_setting_val, setters["data"], bucket, item_id, next_val)
-        _confirm_or_run(req, "确认更改？", commit)
+        self._confirm_or_run(req, "确认更改？", partial(self.commit_val, bucket, item_id, next_val))
 
-    def _execute_action(item_id, item):
+    def set_capturing(self, bid):
+        old = self.capturing_kb
+        if old == bid:
+            return
+        self.capturing_kb = bid
+        if old is not None:
+            self._notify("keybinds", old)
+        if bid is not None:
+            self._notify("keybinds", bid)
+
+    def rebind(self, bid):
+        self.set_capturing(None if self.capturing_kb == bid else bid)
+
+    def commit_binding(self, bid, value=None):
+        kb = self.data["keybinds"]
+        kb[bid] = value if value is not None else self.data["keybindDefaults"].get(bid, kb.get(bid, ""))
+        old = self.capturing_kb
+        self.capturing_kb = None
+        if old is not None and old != bid:
+            self._notify("keybinds", old)
+        self._notify("keybinds", bid)
+
+    def handle_key_press(self, args):
+        bid = self.capturing_kb
+        if not bid or str(args.get("isDown")) != "1":
+            return
+        code = int(args["key"])
+        if 65 <= code <= 90 or 48 <= code <= 57:
+            name = chr(code)
+        elif 112 <= code <= 124:
+            name = "F%d" % (code - 111)
+        else:
+            name = _KEY_NAMES.get(code)
+        if name:
+            self.commit_binding(bid, name)
+
+    def reset_category(self, category):
+        defaults = _clone_settings_data(self.is_ingame)
+        changed = []
+        pending = [category]
+        visited = set()
+        while pending:
+            gid = pending.pop()
+            if gid in visited:
+                continue
+            visited.add(gid)
+            for item in defaults["groups"].get(gid, {}).get("settings", ()):
+                ident = item["id"]
+                if item["type"] == 6:
+                    pending.append(ident)
+                for bucket in ("numbers", "booleans", "options", "strings", "keybinds"):
+                    if ident in defaults[bucket]:
+                        self.data[bucket][ident] = defaults[bucket][ident]
+                        changed.append((bucket, ident))
+        self.set_capturing(None)
+        for bucket, ident in changed:
+            self._notify(bucket, ident)
+            if bucket != "keybinds":
+                self._sync_side_effects(bucket, ident, self.data[bucket][ident].get("value"))
+
+    def _execute_action(self, item_id, item):
         if item_id == "vid-gamma-btn":
-            setters["subpage"]("gamma")
+            fn = (self.overlay_bus.current or {}).get("set_subpage")
+            if callable(fn):
+                fn("gamma")
         elif item_id in ("acc-reset-btn", "km-reset-btn", "ctrl-reset-btn", "touch-reset-btn"):
             tab = {"acc": "accessibility", "km": "keyboard-and-mouse",
                    "ctrl": "controller", "touch": "touch"}[item_id.split("-")[0]]
-            setters["data"](partial(_reset_category, tab, is_ingame))
-            setters["cap"](None)
+            self.reset_category(tab)
         elif item_id.endswith(".reset"):
-            _commit_binding(setters["data"], setters["cap"], item_id[:-6] + ".bind")
+            self.commit_binding(item_id[:-6] + ".bind")
         else:
-            setters["toast"]("已执行: " + item.get("name", item_id))
+            self.toast("已执行: " + item.get("name", item_id))
 
-    def _run_action(item_id, item):
-        execute = partial(_execute_action, item_id, item)
-        _confirm_or_run(item.get("confirmationRequest"), item.get("name", "确认操作"), execute)
-
-    def _rebind(bid):
-        setters["cap"](None if capturing_kb == bid else bid)
-
-    return {
-        "set_val": _set_val, "run_action": _run_action, "toast": setters["toast"],
-        "gamertag": get_fixture("friends_social_zh")["playerProfile"]["playerProfiles"][0]["data"]["gamertag"],
-        "capturing_kb": capturing_kb, "rebind": _rebind,
-        "reset_kb": partial(_commit_binding, setters["data"], setters["cap"]),
-        "close_subpage": partial(setters["subpage"], None),
-    }
+    def run_action(self, item_id, item):
+        self._confirm_or_run(
+            item.get("confirmationRequest"),
+            item.get("name", "确认操作"),
+            partial(self._execute_action, item_id, item),
+        )
 
 
 def _render_settings_overlays(pending_confirm, set_pending_confirm):
@@ -823,10 +918,52 @@ def _render_settings_overlays(pending_confirm, set_pending_confirm):
 
 
 @pr.Component
+def _SettingsOverlayHost(overlayBus=None, mainShellRef=None, backdropTexture=None):
+    """Isolated overlay host for Gamma subpage, confirmation modals & snackbars.
+
+    Decouples subpage/modal state transitions from `SettingsTemplate` so opening Gamma
+    or a confirmation dialog reconciles ONLY the overlay (~35 fibers) instead of all
+    15 preloaded Settings tabs.
+    """
+    subpage, set_subpage = pr.use_state(None)
+    gamma_val, set_gamma_val = pr.use_state(50)
+    pending_confirm, set_pending_confirm = pr.use_state(None)
+
+    if overlayBus is not None:
+        overlayBus.current = {
+            "set_subpage": set_subpage,
+            "set_confirm": set_pending_confirm,
+            "has_subpage": lambda: subpage is not None,
+        }
+
+    close_subpage = partial(set_subpage, None)
+    overlays = _render_settings_overlays(pending_confirm, set_pending_confirm)
+    gamma_slide = OreSubpageSlideOverlay(
+        open=(subpage == "gamma"),
+        renderContent=partial(_render_gamma_fullscreen, gamma_val, set_gamma_val, close_subpage, backdropTexture),
+        parentRef=mainShellRef,
+        zIndex=550,
+        keyPrefix="gamma_slide",
+    )
+    return pr.Panel(
+        _oreStaticShell=True,
+        style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, right=0.0, bottom=0.0, zIndex=300),
+        children=[gamma_slide] + overlays,
+    )
+
+
+@pr.Component
 def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
     """Official Bedrock 1.26.71 dual-mode `Settings` screen (`15` main / `19` in-game tabs)."""
     is_ingame = bool(inGame)
-    data, set_data = pr.use_state(lambda: _clone_settings_data(is_ingame))
+    main_shell_ref = pr.use_ref(None)
+    overlay_bus = pr.use_ref({})
+    store_ref = pr.use_ref(None)
+    if store_ref.current is None:
+        store_ref.current = _SettingsStore(is_ingame, overlay_bus)
+    store = store_ref.current
+    data = store.data
+
     sections, tab_order = pr.use_memo(partial(_build_sidebar_sections, data), (data["groupInfo"], data["groups"]))
     default_tab = "game" if is_ingame else "accessibility"
     raw_init = initialTab if initialTab is not None else options.get("initialCategory", None)
@@ -835,67 +972,58 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
         norm_init = tab_order[0]
 
     active_tab, set_active_tab = pr.use_state(norm_init)
-    subpage, set_subpage = pr.use_state(None)
-    gamma_val, set_gamma_val = pr.use_state(50)
-    capturing_kb, set_capturing_kb = pr.use_state(None)
-    safe_use_event("OnKeyPressInGame", partial(_capture_binding, capturing_kb, set_data, set_capturing_kb))
-    pending_confirm, set_pending_confirm = pr.use_state(None)
-    main_shell_ref = pr.use_ref(None)
+    safe_use_event("OnKeyPressInGame", store.handle_key_press)
 
-    setters = {
-        "data": set_data, "subpage": set_subpage, "cap": set_capturing_kb,
-        "confirm": set_pending_confirm, "toast": queue_snackbar,
-    }
-    ctx = pr.use_memo(partial(_build_settings_ctx, is_ingame, capturing_kb, setters), (is_ingame, capturing_kb))
+    def _set_subpage(val):
+        fn = (overlay_bus.current or {}).get("set_subpage")
+        if callable(fn):
+            fn(val)
 
     def _handle_back():
-        if capturing_kb is not None:
-            set_capturing_kb(None)
-        elif subpage is not None:
-            set_subpage(None)
+        has_sub = (overlay_bus.current or {}).get("has_subpage")
+        if store.capturing_kb is not None:
+            store.set_capturing(None)
+        elif callable(has_sub) and has_sub():
+            _set_subpage(None)
         elif callable(onBack):
             onBack()
 
     def _select_tab(tid):
-        set_subpage(None)
-        set_capturing_kb(None)
+        _set_subpage(None)
+        store.set_capturing(None)
         set_active_tab(tid)
 
     use_navigation_stack(_handle_back)
     select_tab = pr.use_callback(_select_tab, ())
-    back = pr.use_callback(_handle_back, (capturing_kb, subpage, onBack))
+    back = pr.use_callback(_handle_back, (onBack,))
+    render_page = pr.use_callback(lambda tid: _SettingsPage(tab_id=tid, store=store), (store,))
 
-    def _render_page(tid):
-        return _SettingsPage(tab_id=tid, data=data, subpage=subpage, gamma_state=(gamma_val, set_gamma_val), ctx=ctx)
-
-    overlays = _render_settings_overlays(pending_confirm, set_pending_confirm)
     backdrop_tex = options.get("backdropTexture", "hbui/background-main")
-    gamma_slide = OreSubpageSlideOverlay(
-        open=(subpage == "gamma"),
-        renderContent=partial(_render_gamma_fullscreen, gamma_val, set_gamma_val, ctx["close_subpage"], backdrop_tex),
-        parentRef=main_shell_ref,
-        zIndex=550,
-        keyPrefix="gamma_slide",
-    )
     return pr.Panel(
         style=pr.Style(width="100%", height="100%"),
         children=[
             pr.Panel(
                 key="settings_main_shell",
                 ref=main_shell_ref,
+                _oreStaticShell=True,
                 style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, width="100%", height="100%"),
                 children=OreTwoColumnLayout(
                     header=OreNavigationBar(title="设置", showBack=True, onBack=back),
                     sidebar=OreSideMenu(sections=sections, activeKey=active_tab, onSelect=select_tab, scrollable=True),
                     pageCache={
                         "activeKey": active_tab,
-                        "renderPage": _render_page,
+                        "renderPage": render_page,
                         "maxCached": 8,
                         "preloadKeys": tab_order,
                     },
                     backdropTexture=backdrop_tex,
                 ),
             ),
-            gamma_slide,
-        ] + overlays,
+            _SettingsOverlayHost(
+                key="settings_overlay_host",
+                overlayBus=overlay_bus,
+                mainShellRef=main_shell_ref,
+                backdropTexture=backdrop_tex,
+            ),
+        ],
     )

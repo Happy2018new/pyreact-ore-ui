@@ -7,11 +7,20 @@ Host mods that vendor `pyreact` under a custom package path can call
 """
 
 _PYREACT_MOD = [None]
+_CONFIGURE_HOOKS = []
+
+
+def register_configure_hook(callback):
+    """Register an idempotent hook invoked whenever `configure_pyreact` binds a runtime."""
+    if callable(callback) and callback not in _CONFIGURE_HOOKS:
+        _CONFIGURE_HOOKS.append(callback)
 
 
 def configure_pyreact(module):
     """Explicitly bind the host mod's PyreactMC package module."""
     _PYREACT_MOD[0] = module
+    for cb in list(_CONFIGURE_HOOKS):
+        cb(module)
     return module
 
 
