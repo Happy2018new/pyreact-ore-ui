@@ -564,10 +564,10 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
             _click_pack_tab(hl, 1)
         elif sid == "ew_resource_packs_available_owned":
             _click_pack_tab(hl, 1)
-            _click_text(hl, "已拥有", exact=False, min_x_logical=200.0)
+            _click_text(hl, "已拥有", exact=False)
         elif sid == "ew_resource_packs_active_two_local":
             _click_pack_tab(hl, 1)
-            _click_text(hl, "已拥有", exact=False, min_x_logical=200.0)
+            _click_text(hl, "已拥有", exact=False)
             act_btns = _find_visible_buttons(hl, lambda n: "pack_action__" in (n.get("path") or ""))
             act_btns.sort(key=lambda n: _node_rect_logical(n)[1])
             assert act_btns, "Could not find pack activate button"

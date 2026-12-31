@@ -2097,7 +2097,8 @@ def _mount_synthetic_hover_control(hl, ctrl, cid):
     return False
 
 
-def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, extra_diff_vp_controls=None):
+def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False,
+                                extra_diff_vp_controls=None, return_per_control=False):
     """Run strict 8-connected component + text-ink verification across ALL controls in `manifest_path`."""
     from oreui.core.metrics import are_animations_frozen, set_animations_frozen
     from oreui.templates.settings_screen import SettingsTemplate
@@ -2427,8 +2428,9 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
         for ctrl in same_vp:
             _eval_one_control(hl, ctrl, min_area)
 
-        if extra_diff_vp_controls is not None and diff_vp:
-            extra_diff_vp_controls.extend(diff_vp)
+        if return_per_control or (extra_diff_vp_controls is not None and diff_vp):
+            if extra_diff_vp_controls is not None:
+                extra_diff_vp_controls.extend(diff_vp)
             return {
                 "controls_checked": counts["checked"],
                 "states_checked": counts["states"],
