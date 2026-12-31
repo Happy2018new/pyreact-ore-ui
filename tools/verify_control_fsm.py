@@ -41,6 +41,7 @@ if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
 
 from _png_util import compare_rgba_stats, crop_rgba, decode_png_rgba, find_complement_clusters
+from interaction_trace import expected_states
 from verify_headless_oreui import (
     OreUiHeadlessSession,
     _ensure_dirs,
@@ -2099,7 +2100,8 @@ def _mount_synthetic_hover_control(hl, ctrl, cid):
     return False
 
 
-def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, extra_diff_vp_controls=None):
+def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False,
+                                extra_diff_vp_controls=None, return_per_control=False):
     """Run strict 8-connected component + text-ink verification across ALL controls in `manifest_path`."""
     from oreui.core.metrics import are_animations_frozen, set_animations_frozen
     from oreui.templates.settings_screen import SettingsTemplate
@@ -2124,6 +2126,11 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
     thr = 10
 
     controls = manifest.get("controls") or []
+    stats = manifest.get("stats") or {}
+    if not controls or len(controls) != stats.get("controls_count", len(controls)):
+        raise ValueError("Empty or incomplete interaction manifest: %s" % manifest_path)
+    if len(set(c["control_id"] for c in controls)) != len(controls):
+        raise ValueError("Duplicate control IDs in %s" % manifest_path)
     counts = {"checked": 0, "states": 0, "ink": 0}
     failures = []
     ink_failures = []
@@ -2412,6 +2419,16 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
                 if not ok_dis:
                     failures.append("%s.disabled(cl=%d,max=%dpx,mae=%.2f)" % (cid, len(clusters), clusters[0]["area"], mae))
 
+        # Reconcile every required state, including optional probes declared by
+        # metadata. A missing image or an unhandled state must not count as a pass.
+        for state in expected_states(ctrl, 1 if is_touch else 2):
+            if state in ctrl_res:
+                continue
+            path = states_map.get(state)
+            reason = "missing_state"
+            if path:
+                reason = "not_executed" if os.path.isfile(os.path.join(_OREUI_REPO, path)) else "missing_png"
+            failures.append("%s.%s(%s)" % (cid, state, reason))
         counts["checked"] += 1
         per_ctrl[cid] = ctrl_res
 
@@ -2423,14 +2440,17 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
         # Evaluate controls matching current viewport inside `hl` without nesting OreUiHeadlessSession!
         # Any mismatched-viewport controls (e.g. `ore_dropdown` @ 1080x720) are collected into
         # `extra_diff_vp_controls` or evaluated directly if `hl` already matches their viewport.
-        same_vp = [c for c in controls if int(c["viewport"][0]) == hl_w and int(c["viewport"][1]) == hl_h]
-        diff_vp = [c for c in controls if int(c["viewport"][0]) != hl_w or int(c["viewport"][1]) != hl_h]
-
-        for ctrl in same_vp:
+        diff_vp = []
+        for ctrl in controls:
+            width, height = ctrl["viewport"]
+            if (int(width), int(height), float(ctrl["gui_scale"])) != (hl_w, hl_h, scale):
+                diff_vp.append(ctrl)
+                continue
             _eval_one_control(hl, ctrl, min_area)
 
-        if extra_diff_vp_controls is not None and diff_vp:
-            extra_diff_vp_controls.extend(diff_vp)
+        if return_per_control or extra_diff_vp_controls is not None:
+            if extra_diff_vp_controls is not None:
+                extra_diff_vp_controls.extend(diff_vp)
             return {
                 "controls_checked": counts["checked"],
                 "states_checked": counts["states"],
@@ -2441,17 +2461,18 @@ def _run_hover_pressed_manifest(hl, manifest_path, is_touch=False, is_4x=False, 
                 "per_ctrl": per_ctrl,
                 "deferred_diff_vp": len(diff_vp),
             }
+        if diff_vp:
+            raise ValueError("No replay scheduled for viewport of %s" % diff_vp[0]["control_id"])
     finally:
         hl.animations_enabled = prev_hl_anim
         set_animations_frozen(prev_frozen)
 
     all_fails = failures + ["INK:" + x for x in ink_failures]
     assert not all_fails, (
-        "Strict Hover/Pressed Oracle failed (%d/%d controls, %d/%d states failed, min_area=%dpx, thr=%d): %s"
+        "Strict Hover/Pressed Oracle failed (%d issues, %d controls, %d states compared, min_area=%dpx, thr=%d): %s"
         % (
-            sum(1 for v in per_ctrl.values() if any(not s["ok"] for s in v.values())),
+            len(all_fails),
             counts["checked"],
-            len(failures),
             counts["states"],
             min_area,
             thr,
@@ -2475,7 +2496,7 @@ def _eval_deferred_diff_vp_controls(manifest_path, is_touch=False, is_4x=False):
     by_vp = {}
     for c in controls:
         vk = (int(c["viewport"][0]), int(c["viewport"][1]), float(c["gui_scale"]))
-        if vk[0] == 1260 and vk[1] == 720:
+        if vk == (1260, 720, 2.0):
             continue
         by_vp.setdefault(vk, []).append(c)
     agg_checked = 0
@@ -6329,15 +6350,12 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
                 tot_ink = pc_hp_partial["ink_checks"] + sub["ink_checks"]
                 all_pix_fails = list(pc_hp_partial["failures"]) + list(sub["failures"])
                 all_ink_fails = list(pc_hp_partial["ink_failures"]) + list(sub["ink_failures"])
-                per_ctrl_all = dict(pc_hp_partial["per_ctrl"])
-                per_ctrl_all.update(sub["per_ctrl"])
                 all_fails = all_pix_fails + ["INK:" + x for x in all_ink_fails]
                 assert not all_fails, (
-                    "Strict Hover/Pressed Oracle failed (%d/%d controls, %d/%d states failed, min_area=%dpx, thr=10): %s"
+                    "Strict Hover/Pressed Oracle failed (%d issues, %d controls, %d states compared, min_area=%dpx, thr=10): %s"
                     % (
-                        sum(1 for v in per_ctrl_all.values() if any(not s["ok"] for s in v.values())),
+                        len(all_fails),
                         tot_checked,
-                        len(all_pix_fails),
                         tot_states,
                         pc_hp_partial["min_area"],
                         "; ".join(all_fails),

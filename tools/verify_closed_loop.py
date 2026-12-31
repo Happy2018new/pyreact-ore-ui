@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""3-Channel Closed-Loop Automatic Verification Gate for Checkpoint A (Python 2.7 + Rust Headless).
+"""Closed-loop verification for Checkpoint A (Python 2.7 + Rust Headless).
 
 Implements §6 (Stage A & B) of `docs/STEP7_HEADLESS_EXECUTION_PLAN.md`:
   Channel 1 — Zero-Tolerance Textless Connected-Component Pixel Gate:
@@ -28,10 +28,14 @@ Implements §6 (Stage A & B) of `docs/STEP7_HEADLESS_EXECUTION_PLAN.md`:
         200ms shake), verifying intermediate motion, zero-relayout direct native mutation (`layout_tree == 0`),
         and `< 16ms` per animation frame!
 
+  Interactions — discover official DOM targets and replay their pointer states,
+    reporting actual Pyreact owners, evidence gaps and visual differences.
+
 Usage (64-bit Python 2.7):
   D:\\Program\\Python27\\python.exe tools\\verify_closed_loop.py
   D:\\Program\\Python27\\python.exe tools\\verify_closed_loop.py --channels pixel,text --states social_drawer
   D:\\Program\\Python27\\python.exe tools\\verify_closed_loop.py --channels anim
+  D:\\Program\\Python27\\python.exe tools\\verify_closed_loop.py --channels interactions --states ew_resource_packs_available
 """
 
 from __future__ import unicode_literals
@@ -41,7 +45,10 @@ import io
 import json
 import math
 import os
+import re
+import subprocess
 import sys
+import tempfile
 import time
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -60,6 +67,7 @@ from verify_headless_oreui import (
 _OREUI_REPO = _to_unicode_path(_OREUI_REPO_RAW)
 _ORACLE_DIR = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle")
 _DEFAULT_OUT_DIR = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report")
+_PYTHON3 = r"D:\Program\Python\python.exe"
 
 # Explicitly documented non-UI dynamic allowlist items (NEVER hide real UI controls/chrome!).
 # 1. One-time onboarding blue coachmark tooltip in Official Harness Social Drawer Tab 1:
@@ -117,9 +125,9 @@ _ALLOWLISTED_MASKS_BY_STATE = {
 def _safe_print(msg):
     try:
         if isinstance(msg, unicode):
-            sys.stdout.write(msg.encode("utf-8", "replace") + "\n")
+            sys.stdout.write(msg.encode("utf-8", "replace") + b"\n")
         else:
-            sys.stdout.write(str(msg) + "\n")
+            sys.stdout.write(str(msg) + b"\n")
         sys.stdout.flush()
     except Exception:
         pass
@@ -564,11 +572,11 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
             _click_pack_tab(hl, 1)
         elif sid == "ew_resource_packs_available_owned":
             _click_pack_tab(hl, 1)
-            _click_text(hl, "已拥有", exact=False, min_x_logical=200.0)
+            _click_text(hl, "已拥有", exact=False)
         elif sid == "ew_resource_packs_active_two_local":
             from oreui.core._notifications import reset_notification_queues
             _click_pack_tab(hl, 1)
-            _click_text(hl, "已拥有", exact=False, min_x_logical=200.0)
+            _click_text(hl, "已拥有", exact=False)
             act_btns = _find_visible_buttons(hl, lambda n: "pack_action__" in (n.get("path") or ""))
             act_btns.sort(key=lambda n: _node_rect_logical(n)[1])
             assert act_btns, "Could not find pack activate button"
@@ -2353,9 +2361,69 @@ def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS, envs=("pc", "touch")):
 # Main Orchestrator
 # ---------------------------------------------------------------------------
 
+def _interaction_mode(mode, screens, directory, pattern):
+    """Run the Python 3 oracle outside the active PyreactMC process."""
+    output = os.path.join(directory, mode)
+    report_path = os.path.join(output, "report.json")
+    cmd = [
+        _PYTHON3, "-B", "-X", "utf8",
+        os.path.join(_OREUI_REPO, "tools", "interaction_audit.py"), "verify",
+        "--mode", mode, "--out", output, "--py27", _to_unicode_path(sys.executable),
+        "--screen", "^(?:%s)$" % "|".join(re.escape(s) for s in screens),
+    ]
+    if pattern:
+        cmd.extend(["--match", _to_unicode_path(pattern)])
+    enc = sys.getfilesystemencoding() or "mbcs"
+    code = subprocess.call([arg.encode(enc) for arg in cmd])
+    if not os.path.isfile(report_path):
+        return {"passed": False, "exit_code": code, "error": "No interaction report", "output": output}
+    audit = _load_json(report_path)
+    totals = audit["summary"]
+    return {
+        "passed": code == 0 and audit["passed"] and totals["expected_states"] > 0,
+        "exit_code": code, "report": report_path, "summary": totals,
+        "discovery": audit["discovery"], "errors": audit["errors"],
+    }
+
+
+def _run_interactions(args, nodes, pc_nodes):
+    # Each invocation owns its output. A failed child cannot reuse an earlier pass.
+    directory = tempfile.mkdtemp(prefix="interactions_", dir=os.path.abspath(_to_unicode_path(args.out_dir)))
+    runs = {}
+    for mode, method in (("pc", 2), ("touch", 1)):
+        if args.env not in ("all", mode):
+            continue
+        screens = [n["base_state_id"] for n in nodes if n.get("input_method", 2) == method]
+        if mode == "touch" and args.states:
+            # Explicit touch probes can open a route outside the smaller touch
+            # graph. The browser still discovers and captures it in touch mode.
+            pats = [s.strip() for s in args.states.split(",") if s.strip()]
+            for node in pc_nodes:
+                sid = node["state_id"]
+                if args.group and args.group != node["group"]:
+                    continue
+                if sid not in screens and any(p in "touch__" + sid for p in pats):
+                    screens.append(sid)
+        if not screens:
+            if args.env == mode or not (args.group or args.states):
+                runs[mode] = {"passed": False, "error": "No matching graph states"}
+            continue
+        try:
+            runs[mode] = _interaction_mode(mode, screens, directory, args.interaction_match)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            runs[mode] = {"passed": False, "error": repr(exc)}
+    return {
+        "passed": bool(runs) and all(r["passed"] for r in runs.values()),
+        "modes": runs, "states": args.states, "group": args.group,
+        "match": _to_unicode_path(args.interaction_match),
+        "error": None if runs else "No matching graph states",
+    }
+
+
 def main():
-    parser = argparse.ArgumentParser(description="6-Channel Closed-Loop Checkpoint A Verifier (PC + Touch)")
-    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,geom,causal,anim,fsm,viewer or all")
+    parser = argparse.ArgumentParser(description="Closed-Loop Checkpoint A Verifier (PC + Touch)")
+    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,geom,causal,anim,fsm,interactions,viewer or all")
+    parser.add_argument("--interaction-match", default="", help="Restrict interactions to matching Web control attributes (regex)")
     parser.add_argument("--env", default="all", choices=["all", "pc", "touch"], help="Environment matrix: all (PC+Touch), pc, or touch")
     parser.add_argument("--states", default="", help="Optional comma-separated state_id substrings to run")
     parser.add_argument("--group", default="", help="Optional group filter (edit_world, social_drawer, settings_main, settings_ingame, edit_world_responsive)")
@@ -2371,7 +2439,10 @@ def main():
     parser.add_argument("--causal-states", default="", help="Optional comma-separated subset for causal probe (default: all selected states)")
     args = parser.parse_args()
 
-    ch_set = set(["pixel", "text", "geom", "causal", "anim", "fsm"]) if args.channels == "all" else set(c.strip() for c in args.channels.split(",") if c.strip())
+    defaults = {"pixel", "text", "geom", "causal", "anim", "fsm", "interactions"}
+    ch_set = defaults if args.channels == "all" else {c.strip() for c in args.channels.split(",") if c.strip()}
+    if not ch_set or ch_set.difference(defaults, {"viewer"}):
+        parser.error("Empty or unknown channel selection: %s" % args.channels)
     use_allowlist = not args.no_allowlist
     _ensure_dirs(args.out_dir)
 
@@ -2409,6 +2480,7 @@ def main():
         pats = [p.strip() for p in args.states.split(",") if p.strip()]
         nodes = [n for n in nodes if any(p in n["state_id"] for p in pats)]
 
+    state_channels = ch_set.intersection({"pixel", "text", "causal"})
     causal_filter = set(p.strip() for p in args.causal_states.split(",") if p.strip()) if args.causal_states else None
 
     t_start = time.time()
@@ -2422,6 +2494,7 @@ def main():
         "geom_audit": None,
         "animation_audit": None,
         "fsm_audit": None,
+        "interaction_audit": None,
         "viewer_stress": None,
         "summary": {},
     }
@@ -2436,7 +2509,7 @@ def main():
             bucket_order.append(key)
         buckets[key].append(n)
 
-    if ch_set & set(["pixel", "text", "causal"]):
+    if state_channels:
         for bkey in bucket_order:
             w, h, scale, is_touch = bkey
             _safe_print("=== Session %dx%d@%.0fx (touch=%s, states=%d, min_area=%dpx) ===" % (
@@ -2536,15 +2609,17 @@ def main():
         fsm_res = run_channel4_fsm_suite(modes=fsm_modes)
         report["fsm_audit"] = fsm_res
 
+    if "interactions" in ch_set:
+        _safe_print("=== Interactions: official controls, Pyreact ownership and state coverage ===")
+        report["interaction_audit"] = _run_interactions(args, nodes, pc_manifest["nodes"])
+
     if "viewer" in ch_set:
         _safe_print("=== Channel 5: Live Viewer Concurrency & Anti-Deadlock Stress Gate ===")
-        import subprocess
-        py3 = r"D:\Program\Python\python.exe"
         stress_script = os.path.join(_OREUI_REPO, "tools", "verify_viewer_stress.py")
         stress_out = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report", "channel5_viewer_stress.json")
         fs_enc = sys.getfilesystemencoding() or "mbcs"
         rc = subprocess.call([
-            py3.encode(fs_enc),
+            _PYTHON3.encode(fs_enc),
             stress_script.encode(fs_enc),
             b"--out",
             stress_out.encode(fs_enc),
@@ -2584,18 +2659,36 @@ def main():
         "ch3_causal_skipped_by_reason": ch3_skipped_by_reason,
         "ch3_anim_pass": bool(report["animation_audit"]["passed"]) if report["animation_audit"] else None,
         "ch4_fsm_pass": bool(report["fsm_audit"]["passed"]) if report["fsm_audit"] else None,
+        "interactions_pass": report["interaction_audit"]["passed"] if report["interaction_audit"] else None,
         "ch5_viewer_pass": bool(report["viewer_stress"]["passed"]) if report["viewer_stress"] else None,
     }
-    report_path = os.path.join(args.out_dir, "report.json")
+    summary = report["summary"]
+    if state_channels and not nodes:
+        summary["scope_error"] = "No matching graph states for %s" % ", ".join(sorted(state_channels))
+    summary["passed"] = (
+        err_count == 0
+        and "scope_error" not in summary
+        and summary["ch1_pass"] == summary["ch1_total"]
+        and summary["ch2_pass"] == summary["ch2_total"]
+        and summary["ch3_causal_pass"] == summary["ch3_causal_total"]
+        and all(report[key]["passed"] for key in (
+            "geom_audit", "animation_audit", "fsm_audit", "interaction_audit", "viewer_stress",
+        ) if report[key] is not None)
+    )
+    report_path = os.path.join(_to_unicode_path(args.out_dir), "report.json")
     _write_json(report_path, report)
     _safe_print("\n=== SUMMARY (%.1fs) ===" % report["summary"]["elapsed_seconds"])
+    if "scope_error" in summary:
+        _safe_print("  FAIL: %s" % summary["scope_error"])
     min_area_desc = str(args.min_area) if args.min_area is not None else "scale*scale"
-    _safe_print("  Ch1 Pixel (area>=%s, thr=%d): %d / %d PASS" % (
-        min_area_desc, args.pixel_threshold, report["summary"]["ch1_pass"], report["summary"]["ch1_total"],
-    ))
-    _safe_print("  Ch2 Text (5 assertions):      %d / %d PASS" % (
-        report["summary"]["ch2_pass"], report["summary"]["ch2_total"],
-    ))
+    if c1_list:
+        _safe_print("  Ch1 Pixel (area>=%s, thr=%d): %d / %d PASS" % (
+            min_area_desc, args.pixel_threshold, report["summary"]["ch1_pass"], report["summary"]["ch1_total"],
+        ))
+    if c2_list:
+        _safe_print("  Ch2 Text (5 assertions):      %d / %d PASS" % (
+            report["summary"]["ch2_pass"], report["summary"]["ch2_total"],
+        ))
     if report["geom_audit"] is not None:
         ga = report["geom_audit"]
         env_desc = "+".join(ga.get("envs") or ["pc"])
@@ -2608,41 +2701,52 @@ def main():
             ga["violation_count"],
             ga["error_count"],
         ))
-    _safe_print("  Ch3A Causal Edge-Coherence:   %d / %d PASS (probed=%d, fail=%d, hit_miss=%d, skipped=%d %s)" % (
-        report["summary"]["ch3_causal_pass"],
-        report["summary"]["ch3_causal_total"],
-        ch3_probed_total,
-        ch3_dead_total,
-        ch3_hit_miss_total,
-        ch3_skipped_total,
-        json.dumps(ch3_skipped_by_reason, ensure_ascii=True),
-    ))
+    if c3_list:
+        _safe_print("  Ch3A Causal Edge-Coherence:   %d / %d PASS (probed=%d, fail=%d, hit_miss=%d, skipped=%d %s)" % (
+            report["summary"]["ch3_causal_pass"],
+            report["summary"]["ch3_causal_total"],
+            ch3_probed_total,
+            ch3_dead_total,
+            ch3_hit_miss_total,
+            ch3_skipped_total,
+            json.dumps(ch3_skipped_by_reason, ensure_ascii=True),
+        ))
     if report["animation_audit"] is not None:
-        _safe_print("  Ch3B v2 Trajectory & Toast:   %d / %d PASS (ToastOracle=%s, Manifest=%s)" % (
+        _safe_print("  Ch3B %s: %d / %d trajectories (ToastOracle=%s, Manifest=%s, Complement=%s)" % (
+            "PASS" if summary["ch3_anim_pass"] else "FAIL",
             report["animation_audit"]["trajectory_pass_count"],
             report["animation_audit"]["trajectory_total_count"],
             "PASS" if report["animation_audit"]["native_toast_oracle"]["passed"] else "FAIL",
             "PASS" if report["animation_audit"]["manifest"]["passed"] else "FAIL",
+            "PASS" if report["animation_audit"]["complement_anti_side_effect"]["passed"] else "FAIL",
         ))
     if report["fsm_audit"] is not None:
         _safe_print("  Ch4 Atomic Control FSM:       %d / %d PASS" % (
             report["fsm_audit"]["pass_count"], report["fsm_audit"]["total_count"],
         ))
+    if report["interaction_audit"] is not None:
+        if report["interaction_audit"]["error"]:
+            _safe_print("  Interactions FAIL: %s" % report["interaction_audit"]["error"])
+        for mode, run in sorted(report["interaction_audit"]["modes"].items()):
+            if "error" in run:
+                _safe_print("  Interactions %s FAIL: %s" % (mode, run["error"]))
+                continue
+            totals = run["summary"]
+            if not totals["expected_states"] and run["errors"]:
+                _safe_print("  Interactions %s FAIL: %s | %s" % (
+                    mode, run["errors"][0].get("error", "No interaction states"), run["report"],
+                ))
+                continue
+            _safe_print("  Interactions %s %s: %d / %d passed, %d compared, %d untraced | %s" % (
+                mode, "PASS" if run["passed"] else "FAIL", totals["passed_states"], totals["expected_states"],
+                totals["compared"], totals["untraced"], run["report"],
+            ))
     if report["viewer_stress"] is not None:
         _safe_print("  Ch5 Live Viewer Stress:       %s" % ("PASS" if report["viewer_stress"]["passed"] else "FAIL"))
-    _safe_print("  State Errors: %d | Report: %s" % (err_count, report_path))
-
-    all_ok = (
-        err_count == 0
-        and report["summary"]["ch1_pass"] == report["summary"]["ch1_total"]
-        and report["summary"]["ch2_pass"] == report["summary"]["ch2_total"]
-        and report["summary"]["ch3_causal_pass"] == report["summary"]["ch3_causal_total"]
-        and (report["geom_audit"] is None or report["geom_audit"]["passed"])
-        and (report["animation_audit"] is None or report["animation_audit"]["passed"])
-        and (report["fsm_audit"] is None or report["fsm_audit"]["passed"])
-        and (report["viewer_stress"] is None or report["viewer_stress"]["passed"])
-    )
-    return 0 if all_ok else 1
+    _safe_print("  Overall %s | State Errors: %d | Report: %s" % (
+        "PASS" if summary["passed"] else "FAIL", err_count, report_path,
+    ))
+    return 0 if summary["passed"] else 1
 
 
 if __name__ == "__main__":

@@ -311,17 +311,20 @@ def _build_dd_option_btn(idx, opt, is_sel, row_h, cfg):
     )
 
 
-def _modal_menu_header(title, close):
+def build_modal_menu_header(title, on_close):
+    """Shared TitleBar for dropdown menus and the cached simulation distance modal."""
     return pr.Panel(
         style=pr.Style(width="100%", height=24, flexShrink=0, justifyContent=pr.JustifyContent.center),
         children=[
             BevelBox(role="neutral", borderWidth=0, bevelProp="specular", style=pr.Style(
-                position=pr.Position.absolute, left=0, top=0, right=0, bottom=0,
+                position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1,
             )),
             OreText(content=title, variant="row_title", align=pr.TextAlignment.center, singleLine=True,
                     style=pr.Style(width="100%", paddingHorizontal=24)),
-            CloseButton(light=False, size=24, onClick=close, style=pr.Style(
-                position=pr.Position.absolute, right=0, top=0,
+            # The native state skins sit at the button's own layer. BevelBox
+            # paints its fill and bevel at header-relative layers 2 and 3.
+            CloseButton(light=False, size=20, onClick=on_close, style=pr.Style(
+                position=pr.Position.absolute, right=2, top=2, zIndex=4,
             )),
         ],
     )
@@ -354,7 +357,7 @@ def _build_modal_menu(norm_opts, selected_val, cfg):
                     position=pr.Position.absolute, left=0, top=0, right=0, bottom=0,
                 )),
                 pr.Panel(style=pr.Style(width="100%", height="100%", padding=1), children=[
-                    _modal_menu_header(cfg["menu_title"], close),
+                    build_modal_menu_header(cfg["menu_title"], close),
                     pr.Panel(style=pr.Style(height=1, flexShrink=0)),
                     body,
                 ]),
