@@ -164,3 +164,10 @@
 - 人工检查实例 `oreui-manual-review`（受管网易 3.11.0.499929，窗口 1500×840，UI 500×280）已启动，前台焦点保持原状。通过 showcase 正常入口展示 `EditWorld → Advanced` 与 `Settings → Accessibility`。截图在 `.runtime/oreui-manual-review.jpg` 和 `.runtime/oreui-manual-review-settings.jpg`；实例当前停留在 Settings → Accessibility。该实例供用户查看，不代表真实鼠标命中、深层状态或 Checkpoint A 已通过。
 - 人工检查建议先在 Settings → Accessibility 移动鼠标经过开关、滑块、侧栏并检查是否发生意外状态变化，再检查 EditWorld → Advanced 的滚动、禁用开关和窗口边缘布局。长下拉列表离线回归通过，实机菜单边缘与焦点仍待用户实际体验。
 - 剩余时间估算（按用户指定的人工检查交付范围）：预计 **2～4 小时有效工作，目标 3 小时**，用于补完首轮源码/实现对应审计、修复有明确真值依据的问题，并整理可供用户人工检查的页面和状态清单。此估算的交付点是“候选实现就绪并提交用户检查”，不是自动验证通过，也不是 Checkpoint A 正式关闭。若要求代理独立取得完整自动及实机门禁证据，则现有估时为 8～14 小时有效工作，实际仍取决于修复量。
+
+## 12-31 Checkpoint A 闭环验收完成与自底向上总进军基线（`v2@e2b568d`）
+
+- **底座与双引擎对齐**：`pyreact-headless-mcui@5c0b82d`（含 `oldNineSlice` 透明度传播对齐网易 3.11 C++ `SpriteComponent::render`）与 `pyreact-ore-ui@e2b568d` 完成全部核心原语对齐；`primitive_parity`（含 `M_prop` 12/12 与 `M3b` 真输入框聚焦/光标/退格）与 `netease311_parity` 全绿。
+- **75 态离线闭环全绿**：`Ch1` 像素 `75/75`、`Ch2` 排印 `75/75`、`Ch2B` 多视口几何 `540/540 (0 violations)`、`Ch3A` 因果边 `75/75 (901 probed, 0 dead)`、`Ch3B v2` 严标准全轨迹 `29/29`（含 Mojang `toast_screen.json` 直驱真值 `fg_iou=1.000`）、`Ch4` 原子控件状态机 `48/48`（PC/Touch/Compact4x）、5 项静态清单与无合成真值守门 `5/5 PASS`。
+- **三层架构与自动交互审计合入（`d7b0c7f` → `e2b568d`）**：合入 `tools/interaction_audit.py`、`tools/interaction_trace.py`、`tools/replay_interactions.py` 及弹窗关闭按钮修复（`build_modal_menu_header`），同步根治自动审计检出的 3 项真实交互缺陷（`btn_dark_pressed` 凹陷反光、5 套 `*_pressed_touch` 皮肤去悬停高光、触屏滚动条按住即显 `notify_touch_scroll_press`），`legacy 133/133` 与重点交互审计全绿，并于网易 3.11 实机人工体验确认通过。
+- **Checkpoint A 状态**：**已通过封版**，基础设施冻结，转入 [STEP7_HEADLESS_EXECUTION_PLAN.md §16](STEP7_HEADLESS_EXECUTION_PLAN.md#16-自底向上全量实施计划phase-0--phase-4checkpoint-a-至终版交付) 自底向上 Phase 1 → Phase 4 全量推进。

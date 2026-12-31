@@ -102,8 +102,14 @@ def _capture(hl, state, px, py):
             hl.step_frames(1)
             return _render_no_text_zero_tick(hl)
         finally:
-            hl.session.move_mouse(*park)
-            hl.session.mouse_up(park[0], park[1], button=0)
+            if hl.touch_mode:
+                # Release off-target without dragging across TouchScrollView,
+                # so no vertical scroll drag or fling leaks into subsequent probes.
+                hl.session.mouse_up(park[0], park[1], button=0)
+                hl.session.move_mouse(*park)
+            else:
+                hl.session.move_mouse(*park)
+                hl.session.mouse_up(park[0], park[1], button=0)
             hl.step_frames(1)
     else:
         raise ValueError("Unsupported pointer state for input method: %s" % state)

@@ -601,3 +601,28 @@ L1 日常按改动范围增量跑。上表的秒级耗时指已有样本的局�
   - `Ch4`（PC + Touch + Compact 4x）：`48 / 48 PASS`（含三模式 `fsm_16_mealy_notifications` `40/40`、`fsm_10` `36/36`、`fsm_15` Toast 拦截与 Snackbar 穿透）；
   - `pytest`：`41 / 41 PASS` | `test_ore_text_editor.py`：`8 / 8 PASS` | `minecraft_py review`：全部改动文件 0 告警；
   - `OreSnackbar` 帧耗时实测：首帧挂载 `2.75ms`，动画帧 `0.076ms`（Ch5 `steady_fps = 309.2`，`g8a_parity = 3/3 PASS (0 mismatch px)`；本机后台长期运行游戏处于 2.2GHz 降频态致全量跨页冷切延迟受主机频率制约，无组件级性能回退）。
+
+---
+
+## 16. 自底向上全量实施计划（Phase 0 → Phase 4，Checkpoint A 至终版交付）
+
+> **批准日期**：2026-12-31（用户明确授权一次性自底向上推进至全量交付，取消暂停点 1/2，允许并行子智能体，基础设施冻结不再扩写新框架，阶段进度实时落盘本文档与 `STEP7_PROGRESS.md`）。
+
+### 16.1 三层自底向上架构与目录映射
+1. **第一层（底座 — 基础组件，272/272 T1）**：`oreui/core/` + `oreui/tokens/` + `oreui/components/`（按模块拆分 `gameplay/`、`ddui/`、`editor/`，严禁单文件堆积；`t1_registry.py` 全量覆盖 272 项，明确排除的手柄/Focus 原语标记为 `excluded_by_scope` 不虚报）。
+2. **第二层（上层建筑 — 可复用 UI 模板）**：`oreui/templates/`（提炼 ~20 套数据/插槽驱动的可复用模板，覆盖 Menus 通用/业务、Gameplay 容器/交易/DDUI、Editor 工作区；保留 `SettingsTemplate` / `EditWorldTemplate` 向后兼容导出）。
+3. **第三层（金字塔顶端 — 最终 UI，216/216 T2）**：`oreui/screens/` + `oreui/screens/t2_registry.py`（基于一、二层按官方 6 套入口路由装配全部 188 实装页 + 5 变体 + 14 重定向 + 4 别名 + 5 空桩登记）。
+
+### 16.2 阶段清单与实时状态追踪
+
+| 阶段 | 内容与产出 | 验收标准 | 状态 |
+|---|---|---|---|
+| **Phase 0** | Checkpoint A 正式封版（修 `replay_interactions.py` Touch 收尾、无干扰复跑 `Ch5`、更新进度文档与本地提交） | `Ch5` 稳态 `318.4 FPS / g8a 3/3 PASS`、`STEP7_PROGRESS.md` 更新 | `done` |
+| **Phase 1.1** | Menus 基础组件补齐（106/106 T1：清通用占位、补齐 40+ 专用组件与 11 套语义色板全变体皮肤/状态） | Menus 全组件展板 L1 PASS + 0 机审告警 | `in_progress` |
+| **Phase 1.2** | Gameplay 基础组件（`gameplay_react` 36 + `gameplay_solid` 42 = 78 项 + 57 容器主题皮肤/槽位/Tooltip/拆分/配方书） | `oreui/components/gameplay_pkg/` 78/78 挂载与 L1 PASS | `in_progress` |
+| **Phase 1.3** | DDUI 数据驱动基础组件（34 项 + 41 默认令牌 + 表单/容器/Solid DDUI 原语） | `oreui/components/ddui_pkg/` 34/34 挂载与 L1 PASS | `in_progress` |
+| **Phase 1.4** | Bedrock Editor 基础组件（54 项 + 4 主题 52 色板 + 30 种 `editorUI:*` 属性项/停靠/工具栏/时间轴/小地图） | `oreui/components/editor_pkg/` 54/54 + **Checkpoint B 272/272 全绿 + 后台实机抽检** | `in_progress` |
+| **Phase 2** | 第二层 UI 模板层（~20 套共享模板：Menus 通用/业务、Gameplay 容器/交易/DDUI、Editor 工作区） | 模板边界组合测试（空态/长文/大数据/裁剪/多视口 `Ch2B`）PASS | `pending` |
+| **Phase 3** | 第三层最终 UI 装配（216/216 T2：3.1 核心菜单 44 + 3.2 扩展菜单 59 + 3.3 Realms 40 + 3.4 局内 31 + 3.5 Editor 37） | 全部 216 项挂载/路由/交互 L1 PASS + 分域后台实机抽检 | `pending` |
+| **Phase 4** | 全局终验与封版（272+216 覆盖率、全库 `minecraft_py review` 含拆 `boards.py`、50 轮防泄漏压测、最终实机与文档） | 全门禁 100% PASS，本地归档不 push | `pending` |
+
