@@ -108,6 +108,12 @@
         "ore_clip_panel_tmpl@OreUI.clip_panel": {}
       },
       {
+        "ore_prop_alpha_panel_tmpl@OreUI.prop_alpha_panel": {}
+      },
+      {
+        "ore_toast_grey_border_tmpl@OreUI.toast_grey_border": {}
+      },
+      {
         "ore_pressable_tmpl@OreUI.pressable": {}
       },
       {

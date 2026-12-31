@@ -33,6 +33,7 @@ from ..components import (
     OreText,
     OreTextField,
     OreTextFieldWithButton,
+    OreToastHost,
     OreTwoColumnLayout,
 )
 from ..components.button import inline_label_width
@@ -479,7 +480,7 @@ def _render_action_item(item_id, item, is_last, store):
             value=item.get("description") or "Minecraft Bedrock 1.26.7101.0 (Pyreact Ore UI v2)",
             disabled=disabled,
             showDivider=not is_last,
-            onCopy=partial(_toast_copy, store.toast, "已复制构建版本信息"),
+            onCopy=partial(_toast_copy, store.toast, "已复制数据到剪贴板"),
         )
     action_type = int(item.get("actionType", 1))
     role = "destructive" if action_type == 2 else "secondary"
@@ -1010,6 +1011,7 @@ def _render_settings_overlays(pending_confirm, set_pending_confirm):
             )
         )
     overlays.append(OreSnackbarHost())
+    overlays.append(OreToastHost())
     return overlays
 
 

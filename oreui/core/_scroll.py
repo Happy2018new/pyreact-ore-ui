@@ -25,6 +25,67 @@ _PR = get_pyreact()
 _NATIVE = _PR.native
 _BaseScrollViewPrimitive = _PR.primitives.ScrollViewPrimitive
 _MOUSE_THUMB = "/stack_panel/bar_and_track/stack_panel/panel/centered_panel/scroll_box/box/mouse_box"
+_TOUCH_SCROLL_LOCKS = {}
+
+
+def _norm_scroll_lock_key(path):
+    if not path:
+        return ""
+    s = str(path)
+    if s.startswith("/root/"):
+        return s[5:]
+    return s
+
+
+def _get_active_scroll_host():
+    host_slot = getattr(getattr(_PR, "host", None), "_ACTIVE_HOST", None)
+    if host_slot and len(host_slot) > 0:
+        return host_slot[0]
+    return None
+
+
+def lock_touch_scroll_for_control(control_path):
+    """Pin an ancestor Touch ScrollView at its current scroll_pos while a drag handle is active."""
+    if not control_path:
+        return None
+    marker = "/scroll_touch/scroll_view/"
+    idx = str(control_path).rfind(marker)
+    if idx < 0:
+        return None
+    sv_view_path = str(control_path)[:idx] + "/scroll_touch/scroll_view"
+    host = _get_active_scroll_host()
+    if host is None:
+        return None
+    sv_ctrl = _NATIVE.get_control(host, sv_view_path)
+    sv = sv_ctrl.asScrollView() if (sv_ctrl is not None and hasattr(sv_ctrl, "asScrollView")) else None
+    if sv is None or (not hasattr(sv, "GetScrollViewPos")) or (not hasattr(sv, "SetScrollViewPos")):
+        return None
+    saved_pos = max(0.0, float(sv.GetScrollViewPos() or 0.0))
+    lock_key = _norm_scroll_lock_key(sv_view_path)
+    _TOUCH_SCROLL_LOCKS[lock_key] = {"sv": sv, "pos": saved_pos}
+    return lock_key
+
+
+def pin_touch_scroll_lock(lock_key):
+    """Snap a locked Touch ScrollView back to its saved position during drag moves."""
+    if not lock_key:
+        return
+    rec = _TOUCH_SCROLL_LOCKS.get(lock_key)
+    if rec is None:
+        return
+    rec["sv"].SetScrollViewPos(rec["pos"])
+    mark_native_dirty()
+
+
+def unlock_touch_scroll_lock(lock_key):
+    """Release a Touch ScrollView drag lock and clear residual inertia before drop hit-testing."""
+    if not lock_key:
+        return
+    rec = _TOUCH_SCROLL_LOCKS.pop(lock_key, None)
+    if rec is None:
+        return
+    rec["sv"].SetScrollViewPos(rec["pos"])
+    mark_native_dirty()
 
 
 def _thumb_height(viewport, content, scale, scroll_pos=0.0):
@@ -173,6 +234,11 @@ class _OreScrollBase(_BaseScrollViewPrimitive):
                 bottom = gb
         return (right, bottom)
 
+    def unmount(self, host, fiber):
+        if fiber is not None and fiber.native_path:
+            _TOUCH_SCROLL_LOCKS.pop(_norm_scroll_lock_key(fiber.native_path + "/scroll_touch/scroll_view"), None)
+        _BaseScrollViewPrimitive.unmount(self, host, fiber)
+
 
 OreScrollViewPrimitive = type("ScrollViewPrimitive", (_OreScrollBase,), {
     "template_path": "/root/ore_scroll_tmpl",
@@ -240,81 +306,103 @@ def _use_pc_scrollbar_snap(scroll_ref, active):
         fn(_on_tick, active=bool(active and is_runtime_event_ready()))
 
 
+def _apply_touch_scroll_lock(sv_ctrl, sv, bar_ref, st):
+    sv_key = _norm_scroll_lock_key(sv_ctrl.GetPath() if hasattr(sv_ctrl, "GetPath") else "")
+    lock_rec = _TOUCH_SCROLL_LOCKS.get(sv_key) if sv_key else None
+    if lock_rec is None:
+        return False
+    sv.SetScrollViewPos(lock_rec["pos"])
+    st["last_pos"] = lock_rec["pos"]
+    st["visible_phase"] = False
+    bctrl = bar_ref.current
+    if bctrl is not None and st["alpha"] != 0.0:
+        st["alpha"] = 0.0
+        if hasattr(bctrl, "SetAlpha"):
+            bctrl.SetAlpha(0.0)
+    mark_native_dirty()
+    return True
+
+
+def _sync_touch_scrollbar_geom(sctrl, bctrl, sv, st):
+    # Position & size slim 4px indicator proportionally inside viewport (right=1px, top/bottom=2px)
+    vp_sz = sctrl.GetSize() if hasattr(sctrl, "GetSize") else None
+    vp_h = float(vp_sz[1]) if vp_sz and vp_sz[1] else 0.0
+    if vp_h > 8.0:
+        pct = max(0.0, min(1.0, float(sv.GetScrollViewPercentValue() or 0.0) / 100.0))
+        c_ctrl = sctrl.GetChildByPath(
+            "/scroll_touch/scroll_view/panel/background_and_viewport/scrolling_view_port/scrolling_content"
+        )
+        c_sz = c_ctrl.GetSize() if (c_ctrl is not None and hasattr(c_ctrl, "GetSize")) else None
+        c_h = float(c_sz[1]) if c_sz and c_sz[1] else 0.0
+        scale = float(get_gui_scale())
+        if c_h > vp_h + 0.5:
+            phys_h = max(16.0 * scale, (vp_h * vp_h / c_h - 4.0) * scale)
+            bar_h = math.floor(phys_h + 0.5) / scale
+        else:
+            bar_h = max(16.0, min(vp_h * 0.45, vp_h * 0.30))
+        bar_y = pct * max(0.0, vp_h - bar_h - 4.0) + 2.0
+        if hasattr(bctrl, "SetSize"):
+            bctrl.SetSize((4.0, bar_h))
+        if hasattr(bctrl, "SetPosition"):
+            vp_w = float(vp_sz[0]) if vp_sz else 0.0
+            bctrl.SetPosition((max(0.0, vp_w - 5.0), bar_y))
+    if st["alpha"] != 0.9:
+        st["alpha"] = 0.9
+        if hasattr(bctrl, "SetAlpha"):
+            bctrl.SetAlpha(0.9)
+        mark_native_dirty()
+
+
+def _step_touch_scrollbar_fade(bctrl, st, now):
+    elapsed = float(now) - st["last_move_at"]
+    dur = SCROLLBAR_FADE_MS / 1000.0
+    if elapsed >= dur:
+        st["alpha"] = 0.0
+        st["visible_phase"] = False
+        if hasattr(bctrl, "SetAlpha"):
+            bctrl.SetAlpha(0.0)
+        mark_native_dirty()
+    elif elapsed > 0.0:
+        frac = min(1.0, max(0.0, elapsed / max(0.01, dur)))
+        na = round(0.9 * (1.0 - eval_easing(frac, EASE)), 3)
+        if abs(na - st["alpha"]) > 0.004:
+            st["alpha"] = na
+            if hasattr(bctrl, "SetAlpha"):
+                bctrl.SetAlpha(na)
+            mark_native_dirty()
+
+
 def _use_touch_scrollbar_fade(scroll_ref, bar_ref, active):
     """Official Bedrock 1.26.71 Touch Scrollbar (`nf`): 0s snap to alpha=0.9 on scroll, 2s fade to 0."""
     st_ref = _PR.use_ref(None)
     if st_ref.current is None:
-        st_ref.current = {
-            "last_pos": None,
-            "last_move_at": 0.0,
-            "alpha": 0.0,
-            "visible_phase": False,
-        }
+        st_ref.current = {"last_pos": None, "last_move_at": 0.0, "alpha": 0.0, "visible_phase": False}
     st = st_ref.current
 
     def _on_tick(now):
         sctrl = scroll_ref.current
-        bctrl = bar_ref.current
-        if sctrl is None or bctrl is None:
+        if sctrl is None:
             return
         sv_ctrl = sctrl.GetChildByPath("/scroll_touch/scroll_view") if hasattr(sctrl, "GetChildByPath") else None
         sv = sv_ctrl.asScrollView() if sv_ctrl is not None and hasattr(sv_ctrl, "asScrollView") else None
         if sv is None or not hasattr(sv, "GetScrollViewPos"):
             return
+        if _apply_touch_scroll_lock(sv_ctrl, sv, bar_ref, st):
+            return
+        bctrl = bar_ref.current
+        if bctrl is None:
+            return
         pos = float(sv.GetScrollViewPos() or 0.0)
         if st["last_pos"] is None:
             st["last_pos"] = pos
             return
-        moved = abs(pos - st["last_pos"]) > 0.25
-        if moved:
+        if abs(pos - st["last_pos"]) > 0.25:
             st["last_pos"] = pos
             st["last_move_at"] = float(now)
             st["visible_phase"] = True
-            # Position & size slim 4px indicator proportionally inside viewport (right=1px, top/bottom=2px)
-            vp_sz = sctrl.GetSize() if hasattr(sctrl, "GetSize") else None
-            vp_h = float(vp_sz[1]) if vp_sz and vp_sz[1] else 0.0
-            if vp_h > 8.0:
-                pct = float(sv.GetScrollViewPercentValue() or 0.0) / 100.0
-                pct = max(0.0, min(1.0, pct))
-                c_ctrl = sctrl.GetChildByPath(
-                    "/scroll_touch/scroll_view/panel/background_and_viewport/scrolling_view_port/scrolling_content"
-                )
-                c_sz = c_ctrl.GetSize() if (c_ctrl is not None and hasattr(c_ctrl, "GetSize")) else None
-                c_h = float(c_sz[1]) if c_sz and c_sz[1] else 0.0
-                scale = float(get_gui_scale())
-                if c_h > vp_h + 0.5:
-                    phys_h = max(16.0 * scale, (vp_h * vp_h / c_h - 4.0) * scale)
-                    bar_h = math.floor(phys_h + 0.5) / scale
-                else:
-                    bar_h = max(16.0, min(vp_h * 0.45, vp_h * 0.30))
-                bar_y = pct * max(0.0, vp_h - bar_h - 4.0) + 2.0
-                if hasattr(bctrl, "SetSize"):
-                    bctrl.SetSize((4.0, bar_h))
-                if hasattr(bctrl, "SetPosition"):
-                    vp_w = float(vp_sz[0]) if vp_sz else 0.0
-                    bctrl.SetPosition((max(0.0, vp_w - 5.0), bar_y))
-            if st["alpha"] != 0.9:
-                st["alpha"] = 0.9
-                if hasattr(bctrl, "SetAlpha"):
-                    bctrl.SetAlpha(0.9)
-                mark_native_dirty()
+            _sync_touch_scrollbar_geom(sctrl, bctrl, sv, st)
         elif st["visible_phase"]:
-            elapsed = float(now) - st["last_move_at"]
-            dur = SCROLLBAR_FADE_MS / 1000.0
-            if elapsed >= dur:
-                st["alpha"] = 0.0
-                st["visible_phase"] = False
-                if hasattr(bctrl, "SetAlpha"):
-                    bctrl.SetAlpha(0.0)
-                mark_native_dirty()
-            elif elapsed > 0.0:
-                frac = min(1.0, max(0.0, elapsed / max(0.01, dur)))
-                na = round(0.9 * (1.0 - eval_easing(frac, EASE)), 3)
-                if abs(na - st["alpha"]) > 0.004:
-                    st["alpha"] = na
-                    if hasattr(bctrl, "SetAlpha"):
-                        bctrl.SetAlpha(na)
-                    mark_native_dirty()
+            _step_touch_scrollbar_fade(bctrl, st, now)
 
     _on_tick._ore_is_busy = lambda: bool(st["visible_phase"])
     fn = getattr(_PR, "use_animation_frame", None)
@@ -392,7 +480,7 @@ def OreScrollContainer(**props):
 
     use_first_mount_fade_in(refs["veil"], SCROLL_FADEIN_MS, enabled=fadeOnMount, active=fadeActive)
     _use_pc_scrollbar_snap(inner_scroll_ref, active=((not use_touch) and bool(showScrollbar) and fadeActive))
-    _use_touch_scrollbar_fade(inner_scroll_ref, refs["touch_bar"], active=(use_touch and bool(showScrollbar) and fadeActive))
+    _use_touch_scrollbar_fade(inner_scroll_ref, refs["touch_bar"], active=(use_touch and fadeActive))
 
     inner_style = _PR.Style(width="100%", flexShrink=0).merge(contentStyle)
     scroll_el = prim(

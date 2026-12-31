@@ -16,6 +16,11 @@ from functools import partial
 from ..core._button import NativeOrePressable
 from ..core._clip import NativeOreClipPanel
 from ..core._joined import NativeOreJoinedRow
+from ..core._scroll import (
+    lock_touch_scroll_for_control,
+    pin_touch_scroll_lock,
+    unlock_touch_scroll_lock,
+)
 from ..core._motion import (
     ACCORDION_COLLAPSE_MS,
     ACCORDION_EXPAND_MS,
@@ -461,6 +466,51 @@ def _drop_indicator(source, target, ids, index):
     )
 
 
+def _release_drag_scroll_lock(lock_ref):
+    lock_key = lock_ref.current
+    if lock_key is not None:
+        lock_ref.current = None
+        unlock_touch_scroll_lock(lock_key)
+
+
+def _handle_drag_event(ctx, item_id, phase, args):
+    ids = ctx["ids"]
+    source = ctx["source"]
+    scroll_lock = ctx["scroll_lock"]
+    set_hovered = ctx["set_hovered"]
+    if phase == "start":
+        _release_drag_scroll_lock(scroll_lock)
+        btn_path = args.get("ButtonPath") if isinstance(args, dict) else None
+        scroll_lock.current = lock_touch_scroll_for_control(btn_path)
+        source.current = (item_id, ids)
+        return
+    if source.current != (item_id, ids):
+        _release_drag_scroll_lock(scroll_lock)
+        source.current = None
+        set_hovered(None)
+        return
+    if phase == "move":
+        pin_touch_scroll_lock(scroll_lock.current)
+        target = _drop_target(ctx["controls"], args)
+        if target != ctx["hovered"]:
+            set_hovered(target)
+        return
+    _release_drag_scroll_lock(scroll_lock)
+    target = _drop_target(ctx["controls"], args)
+    source.current = None
+    set_hovered(None)
+    if phase == "cancel" or target == item_id or target not in ids:
+        return
+    on_drop = ctx["on_drop"]
+    if callable(on_drop):
+        on_drop(item_id, target)
+    else:
+        order = list(ids)
+        order.remove(item_id)
+        order.insert(ids.index(target), item_id)
+        ctx["set_local_order"](order)
+
+
 @pr.Component
 def OreDragAndDrop(items=None, renderItem=None, onDrop=None, **options):
     """A vertical sortable list. Only the handle captures a drag, leaving the row interactive."""
@@ -474,37 +524,27 @@ def OreDragAndDrop(items=None, renderItem=None, onDrop=None, **options):
     ids = [item["id"] for item in items]
     controls = pr.use_ref({}).current
     source = pr.use_ref(None)
+    scroll_lock = pr.use_ref(None)
     hovered, set_hovered = pr.use_state(None)
 
-    def _drag(item_id, phase, args):
-        if phase == "start":
-            source.current = (item_id, ids)
-            return
-        if source.current != (item_id, ids):
-            source.current = None
-            set_hovered(None)
-            return
-        target = _drop_target(controls, args)
-        if phase == "move":
-            if target != hovered:
-                set_hovered(target)
-            return
-        source.current = None
-        set_hovered(None)
-        if phase == "cancel" or target == item_id or target not in ids:
-            return
-        if callable(onDrop):
-            onDrop(item_id, target)
-        else:
-            order = list(ids)
-            order.remove(item_id)
-            order.insert(ids.index(target), item_id)
-            set_local_order(order)
+    def _cleanup_lock():
+        return partial(_release_drag_scroll_lock, scroll_lock)
 
+    pr.use_effect(_cleanup_lock, ())
+    drag_ctx = {
+        "ids": ids,
+        "controls": controls,
+        "source": source,
+        "scroll_lock": scroll_lock,
+        "hovered": hovered,
+        "set_hovered": set_hovered,
+        "on_drop": onDrop,
+        "set_local_order": set_local_order,
+    }
     rows = []
     for index, item in enumerate(items):
         item_id = item["id"]
-        handle = _drag_handle(index, partial(_drag, item_id)) if len(items) > 1 else None
+        handle = _drag_handle(index, partial(_handle_drag_event, drag_ctx, item_id)) if len(items) > 1 else None
         if callable(renderItem):
             row = renderItem(item, handle)
         else:

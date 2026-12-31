@@ -1393,6 +1393,23 @@ def build_oreui_json() -> dict:
         "clip_panel@PyreactBase.panel": {
             "clips_children": True,
         },
+        "prop_alpha_panel@PyreactBase.panel": {
+            "propagate_alpha": True,
+        },
+        "toast_grey_border": {
+            "type": "image",
+            "anchor_from": "top_left",
+            "anchor_to": "top_left",
+            "offset": [0, 0],
+            "size": ["100%", "100%"],
+            "layer": 1,
+            "visible": False,
+            "texture": "textures/ui/greyBorder",
+            "nineslice_size": 4,
+            "color": [1, 1, 1],
+            "keep_ratio": False,
+            "is_new_nine_slice": False,
+        },
         "pressable@PyreactBase.button": {
             "$focus_enabled": False,
             "focus_enabled": False,
@@ -1667,6 +1684,8 @@ ROOT_TEMPLATE_ENTRIES: Tuple[str, ...] = (
     "ore_field_text_tmpl@OreUI.field_text",
     "ore_sel_rect_tmpl@OreUI.input_sel_rect",
     "ore_clip_panel_tmpl@OreUI.clip_panel",
+    "ore_prop_alpha_panel_tmpl@OreUI.prop_alpha_panel",
+    "ore_toast_grey_border_tmpl@OreUI.toast_grey_border",
     "ore_pressable_tmpl@OreUI.pressable",
     "ore_nav_unsel_tmpl@OreUI.navigation_unselected",
     "ore_nav_sel_tmpl@OreUI.navigation_selected",

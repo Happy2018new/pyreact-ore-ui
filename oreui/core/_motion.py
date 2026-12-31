@@ -33,8 +33,12 @@ SLIDER_DURATION_MS = 300.0
 DRAWER_DURATION_MS = 275.0
 ACCORDION_EXPAND_MS = 225.0
 ACCORDION_COLLAPSE_MS = 100.0
-TOAST_DURATION_MS = 600.0
-SNACKBAR_DURATION_MS = 250.0
+TOAST_IN_MS = 500.0
+TOAST_OUT_MS = 400.0
+TOAST_DURATION_MS = TOAST_IN_MS
+SNACKBAR_IN_MS = 200.0
+SNACKBAR_OUT_MS = 150.0
+SNACKBAR_DURATION_MS = SNACKBAR_IN_MS
 SCREEN_SLIDE_DURATION_MS = 400.0
 SCREEN_FADE_DURATION_MS = 400.0
 TOOLTIP_POP_MS = 200.0
@@ -176,19 +180,19 @@ def eval_horizontal_shake(frac):
 
 
 def eval_invite_bounce(frac, height_px=12.0):
-    """Official Bedrock 1.26.71 `aa5514` (`invite-item`) 2100ms bounce Y offset in logical px."""
+    """Official Bedrock 1.26.71 `aa5514` (`invite-item`) 2100ms linear bounce Y offset in logical px."""
     t = max(0.0, min(1.0, float(frac)))
     if t <= 0.06:
-        p = eval_easing(t / 0.06, EASE_IN_OUT)
+        p = eval_easing(t / 0.06, LINEAR)
         return -0.20 * height_px * p
     if t <= 0.08:
-        p = eval_easing((t - 0.06) / 0.02, EASE_IN_OUT)
+        p = eval_easing((t - 0.06) / 0.02, LINEAR)
         return (-0.20 + 0.30 * p) * height_px
     if t <= 0.12:
-        p = eval_easing((t - 0.08) / 0.04, EASE_IN_OUT)
+        p = eval_easing((t - 0.08) / 0.04, LINEAR)
         return (0.10 - 0.15 * p) * height_px
     if t <= 0.16:
-        p = eval_easing((t - 0.12) / 0.04, EASE_IN_OUT)
+        p = eval_easing((t - 0.12) / 0.04, LINEAR)
         return (-0.05 + 0.05 * p) * height_px
     return 0.0
 

@@ -41,6 +41,7 @@ from ..components import (
     OreText,
     OreTextField,
     OreTextFieldWithButton,
+    OreToastHost,
     OreTwoColumnLayout,
     ResourcePackRow,
     SemanticListItem,
@@ -222,17 +223,25 @@ class _EditWorldStore(object):
             route = "/marketplace?packId=" + coerce_utf8_bytes(pack_id) if pack_id else "/marketplace?title=&pageId="
             _call_bus(self.overlay_bus, "set_market", route)
 
+    def duplicate_world(self):
+        wname = coerce_utf8_bytes(self.state.get("worldName", ""))
+        queue_snackbar('"%s" 已复制' % wname)
+
     def _mutate_pack_list(self, op_key, val):
         if op_key == "_toggle_pack":
             kind, pid = val
             list_key = "activeBp" if kind == "behavior" else "activeRp"
             cur = list(self.state[list_key])
+            pack_name = _lookup_pack_name(kind, pid)
             if pid in cur:
                 cur.remove(pid)
+                msg = "%s 已停用" % pack_name
             else:
                 cur.insert(0, pid)
+                msg = "%s 已激活" % pack_name
             self.state[list_key] = cur
             self._notify("tab_packs_" + kind)
+            queue_snackbar(msg)
             return
         kind, pid, target = val
         list_key = "activeBp" if kind == "behavior" else "activeRp"
@@ -243,6 +252,8 @@ class _EditWorldStore(object):
             cur.insert(index, pid)
             self.state[list_key] = cur
             self._notify("tab_packs_" + kind)
+            wname = coerce_utf8_bytes(self.state.get("worldName", ""))
+            queue_snackbar('"%s" 已保存' % wname)
 
     def mutate(self, key_or_tuple, val):
         if key_or_tuple == "_toast":
@@ -287,9 +298,12 @@ class _EditWorldStore(object):
             return
         if key_or_tuple in ("worldName", "worldSeed", "preview", "fileSize"):
             val = coerce_utf8_bytes(val)
+        prev_shared = bool(self.state.get("sharedPacks", False)) if key_or_tuple == "sharedPacks" else False
         self.state[key_or_tuple] = val
         if key_or_tuple == "sharedPacks":
             self._notify("tab_packs_resource")
+            if (not prev_shared) and bool(val):
+                queue_snackbar("全局包已停用")
         else:
             self._notify(key_or_tuple)
 
@@ -459,11 +473,11 @@ def _GeneralTab(store=None, vpW=480.0):
                             pr.Panel(
                                 style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=4.0),
                                 children=[
-                                    OreButton(label="复制世界", role="secondary", onClick=partial(mut, "_toast", "已创建世界副本"), style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
+                                    OreButton(label="复制世界", role="secondary", onClick=store.duplicate_world, style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
                                     OreButton(label="删除世界", role="destructive", onClick=partial(mut, "_confirm_del", True), style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
                                 ],
                             ),
-                            OreButton(label="导出世界", role="secondary", fullWidth=True, onClick=partial(mut, "_toast", "世界导出已准备就绪")),
+                            OreButton(label="导出世界", role="secondary", fullWidth=True, onClick=partial(mut, "_toast", "世界导出成功")),
                         ],
                     ),
                 ),
@@ -638,7 +652,7 @@ def _AdvancedTab(store=None, vpW=480.0, initialActive=False):
                     buttonWidth=80.0,
                     gap=4.0,
                     helperText="为魔法般创造您的世界的算法提供指引",
-                    onButtonClick=partial(store.mut, "_toast", "已复制种子: " + seed_str),
+                    onButtonClick=partial(store.mut, "_toast", "已复制到剪贴板"),
                 ),
             ),
         ),
@@ -793,6 +807,15 @@ def _collect_pack_pool(kind):
     if kind == "behavior":
         return list(raw.get("activeBehaviorPacks") or ()) + list(raw.get("availableBehaviorPacks") or ())
     return list(raw.get("activeTexturePacks") or ()) + list(raw.get("availableTexturePacks") or ())
+
+
+def _lookup_pack_name(kind, pid):
+    for pack in _collect_pack_pool(kind):
+        if pack.get("id") == pid:
+            name = pack.get("name")
+            if name:
+                return coerce_utf8_bytes(name)
+    return "Pack"
 
 
 def _render_pack_tech_details(info, on_back):
@@ -1242,7 +1265,7 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
     def _do_delete():
         set_del_open(False)
         wname = coerce_utf8_bytes(store.state.get("worldName", "")) if store is not None else ""
-        queue_snackbar("已删除世界: " + wname)
+        queue_snackbar('"%s" 已删除' % wname)
 
     def _do_confirm_exp():
         fid = exp_confirm_fid
@@ -1305,6 +1328,7 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
     if exp_confirm_fid is not None:
         out.append(_build_exp_confirm_modal(_do_confirm_exp, partial(set_exp_confirm_fid, None)))
     out.append(OreSnackbarHost())
+    out.append(OreToastHost())
     return pr.Panel(
         _oreStaticShell=True,
         style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, right=0.0, bottom=0.0, zIndex=250),

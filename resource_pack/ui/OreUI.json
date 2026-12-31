@@ -326,6 +326,33 @@
   "clip_panel@PyreactBase.panel": {
     "clips_children": true
   },
+  "prop_alpha_panel@PyreactBase.panel": {
+    "propagate_alpha": true
+  },
+  "toast_grey_border": {
+    "type": "image",
+    "anchor_from": "top_left",
+    "anchor_to": "top_left",
+    "offset": [
+      0,
+      0
+    ],
+    "size": [
+      "100%",
+      "100%"
+    ],
+    "layer": 1,
+    "visible": false,
+    "texture": "textures/ui/greyBorder",
+    "nineslice_size": 4,
+    "color": [
+      1,
+      1,
+      1
+    ],
+    "keep_ratio": false,
+    "is_new_nine_slice": false
+  },
   "pressable@PyreactBase.button": {
     "$focus_enabled": false,
     "focus_enabled": false,

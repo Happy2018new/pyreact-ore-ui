@@ -17,7 +17,10 @@ from .pyreact_bridge import get_pyreact
 _PR = get_pyreact()
 
 DEFAULT_SNACKBAR_DURATION_MS = 3000.0
-DEFAULT_TOAST_DURATION_MS = 3500.0
+DEFAULT_TOAST_DURATION_MS = 3000.0
+SNACKBAR_EXTRA_MAX_MS = 3000.0
+TOAST_EXTRA_MAX_MS = 7000.0
+EXTRA_DISPLAY_PER_BYTE_MS = 50.0
 
 # Bedrock 1.26.71 `acc-notif-duration` options: 0 -> 3s, 1 -> 10s, 2 -> 30s
 NOTIFICATION_DURATION_PRESETS = {
@@ -59,11 +62,53 @@ def set_notification_duration_ms(duration_ms):
 
 def set_notification_duration_preset(preset_val):
     """Apply Bedrock `acc-notif-duration` enum (`0=3s`, `1=10s`, `2=30s`)."""
-    try:
+    if isinstance(preset_val, bool):
+        key = 0
+    elif isinstance(preset_val, (int, long, float)):
         key = int(preset_val)
-    except Exception:
+    elif isinstance(preset_val, basestring) and preset_val.strip().isdigit():
+        key = int(preset_val.strip())
+    else:
         key = 0
     _NOTIF_DURATION_MS[0] = float(NOTIFICATION_DURATION_PRESETS.get(key, DEFAULT_SNACKBAR_DURATION_MS))
+
+
+def _utf8_byte_len(value):
+    """Return UTF-8 byte length matching Bedrock C++ `std::string::size()`."""
+    if value is None:
+        return 0
+    if isinstance(value, bytes):
+        return len(value)
+    if isinstance(value, unicode):
+        return len(value.encode("utf-8"))
+    return len(str(value))
+
+
+def compute_snackbar_duration_ms(message):
+    """Exact Bedrock 1.26.71 `ToastMessage(Snackbar)` + `OptionID 0x22b` hold duration."""
+    cur_ms = float(_NOTIF_DURATION_MS[0])
+    if abs(cur_ms - NOTIFICATION_DURATION_PRESETS[0]) <= 1e-6:
+        extra_ms = min(SNACKBAR_EXTRA_MAX_MS, float(_utf8_byte_len(message)) * EXTRA_DISPLAY_PER_BYTE_MS)
+        return cur_ms + extra_ms
+    if abs(cur_ms - NOTIFICATION_DURATION_PRESETS[1]) <= 1e-6:
+        return NOTIFICATION_DURATION_PRESETS[1]
+    if abs(cur_ms - NOTIFICATION_DURATION_PRESETS[2]) <= 1e-6:
+        return NOTIFICATION_DURATION_PRESETS[2]
+    return cur_ms
+
+
+def compute_toast_duration_ms(title="", subtitle=""):
+    """Exact Bedrock 1.26.71 `ToastMessage(Popup)` + `OptionID 0x22b` hold duration."""
+    cur_ms = float(_NOTIF_DURATION_MS[0])
+    if abs(cur_ms - NOTIFICATION_DURATION_PRESETS[0]) <= 1e-6:
+        total_bytes = _utf8_byte_len(title) + _utf8_byte_len(subtitle)
+        extra_ms = min(TOAST_EXTRA_MAX_MS, float(total_bytes) * EXTRA_DISPLAY_PER_BYTE_MS)
+        return cur_ms + extra_ms
+    if abs(cur_ms - NOTIFICATION_DURATION_PRESETS[1]) <= 1e-6:
+        return NOTIFICATION_DURATION_PRESETS[1]
+    if abs(cur_ms - NOTIFICATION_DURATION_PRESETS[2]) <= 1e-6:
+        return NOTIFICATION_DURATION_PRESETS[2]
+    return cur_ms
 
 
 def _next_notif_id():
@@ -77,16 +122,17 @@ def _notify(listeners):
             cb()
 
 
-def queue_snackbar(message, duration_ms=None):
+def queue_snackbar(message, duration_ms=None, sound="random.toast"):
     """Push a menu feedback message onto the FIFO `OreSnackbar` queue (returns monotonic id)."""
     if message is None or message == "":
         return 0
-    eff_dur = float(_NOTIF_DURATION_MS[0] if duration_ms is None else duration_ms)
+    eff_dur = float(compute_snackbar_duration_ms(message) if duration_ms is None else duration_ms)
     item_id = _next_notif_id()
     _SNACKBAR_QUEUE.append({
         "id": item_id,
         "message": message,
         "duration_ms": eff_dur,
+        "sound": sound,
         "queued_at": time.time(),
     })
     _notify(_SNACKBAR_LISTENERS)
@@ -119,17 +165,18 @@ def get_active_snackbar():
 def queue_toast(
     title="",
     subtitle="",
-    icon="informationIconMedium",
+    icon=None,
     role="informative",
     duration_ms=None,
     sound="random.toast",
+    **extra
 ):
     """Push a system notification onto the FIFO `OreToast` queue (returns monotonic id)."""
     if not title and not subtitle:
         return 0
-    eff_dur = float(max(_NOTIF_DURATION_MS[0], DEFAULT_TOAST_DURATION_MS) if duration_ms is None else duration_ms)
+    eff_dur = float(compute_toast_duration_ms(title, subtitle) if duration_ms is None else duration_ms)
     item_id = _next_notif_id()
-    _TOAST_QUEUE.append({
+    entry = {
         "id": item_id,
         "title": title,
         "subtitle": subtitle,
@@ -138,7 +185,11 @@ def queue_toast(
         "duration_ms": eff_dur,
         "sound": sound,
         "queued_at": time.time(),
-    })
+    }
+    for key in ("isAchievement", "buttonText", "onButtonClick", "onClick", "blockInput", "pocketInGame", "inGame"):
+        if key in extra:
+            entry[key] = extra[key]
+    _TOAST_QUEUE.append(entry)
     _notify(_TOAST_LISTENERS)
     return item_id
 
@@ -206,14 +257,15 @@ def use_local_snackbar_queue():
     """Component-scoped FIFO snackbar queue hook; returns `(active_item, push_fn, dismiss_fn)`."""
     queue, set_queue = _PR.use_state(())
 
-    def _push(message, duration_ms=DEFAULT_SNACKBAR_DURATION_MS):
+    def _push(message, duration_ms=None):
         if message is None or message == "":
             return
+        eff_dur = float(compute_snackbar_duration_ms(message) if duration_ms is None else duration_ms)
         item_id = _next_notif_id()
         entry = {
             "id": item_id,
             "message": message,
-            "duration_ms": float(duration_ms),
+            "duration_ms": eff_dur,
         }
         set_queue(lambda prev: prev + (entry,))
 

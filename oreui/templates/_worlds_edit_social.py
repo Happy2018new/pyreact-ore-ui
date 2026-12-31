@@ -86,34 +86,52 @@ def _build_social_avatar(is_online, is_favorite):
     )
 
 
-def _build_social_player_card(p, idx, mut, is_self=False, overlap=False):
-    gtag = coerce_utf8_bytes(p.get("gamertag", "Player"))
-    label = (gtag + " （你）") if is_self else gtag
-    is_online = bool(is_self or p.get("isCurrentlyPlaying"))
-    is_fav = (not is_self) and int(p.get("favoriteStatus", 0) or 0) == 1
-    pres_txt = p.get("presenceMessage") or ("正在游玩 Minecraft" if is_online else "离线")
-    opts_src = get_texture_path("hbui/options_0_5x_icon-3d0c4db8bc1a5e6efbeb6d205eb54713")
-
-    main_btn = NativeOrePressable(
-        skinPrefix="pack_cell", pressOffset=0.0, sound="random.click",
-        onClick=partial(mut, "_toast", "查看玩家: " + gtag),
-        style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height=34.0),
+def _build_social_player_main_btn(info, on_click):
+    btn_kwargs = {
+        "skinPrefix": "pack_cell",
+        "pressOffset": 0.0,
+        "sound": "random.click",
+        "onClick": on_click,
+        "style": pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height=34.0),
+    }
+    if info["is_self"]:
+        btn_kwargs["key"] = "copy_gamertag"
+    return NativeOrePressable(
         children=pr.Panel(
             style=pr.Style(width="100%", height="100%", paddingHorizontal=4.0,
                            flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=4.0),
             children=[
-                _build_social_avatar(is_online, is_fav),
+                _build_social_avatar(info["is_online"], info["is_fav"]),
                 pr.Panel(
                     style=pr.Style(flexGrow=1, flexShrink=1, flexDirection=pr.FlexDirection.column, gap=0.0),
                     children=[
-                        OreText(content=label, variant="row_title", singleLine=True, ellipsis=True),
-                        OreText(content=pres_txt, variant="body", color=palette_color("secondary_grey"), singleLine=True, ellipsis=True),
+                        OreText(content=info["label"], variant="row_title", singleLine=True, ellipsis=True),
+                        OreText(content=info["pres_txt"], variant="body", color=palette_color("secondary_grey"), singleLine=True, ellipsis=True),
                     ],
                 ),
             ],
         ),
+        **btn_kwargs
     )
-    inner_row = [main_btn]
+
+
+def _build_social_player_card(p, idx, mut, cfg=None):
+    cfg = cfg or {}
+    is_self = bool(cfg.get("is_self", False))
+    overlap = bool(cfg.get("overlap", False))
+    on_copy = cfg.get("on_copy")
+    gtag = coerce_utf8_bytes(p.get("gamertag", "Player"))
+    is_online = bool(is_self or p.get("isCurrentlyPlaying"))
+    opts_src = get_texture_path("hbui/options_0_5x_icon-3d0c4db8bc1a5e6efbeb6d205eb54713")
+    info = {
+        "is_self": is_self,
+        "is_online": is_online,
+        "is_fav": (not is_self) and int(p.get("favoriteStatus", 0) or 0) == 1,
+        "label": (gtag + " （你）") if is_self else gtag,
+        "pres_txt": p.get("presenceMessage") or ("正在游玩 Minecraft" if is_online else "离线"),
+    }
+    on_click = on_copy if (is_self and callable(on_copy)) else partial(mut, "_toast", "查看玩家: " + gtag)
+    inner_row = [_build_social_player_main_btn(info, on_click)]
     if not is_self:
         inner_row.append(
             NativeOrePressable(
@@ -221,7 +239,7 @@ def _build_social_sub_tabs(social_tab, on_tab_change, show_key_hints=True):
 
 
 @pr.Component
-def _SocialPeoplePane(mut=None):
+def _SocialPeoplePane(mut=None, onCopyGamertag=None):
     social = get_fixture("friends_social_zh") or {}
     raw_profiles = ((social.get("playerProfile") or {}).get("playerProfiles") or [])
     profiles = [p.get("data") or {} for p in raw_profiles if isinstance(p, dict) and p.get("data")]
@@ -231,7 +249,7 @@ def _SocialPeoplePane(mut=None):
 
     list_rows = []
     for i, p in enumerate(self_prof[:1]):
-        list_rows.append(_build_social_player_card(p, i, mut, is_self=True, overlap=False))
+        list_rows.append(_build_social_player_card(p, i, mut, {"is_self": True, "overlap": False, "on_copy": onCopyGamertag}))
     if online_friends:
         list_rows.append(_build_social_sec_bar(
             "在线 (%d)" % len(online_friends),
@@ -240,7 +258,7 @@ def _SocialPeoplePane(mut=None):
             margin_top=4.0,
         ))
         for i, p in enumerate(online_friends):
-            list_rows.append(_build_social_player_card(p, i, mut, is_self=False, overlap=(i > 0)))
+            list_rows.append(_build_social_player_card(p, i, mut, {"is_self": False, "overlap": i > 0}))
     if offline_friends:
         list_rows.append(_build_social_sec_bar(
             "离线 (%d)" % len(offline_friends),
@@ -249,7 +267,7 @@ def _SocialPeoplePane(mut=None):
             margin_top=4.0,
         ))
         for i, p in enumerate(offline_friends):
-            list_rows.append(_build_social_player_card(p, i, mut, is_self=False, overlap=(i > 0)))
+            list_rows.append(_build_social_player_card(p, i, mut, {"is_self": False, "overlap": i > 0}))
     return pr.Panel(
         style=pr.Style(width="100%", height="100%", paddingHorizontal=4.0, paddingTop=4.0, paddingBottom=8.0,
                        flexDirection=pr.FlexDirection.column),
@@ -364,7 +382,7 @@ def _SocialPartyPane(mut=None, bounceActive=True):
 
 
 @pr.Component
-def _SocialDrawerBody(socialTab="people", drawerOpen=True, mut=None):
+def _SocialDrawerBody(socialTab="people", drawerOpen=True, mut=None, onCopyGamertag=None):
     is_party = (socialTab == "party")
     # Keep BOTH People & Party tab panes permanently mounted and toggle via native `visible`
     # so People <-> Party switches trigger ZERO `layout_tree()` passes!
@@ -384,7 +402,7 @@ def _SocialDrawerBody(socialTab="people", drawerOpen=True, mut=None):
                     bottom=0.0,
                     visible=(not is_party),
                 ),
-                children=_SocialPeoplePane(mut=mut),
+                children=_SocialPeoplePane(mut=mut, onCopyGamertag=onCopyGamertag),
             ),
             pr.Panel(
                 key="social_tab_party_pane",
@@ -793,14 +811,31 @@ def _KeepMountedSimDistModal(open=False, store=None, onClose=None):
     )
 
 
+def _use_gamertag_copy_throttle(social_open):
+    """Official Bedrock `hbui.AddFriendSideMenu.gamertagCopied` 3000ms throttled copy handler."""
+    last_ts_ref = pr.use_ref(None)
+
+    def _reset_on_close():
+        if not social_open:
+            last_ts_ref.current = None
+        return None
+
+    pr.use_effect(_reset_on_close, (social_open,))
+
+    def _on_copy():
+        now = time.time()
+        last_ts = last_ts_ref.current
+        if last_ts is not None and (now - last_ts) < 3.0:
+            return
+        last_ts_ref.current = now
+        queue_snackbar("玩家代号已复制")
+
+    return pr.use_callback(_on_copy, ())
+
+
 @pr.Component
 def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None):
-    """Isolated overlay host for Social Drawer & Friend Options modal.
-
-    Keeps `social_open` / `social_tab` / `friend_menu` state transitions decoupled from
-    `EditWorldTemplate` so opening/closing the drawer or switching tabs reconciles ONLY
-    the drawer (~90 fibers) instead of all 7 preloaded EditWorld pages (~1,800 fibers).
-    """
+    """Isolated overlay host for Social Drawer & Friend Options modal."""
     social_open, set_social_open = pr.use_state(False)
     social_tab, set_social_tab = pr.use_state("people")
     friend_menu, set_friend_menu = pr.use_state(None)
@@ -818,6 +853,7 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None):
 
     close_drawer = pr.use_callback(partial(set_social_open, False), ())
     close_friend = pr.use_callback(partial(set_friend_menu, None), ())
+    on_copy_gamertag = _use_gamertag_copy_throttle(social_open)
     on_friend_action = pr.use_callback(_on_friend_action, ())
 
     has_modal = (friend_menu is not None) or bool(hasOuterModal)
@@ -827,35 +863,21 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None):
         (social_tab, has_modal),
     )
     social_body = pr.use_memo(
-        lambda: _SocialDrawerBody(socialTab=social_tab, drawerOpen=bool(social_open), mut=mut),
-        (social_tab, bool(social_open), mut),
+        lambda: _SocialDrawerBody(
+            socialTab=social_tab, drawerOpen=bool(social_open), mut=mut, onCopyGamertag=on_copy_gamertag,
+        ),
+        (social_tab, bool(social_open), mut, on_copy_gamertag),
     )
     out = [
         OreDrawer(
-            key="edit_world_social_drawer",
-            open=bool(social_open), title="搜索人员",
-            keepMounted=True,
-            width=188.0,
-            headerHeight=32.0,
-            headerContent=hdr_search,
-            closeButtonBox=True,
-            subHeader=sub_tabs,
-            subHeaderDivider=False,
-            subHeaderPadding=4.0,
-            flatShell=True,
-            darkBody=True,
-            bottomStrip=True,
-            companionBarHeight=22.0,
-            scrollable=False,
-            bodyPadding=0.0,
-            onClose=close_drawer,
-            children=social_body,
+            key="edit_world_social_drawer", open=bool(social_open), title="搜索人员", keepMounted=True,
+            width=188.0, headerHeight=32.0, headerContent=hdr_search, closeButtonBox=True,
+            subHeader=sub_tabs, subHeaderDivider=False, subHeaderPadding=4.0, flatShell=True,
+            darkBody=True, bottomStrip=True, companionBarHeight=22.0, scrollable=False,
+            bodyPadding=0.0, onClose=close_drawer, children=social_body,
         ),
         _KeepMountedFriendModal(
-            key="ew_friend_modal",
-            friendMenu=friend_menu,
-            onClose=close_friend,
-            onAction=on_friend_action,
+            key="ew_friend_modal", friendMenu=friend_menu, onClose=close_friend, onAction=on_friend_action,
         ),
     ]
     return pr.Panel(
