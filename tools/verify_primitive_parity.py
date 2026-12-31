@@ -393,6 +393,47 @@ def run():
         park()
         out["steps"]["m3_input_blur_by_btn_click"] = ppb.get_parity_snapshot()
 
+        # Step M3b: ScrollView-hosted OreTextField (`pp_scroll_input`, pre-existing "InitText")
+        # Exercises: realistic 3-frame mouse hold -> immediate Backspace -> 2nd mid-text click (0 spurious blur/submit!) -> insert 'Z' -> Enter blur while hovering!
+        ppb.reset_parity_log()
+        sir = rects["pp_scroll_input_sensor"]
+        sx_end = sir["x"] + sir["w"] * 0.85
+        sy_mid = sir["y"] + sir["h"] * 0.5
+        hl.session.move_mouse(*lp(sx_end, sy_mid))
+        hl.step_frames(1)
+        hl.session.mouse_down(*lp(sx_end, sy_mid))
+        hl.step_frames(3)
+        hl.session.mouse_up(*lp(sx_end, sy_mid))
+        hl.step_frames(3)
+        out["steps"]["m3b_scroll_input_focus"] = ppb.get_parity_snapshot()
+
+        hl.session.key_press(8, True)
+        hl.step_frames(1)
+        hl.session.key_press(8, False)
+        hl.step_frames(2)
+        out["steps"]["m3b_scroll_input_bs_immediate"] = ppb.get_parity_snapshot()
+
+        hl.step_frames(26)  # exceed double-click window
+        sx_mid = sir["x"] + 22.0
+        hl.session.move_mouse(*lp(sx_mid, sy_mid))
+        hl.step_frames(1)
+        hl.session.mouse_down(*lp(sx_mid, sy_mid))
+        hl.step_frames(3)
+        hl.session.mouse_up(*lp(sx_mid, sy_mid))
+        hl.step_frames(3)
+        out["steps"]["m3b_scroll_input_reclick_mid"] = ppb.get_parity_snapshot()
+
+        hl.session.key_press(0, True, text="Z")
+        hl.step_frames(2)
+        out["steps"]["m3b_scroll_input_type_z_mid"] = ppb.get_parity_snapshot()
+
+        hl.session.key_press(13, True)
+        hl.step_frames(1)
+        hl.session.key_press(13, False)
+        hl.step_frames(2)
+        park()
+        out["steps"]["m3b_scroll_input_enter_blur"] = ppb.get_parity_snapshot()
+
         # Step 10: pp_scroll — child button click + wheel scroll + explicit scroll_to(80)
         ppb.reset_parity_log()
         scb = rects["pp_scroll_child_btn"]
@@ -570,6 +611,7 @@ _WM_LBUTTONDOWN = 0x0201
 _WM_LBUTTONUP = 0x0202
 _MK_LBUTTON = 0x0001
 _VK_BACK = 0x08
+_VK_RETURN = 0x0D
 _VK_LEFT = 0x25
 _MAPVK_VK_TO_VSC = 0
 _EXTENDED_VKS = frozenset((0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E))
@@ -735,8 +777,8 @@ class _Win32BackgroundPointer:
         if settle_s > 0.0:
             time.sleep(settle_s)
 
-    def click(self, lx: float, ly: float, settle_s: float = 0.18) -> None:
-        self.down(lx, ly, settle_s=0.05)
+    def click(self, lx: float, ly: float, settle_s: float = 0.18, hold_s: float = 0.05) -> None:
+        self.down(lx, ly, settle_s=hold_s)
         self.up(lx, ly, settle_s=settle_s)
 
     def key_tap(self, vk: int, settle_s: float = 0.08) -> None:
@@ -1046,7 +1088,7 @@ def run_netease311_primitive_parity(
         # 11. M3: Real Win32 Input Loop on pp_input (ZERO SetEditText bypass!)
         _reset_ne_log(session_file, owner, tmp_dir, "m3_focus")
         ir = rects["pp_input_sensor"]
-        ptr.click(ir["x"] + ir["w"] * 0.5, ir["y"] + ir["h"] * 0.5, settle_s=0.10)
+        ptr.click(ir["x"] + ir["w"] * 0.5, ir["y"] + ir["h"] * 0.5, settle_s=0.22, hold_s=0.06)
         focus_snap = _get_ne_snapshot(session_file, owner, tmp_dir, "m3_focus")
         deployed_alpha = _read_deployed_receiver_display_text_alpha()
         if deployed_alpha is not None and focus_snap["states"].get("input_diag"):
@@ -1078,6 +1120,36 @@ def run_netease311_primitive_parity(
         time.sleep(0.08)
         res["steps"]["m3_input_blur_by_btn_click"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m3_blur")
         vne._verify_focus_guard("after_m3_blur", game_pid, focus_checks)
+
+        # 11b. M3b: Real Win32 ScrollView-hosted OreTextField (`pp_scroll_input`, pre-existing "InitText")
+        # Exercises: 80ms mouse hold inside ScrollView -> immediate VK_BACK -> 2nd mid-text click (0 spurious blur!) -> WM_CHAR 'Z' -> VK_RETURN while hovering!
+        _reset_ne_log(session_file, owner, tmp_dir, "m3b_focus")
+        sir = rects["pp_scroll_input_sensor"]
+        sx_end = sir["x"] + sir["w"] * 0.85
+        sy_mid = sir["y"] + sir["h"] * 0.5
+        ptr.click(sx_end, sy_mid, settle_s=0.25, hold_s=0.08)
+        res["steps"]["m3b_scroll_input_focus"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m3b_focus")
+        vne._verify_focus_guard("after_m3b_focus", game_pid, focus_checks)
+
+        ptr.key_tap(_VK_BACK, settle_s=0.18)
+        res["steps"]["m3b_scroll_input_bs_immediate"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m3b_bs")
+        vne._verify_focus_guard("after_m3b_bs", game_pid, focus_checks)
+
+        time.sleep(0.45)  # exceed double-click window
+        sx_mid = sir["x"] + 22.0
+        ptr.click(sx_mid, sy_mid, settle_s=0.25, hold_s=0.08)
+        res["steps"]["m3b_scroll_input_reclick_mid"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m3b_reclick")
+        vne._verify_focus_guard("after_m3b_reclick", game_pid, focus_checks)
+
+        ptr.send_char("Z", settle_s=0.16)
+        res["steps"]["m3b_scroll_input_type_z_mid"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m3b_z")
+        vne._verify_focus_guard("after_m3b_z", game_pid, focus_checks)
+
+        ptr.key_tap(_VK_RETURN, settle_s=0.20)
+        ptr.park()
+        time.sleep(0.08)
+        res["steps"]["m3b_scroll_input_enter_blur"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m3b_enter")
+        vne._verify_focus_guard("after_m3b_enter", game_pid, focus_checks)
 
         # 12. pp_scroll_child_btn via REAL C++ PostMessageW click + pp_scroll via sanctioned simulate.py scroll!
         _reset_ne_log(session_file, owner, tmp_dir, "scr")
@@ -1214,7 +1286,7 @@ def compare_dual_engine_parity(rust_res: Dict[str, Any], ne_res: Dict[str, Any])
         if dmax > 0.25:
             discrepancies.append("Geometry mismatch on %s: rust=%r ne=%r" % (key, rr, nr))
     checks["panel_image_and_all_rects"] = {
-        "passed": max_rect_delta <= 0.25 and len(r_rects) == len(n_rects) and len(r_rects) >= 12,
+        "passed": max_rect_delta <= 0.25 and len(r_rects) == len(n_rects) and len(r_rects) >= 14,
         "control_count": len(r_rects),
         "max_delta_logical_px": max_rect_delta,
         "diffs": rect_diffs,
@@ -1517,6 +1589,87 @@ def compare_dual_engine_parity(rust_res: Dict[str, Any], ne_res: Dict[str, Any])
         "text_progression_rust": [r_h42["input_text"], r_ins["input_text"], r_bs["input_text"]],
         "text_progression_ne": [n_h42["input_text"], n_ins["input_text"], n_bs["input_text"]],
         "blur_btn_clicks": [r_blur["btn_clicks"], n_blur["btn_clicks"]],
+    }
+
+    # 6b. M3b — ScrollView-hosted OreTextField (80ms hold focus, immediate Backspace on pre-existing text,
+    #           2nd mid-text click with 0 spurious blur/submit, mid-text insert 'Z', Enter blur while hovering)
+    r_sf = rust_res["steps"]["m3b_scroll_input_focus"]["states"]
+    n_sf = ne_res["steps"]["m3b_scroll_input_focus"]["states"]
+    sf_ok = (
+        r_sf["scroll_input_diag"]["focused"] is True and n_sf["scroll_input_diag"]["focused"] is True
+        and r_sf["scroll_input_diag"].get("caret_visible_on_focus") is True
+        and n_sf["scroll_input_diag"].get("caret_visible_on_focus") is True
+        and r_sf["scroll_input_diag"]["receiver_visible"] is True
+        and n_sf["scroll_input_diag"]["receiver_visible"] is True
+        and r_sf["scroll_input_text"] == n_sf["scroll_input_text"] == "InitText"
+        and r_sf["scroll_input_diag"]["caret_index"] == n_sf["scroll_input_diag"]["caret_index"] == 8
+        and r_sf["scroll_input_focus_count"] == n_sf["scroll_input_focus_count"] == 1
+        and r_sf["scroll_input_blur_count"] == n_sf["scroll_input_blur_count"] == 0
+    )
+
+    r_sbs = rust_res["steps"]["m3b_scroll_input_bs_immediate"]["states"]
+    n_sbs = ne_res["steps"]["m3b_scroll_input_bs_immediate"]["states"]
+    sbs_ok = (
+        r_sbs["scroll_input_text"] == "InitTex" and n_sbs["scroll_input_text"] == "InitTex"
+        and r_sbs["native_scroll_input_text"] == "InitTex" and n_sbs["native_scroll_input_text"] == "InitTex"
+        and r_sbs["scroll_input_diag"]["caret_index"] == 7 and n_sbs["scroll_input_diag"]["caret_index"] == 7
+    )
+
+    r_src = rust_res["steps"]["m3b_scroll_input_reclick_mid"]["states"]
+    n_src = ne_res["steps"]["m3b_scroll_input_reclick_mid"]["states"]
+    src_ok = (
+        r_src["scroll_input_diag"]["focused"] is True and n_src["scroll_input_diag"]["focused"] is True
+        and r_src["scroll_input_focus_count"] == 1 and n_src["scroll_input_focus_count"] == 1
+        and r_src["scroll_input_blur_count"] == 0 and n_src["scroll_input_blur_count"] == 0
+        and r_src["scroll_input_submit_count"] == 0 and n_src["scroll_input_submit_count"] == 0
+        and 0 < r_src["scroll_input_diag"]["caret_index"] < 7
+        and r_src["scroll_input_diag"]["caret_index"] == n_src["scroll_input_diag"]["caret_index"]
+    )
+
+    r_sz = rust_res["steps"]["m3b_scroll_input_type_z_mid"]["states"]
+    n_sz = ne_res["steps"]["m3b_scroll_input_type_z_mid"]["states"]
+    sz_ok = (
+        r_sz["scroll_input_text"] == n_sz["scroll_input_text"]
+        and len(r_sz["scroll_input_text"]) == 8
+        and ("Z" in r_sz["scroll_input_text"]) and (not r_sz["scroll_input_text"].endswith("Z"))
+    )
+
+    r_se = rust_res["steps"]["m3b_scroll_input_enter_blur"]["states"]
+    n_se = ne_res["steps"]["m3b_scroll_input_enter_blur"]["states"]
+    se_ok = (
+        r_se["scroll_input_diag"]["focused"] is False and n_se["scroll_input_diag"]["focused"] is False
+        and r_se["scroll_input_diag"]["caret_visible"] is False and n_se["scroll_input_diag"]["caret_visible"] is False
+        and r_se["scroll_input_diag"]["receiver_visible"] is False and n_se["scroll_input_diag"]["receiver_visible"] is False
+        and r_se["scroll_input_blur_count"] == 1 and n_se["scroll_input_blur_count"] == 1
+        and r_se["scroll_input_text"] == n_se["scroll_input_text"]
+    )
+
+    m3b_ok = sf_ok and sbs_ok and src_ok and sz_ok and se_ok
+    if not m3b_ok:
+        discrepancies.append(
+            "M3b ScrollView Input parity mismatch: focus=%r bs=%r reclick=%r type_z=%r enter=%r "
+            "(rust_bs=%r ne_bs=%r rust_rc=%r ne_rc=%r rust_z=%r ne_z=%r rust_ent=%r ne_ent=%r)"
+            % (
+                sf_ok, sbs_ok, src_ok, sz_ok, se_ok,
+                r_sbs["scroll_input_text"], n_sbs["scroll_input_text"],
+                (r_src["scroll_input_diag"]["focused"], r_src["scroll_input_blur_count"], r_src["scroll_input_diag"]["caret_index"]),
+                (n_src["scroll_input_diag"]["focused"], n_src["scroll_input_blur_count"], n_src["scroll_input_diag"]["caret_index"]),
+                r_sz["scroll_input_text"], n_sz["scroll_input_text"],
+                (r_se["scroll_input_diag"]["focused"], r_se["scroll_input_blur_count"]),
+                (n_se["scroll_input_diag"]["focused"], n_se["scroll_input_blur_count"]),
+            )
+        )
+    checks["m3b_scroll_input_preexisting_bs_reclick_parity"] = {
+        "passed": m3b_ok,
+        "focus_hold_ok": sf_ok,
+        "immediate_bs_preexisting_ok": sbs_ok,
+        "second_mid_click_zero_spurious_blur_ok": src_ok,
+        "mid_insert_z_ok": sz_ok,
+        "enter_while_hovering_blur_ok": se_ok,
+        "text_progression_rust": [r_sf["scroll_input_text"], r_sbs["scroll_input_text"], r_sz["scroll_input_text"]],
+        "text_progression_ne": [n_sf["scroll_input_text"], n_sbs["scroll_input_text"], n_sz["scroll_input_text"]],
+        "reclick_caret": [r_src["scroll_input_diag"]["caret_index"], n_src["scroll_input_diag"]["caret_index"]],
+        "blur_counts_after_reclick": [r_src["scroll_input_blur_count"], n_src["scroll_input_blur_count"]],
     }
 
     # 7. ScrollView (pp_scroll + pp_scroll_child_btn)

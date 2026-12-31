@@ -460,6 +460,9 @@ def test_input_primitive_full_lifecycle_and_paired_unlisten():
         def SetSize(self, s, _rc=True):
             self.size = (float(s[0]), float(s[1]))
 
+        def GetSize(self):
+            return self.size
+
         def SetTouchEnable(self, e):
             self.touch_enabled = bool(e)
 
@@ -552,6 +555,12 @@ def test_input_primitive_full_lifecycle_and_paired_unlisten():
         def pyreact_unregister_animation_frame(self, slot):
             self._anim_slots.pop(id(slot), None)
 
+        def tick_frames(self, count=1, t=100.0):
+            for idx in range(int(count)):
+                for sl in list(self._anim_slots.values()):
+                    if sl.get("active") and callable(sl.get("callback")):
+                        sl["callback"](float(t) + idx * (1.0 / 60.0))
+
         def pyreact_listen_engine_event(self, event_name, listener, _prio=0):
             entry = (event_name, listener)
             self._key_listeners.append(entry)
@@ -623,7 +632,18 @@ def test_input_primitive_full_lifecycle_and_paired_unlisten():
             "TouchPosX": 10.0 + x_mid,
             "TouchPosY": 28.0,
         })
+        # Simulate real 50ms mouse hold (~3 animation frames while pointer_active=True)
+        host.tick_frames(3)
         sensor.callbacks["up"]({"ButtonPath": path + "/ore_input_sensor"})
+        # Simulate real NetEase 3.11 ScrollView same-frame WM_LBUTTONUP BF_EditFinished race:
+        # must NOT blur on same-frame sensor release, and MUST select receiver on next tick!
+        inp_mod._ore_input_on_edit_finished(host, {"Finish": True, "Mode": "Finished"})
+        assert rec["focused"] is True
+        # Frame 1 selects receiver (clearing text to ""); Frame 2 seeds 64-char guard so C++ places caret at 64!
+        host.tick_frames(1)
+        assert (path + "/ore_native_receiver", True) in host._selected
+        assert host.GetBaseUIControl(path + "/ore_native_receiver").GetEditText() == ""
+        host.tick_frames(1)
 
         assert rec["focused"] is True
         assert events["focus"] == 1
@@ -636,6 +656,35 @@ def test_input_primitive_full_lifecycle_and_paired_unlisten():
         assert (path + "/ore_native_receiver", True) in host._selected
         assert rec["editor"].caret == 2
         assert rec["guard_buf"] == _PC_GUARD_CANDIDATES[0]
+
+        # 2nd single-click inside already-focused box where C++ fires BF_EditFinished 10us BEFORE TouchDown
+        # (with PC cursor inside sensor rect) -> ZERO spurious blur/submit/focus, AND reselects on next tick!
+        rec["last_click_time"] = 0.0
+        sensor.gpos = (10.0, 20.0)
+        sensor.size = (160.0, 24.0)
+        orig_mouse = inp_mod._read_pc_mouse_pos
+        inp_mod._read_pc_mouse_pos = lambda _h: (10.0 + x_mid, 28.0)
+        try:
+            sel_before_reclick = len(host._selected)
+            inp_mod._ore_input_on_edit_finished(host, {"Finish": True, "Mode": "Finished"})
+            assert rec["focused"] is True
+            assert len(events["blur"]) == 0 and len(events["submit"]) == 0
+            sensor.callbacks["down"]({
+                "ButtonPath": path + "/ore_input_sensor",
+                "TouchPosX": 10.0 + x_mid,
+                "TouchPosY": 28.0,
+            })
+            host.tick_frames(2)
+            sensor.callbacks["up"]({"ButtonPath": path + "/ore_input_sensor"})
+            inp_mod._ore_input_on_edit_finished(host, {"Finish": True, "Mode": "Finished"})
+            assert rec["focused"] is True
+            host.tick_frames(2)
+            assert rec["focused"] is True
+            assert events["focus"] == 1 and len(events["blur"]) == 0 and len(events["submit"]) == 0
+            assert len(host._selected) == sel_before_reclick + 1 and host._selected[-1] == (path + "/ore_native_receiver", True)
+            assert rec["guard_buf"] == _PC_GUARD_CANDIDATES[0]
+        finally:
+            inp_mod._read_pc_mouse_pos = orig_mouse
 
         # Official Cohtml 500ms symmetric blink constants
         assert inp_mod._CARET_HOLD_S == 0.50 and inp_mod._CARET_BLINK_S == 0.50
@@ -693,9 +742,13 @@ def test_input_primitive_full_lifecycle_and_paired_unlisten():
         assert rec["focused"] is True
         assert rec["editor"].value == u"Hi中A世界"
 
-        # Simulate BF_EditFinished (single-line Enter) -> blurs, hides receiver/caret/focused, fires onSubmit+onBlur
+        # Simulate BF_EditFinished (single-line Enter where real NetEase 3.11 C++ trims all
+        # leading `\u200b` guards from `64*'\u200b' + '中AB'` -> `'中AB'` before callback!)
+        # Must NOT treat the 64 stripped guard chars as 64 Backspaces; full text must survive!
+        recv.SetEditText(_utf8(u"中AB"))
         inp_mod._ore_input_on_edit_finished(host, {"Finish": True, "Mode": "Finished"})
         assert rec["focused"] is False
+        assert rec["editor"].value == u"Hi中A世界"
         assert host.GetBaseUIControl(path + "/focused").visible is False
         assert host.GetBaseUIControl(path + "/centering_panel/clipper_panel/caret").visible is False
         assert host.GetBaseUIControl(path + "/ore_native_receiver").visible is False

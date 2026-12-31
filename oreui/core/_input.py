@@ -410,7 +410,7 @@ def _refill_guard_if_needed(host, rec, eb, after_u, now):
     rec["guard_buf"] = guard
 
 
-def _poll_receiver_buffer(host, native_path, rec, now):
+def _poll_receiver_buffer(host, native_path, rec, now, from_blur=False):
     """Read offscreen receiver text, diff against guard buffer, and apply Post-IME edits."""
     if not rec.get("focused"):
         return False
@@ -428,7 +428,27 @@ def _poll_receiver_buffer(host, native_path, rec, now):
 
     rec["guard_buf"] = after_u
     rec["last_edit_time"] = now
-    deleted, inserted = diff_guard_buffer(before_u, after_u)
+    guard_str = rec.get("guard_str") or u""
+    # Real NetEase Windows 3.11 C++ TextEditComponent trims all leading `\u200b`/whitespace
+    # characters on VK_RETURN right before BF_EditFinished (e.g. `64*'\u200b' + 'Z'` -> `'Z'`
+    # or `64*'\u200b'` -> `''`). Strip the leading guard prefix from `before_u` before diffing
+    # so C++ trim never masquerades as 64 Backspaces, while preserving any real trailing delta.
+    if len(guard_str) >= 8 and before_u.startswith(guard_str[0] * 8) and (not after_u.startswith(guard_str[0])):
+        gch = guard_str[0]
+        g_end = 0
+        n_b = len(before_u)
+        while g_end < n_b and before_u[g_end] == gch:
+            g_end += 1
+        trimmed_before = before_u[g_end:]
+        if after_u == u"" and trimmed_before == u"":
+            if (not from_blur) and rec["editor"].has_selection():
+                deleted, inserted = 1, u""
+            else:
+                deleted, inserted = 0, u""
+        else:
+            deleted, inserted = diff_guard_buffer(trimmed_before, after_u)
+    else:
+        deleted, inserted = diff_guard_buffer(before_u, after_u)
     changed = False
     rejected = False
     if deleted > 0 or inserted:
@@ -445,6 +465,86 @@ def _poll_receiver_buffer(host, native_path, rec, now):
     return changed
 
 
+def _is_pointer_inside_sensor(host, native_path):
+    """Return True when the PC mouse cursor currently lies inside `ore_input_sensor`'s global rect."""
+    if is_touch_mode():
+        return False
+    mpos = _read_pc_mouse_pos(host)
+    if mpos is None:
+        return False
+    sensor = _NATIVE.get_control(host, native_path + "/ore_input_sensor")
+    if sensor is None or (not hasattr(sensor, "GetGlobalPosition")) or (not hasattr(sensor, "GetSize")):
+        return False
+    gp = sensor.GetGlobalPosition()
+    gs = sensor.GetSize()
+    if (not gp) or (not gs):
+        return False
+    mx, my = float(mpos[0]), float(mpos[1])
+    gx, gy = float(gp[0]), float(gp[1])
+    gw, gh = float(gs[0]), float(gs[1])
+    return (gx <= mx <= (gx + gw)) and (gy <= my <= (gy + gh))
+
+
+def _uses_delayed_select_control(host):
+    """Return True on real NetEase ModSDK where `ScreenNode.SetSelectControl` uses `AddTimer(0.05)`."""
+    if getattr(host, "_bridge", None) is not None:
+        return False
+    fn = getattr(host, "SetSelectControl", None)
+    if fn is None:
+        return False
+    func = getattr(fn, "__func__", fn)
+    mod_name = getattr(func, "__module__", None) or ""
+    return mod_name.startswith("client.") or mod_name.startswith("mod.")
+
+
+def _reselect_receiver(host, rec, now=None):
+    """Select the offscreen receiver and seed guard AFTER selection settles so C++ caret lands at 64."""
+    recv_ctrl, eb = _get_receiver_box(host, rec)
+    if recv_ctrl is not None:
+        recv_ctrl.SetVisible(True, False)
+    guard = rec.get("guard_str") or _resolve_guard_pool(host, eb)
+    rec["guard_str"] = guard
+    # NetEase ModSDK `mod/client/ui/screenNode.py:SetSelectControl` defers the actual C++
+    # focus call via `gameComp.AddTimer(0.05, delayCall)` (finishes at ~50..100ms and resets
+    # native mCaretPosition=0). Clearing to "" now and seeding `guard` at `now + 0.12s` on
+    # NetEase (or next frame on synchronous Rust/mock hosts) guarantees mCaretPosition == 64!
+    rec["guard_buf"] = u""
+    if eb is not None and hasattr(eb, "SetEditText"):
+        eb.SetEditText("")
+    if hasattr(host, "SetSelectControl"):
+        host.SetSelectControl(rec["recv_path"], True)
+    slot = rec.get("frame_slot")
+    if slot is not None and slot.get("active"):
+        t = time.time() if now is None else float(now)
+        rec["seed_guard_at"] = (t + 0.12) if _uses_delayed_select_control(host) else 0.0
+    else:
+        rec["guard_buf"] = guard
+        if eb is not None and hasattr(eb, "SetEditText"):
+            eb.SetEditText(_to_utf8_bytes(guard))
+
+
+def _seed_receiver_guard(host, native_path, rec, now):
+    """Seed the 64-char guard pool 1 frame after SetSelectControl(True), preserving any early chars."""
+    _ctrl, eb = _get_receiver_box(host, rec)
+    if eb is None or (not hasattr(eb, "SetEditText")):
+        return
+    guard = rec.get("guard_str") or _resolve_guard_pool(host, eb)
+    rec["guard_str"] = guard
+    if hasattr(eb, "GetEditText"):
+        early = text_value(eb.GetEditText() or "")
+        if early and early != guard:
+            changed, rejected = rec["editor"].apply_post_ime_diff(0, early)
+            rec["blink_reset_time"] = now
+            rec["blink_lit"] = True
+            if rejected:
+                _emit_reject(rec)
+            if changed:
+                _emit_editor_change(host, native_path, rec)
+            _sync_input_visuals(host, native_path, rec, force_text=True)
+    rec["guard_buf"] = guard
+    eb.SetEditText(_to_utf8_bytes(guard))
+
+
 def _stop_input_frame_loop(host, rec):
     slot = rec.pop("frame_slot", None)
     if slot is not None:
@@ -458,12 +558,16 @@ def _blur_input_rec(host, native_path, rec, trigger_submit=False):
     if not rec.get("focused"):
         return
     now = time.time()
-    _poll_receiver_buffer(host, native_path, rec, now)
+    _poll_receiver_buffer(host, native_path, rec, now, from_blur=True)
 
     rec["focused"] = False
     rec["pointer_active"] = False
     rec["drag_selecting"] = False
     rec["reselect_pending"] = False
+    rec["reselect_next_frame"] = False
+    rec["seed_guard_at"] = None
+    rec["pending_blur_submit"] = None
+    rec["ptr_up_frame"] = -1
     rec["repeat_key"] = None
     _stop_input_frame_loop(host, rec)
     clear_focused_input(native_path)
@@ -547,13 +651,31 @@ def _start_input_frame_loop(host, native_path, rec):
             _stop_input_frame_loop(host, rec)
             return
         t = float(now)
+        frame_seq = int(getattr(host, "_ore_input_frame_seq", 0)) + 1
+        host._ore_input_frame_seq = frame_seq
+
+        pending_blur = rec.get("pending_blur_submit")
+        if (pending_blur is not None) and (not rec.get("pointer_active")):
+            rec["pending_blur_submit"] = None
+            _blur_input_rec(host, native_path, rec, trigger_submit=bool(pending_blur))
+            return
+
+        seed_at = rec.get("seed_guard_at")
+        if (not rec.get("pointer_active")) and (seed_at is not None) and (t >= float(seed_at)):
+            rec["seed_guard_at"] = None
+            _seed_receiver_guard(host, native_path, rec, t)
+        elif (not rec.get("pointer_active")) and rec.pop("reselect_next_frame", False):
+            _reselect_receiver(host, rec, t)
+
         if rec.get("pointer_active") and rec.get("drag_selecting") and (not is_touch_mode()):
             mpos = _read_pc_mouse_pos(host)
             if mpos is not None:
                 _update_drag_selection(host, native_path, rec, mpos[0], mpos[1], t)
-        _poll_receiver_buffer(host, native_path, rec, t)
+        if (not rec.get("reselect_next_frame")) and (rec.get("seed_guard_at") is None):
+            _poll_receiver_buffer(host, native_path, rec, t)
         if not rec.get("focused"):
             return
+
         rep = rec.get("repeat_key")
         if rep is not None and t >= float(rec.get("repeat_next_time", t + 1.0)):
             rec["repeat_next_time"] = t + _KEY_REPEAT_INTERVAL
@@ -584,8 +706,6 @@ def _start_input_frame_loop(host, native_path, rec):
 
 def _focus_input_rec(host, native_path, rec, now):
     if rec.get("focused"):
-        if hasattr(host, "SetSelectControl"):
-            host.SetSelectControl(rec["recv_path"], True)
         return
     rec["focused"] = True
     host._ore_focused_input_path = native_path
@@ -596,14 +716,21 @@ def _focus_input_rec(host, native_path, rec, now):
         recv_ctrl.SetVisible(True, False)
     guard = _resolve_guard_pool(host, eb)
     rec["guard_str"] = guard
-    rec["guard_buf"] = guard
     rec["last_edit_time"] = now
-    if eb is not None and hasattr(eb, "SetEditText"):
-        eb.SetEditText(_to_utf8_bytes(guard))
-    if hasattr(host, "SetSelectControl"):
-        host.SetSelectControl(rec["recv_path"], True)
+    # Defer native SetSelectControl(True) + guard seed until pointer release settles on the next
+    # frame so ScrollView WM_LBUTTONUP never fires a spurious BF_EditFinished and C++ places the
+    # native caret at len(guard) == 64 (enabling immediate Backspace on pre-existing text).
+    if rec.get("pointer_active"):
+        if eb is not None and hasattr(eb, "SetEditText"):
+            eb.SetEditText("")
+        rec["guard_buf"] = u""
+        rec["reselect_next_frame"] = True
+        rec["seed_guard_at"] = None
+        _start_input_frame_loop(host, native_path, rec)
+    else:
+        _start_input_frame_loop(host, native_path, rec)
+        _reselect_receiver(host, rec, now)
 
-    _start_input_frame_loop(host, native_path, rec)
     on_focus = rec.get("on_focus")
     if callable(on_focus):
         on_focus()
@@ -669,8 +796,13 @@ def _ore_input_touch_down(screen, args):
         editor.move(idx, extend=shift)
         rec["drag_selecting"] = True
 
+    had_pending_blur = (rec.get("pending_blur_submit") is not None)
+    rec["pending_blur_submit"] = None
     rec["pointer_active"] = True
     rec["reselect_pending"] = True
+    rec["reselect_next_frame"] = bool(had_pending_blur)
+    rec["seed_guard_at"] = None
+    rec["ptr_up_frame"] = -1
     rec["blink_reset_time"] = now
     rec["blink_lit"] = True
     _focus_input_rec(screen, path, rec, now)
@@ -692,14 +824,14 @@ def _finish_input_pointer(screen, args):
         return
     rec["pointer_active"] = False
     rec["drag_selecting"] = False
+    rec["ptr_up_frame"] = int(getattr(screen, "_ore_input_frame_seq", 0))
     need_reselect = rec.pop("reselect_pending", False)
     saw_fin = rec.pop("_saw_edit_finished_during_ptr", False)
-    # On real NetEase 3.11, calling SetSelectControl(path, True) a 2nd time while
-    # already selected fires BF_EditFinished and self-blurs! Only re-select if
-    # BF_EditFinished actually deselected the receiver while pointer was held.
+    # On real NetEase 3.11 inside ScrollView, releasing WM_LBUTTONUP on ore_input_sensor
+    # can fire BF_EditFinished on the exact same C++ event pass right after TouchUp!
+    # Defer any re-select to the next animation frame once WM_LBUTTONUP has finished.
     if rec.get("focused") and need_reselect and saw_fin:
-        if hasattr(screen, "SetSelectControl"):
-            screen.SetSelectControl(rec["recv_path"], True)
+        rec["reselect_next_frame"] = True
 
 
 def _ore_input_touch_up(screen, args):
@@ -717,6 +849,8 @@ def _ore_input_on_edit_changed(host, args=None):
     rec = getattr(host, "_ore_input_records", {}).get(path)
     if rec is None or (not rec.get("focused")):
         return
+    if rec.get("reselect_next_frame") or (rec.get("seed_guard_at") is not None):
+        return
     # NetEase Windows 3.11 streams mid-buffer rewrites as an intra-frame burst
     # ('\b'... + rewritten tail) with `TextCharEventResult`; defer to `_on_frame`
     # when the animation frame loop is active so the burst coalesces into 1 diff.
@@ -733,6 +867,8 @@ def _ore_input_on_edit_finished(host, args=None):
     rec = getattr(host, "_ore_input_records", {}).get(path)
     if rec is None or (not rec.get("focused")):
         return
+    if rec.get("reselect_next_frame") or (rec.get("seed_guard_at") is not None):
+        return
     if isinstance(args, dict):
         cpath = args.get("controlPath")
         if cpath and str(cpath) != rec["recv_path"]:
@@ -740,12 +876,32 @@ def _ore_input_on_edit_finished(host, args=None):
     if rec.get("pointer_active"):
         rec["_saw_edit_finished_during_ptr"] = True
         return
+    keys_down = getattr(host, "_ore_input_keys_down", ())
+    enter_or_esc = ("13" in keys_down) or ("27" in keys_down)
+    same_ptr_up = (
+        rec.get("ptr_up_frame") is not None
+        and int(rec.get("ptr_up_frame", -1)) == int(getattr(host, "_ore_input_frame_seq", 0))
+    )
+    if same_ptr_up and (not enter_or_esc):
+        rec["reselect_next_frame"] = True
+        return
     is_submit = False
     if not rec.get("multiline"):
         if isinstance(args, dict):
             is_submit = bool(args.get("Finish")) or (str(args.get("Mode", "")) == "Finished")
         else:
             is_submit = True
+    # On real NetEase 3.11, a 2nd click inside the already-focused input box delivers
+    # WM_LBUTTONDOWN to offscreen `ore_native_receiver` 10us BEFORE `ore_input_sensor`'s
+    # TouchDown. Latch a 1-frame pending blur while the cursor is inside our sensor (or in
+    # touch mode): a 2nd click cancels the latch 10us later with zero spurious blur/submit,
+    # whereas Enter/Escape pressed while hovering over the input still blurs on the next tick.
+    slot = rec.get("frame_slot")
+    if (not enter_or_esc) and slot is not None and slot.get("active") and (
+        _is_pointer_inside_sensor(host, path) or is_touch_mode()
+    ):
+        rec["pending_blur_submit"] = is_submit
+        return
     _blur_input_rec(host, path, rec, trigger_submit=is_submit)
 
 
@@ -830,6 +986,8 @@ def _ensure_host_input_hooks(host):
         host._ore_input_keys_down = set()
     if not hasattr(host, "_ore_focused_input_path"):
         host._ore_focused_input_path = None
+    if not hasattr(host, "_ore_input_frame_seq"):
+        host._ore_input_frame_seq = 0
 
     if getattr(cls, "_ore_input_version", None) is not _INPUT_VERSION:
         cls._ore_input_touch_down = _ore_input_touch_down

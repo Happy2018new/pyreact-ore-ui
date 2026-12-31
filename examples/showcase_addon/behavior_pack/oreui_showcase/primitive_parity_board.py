@@ -27,6 +27,11 @@ _PARITY = {
         "input_focus_count": 0,
         "input_blur_count": 0,
         "caret_visible_on_focus": False,
+        "scroll_input_text": "InitText",
+        "scroll_input_focus_count": 0,
+        "scroll_input_blur_count": 0,
+        "scroll_input_submit_count": 0,
+        "scroll_caret_visible_on_focus": False,
         "modal_open": False,
         "modal_open_clicks": 0,
         "modal_close_clicks": 0,
@@ -73,6 +78,11 @@ def _reset_parity_states():
         "input_focus_count": 0,
         "input_blur_count": 0,
         "caret_visible_on_focus": False,
+        "scroll_input_text": "InitText",
+        "scroll_input_focus_count": 0,
+        "scroll_input_blur_count": 0,
+        "scroll_input_submit_count": 0,
+        "scroll_caret_visible_on_focus": False,
         "modal_open": False,
         "modal_open_clicks": 0,
         "modal_close_clicks": 0,
@@ -276,6 +286,7 @@ def _resolve_target_fibers(root_fiber):
         ("pp_input", "InputPrimitive"),
         ("pp_scroll", "ScrollViewPrimitive"),
         ("pp_scroll_child_btn", "ButtonPrimitive"),
+        ("pp_scroll_input", "InputPrimitive"),
         ("pp_modal_open", "ButtonPrimitive"),
         ("pp_under_modal_btn", "ButtonPrimitive"),
         ("pp_modal_cancel", "ButtonPrimitive"),
@@ -297,16 +308,16 @@ def _read_live_scroll_pos(host, scroll_fiber):
     return round(float(pos), 2) if pos is not None else 0.0
 
 
-def _read_live_input_text(host, input_fiber):
+def _read_live_input_text(host, input_fiber, state_key="input_text"):
     if host is None or input_fiber is None:
-        return _to_utf8(_PARITY["states"].get("input_text", ""))
+        return _to_utf8(_PARITY["states"].get(state_key, ""))
     rec = getattr(host, "_ore_input_records", {}).get(input_fiber.native_path)
     if isinstance(rec, dict) and rec.get("editor") is not None:
         return _to_utf8(rec["editor"].value_utf8())
     ctrl = host.GetBaseUIControl(input_fiber.native_path)
     eb = ctrl.asTextEditBox() if ctrl is not None else None
     if eb is None:
-        return _to_utf8(_PARITY["states"].get("input_text", ""))
+        return _to_utf8(_PARITY["states"].get(state_key, ""))
     raw = eb.GetEditText()
     return _to_utf8(raw)
 
@@ -347,7 +358,7 @@ def _count_visible_field_glyphs(field_fiber):
     return total
 
 
-def _read_input_diag(host, input_fiber):
+def _read_input_diag(host, input_fiber, focus_state_key="caret_visible_on_focus"):
     if host is None or input_fiber is None:
         return None
     path = input_fiber.native_path
@@ -371,7 +382,7 @@ def _read_input_diag(host, input_fiber):
     guard_str = rec.get("guard_str") or u""
     caret_vis = _read_ctrl_visible(host, caret_path)
     if caret_vis:
-        _PARITY["states"]["caret_visible_on_focus"] = True
+        _PARITY["states"][focus_state_key] = True
     return {
         "path": path,
         "focused": bool(rec.get("focused", False)),
@@ -379,7 +390,7 @@ def _read_input_diag(host, input_fiber):
         "caret_index": int(editor.caret) if editor is not None else 0,
         "focused_border_visible": _read_ctrl_visible(host, path + "/focused"),
         "caret_visible": caret_vis,
-        "caret_visible_on_focus": bool(_PARITY["states"].get("caret_visible_on_focus", False)),
+        "caret_visible_on_focus": bool(_PARITY["states"].get(focus_state_key, False)),
         "caret_pos": [round(float(cpos[0]), 2), round(float(cpos[1]), 2)] if cpos else None,
         "caret_blink_lit": bool(rec.get("blink_lit", False)),
         "field_text_path": field_path,
@@ -465,6 +476,11 @@ def _collect_rects_and_sliders(host, targets):
         sensor_rect = _read_control_rect(host, inp_f.native_path + "/ore_input_sensor")
         if sensor_rect is not None:
             control_rects["pp_input_sensor"] = sensor_rect
+    sc_inp_f = targets.get("pp_scroll_input")
+    if sc_inp_f is not None:
+        sc_sensor_rect = _read_control_rect(host, sc_inp_f.native_path + "/ore_input_sensor")
+        if sc_sensor_rect is not None:
+            control_rects["pp_scroll_input_sensor"] = sc_sensor_rect
     native_slider_vals = {}
     slider_sync = {}
     for s_key in ("pp_slider", "pp_step_slider", "pp_raw_slider"):
@@ -483,6 +499,7 @@ def get_parity_snapshot():
     targets = _resolve_target_fibers(root_fiber) if root_fiber is not None else {}
     control_rects, node_ids, native_slider_vals, slider_sync = _collect_rects_and_sliders(host, targets)
     inp_f = targets.get("pp_input")
+    sc_inp_f = targets.get("pp_scroll_input")
     st = _PARITY["states"]
     return {
         "events": list(_PARITY["events"]),
@@ -493,8 +510,14 @@ def get_parity_snapshot():
             "step_val": round(float(st["step_val"]), 2),
             "raw_slider_val": round(float(st["raw_slider_val"]), 2),
             "input_text": _to_utf8(st["input_text"]),
-            "native_input_text": _read_live_input_text(host, inp_f),
-            "input_diag": _read_input_diag(host, inp_f),
+            "native_input_text": _read_live_input_text(host, inp_f, "input_text"),
+            "input_diag": _read_input_diag(host, inp_f, "caret_visible_on_focus"),
+            "scroll_input_text": _to_utf8(st["scroll_input_text"]),
+            "native_scroll_input_text": _read_live_input_text(host, sc_inp_f, "scroll_input_text"),
+            "scroll_input_diag": _read_input_diag(host, sc_inp_f, "scroll_caret_visible_on_focus"),
+            "scroll_input_focus_count": int(st["scroll_input_focus_count"]),
+            "scroll_input_blur_count": int(st["scroll_input_blur_count"]),
+            "scroll_input_submit_count": int(st["scroll_input_submit_count"]),
             "modal_open": bool(st["modal_open"]),
             "modal_open_clicks": int(st["modal_open_clicks"]),
             "modal_close_clicks": int(st["modal_close_clicks"]),
@@ -603,7 +626,7 @@ def _build_scroll_children(state_vals, handlers):
                 style=pyreact.Style(width="100%", height="100%"),
             ),
         )
-        for idx in range(8)
+        for idx in range(6)
     ]
     child_btn = NativeOrePressable(
         key="pp_scroll_child_btn",
@@ -623,7 +646,20 @@ def _build_scroll_children(state_vals, handlers):
             ),
         ),
     )
-    return [child_btn] + filler_rows
+    scroll_input = pyreact.Panel(
+        key="pp_scroll_input",
+        style=pyreact.Style(width="100%", height=40.0, flexShrink=0),
+        children=OreTextField(
+            label="ScrollEdit",
+            value=state_vals["scroll_input_text"],
+            placeholder="Scroll text",
+            onChange=handlers["scroll_input_change"],
+            onFocus=handlers["scroll_input_focus"],
+            onBlur=handlers["scroll_input_blur"],
+            onSubmit=handlers["scroll_input_submit"],
+        ),
+    )
+    return [child_btn, scroll_input] + filler_rows
 
 
 def _build_right_column(scroll_ref, state_vals, handlers):
@@ -765,6 +801,28 @@ def _make_parity_handlers(setters):
         _PARITY["states"]["input_blur_count"] = nxt
         _log_event("input_blur", _to_utf8(val))
 
+    def _on_scroll_input_change(val):
+        txt = _to_utf8(val)
+        _PARITY["states"]["scroll_input_text"] = txt
+        _log_event("scroll_input_change", txt)
+        setters["scroll_input_text"](txt)
+
+    def _on_scroll_input_focus():
+        nxt = int(_PARITY["states"]["scroll_input_focus_count"]) + 1
+        _PARITY["states"]["scroll_input_focus_count"] = nxt
+        _PARITY["states"]["scroll_caret_visible_on_focus"] = True
+        _log_event("scroll_input_focus", nxt)
+
+    def _on_scroll_input_blur(val):
+        nxt = int(_PARITY["states"]["scroll_input_blur_count"]) + 1
+        _PARITY["states"]["scroll_input_blur_count"] = nxt
+        _log_event("scroll_input_blur", _to_utf8(val))
+
+    def _on_scroll_input_submit(val):
+        nxt = int(_PARITY["states"]["scroll_input_submit_count"]) + 1
+        _PARITY["states"]["scroll_input_submit_count"] = nxt
+        _log_event("scroll_input_submit", _to_utf8(val))
+
     return {
         "btn_click": _make_counter_handler("btn_clicks", "btn_click", setters["btn_clicks"]),
         "slider_change": _make_float_handler("slider_val", "slider_change", setters["slider_val"]),
@@ -775,6 +833,10 @@ def _make_parity_handlers(setters):
         "input_change": _on_input_change,
         "input_focus": _on_input_focus,
         "input_blur": _on_input_blur,
+        "scroll_input_change": _on_scroll_input_change,
+        "scroll_input_focus": _on_scroll_input_focus,
+        "scroll_input_blur": _on_scroll_input_blur,
+        "scroll_input_submit": _on_scroll_input_submit,
         "scroll_child_click": _make_counter_handler("scroll_child_clicks", "scroll_child_click", setters["scroll_clicks"]),
         "modal_open": _make_modal_toggle_handler(True, "modal_open_clicks", "modal_open", setters),
         "modal_close": _make_modal_toggle_handler(False, "modal_close_clicks", "modal_close", setters),
@@ -789,6 +851,7 @@ def _use_board_states():
     step_val, set_step_val = pyreact.use_state(0.0)
     raw_val, set_raw_val = pyreact.use_state(2.0)
     input_text, set_input_text = pyreact.use_state("")
+    scroll_input_text, set_scroll_input_text = pyreact.use_state("InitText")
     modal_open, set_modal_open = pyreact.use_state(False)
     modal_open_clicks, set_modal_open_clicks = pyreact.use_state(0)
     modal_close_clicks, set_modal_close_clicks = pyreact.use_state(0)
@@ -796,14 +859,14 @@ def _use_board_states():
     vals = {
         "btn_clicks": btn_clicks, "scroll_child_clicks": scroll_clicks,
         "slider_val": slider_val, "step_val": step_val, "raw_slider_val": raw_val,
-        "input_text": input_text, "modal_open": modal_open,
+        "input_text": input_text, "scroll_input_text": scroll_input_text, "modal_open": modal_open,
         "modal_open_clicks": modal_open_clicks, "modal_close_clicks": modal_close_clicks,
         "under_modal_clicks": under_modal_clicks,
     }
     setters = {
         "btn_clicks": set_btn_clicks, "scroll_clicks": set_scroll_clicks,
         "slider_val": set_slider_val, "step_val": set_step_val, "raw_val": set_raw_val,
-        "input_text": set_input_text, "modal_open": set_modal_open,
+        "input_text": set_input_text, "scroll_input_text": set_scroll_input_text, "modal_open": set_modal_open,
         "modal_open_clicks": set_modal_open_clicks, "modal_close_clicks": set_modal_close_clicks,
         "under_modal_clicks": set_under_modal_clicks,
     }
