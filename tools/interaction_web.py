@@ -14,9 +14,11 @@ from playwright.sync_api import sync_playwright
 if __package__:
     from . import extract_checkpoint_a_oracle as oracle
     from . import extract_hover_and_anim_masks as masks
+    from .interaction_trace import expected_states
 else:
     import extract_checkpoint_a_oracle as oracle
     import extract_hover_and_anim_masks as masks
+    from interaction_trace import expected_states
 
 
 # The existing oracle's DISCOVER_CONTROLS_JS drops obscured nodes and merges
@@ -118,6 +120,7 @@ _DISCOVER = r"""() => {
         }
         return {
             ...geometry(el), testid, kind, tag, role, ancestor_testids, owned_targets,
+            native_bridge:!!el.closest('#oreui-native-jsonui-bridge-overlay'),
             focusable_id:el.dataset.focusableId || '', cursor:cs.cursor,
             text:(el.innerText || el.value || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0,120),
             disabled:!!el.disabled || el.getAttribute('aria-disabled') === 'true'
@@ -191,8 +194,13 @@ def _discover(page, spec, node):
             viewport=list(spec.viewport), gui_scale=spec.gui_scale, input_method=spec.input_method,
             bbox_logical=masks.rect_phys_to_logical(row["bbox_phys"], spec.gui_scale),
             source="official_web_dom", states={},
-            expected_states=["default", "pressed"] if spec.input_method == 1 else ["default", "hover", "pressed"],
         )
+        # cohtml_mock_engine.js injects HTML navigation for native JSON UI.
+        # Keep it in discovery, but never use this mock as an official reference.
+        if row.pop("native_bridge"):
+            row.update(source="harness_native_bridge", interactive=False,
+                       blocked_reason="external_legacy_bridge")
+        row["expected_states"] = expected_states(row)
     return rows
 
 

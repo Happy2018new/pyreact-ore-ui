@@ -66,7 +66,26 @@ def test_comparison_is_separate_from_coverage(tmp_path):
     assert not report["passed"]
     assert report["summary"]["compared"] == 3
     assert report["summary"]["passed_states"] == 2
-    assert not reconcile(dict(inventory, controls=[]), manifest, results)["passed"]
+    empty = reconcile(dict(inventory, controls=[]), manifest, results)
+    assert not empty["passed"]
+    assert empty["errors"][0]["error"] == "No matching controls to verify"
+
+
+def test_matching_pixels_need_a_real_target(tmp_path):
+    inventory, manifest, results = sample(tmp_path)
+    for result in results:
+        result["trace"] = {"resolved": False, "reason": "no_native_hit"}
+    report = reconcile(inventory, manifest, results)
+    assert report["summary"]["passed_states"] == 3
+    assert report["untraced"] == ["panel__button__01"]
+    assert not report["passed"]
+
+    # The offline harness injects native navigation buttons as HTML stand-ins.
+    inventory["controls"][0]["blocked_reason"] = "external_legacy_bridge"
+    report = reconcile(inventory, manifest, results)
+    assert report["summary"]["outcomes"] == {"unresolved": 3}
+    assert report["summary"]["compared"] == 0
+    assert not report["passed"]
 
 
 def test_expected_states_come_from_input_and_probe_metadata():

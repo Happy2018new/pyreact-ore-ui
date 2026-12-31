@@ -29,8 +29,10 @@ from PIL import Image
 
 if __package__:
     from .generate_py27_tokens import OFFLINE_GEN, REPO_ROOT, extract_ts_json_const
+    from .interaction_trace import expected_states
 else:
     from generate_py27_tokens import OFFLINE_GEN, REPO_ROOT, extract_ts_json_const
+    from interaction_trace import expected_states
 
 
 ORACLE = REPO_ROOT / ".runtime" / "closed_loop_oracle"
@@ -44,16 +46,6 @@ def read(path):
 
 def write(path, data):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-
-
-def expected_states(control):
-    states = ["default", "pressed"] if control["input_method"] == 1 else ["default", "hover", "pressed"]
-    # Older manifests describe extra probes separately from their PNG paths.
-    if "focused_vs_default_changed_px" in control:
-        states.append("focused")
-    if control.get("disabled_source"):
-        states.append("disabled")
-    return list(dict.fromkeys(states + control.get("expected_states", []) + list(control.get("states", {}))))
 
 
 def theme_specs(controls):
@@ -189,7 +181,7 @@ def discover(nodes, mode, registered, output, live, capture, pattern, errors):
 
     def select(row):
         row["legacy"] = registration(row, registered)
-        if row["interactive"]:
+        if row["interactive"] or row["source"] == "harness_native_bridge":
             # A child with its own test ID may belong to the same button. Only
             # link descendants the browser assigned to this exact DOM owner.
             for target in [row] + row["owned_targets"]:
@@ -288,10 +280,13 @@ def reconcile(inventory, manifest, results):
             untraced.append(row["control_id"])
         checks.append({**row, "outcomes": outcomes, "trace": trace, "evidence": evidence_by_state})
 
-    errors = inventory["errors"]
+    errors = list(inventory["errors"])
+    if not checks and not errors:
+        errors.append({"screen_id": inventory["mode"], "error": "No matching controls to verify"})
     complete = bool(checks) and not errors and not untraced and set(counts) == {"pass"}
     return {
         "passed": complete, "command": inventory["command"], "mode": inventory["mode"],
+        "discovery": inventory.get("summary", {}),
         "summary": {"controls": len(checks), "expected_states": sum(counts.values()),
                     "registered_states": registered, "references": references,
                     "compared": counts["pass"] + counts["fail"], "passed_states": counts["pass"],
@@ -388,7 +383,10 @@ def collect(args, output):
         capture = args.command == "verify"
         controls = discover(nodes, args.mode, by_rectangle(legacy["controls"]), output,
                             capture or args.live, capture, args.match, errors)
-        visited = {r["screen_id"] for r in controls if not r.get("blocked_reason")}
+        # A native route can legitimately expose only the Harness bridge.
+        # Its mock buttons are reported separately and earn no coverage.
+        visited = {r["screen_id"] for r in controls
+                   if not r.get("blocked_reason") or r["source"] == "harness_native_bridge"}
         for node in nodes:
             if node["state_id"] not in visited and not any(e["screen_id"] == node["state_id"] for e in errors):
                 errors.append({"screen_id": node["state_id"], "error": "No reachable controls"})

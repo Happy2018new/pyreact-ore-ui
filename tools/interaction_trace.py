@@ -1,7 +1,23 @@
 # -*- coding: utf-8 -*-
-"""Resolve a physical pointer through Rust hit testing and Pyreact's mounted Fibers."""
+"""Shared interaction expectations and runtime ownership for the audit and Ch4."""
 
 from __future__ import unicode_literals
+
+
+def expected_states(control, input_method=None):
+    """Use the probe definition even when its screenshots have disappeared."""
+    method = control["input_method"] if input_method is None else input_method
+    names = {"default", "pressed"}
+    if method != 1:
+        names.add("hover")
+    if "focused_vs_default_changed_px" in control:
+        names.add("focused")
+    if control.get("disabled_source"):
+        names.add("disabled")
+    names.update(control.get("expected_states") or [])
+    names.update(control.get("states") or {})
+    order = ("default", "hover", "pressed", "focused", "disabled")
+    return [state for state in order if state in names] + sorted(names.difference(order))
 
 
 def _owner(root, path):

@@ -1,11 +1,22 @@
 # Step 7 日常开发流程
 
-本流程适用于 `v2` 分支的 T1 组件、复合控件、T2 页面及其公共底座。它补充 [Step 7 执行方案](STEP7_EXECUTION_PLAN.md)，不改变像素、字体、交互、动画、声音或覆盖率门禁。
+本流程适用于 `v2` 分支。Checkpoint A 以 Settings 与 EditWorld 为主，输入范围为 PC 鼠标和触屏。验收环境与阶段范围见[无头执行方案](STEP7_HEADLESS_EXECUTION_PLAN.md)。
+
+## 三层 UI 与依赖
+
+| 层次 | 组成与例子 | 在这一层验证什么 |
+|---|---|---|
+| 基础组件 | 按钮、滑块、折叠栏等可复用控件 | 皮肤、尺寸、适用状态、事件与取消、动画和音效 |
+| UI 模板 | 由组件构成的列表、双栏布局、资源包面板等 | 传入的属性、子控件联动、嵌套滚动、裁剪和弹层遮挡 |
+| 最终 UI | 在指定路由、数据和输入环境下组合模板，也可直接调用组件 | 页面实际使用的变体、命中对象、导航、回写和跨页操作 |
+
+复用 T1/T2 清单、状态图和已有用例。以 `screen_id` 定位最终 UI，沿 `trace.owners` 查看实际调用链，结合 `trace.props` 确认变体。例如 `ew_resource_packs_available_owned` 中的 `EditWorldTemplate → … → _PacksTab → OreAccordion → NativeOrePressable` 使用 `dark=true` 与 `skinPrefix=btn_dark`。公共组件改动沿调用链向上回归，页面特例回归对应路由。运行时追踪覆盖已挂载实例，其他分支从源码补查。
 
 ## 单项交付闭环
 
 ### 1. 读官方实现
 
+- AI 主动从官方代码和资产中提取变体、依赖、状态的进入条件与可观察结果，核对已有清单和测试。主题中出现的颜色或状态名只作为候选，依据实际分支决定适用范围。发现缺口时补入已有场景、用例或采集规则。
 - 从对应入口 HTML、路由表和 JS/CSS Bundle 定位实现，不从组件名或单张截图推测行为。
 - 记录官方 ID、源码文件与符号/组件、Props/defaults、依赖、DOM/层级、布局和断点公式、绘制资源、状态转换、事件及取消路径、焦点/键盘规则、动画/音效和卸载清理。
 - 通过源码可确定的边界条件直接列入实现设计。例如下拉菜单应追踪展开方向、可用空间、最大高度、滚动、Portal、外点关闭、焦点回返、禁用、Escape/Back、父级滚动和 viewport 变化。
@@ -20,7 +31,7 @@
 
 ### 3. 离线增量验证
 
-复用 `tests/pyreact_harness.py` 和现有 Layer A 测试，不另造测试框架。以适合行为的证据验证：
+复用 `tests/pyreact_harness.py`、Layer A 测试和 Rust 无头验证机。程序依据固定输入和规则自动采集、回放、比较并给出退出码。AI 根据失败证据定位根因，修复后复跑同一场景。
 
 - 组件树、布局计算、样式和资源映射。
 - Props/defaults、不同数据量和空/长数据。
@@ -31,6 +42,24 @@
 - Python 2.7 静态兼容、资源存在和页面组合。
 
 从官方 DOM/源码采集的实际值作为期望值。记录来源和场景 ID，不能把未建立的数值映射写成“自动逐项比较已实现”。先运行单项和受影响组件回归，问题修复后再扩展影响范围。
+
+#### 交互覆盖与增量命令
+
+在仓库根目录使用既有 `.runtime/closed_loop_oracle`、官方离线 Harness、Python 3 的 Playwright 和 Python 2.7 的无头运行时。第一条直接执行端到端检查，其余命令按需用于定位和专项回归。
+
+```powershell
+D:\Program\Python27\python.exe tools/verify_closed_loop.py --channels interactions --env all --states ew_resource_packs_available --interaction-match '^accordion-pressable$'
+$gate = Get-Content .runtime/closed_loop_report/report.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$pcRun = Split-Path -Parent $gate.interaction_audit.modes.pc.report
+python -X utf8 tools/interaction_audit.py query $pcRun --match btn_dark
+python -X utf8 tools/interaction_audit.py inventory --trace --screen '^ew_resource_packs'
+D:\Program\Python27\python.exe tools/verify_closed_loop.py --channels fsm --env pc
+```
+
+- `--states` 按页面状态 ID 子串筛选，上例同时覆盖折叠和展开场景。`--interaction-match` 只筛选交互审计的 Web 目标，省略时自动检查可操作目标。用 `query` 在分环境报告中反查组件名和皮肤。只需查依赖时，运行 `inventory --trace` 并将其输出目录传给 `query`。
+- 默认 `--channels all` 包含 `interactions`。它从官方 DOM 独立发现目标，核对旧清单，采集鼠标默认、悬停、按下或触屏默认、按下状态，在无头端回放并沿命中路径追踪实际组件。旧清单漏登的可操作目标也进入本轮回放。Ch4 FSM 继续检查已有专项状态与操作序列，拖动、取消、动画轨迹、音效等由相应专项用例判定。
+- 总报告的 `interaction_audit.modes` 列出分环境报告路径。`discovery` 记录扫描范围、旧清单覆盖和受遮挡等候选项。离线 Harness 为原生 JSON UI 注入的桥接按钮标记为 `external_legacy_bridge`，只作来源记录。分环境 `summary` 分别统计应测、已登记、有真值、已比较、通过的状态数。
+- 未命中筛选、显式选中却无法操作、缺图、漏执行、归属未解析或比较失败，都会使总报告的 `summary.interactions_pass` 和 `summary.passed` 为假，命令返回非零。通过范围以选定目标和实际测过的状态为准。
 
 ### 4. 集中实机验收
 

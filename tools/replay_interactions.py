@@ -14,7 +14,7 @@ import zlib
 from collections import OrderedDict
 
 from _png_util import crop_rgba, decode_png_rgba, find_complement_clusters
-from interaction_trace import trace_target
+from interaction_trace import expected_states, trace_target
 from verify_closed_loop import (
     _ORACLE_DIR, _OREUI_REPO, _load_json, _setup_checkpoint_a_state, _write_json,
 )
@@ -190,15 +190,8 @@ def _legacy(hl, manifest_path, batch):
 
 def _rows(ctrl, method):
     states = ctrl.get("states") or {}
-    expected = ["default", "pressed"] if method == 1 else ["default", "hover", "pressed"]
-    if "focused_vs_default_changed_px" in ctrl:
-        expected.append("focused")
-    if ctrl.get("disabled_source"):
-        expected.append("disabled")
-    names = set(expected).union(states, ctrl.get("expected_states") or [])
-    order = ("default", "hover", "pressed", "focused", "disabled")
     rows = []
-    for state in [s for s in order if s in names] + sorted(names.difference(order)):
+    for state in expected_states(ctrl, method):
         path = states.get(state)
         reference = os.path.abspath(os.path.join(_OREUI_REPO, path)) if path else None
         source = (ctrl.get("disabled_source") or ctrl) if state == "disabled" else ctrl
