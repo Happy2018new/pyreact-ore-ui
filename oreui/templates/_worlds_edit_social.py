@@ -10,7 +10,6 @@ from functools import partial
 import time
 
 from ..components import (
-    BevelBox,
     OreButton,
     OreDrawer,
     OreIcon,
@@ -21,6 +20,7 @@ from ..components import (
     PlayerAvatar,
 )
 from ..components.button import CloseButton
+from ..components.inputs import build_modal_menu_header
 from ..core import (
     INVITE_BOUNCE_DELAY_MS,
     INVITE_BOUNCE_PERIOD_MS,
@@ -749,17 +749,6 @@ def _KeepMountedSimDistModal(open=False, store=None, onClose=None):
     sw, sh = get_screen_size()
     width = min(238.0, sw)
     height = min(28.0 + 24.0 * len(_SIMDIST_COUNTS), sh)
-    header = pr.Panel(
-        style=pr.Style(width="100%", height=24, flexShrink=0, justifyContent=pr.JustifyContent.center),
-        children=[
-            BevelBox(role="neutral", borderWidth=0, bevelProp="specular",
-                     style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
-            OreText(content="模拟距离", variant="row_title", align=pr.TextAlignment.center, singleLine=True,
-                    style=pr.Style(width="100%", paddingHorizontal=24)),
-            CloseButton(light=False, size=24, onClick=onClose,
-                        style=pr.Style(position=pr.Position.absolute, right=0, top=0)),
-        ],
-    )
     return pr.Panel(
         key="social_tab_simdist_modal",
         _oreStaticShell=True,
@@ -782,7 +771,7 @@ def _KeepMountedSimDistModal(open=False, store=None, onClose=None):
                     pr.Panel(
                         style=pr.Style(width="100%", height="100%", padding=1),
                         children=[
-                            header,
+                            build_modal_menu_header("模拟距离", onClose),
                             pr.Panel(style=pr.Style(height=1, flexShrink=0)),
                             pr.Panel(style=pr.Style(width="100%", flexShrink=0), children=_build_simdist_rows(distance, _pick)),
                         ],
