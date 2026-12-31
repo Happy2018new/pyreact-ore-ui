@@ -11,7 +11,8 @@ Implements Section 3.4.2 of `docs/STEP7_EXECUTION_PLAN.md`:
 """
 
 from . import _portal as _portal_mod
-from ._skins import apply_skin_to_image_control, get_skin, resolve_state_skins
+from . import _scroll as _scroll_mod
+from ._skins import apply_skin_to_image_control, get_skin, has_skin, resolve_state_skins
 from .input_mode import is_touch_mode
 from .metrics import get_gui_scale, get_screen_size
 from .pyreact_bridge import get_pyreact
@@ -59,6 +60,7 @@ def _ore_dispatch_touch_down(screen, args):
     rec["inside"] = True
     rec["sunk"] = True
     _move_content(screen, path, rec["press_offset"])
+    _scroll_mod.notify_touch_scroll_press(path, True)
     if callable(rec["on_press_in"]):
         rec["on_press_in"]()
     if rec.get("drag"):
@@ -107,6 +109,7 @@ def _ore_dispatch_touch_cancel(screen, args):
     rec["inside"] = False
     rec["sunk"] = False
     _move_content(screen, path, 0.0)
+    _scroll_mod.notify_touch_scroll_press(path, False)
     if callable(rec["on_press_out"]):
         rec["on_press_out"]()
     if rec.get("drag"):
@@ -124,6 +127,7 @@ def _ore_dispatch_touch_up(screen, args):
     rec["inside"] = False
     rec["sunk"] = False
     _move_content(screen, path, 0.0)
+    _scroll_mod.notify_touch_scroll_press(path, False)
     if callable(rec["on_press_out"]):
         rec["on_press_out"]()
     if was_valid and rec["sound_id"]:
@@ -293,14 +297,21 @@ def _sync_button_skins(host, fiber, next_props, is_nav):
     if is_nav and "selected" in next_props:
         _sync_navigation_skins(host, fiber, next_props["selected"])
     elif not is_nav:
-        prefix = next_props.get("skinPrefix")
+        prefix = next_props.get("skinPrefix") or "btn_secondary"
         skin_map = resolve_state_skins(prefix, next_props.get("skins"))
+        touch_pressed = "%s_pressed_touch" % prefix
+        use_touch_pressed = (
+            touch
+            and vstate is None
+            and next_props.get("skins") is None
+            and has_skin(touch_pressed)
+        )
         for st in _STATE_NAMES:
             ctrl = _NATIVE.get_control(host, fiber.native_path + "/" + st)
             if disabled and vstate is None:
                 spec = skin_map["disabled"]
-            elif touch and st == "pressed" and prefix == "btn_primary" and vstate is None and next_props.get("skins") is None:
-                spec = "btn_primary_pressed_touch"
+            elif use_touch_pressed and st == "pressed":
+                spec = touch_pressed
             else:
                 spec = skin_map[st]
             apply_skin_to_image_control(ctrl, spec)

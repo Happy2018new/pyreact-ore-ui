@@ -466,15 +466,16 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
             im = _make_3d_button_skin(fill_c, st_c, sb_c, lip_c, brd_c, pressed=is_pressed)
             sl = (2, 2, 4, 2) if is_pressed else (2, 2, 2, 4)
             _save_skin(f"{prefix}_{st_name}", im, slices=sl)
-    # Touch primary pressed keeps default 0.2/0.1 specular (no :hover bump under Touch)
-    _save_skin(
-        "btn_primary_pressed_touch",
-        _make_3d_button_skin(
-            (29, 77, 19), (255, 255, 255, 0.2), (255, 255, 255, 0.1),
-            (29, 77, 19), (30, 30, 31), pressed=True,
-        ),
-        slices=(2, 2, 4, 2),
-    )
+        # Under Touch, `:hover` is inactive during press, so pressed buttons keep their
+        # `default` specular instead of inheriting the PC `:hover` specular boost.
+        def_spec = states["default"][1:3]
+        hov_spec = states["hover"][1:3]
+        prs_cfg = states["pressed"]
+        if prs_cfg[1:3] == hov_spec and prs_cfg[1:3] != def_spec:
+            im_t = _make_3d_button_skin(
+                prs_cfg[0], def_spec[0], def_spec[1], prs_cfg[3], prs_cfg[4], pressed=True,
+            )
+            _save_skin(f"{prefix}_pressed_touch", im_t, slices=(2, 2, 4, 2))
 
     for state, (fill, _, _, lip, border, _) in button_palettes["btn_neutral"].items():
         im = _make_3d_button_skin(
@@ -483,12 +484,18 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         )
         _save_skin("btn_flat_neutral_" + state, im, slices=(2, 2, 2, 2))
 
-    # Flat pack accordion headers use the neutral-80 face and neutral-100 edge with 4-side specular/shadow bevels.
-    for name, rgb in (("default", (49, 50, 51)), ("hover", (72, 73, 74)), ("pressed", (36, 36, 37))):
+    # Flat pack accordion headers use the neutral-80 face and neutral-100 edge with 4-side bevels.
+    # Official `vanilla.color.neutral80.bevel`: default/hovered = (white 10%, black 40%),
+    # pressed = (black 80%, white 10%) recessed.
+    for name, rgb, hi_c, lo_c in (
+        ("default", (49, 50, 51), (255, 255, 255, 0.10), (0, 0, 0, 0.40)),
+        ("hover", (72, 73, 74), (255, 255, 255, 0.10), (0, 0, 0, 0.40)),
+        ("pressed", (36, 36, 37), (0, 0, 0, 0.80), (255, 255, 255, 0.10)),
+    ):
         im = _make_3d_button_skin(
             rgb,
-            (255, 255, 255, 0.10),
-            (0, 0, 0, 0.40),
+            hi_c,
+            lo_c,
             rgb,
             (30, 30, 31),
             pressed=True,
@@ -526,6 +533,7 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
         ("default", (208, 209, 212), 0.6, 0.4, False),
         ("hover", (177, 178, 181), 0.8, 0.6, False),
         ("pressed", (177, 178, 181), 0.8, 0.6, True),
+        ("pressed_touch", (177, 178, 181), 0.6, 0.4, True),
         ("disabled", (177, 178, 181), 0.0, 0.0, False),
     ):
         brd = (88, 88, 90) if st_name == "disabled" else (30, 30, 31)

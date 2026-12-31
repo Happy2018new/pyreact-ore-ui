@@ -13,6 +13,7 @@ Implements Section 3.4.5 of `docs/STEP7_EXECUTION_PLAN.md`:
 """
 
 import math
+import time
 
 from ..tokens.spacing import LAYERS, LAYOUT
 from ._motion import EASE, SCROLL_FADEIN_MS, SCROLLBAR_FADE_MS, eval_easing, mark_native_dirty, use_first_mount_fade_in
@@ -26,6 +27,7 @@ _NATIVE = _PR.native
 _BaseScrollViewPrimitive = _PR.primitives.ScrollViewPrimitive
 _MOUSE_THUMB = "/stack_panel/bar_and_track/stack_panel/panel/centered_panel/scroll_box/box/mouse_box"
 _TOUCH_SCROLL_LOCKS = {}
+_TOUCH_SCROLL_BARS = {}
 
 
 def _norm_scroll_lock_key(path):
@@ -35,6 +37,17 @@ def _norm_scroll_lock_key(path):
     if s.startswith("/root/"):
         return s[5:]
     return s
+
+
+def _touch_scroll_view_key_from_descendant(control_path):
+    if not control_path:
+        return ""
+    marker = "/scroll_touch/scroll_view/"
+    s = str(control_path)
+    idx = s.rfind(marker)
+    if idx < 0:
+        return ""
+    return _norm_scroll_lock_key(s[:idx] + "/scroll_touch/scroll_view")
 
 
 def _get_active_scroll_host():
@@ -236,7 +249,9 @@ class _OreScrollBase(_BaseScrollViewPrimitive):
 
     def unmount(self, host, fiber):
         if fiber is not None and fiber.native_path:
-            _TOUCH_SCROLL_LOCKS.pop(_norm_scroll_lock_key(fiber.native_path + "/scroll_touch/scroll_view"), None)
+            sv_key = _norm_scroll_lock_key(fiber.native_path + "/scroll_touch/scroll_view")
+            _TOUCH_SCROLL_LOCKS.pop(sv_key, None)
+            _TOUCH_SCROLL_BARS.pop(sv_key, None)
         _BaseScrollViewPrimitive.unmount(self, host, fiber)
 
 
@@ -323,20 +338,31 @@ def _apply_touch_scroll_lock(sv_ctrl, sv, bar_ref, st):
     return True
 
 
-def _sync_touch_scrollbar_geom(sctrl, bctrl, sv, st):
-    # Position & size slim 4px indicator proportionally inside viewport (right=1px, top/bottom=2px)
+def _scroll_touch_dims(sctrl):
     vp_sz = sctrl.GetSize() if hasattr(sctrl, "GetSize") else None
+    vp_w = float(vp_sz[0]) if vp_sz and vp_sz[0] else 0.0
     vp_h = float(vp_sz[1]) if vp_sz and vp_sz[1] else 0.0
-    if vp_h > 8.0:
-        pct = max(0.0, min(1.0, float(sv.GetScrollViewPercentValue() or 0.0) / 100.0))
-        c_ctrl = sctrl.GetChildByPath(
+    c_ctrl = (
+        sctrl.GetChildByPath(
             "/scroll_touch/scroll_view/panel/background_and_viewport/scrolling_view_port/scrolling_content"
         )
-        c_sz = c_ctrl.GetSize() if (c_ctrl is not None and hasattr(c_ctrl, "GetSize")) else None
-        c_h = float(c_sz[1]) if c_sz and c_sz[1] else 0.0
+        if hasattr(sctrl, "GetChildByPath") else None
+    )
+    c_sz = c_ctrl.GetSize() if (c_ctrl is not None and hasattr(c_ctrl, "GetSize")) else None
+    c_h = float(c_sz[1]) if c_sz and c_sz[1] else 0.0
+    return (vp_w, vp_h, c_h)
+
+
+def _sync_touch_scrollbar_geom(sctrl, bctrl, sv, st):
+    # Official Bedrock 1.26.71 `nf` + `Mp`: slim 4px `#aaaaaa` thumb, right=1px, top/bottom=2px,
+    # min height 40 phys px when viewport > 52 phys px else 16 phys px, opacity=0.9 (0s show).
+    vp_w, vp_h, c_h = _scroll_touch_dims(sctrl)
+    if vp_h > 8.0:
+        pct = max(0.0, min(1.0, float(sv.GetScrollViewPercentValue() or 0.0) / 100.0))
         scale = float(get_gui_scale())
         if c_h > vp_h + 0.5:
-            phys_h = max(16.0 * scale, (vp_h * vp_h / c_h - 4.0) * scale)
+            min_phys = 40.0 if (vp_h * scale) > 52.0 else 16.0
+            phys_h = max(min_phys, (vp_h * vp_h / c_h - 4.0) * scale)
             bar_h = math.floor(phys_h + 0.5) / scale
         else:
             bar_h = max(16.0, min(vp_h * 0.45, vp_h * 0.30))
@@ -344,13 +370,47 @@ def _sync_touch_scrollbar_geom(sctrl, bctrl, sv, st):
         if hasattr(bctrl, "SetSize"):
             bctrl.SetSize((4.0, bar_h))
         if hasattr(bctrl, "SetPosition"):
-            vp_w = float(vp_sz[0]) if vp_sz else 0.0
             bctrl.SetPosition((max(0.0, vp_w - 5.0), bar_y))
     if st["alpha"] != 0.9:
         st["alpha"] = 0.9
         if hasattr(bctrl, "SetAlpha"):
             bctrl.SetAlpha(0.9)
         mark_native_dirty()
+
+
+def notify_touch_scroll_press(control_path, active):
+    """Official Bedrock `nf` (`af` touchstart/touchend): snap Touch scrollbar visible on touchDown."""
+    if not control_path or not is_touch_mode():
+        return
+    sv_key = _touch_scroll_view_key_from_descendant(control_path)
+    if not sv_key or sv_key in _TOUCH_SCROLL_LOCKS:
+        return
+    entry = _TOUCH_SCROLL_BARS.get(sv_key)
+    if entry is None:
+        return
+    sctrl = entry["scroll_ref"].current
+    bctrl = entry["bar_ref"].current
+    st = entry["st"]
+    if sctrl is None or bctrl is None:
+        return
+    if not active:
+        st["touch_count"] = max(0, st["touch_count"] - 1)
+        if st["touch_count"] == 0:
+            st["touching"] = False
+            st["last_move_at"] = float(time.time())
+        return
+    sv_ctrl = sctrl.GetChildByPath("/scroll_touch/scroll_view") if hasattr(sctrl, "GetChildByPath") else None
+    sv = sv_ctrl.asScrollView() if sv_ctrl is not None and hasattr(sv_ctrl, "asScrollView") else None
+    if sv is None:
+        return
+    _vp_w, vp_h, c_h = _scroll_touch_dims(sctrl)
+    if vp_h <= 8.0 or c_h <= vp_h + 0.5:
+        return
+    st["touch_count"] += 1
+    st["touching"] = True
+    st["visible_phase"] = True
+    st["last_move_at"] = float(time.time())
+    _sync_touch_scrollbar_geom(sctrl, bctrl, sv, st)
 
 
 def _step_touch_scrollbar_fade(bctrl, st, now):
@@ -372,17 +432,57 @@ def _step_touch_scrollbar_fade(bctrl, st, now):
             mark_native_dirty()
 
 
-def _use_touch_scrollbar_fade(scroll_ref, bar_ref, active):
-    """Official Bedrock 1.26.71 Touch Scrollbar (`nf`): 0s snap to alpha=0.9 on scroll, 2s fade to 0."""
+def _register_touch_bar_entry(scroll_ref, bar_ref, st, reg_key_ref):
+    sctrl = scroll_ref.current
+    if sctrl is None or not hasattr(sctrl, "GetChildByPath"):
+        return
+    sv_ctrl = sctrl.GetChildByPath("/scroll_touch/scroll_view")
+    if sv_ctrl is None or not hasattr(sv_ctrl, "GetPath"):
+        return
+    sv_key = _norm_scroll_lock_key(sv_ctrl.GetPath())
+    if not sv_key:
+        return
+    prev = reg_key_ref.current
+    if prev and prev != sv_key:
+        _TOUCH_SCROLL_BARS.pop(prev, None)
+    reg_key_ref.current = sv_key
+    _TOUCH_SCROLL_BARS[sv_key] = {"scroll_ref": scroll_ref, "bar_ref": bar_ref, "st": st}
+
+
+def _use_touch_scrollbar_fade(scroll_ref, bar_ref, active, enabled=True):
+    """Official Bedrock 1.26.71 Touch Scrollbar (`nf`): 0s snap to alpha=0.9 on touch/scroll, 2s fade."""
     st_ref = _PR.use_ref(None)
     if st_ref.current is None:
-        st_ref.current = {"last_pos": None, "last_move_at": 0.0, "alpha": 0.0, "visible_phase": False}
+        st_ref.current = {
+            "last_pos": None, "last_move_at": 0.0, "alpha": 0.0,
+            "visible_phase": False, "touching": False, "touch_count": 0,
+        }
     st = st_ref.current
+    reg_key_ref = _PR.use_ref("")
+
+    def _sync_registration():
+        if not enabled:
+            return None
+        _register_touch_bar_entry(scroll_ref, bar_ref, st, reg_key_ref)
+
+        def _cleanup():
+            key = reg_key_ref.current
+            reg_key_ref.current = ""
+            if key:
+                _TOUCH_SCROLL_BARS.pop(key, None)
+            st["touching"] = False
+            st["touch_count"] = 0
+
+        return _cleanup
+
+    _PR.use_effect(_sync_registration, (bool(enabled),))
 
     def _on_tick(now):
         sctrl = scroll_ref.current
         if sctrl is None:
             return
+        if not reg_key_ref.current and enabled:
+            _register_touch_bar_entry(scroll_ref, bar_ref, st, reg_key_ref)
         sv_ctrl = sctrl.GetChildByPath("/scroll_touch/scroll_view") if hasattr(sctrl, "GetChildByPath") else None
         sv = sv_ctrl.asScrollView() if sv_ctrl is not None and hasattr(sv_ctrl, "asScrollView") else None
         if sv is None or not hasattr(sv, "GetScrollViewPos"):
@@ -395,16 +495,22 @@ def _use_touch_scrollbar_fade(scroll_ref, bar_ref, active):
         pos = float(sv.GetScrollViewPos() or 0.0)
         if st["last_pos"] is None:
             st["last_pos"] = pos
+            if st["touching"]:
+                st["last_move_at"] = float(now)
+                _sync_touch_scrollbar_geom(sctrl, bctrl, sv, st)
             return
         if abs(pos - st["last_pos"]) > 0.25:
             st["last_pos"] = pos
             st["last_move_at"] = float(now)
             st["visible_phase"] = True
             _sync_touch_scrollbar_geom(sctrl, bctrl, sv, st)
+        elif st["touching"]:
+            st["last_move_at"] = float(now)
+            _sync_touch_scrollbar_geom(sctrl, bctrl, sv, st)
         elif st["visible_phase"]:
             _step_touch_scrollbar_fade(bctrl, st, now)
 
-    _on_tick._ore_is_busy = lambda: bool(st["visible_phase"])
+    _on_tick._ore_is_busy = lambda: bool(st["visible_phase"] or st["touching"])
     fn = getattr(_PR, "use_animation_frame", None)
     if fn is None:
         fn = getattr(getattr(_PR, "hooks", None), "use_animation_frame", None)
@@ -480,7 +586,12 @@ def OreScrollContainer(**props):
 
     use_first_mount_fade_in(refs["veil"], SCROLL_FADEIN_MS, enabled=fadeOnMount, active=fadeActive)
     _use_pc_scrollbar_snap(inner_scroll_ref, active=((not use_touch) and bool(showScrollbar) and fadeActive))
-    _use_touch_scrollbar_fade(inner_scroll_ref, refs["touch_bar"], active=(use_touch and fadeActive))
+    _use_touch_scrollbar_fade(
+        inner_scroll_ref,
+        refs["touch_bar"],
+        active=(use_touch and bool(showScrollbar) and fadeActive),
+        enabled=(use_touch and bool(showScrollbar)),
+    )
 
     inner_style = _PR.Style(width="100%", flexShrink=0).merge(contentStyle)
     scroll_el = prim(

@@ -18,6 +18,11 @@ def validate_skin_slices(spec):
     return (left + right) < width and (top + bottom) < height
 
 
+def has_skin(skin_name):
+    """Return True if pre-composited `skin_name` exists in `SKINS`."""
+    return skin_name in SKINS
+
+
 def get_skin(skin_name):
     """Return skin dict `{'src', 'width', 'height', 'slices'}` for `skin_name`."""
     spec = SKINS.get(skin_name)
