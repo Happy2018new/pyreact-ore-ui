@@ -527,14 +527,14 @@ CHECKPOINT_A_AUDIO_RULES: List[Dict[str, Any]] = [
         "control_id": "ore_snackbar",
         "control_family": "notification",
         "trigger_edge": "show",
-        "sound_id": None,
+        "sound_id": "random.toast",
         "disabled_silent": True,
         "repeat_select_silent": False,
         "cancel_silent": True,
         "evidence_source": "toast_screen_json",
-        "evidence_symbol": "vanilla/ui/toast_screen.json#snackbar (silent bottom-center banner)",
+        "evidence_symbol": "ToastManager::_showNewToast @ 0x184dd90..0x184e229 + vanilla/ui/toast_screen.json#snackbar",
         "evidence_needle": '"snackbar":',
-        "rationale": "Bottom-center Ore UI snackbar (`toast_screen.json#snackbar`) is silent on show (triggering action button already emitted `random.click`).",
+        "rationale": "Bedrock 1.26.71 ToastManager::_showNewToast (0x184e186) plays `random.toast` (1.0, 1.0) for all non-RecipeUnlock toasts including bottom-center snackbar (type 0xe).",
     },
     # --- 11. Hover Edge Policy ---
     {

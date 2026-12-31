@@ -14,6 +14,12 @@ from oreui.components import (
     OreTextField,
 )
 from oreui.core import NativeOrePressable, palette_color
+from .prop_parity_strip import (
+    apply_prop_probe,
+    build_prop_strip,
+    get_prop_rects,
+    read_control_rect as _read_control_rect,
+)
 
 _PARITY = {
     "events": [],
@@ -215,24 +221,6 @@ def _find_descendant_primitive(fiber, cls_name):
         if found is not None:
             return found
     return None
-
-
-def _read_control_rect(host, path):
-    if host is None or not path:
-        return None
-    ctrl = host.GetBaseUIControl(path)
-    if ctrl is None:
-        return None
-    pos = ctrl.GetGlobalPosition()
-    sz = ctrl.GetSize()
-    if not pos or not sz:
-        return None
-    return {
-        "x": round(float(pos[0]), 2),
-        "y": round(float(pos[1]), 2),
-        "w": round(float(sz[0]), 2),
-        "h": round(float(sz[1]), 2),
-    }
 
 
 def _read_ctrl_visible(host, path):
@@ -900,5 +888,6 @@ def PrimitiveParityBoard():
     children.extend(_build_panel_and_btn(btn_ref, state_vals, handlers))
     children.extend(_build_sliders(state_vals, handlers))
     children.extend(_build_right_column(scroll_ref, state_vals, handlers))
+    children.append(build_prop_strip())
     children.extend(_build_modal_controls(state_vals, handlers))
     return pyreact.Panel(key="pp_root", style=pyreact.Style(width="100%", height="100%"), children=children)

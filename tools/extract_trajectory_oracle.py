@@ -3571,237 +3571,56 @@ def _extract_social_invite_bounce(browser: Browser, base_url: str, traj_root: Pa
         pg.close()
 
 
-# --- 21 & 22. Mojang JSON UI OreSnackbar (250ms bottom) & OreToast (600ms top) ---
-def _extract_jsonui_snackbar(browser: Browser, traj_root: Path) -> Dict[str, Any]:
-    """Exact Mojang `vanilla/ui/toast_screen.json` `snackbar` (`popup_anim` + `fade_anim_snackbar` 250ms linear)."""
-    tid = "OreSnackbar_250ms_bottom"
-    fdir = traj_root / tid / "frames"
-    # Logical viewport 630x360 @2x = 1260x720; snackbar bottom_middle: 12px tall + 2px black shadow, offset y=12px from bottom
-    # Enter: y from +24 (below bottom edge) -> -12 (resting 12px above bottom), alpha 0.0 -> 1.0 over 250ms linear
-    # Hold: 2800ms (sampled densely at enter & exit; full timeline compressed hold or exact hold? Use exact 250 enter + 500 hold window + 250 exit, and record default_hold_ms=2800!)
-    enter_ms = 250.0
-    hold_sample_ms = 300.0
-    exit_ms = 250.0
-    pre_ms = 50.0
-    settle_ms = 100.0
-    t_enter_end = pre_ms + enter_ms
-    t_exit_start = t_enter_end + hold_sample_ms
-    t_exit_end = t_exit_start + exit_ms
-    total_ms = t_exit_end + settle_ms
+# --- 21 & 22. Real Rust Native JSON UI OreSnackbar (200/150ms) & OreToast (500/400ms) ---
+PY27_EXE = Path(r"D:\Program\Python27\python.exe")
+NATIVE_JSONUI_EXTRACTOR = REPO_ROOT / "tools" / "extract_native_jsonui_oracle.py"
 
-    y_hidden = 360.0 + 14.0  # offscreen bottom logical y
-    y_rest = 360.0 - 12.0 - 14.0  # resting top logical y (12px height + 2px shadow, 12px bottom margin)
-    roi_phys = [380, 620, 500, 100]
 
-    timeline_ms = build_60hz_times(total_ms)
-    phases: List[str] = []
-    y_vals: List[float] = []
-    alphas: List[float] = []
-    for t in timeline_ms:
-        if t < pre_ms - 1e-3:
-            phases.append("pre")
-            y_vals.append(y_hidden)
-            alphas.append(0.0)
-        elif t <= t_enter_end + 1e-3:
-            frac = max(0.0, min(1.0, (t - pre_ms) / enter_ms))
-            phases.append("enter_anim")
-            y_vals.append(round(y_hidden + (y_rest - y_hidden) * frac, 4))
-            alphas.append(round(frac, 4))
-        elif t < t_exit_start - 1e-3:
-            phases.append("hold")
-            y_vals.append(y_rest)
-            alphas.append(1.0)
-        elif t <= t_exit_end + 1e-3:
-            frac = max(0.0, min(1.0, (t - t_exit_start) / exit_ms))
-            phases.append("exit_anim")
-            y_vals.append(round(y_rest + (y_hidden - y_rest) * frac, 4))
-            alphas.append(round(1.0 - frac, 4))
-        else:
-            phases.append("post_settle")
-            y_vals.append(y_hidden)
-            alphas.append(0.0)
+def _run_native_jsonui_subextractor(only: str, out_root: Path) -> Dict[str, Any]:
+    """Invoke `tools/extract_native_jsonui_oracle.py` (Py2.7 + Rust HeadlessSession) on real Mojang `toast_screen.json`."""
+    import tempfile
 
-    # Render crisp exact 2x no-text ROI PNGs in Chromium matching toast_screen.json snackbar geometry
-    pg = browser.new_page(viewport={"width": VIEWPORT[0], "height": VIEWPORT[1]}, device_scale_factor=1)
-    try:
-        pg.set_content("""<!doctype html><html><body style="margin:0;width:1260px;height:720px;background:#313233;overflow:hidden;position:relative;">
-          <div id="sb-wrap" style="position:absolute;left:530px;top:748px;width:200px;height:28px;opacity:0;">
-            <div style="position:absolute;left:0;top:0;width:196px;height:24px;background:#1f1f1f;"></div>
-            <div style="position:absolute;left:4px;top:24px;width:196px;height:4px;background:#000000;"></div>
-            <div style="position:absolute;left:196px;top:4px;width:4px;height:24px;background:#000000;"></div>
-          </div>
-        </body></html>""")
-        kf_pngs: List[Dict[str, Any]] = []
-        sample_pts = [
-            (0.0, None, "pre", y_hidden, 0.0),
-            (50.0, 0.0, "enter_anim", y_hidden, 0.0),
-            (112.5, 62.5, "enter_anim", y_hidden + (y_rest - y_hidden) * 0.25, 0.25),
-            (175.0, 125.0, "enter_anim", y_hidden + (y_rest - y_hidden) * 0.5, 0.5),
-            (237.5, 187.5, "enter_anim", y_hidden + (y_rest - y_hidden) * 0.75, 0.75),
-            (300.0, 250.0, "hold", y_rest, 1.0),
-            (725.0, 125.0, "exit_anim", y_rest + (y_hidden - y_rest) * 0.5, 0.5),
-            (850.0, 250.0, "post_settle", y_hidden, 0.0),
+    if not PY27_EXE.is_file():
+        raise FileNotFoundError(f"Missing 64-bit Python 2.7 interpreter for Rust native JSON UI oracle: {PY27_EXE}")
+    with tempfile.TemporaryDirectory(prefix="ore_native_jsonui_") as tmp_dir:
+        rec_path = Path(tmp_dir) / f"record_{only}.json"
+        cmd = [
+            str(PY27_EXE),
+            str(NATIVE_JSONUI_EXTRACTOR),
+            "--only",
+            only,
+            "--out-dir",
+            str(out_root),
+            "--no-update-manifests",
+            "--emit-record-json",
+            str(rec_path),
         ]
-        for idx, (t_ms, at_ms, ph, yl, al) in enumerate(sample_pts):
-            pg.evaluate(
-                """({topPx, op}) => {
-                    const el = document.getElementById('sb-wrap');
-                    el.style.top = topPx + 'px';
-                    el.style.opacity = String(op);
-                }""",
-                {"topPx": yl * GUI_SCALE, "op": al},
+        proc = subprocess.run(
+            cmd,
+            cwd=str(REPO_ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"Native JSON UI oracle extraction failed (--only {only}, rc={proc.returncode}):\n"
+                f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
             )
-            kf_pngs.append({
-                "t_ms": t_ms,
-                "anim_t_ms": at_ms,
-                "phase": ph,
-                "y_ref": round(yl, 3),
-                "alpha_ref": round(al, 4),
-                "png": capture_roi_png(pg, roi_phys, fdir / f"frame_{idx:02d}_{ph}_{int(round(t_ms))}ms.png"),
-            })
-    finally:
-        pg.close()
-
-    return _finalize_trajectory(
-        traj_root=traj_root,
-        trajectory_id=tid,
-        ch3b_test_id=tid,
-        control="OreSnackbar",
-        env="PC",
-        route="/edit-world/world-2/general",
-        source_mode="jsonui_toast_screen_exact_analytic_plus_chromium_roi",
-        css_spec={
-            "source_jsonui": "vanilla/ui/toast_screen.json#snackbar",
-            "duration_ms": 250.0,
-            "default_hold_ms": 2800.0,
-            "delay_ms": 0.0,
-            "easing": "linear",
-            "anims": ["popup_anim", "fade_anim_snackbar", "fade_anim_snackbar_background"],
-            "properties": ["offset_y", "alpha"],
-        },
-        roi_phys=roi_phys,
-        primary_metric="snackbar_top_logical",
-        primary_unit="logical_px",
-        events=[
-            {"phase": "pre", "t_ms": 0.0},
-            {"phase": "enter_start", "t_ms": pre_ms},
-            {"phase": "enter_end", "t_ms": t_enter_end},
-            {"phase": "exit_start", "t_ms": t_exit_start},
-            {"phase": "exit_end", "t_ms": t_exit_end},
-            {"phase": "post_settle", "t_ms": total_ms},
-        ],
-        timeline_ms=timeline_ms,
-        phases=phases,
-        y_ref=y_vals,
-        secondary_metrics={"alpha": alphas, "default_hold_ms": 2800.0},
-        keyframes_png=kf_pngs,
-    )
+        data = json.loads(rec_path.read_text(encoding="utf-8"))
+        return data[only]["entry"]
 
 
-def _extract_jsonui_toast(browser: Browser, traj_root: Path) -> Dict[str, Any]:
-    """Exact Mojang `vanilla/ui/toast_screen.json` `popup` (`popup_anim` 600ms linear top slide)."""
-    tid = "OreToast_600ms_top"
-    fdir = traj_root / tid / "frames"
-    enter_ms = 600.0
-    hold_sample_ms = 300.0
-    exit_ms = 600.0
-    pre_ms = 50.0
-    settle_ms = 100.0
-    t_enter_end = pre_ms + enter_ms
-    t_exit_start = t_enter_end + hold_sample_ms
-    t_exit_end = t_exit_start + exit_ms
-    total_ms = t_exit_end + settle_ms
+def _extract_jsonui_snackbar(out_root: Path) -> Dict[str, Any]:
+    """Real Rust `HeadlessSession` oracle executing Mojang `vanilla/ui/toast_screen.json#snackbar` (200/150ms linear)."""
+    return _run_native_jsonui_subextractor("snackbar", out_root)
 
-    y_hidden = -34.0
-    y_rest = 8.0
-    roi_phys = [380, 0, 500, 120]
 
-    timeline_ms = build_60hz_times(total_ms)
-    phases: List[str] = []
-    y_vals: List[float] = []
-    for t in timeline_ms:
-        if t < pre_ms - 1e-3:
-            phases.append("pre")
-            y_vals.append(y_hidden)
-        elif t <= t_enter_end + 1e-3:
-            frac = max(0.0, min(1.0, (t - pre_ms) / enter_ms))
-            phases.append("enter_anim")
-            y_vals.append(round(y_hidden + (y_rest - y_hidden) * frac, 4))
-        elif t < t_exit_start - 1e-3:
-            phases.append("hold")
-            y_vals.append(y_rest)
-        elif t <= t_exit_end + 1e-3:
-            frac = max(0.0, min(1.0, (t - t_exit_start) / exit_ms))
-            phases.append("exit_anim")
-            y_vals.append(round(y_rest + (y_hidden - y_rest) * frac, 4))
-        else:
-            phases.append("post_settle")
-            y_vals.append(y_hidden)
-
-    pg = browser.new_page(viewport={"width": VIEWPORT[0], "height": VIEWPORT[1]}, device_scale_factor=1)
-    try:
-        pg.set_content("""<!doctype html><html><body style="margin:0;width:1260px;height:720px;background:#313233;overflow:hidden;position:relative;">
-          <div id="toast-wrap" style="position:absolute;left:430px;top:-68px;width:400px;height:64px;background:#48494a;border:2px solid #1e1e1f;box-sizing:border-box;">
-            <div style="position:absolute;left:12px;top:18px;width:26px;height:26px;background:#8c8d90;"></div>
-          </div>
-        </body></html>""")
-        kf_pngs: List[Dict[str, Any]] = []
-        sample_pts = [
-            (0.0, None, "pre", y_hidden),
-            (50.0, 0.0, "enter_anim", y_hidden),
-            (200.0, 150.0, "enter_anim", y_hidden + (y_rest - y_hidden) * 0.25),
-            (350.0, 300.0, "enter_anim", y_hidden + (y_rest - y_hidden) * 0.50),
-            (500.0, 450.0, "enter_anim", y_hidden + (y_rest - y_hidden) * 0.75),
-            (650.0, 600.0, "hold", y_rest),
-            (1250.0, 300.0, "exit_anim", y_rest + (y_hidden - y_rest) * 0.50),
-            (1550.0, 600.0, "post_settle", y_hidden),
-        ]
-        for idx, (t_ms, at_ms, ph, yl) in enumerate(sample_pts):
-            pg.evaluate("topPx => { document.getElementById('toast-wrap').style.top = topPx + 'px'; }", yl * GUI_SCALE)
-            kf_pngs.append({
-                "t_ms": t_ms,
-                "anim_t_ms": at_ms,
-                "phase": ph,
-                "y_ref": round(yl, 3),
-                "png": capture_roi_png(pg, roi_phys, fdir / f"frame_{idx:02d}_{ph}_{int(round(t_ms))}ms.png"),
-            })
-    finally:
-        pg.close()
-
-    return _finalize_trajectory(
-        traj_root=traj_root,
-        trajectory_id=tid,
-        ch3b_test_id=tid,
-        control="OreToast",
-        env="PC",
-        route="/edit-world/world-2/general",
-        source_mode="jsonui_toast_screen_exact_analytic_plus_chromium_roi",
-        css_spec={
-            "source_jsonui": "vanilla/ui/toast_screen.json#popup",
-            "duration_ms": 600.0,
-            "default_hold_ms": 3500.0,
-            "delay_ms": 0.0,
-            "easing": "linear",
-            "anims": ["popup_anim"],
-            "properties": ["offset_y"],
-        },
-        roi_phys=roi_phys,
-        primary_metric="toast_top_logical",
-        primary_unit="logical_px",
-        events=[
-            {"phase": "pre", "t_ms": 0.0},
-            {"phase": "enter_start", "t_ms": pre_ms},
-            {"phase": "enter_end", "t_ms": t_enter_end},
-            {"phase": "exit_start", "t_ms": t_exit_start},
-            {"phase": "exit_end", "t_ms": t_exit_end},
-            {"phase": "post_settle", "t_ms": total_ms},
-        ],
-        timeline_ms=timeline_ms,
-        phases=phases,
-        y_ref=y_vals,
-        secondary_metrics={"default_hold_ms": 3500.0},
-        keyframes_png=kf_pngs,
-    )
+def _extract_jsonui_toast(out_root: Path) -> Dict[str, Any]:
+    """Real Rust `HeadlessSession` oracle executing Mojang `vanilla/ui/toast_screen.json#popup` (500/400ms linear)."""
+    return _run_native_jsonui_subextractor("toast", out_root)
 
 
 def extract_trajectories(browser: Browser, base_url: str, out_root: Path) -> Dict[str, Any]:
@@ -3832,8 +3651,8 @@ def extract_trajectories(browser: Browser, base_url: str, out_root: Path) -> Dic
         ("HardcoreSwitch_800ms_pulse", lambda: _extract_hardcore_pulse(browser, base_url, traj_root)),
         ("KeybindCapture_Chevron_Anim", lambda: _extract_keybind_chevron(browser, base_url, traj_root)),
         ("SocialInvite_Bounce_2100ms", lambda: _extract_social_invite_bounce(browser, base_url, traj_root)),
-        ("OreSnackbar_250ms_bottom", lambda: _extract_jsonui_snackbar(browser, traj_root)),
-        ("OreToast_600ms_top", lambda: _extract_jsonui_toast(browser, traj_root)),
+        ("OreSnackbar_250ms_bottom", lambda: _extract_jsonui_snackbar(out_root)),
+        ("OreToast_600ms_top", lambda: _extract_jsonui_toast(out_root)),
     ]
 
     entries: List[Dict[str, Any]] = []

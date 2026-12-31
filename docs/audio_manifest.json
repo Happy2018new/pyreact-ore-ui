@@ -190,8 +190,8 @@
   },
   "summary": {
     "total_rules": 36,
-    "audible_rules_count": 32,
-    "silent_rules_count": 4,
+    "audible_rules_count": 33,
+    "silent_rules_count": 3,
     "unique_sound_ids": [
       "random.click",
       "random.toast",
@@ -925,21 +925,21 @@
       "control_id": "ore_snackbar",
       "control_family": "notification",
       "trigger_edge": "show",
-      "sound_id": null,
-      "expected_count_per_trigger": 0,
-      "calibrated_volume": null,
-      "calibrated_pitch": null,
-      "resource_pack_base": null,
+      "sound_id": "random.toast",
+      "expected_count_per_trigger": 1,
+      "calibrated_volume": 1.0,
+      "calibrated_pitch": 1.0,
+      "resource_pack_base": "pyreact_ore.random_toast",
       "disabled_silent": true,
       "repeat_select_silent": false,
       "cancel_silent": true,
       "source_evidence": {
         "source_file": "vanilla/ui/toast_screen.json",
-        "symbol": "vanilla/ui/toast_screen.json#snackbar (silent bottom-center banner)",
+        "symbol": "ToastManager::_showNewToast @ 0x184dd90..0x184e229 + vanilla/ui/toast_screen.json#snackbar",
         "offset": 23027,
         "needle": "\"snackbar\":",
         "snippet": "implementation of the Ore UI snackbar   \"snackbar\": {     \"type\": \"panel\",     \"anchor_from\": \"bottom_middle\",     \"anchor_to\": \"ce",
-        "rationale": "Bottom-center Ore UI snackbar (`toast_screen.json#snackbar`) is silent on show (triggering action button already emitted `random.click`)."
+        "rationale": "Bedrock 1.26.71 ToastManager::_showNewToast (0x184e186) plays `random.toast` (1.0, 1.0) for all non-RecipeUnlock toasts including bottom-center snackbar (type 0xe)."
       }
     },
     {

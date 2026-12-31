@@ -55,6 +55,8 @@ _HOVER_ORACLE_4X_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_o
 _HOVER_ORACLE_TOUCH_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle", "hover_pressed_touch", "manifest.json")
 _HOVER_FIELD_MANIFEST = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle", "hover_field", "manifest.json")
 _AUDIO_MANIFEST_PATH = os.path.join(_OREUI_REPO, "docs", "audio_manifest.json")
+_NOTIFICATION_MANIFEST_PATH = os.path.join(_OREUI_REPO, "docs", "notification_manifest.json")
+_NATIVE_TOAST_TRUTH_PATH = os.path.join(_OREUI_REPO, "docs", "native_toast_truth.json")
 _DEFAULT_OUT = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report", "channel4_fsm_report.json")
 
 
@@ -1624,8 +1626,8 @@ def _fsm_notifications_and_transitions(hl, mode="pc"):
     sb_nodes = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))
     assert sb_nodes, "Snackbar #1 did not mount"
     sb_x, sb_y, sb_w, sb_h = _node_rect_logical(sb_nodes[0])
-    assert sb_y > (vp_h - 40.0), "Mojang snackbar must sit ~12px from bottom, got y=%.1f (vp_h=%.1f)" % (sb_y, vp_h)
-    assert 10.0 <= sb_h <= 16.0, "Mojang toast_screen.json snackbar height must be ~12px (with 2px shadow <=16), got %.1f" % sb_h
+    assert sb_y > (vp_h - 40.0), "Mojang snackbar must sit near bottom (12-15px margin), got y=%.1f (vp_h=%.1f)" % (sb_y, vp_h)
+    assert 10.0 <= sb_h <= 16.0, "Mojang toast_screen.json snackbar height must be 12px (+2px shadow <=16), got %.1f" % sb_h
 
     # Direct-hit click right on the snackbar's OWN center pixel passes through to btn_bottom_p1!
     del bg_clicks[:]
@@ -2954,9 +2956,9 @@ def _fsm_official_audio_oracle(hl, mode="pc"):
     hl.step_frames(6)
     _record_rule("ore_toast", hl.sounds(clear=True))
 
-    # ore_snackbar -> silent (0 sounds)
+    # ore_snackbar -> random.toast (verified Bedrock 1.26.71 ToastManager @ 0x184e186)
     hl.clear_sounds()
-    queue_snackbar("静默提示条", duration_ms=300.0)
+    queue_snackbar("提示条音效校验", duration_ms=300.0)
     hl.step_frames(6)
     _record_rule("ore_snackbar", hl.sounds(clear=True))
     reset_notification_queues()
@@ -3296,7 +3298,9 @@ def _fsm_universal_drag_fsm(hl, mode="pc"):
     assert hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n)), (
         "Button drag-out re-enter failed to fire '复制世界' onClick!"
     )
-    assert len(hl.sounds(clear=True)) == 1, "Button drag-out re-enter expected 1 sound!"
+    reenter_snds = hl.sounds(clear=True)
+    reenter_clicks = [s for s in reenter_snds if "click" in (s.get("sound_name", "") if isinstance(s, dict) else str(s))]
+    assert len(reenter_clicks) == 1, "Button drag-out re-enter expected 1 click sound, got %r!" % (reenter_snds,)
     assert_visual_native_parity(hl, "fsm12_btn_reenter")
     reset_notification_queues()
 
@@ -4101,8 +4105,9 @@ def _fsm_remount_global_coherence(hl, mode="pc"):
             mod_n.set_notification_duration_ms(expected_val)
             queue_snackbar("r4_dur_probe")
             active = get_active_snackbar()
-            assert active is not None and abs(float(active["duration_ms"]) - float(expected_val)) < 1.0, (
-                "R4 FAIL (%s): queued snackbar duration_ms=%r != %.1f" % (phase, active, float(expected_val))
+            exp_dur = mod_n.compute_snackbar_duration_ms("r4_dur_probe")
+            assert active is not None and abs(float(active["duration_ms"]) - float(exp_dur)) < 1.0, (
+                "R4 FAIL (%s): queued snackbar duration_ms=%r != %.1f" % (phase, active, float(exp_dur))
             )
             exp_preset = 0 if float(expected_val) < 6000.0 else (1 if float(expected_val) < 20000.0 else 2)
             assert get_notification_duration_preset() == exp_preset
@@ -4888,9 +4893,10 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
         if rep["max_hov"] > max_hov_real_all:
             max_hov_real_all = rep["max_hov"]
 
-    # --- Part C: Reverse Pass-Through Gate for Active `OreSnackbar` & `OreToast` ---
+    # --- Part C: Official Input Semantics for Active `OreSnackbar` (pass-through) & `OreToast` (consume_hover_events + prevent_touch_input) ---
     reset_notification_queues()
     pt_clicks = []
+    toast_clicks = []
 
     @pr.Component
     def _NotifPassThroughBoard():
@@ -4899,8 +4905,8 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
             children=[
                 pr.Panel(
                     key="pt_top_wrap",
-                    style=pr.Style(position=pr.Position.absolute, left=8.0, right=8.0, top=10.0, height=30.0, zIndex=2),
-                    children=_wrap("pt_top_btn", OreButton(label="顶部穿透按钮", role="primary", onClick=lambda: pt_clicks.append("top"), style=pr.Style(width="100%", height=28.0))),
+                    style=pr.Style(position=pr.Position.absolute, left=8.0, right=8.0, top=4.0, height=28.0, zIndex=2),
+                    children=_wrap("pt_top_btn", OreButton(label="顶部遮挡按钮", role="primary", onClick=lambda: pt_clicks.append("top"), style=pr.Style(width="100%", height=26.0))),
                 ),
                 pr.Panel(
                     key="pt_mid_wrap",
@@ -4909,7 +4915,7 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
                 ),
                 pr.Panel(
                     key="pt_bot_wrap",
-                    style=pr.Style(position=pr.Position.absolute, left=8.0, right=8.0, bottom=8.0, height=28.0, zIndex=2),
+                    style=pr.Style(position=pr.Position.absolute, left=8.0, right=8.0, bottom=12.0, height=28.0, zIndex=2),
                     children=_wrap("pt_bot_btn", OreButton(label="底部穿透按钮", role="destructive", onClick=lambda: pt_clicks.append("bot"), style=pr.Style(width="100%", height=28.0))),
                 ),
                 OreSnackbarHost(),
@@ -4920,19 +4926,42 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
     try:
         _mount(hl, _NotifPassThroughBoard(), settle=6)
         queue_snackbar("穿透验证提示条", duration_ms=5000.0)
-        queue_toast(title="穿透验证通知", subtitle="底层按钮必须可交互", duration_ms=5000.0)
-        hl.step_frames(40)  # let BOTH 250ms snackbar & 600ms toast settle cleanly!
+        queue_toast(title="拦截验证通知", subtitle="官方 popup 消耗悬停与点击", duration_ms=5000.0)
+        hl.step_frames(36)  # let BOTH 200ms snackbar & 500ms toast settle cleanly!
 
         sb_wraps = hl.find_nodes(lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))
         tt_wraps = hl.find_nodes(lambda n: "toast_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n))
-        assert sb_wraps, "M4 Pass-Through FAIL: OreSnackbar did not mount!"
-        assert tt_wraps, "M4 Pass-Through FAIL: OreToast did not mount!"
+        assert sb_wraps, "M4 Notification Input FAIL: OreSnackbar did not mount!"
+        assert tt_wraps, "M4 Notification Input FAIL: OreToast did not mount!"
 
         sb_x, sb_y, sb_w, sb_h = _node_rect_logical(sb_wraps[0])
         tt_x, tt_y, tt_w, tt_h = _node_rect_logical(tt_wraps[0])
 
+        # 1. OreToast (`toast_screen.json#popup@common.input_panel`): MUST block underlying `pt_top_btn`!
+        top_btn = _find_by_key(hl, "pt_top_btn", node_type="button")
+        assert top_btn is not None, "M4 Notification Input missing pt_top_btn"
+        tbx, tby, tbw, tbh = _node_rect_logical(top_btn)
+        tlx = max(tbx + 2.0, min(tbx + tbw - 2.0, tt_x + tt_w * 0.5))
+        tly = max(tby + 2.0, min(tby + tbh - 2.0, tt_y + tt_h * 0.5))
+        tpx, tpy = hl.logical_to_phys(tlx, tly)
+        _park(hl)
+        if not is_touch:
+            hl.session.move_mouse(tpx, tpy)
+            hl.step_frames(1)
+            hov_top, _bp, _lp = _collect_hovered_logical_controls(hl)
+            assert not any("pt_top_btn__" in p for p in hov_top), (
+                "M4 Toast Input-Consume FAIL: hovering OreToast leaked hover to underlying pt_top_btn! hovered=%r"
+                % (sorted(hov_top),)
+            )
+        prev_n = len(pt_clicks)
+        hl.click_phys(tpx, tpy, settle_frames=2)
+        assert len(pt_clicks) == prev_n, (
+            "M4 Toast Input-Consume FAIL: clicking OreToast leaked click to underlying pt_top_btn! clicks=%r"
+            % (pt_clicks,)
+        )
+
+        # 2. Unobstructed `mid` and `OreSnackbar`-covered `bot` (`toast_screen.json#snackbar` plain panel): MUST pass through!
         pt_targets = (
-            ("top", "pt_top_btn", tt_x + tt_w * 0.5, tt_y + tt_h * 0.5),
             ("mid", "pt_mid_btn", None, None),
             ("bot", "pt_bot_btn", sb_x + sb_w * 0.5, sb_y + sb_h * 0.5),
         )
@@ -4940,7 +4969,6 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
             btn_node = _find_by_key(hl, btn_key, node_type="button")
             assert btn_node is not None, "M4 Pass-Through missing button %s" % btn_key
             bx, by, bw, bh = _node_rect_logical(btn_node)
-            # Clamp probe point into the button rect so we hit BOTH the notification overlay AND the underlying button!
             lx = (bx + bw * 0.5) if probe_lx is None else max(bx + 2.0, min(bx + bw - 2.0, probe_lx))
             ly = (by + bh * 0.5) if probe_ly is None else max(by + 2.0, min(by + bh - 2.0, probe_ly))
             px_p, py_p = hl.logical_to_phys(lx, ly)
@@ -4950,13 +4978,13 @@ def _fsm_cross_layer_hover_occlusion(hl, mode="pc"):
                 hl.step_frames(1)
                 hov_pt, _bp, _lp = _collect_hovered_logical_controls(hl)
                 assert any((btn_key + "__") in p for p in hov_pt), (
-                    "M4 Reverse Pass-Through FAIL: hovering %s under active Snackbar/Toast did not hover %s! hovered=%r"
+                    "M4 Reverse Pass-Through FAIL: hovering %s under active Snackbar did not hover %s! hovered=%r"
                     % (tag_pt, btn_key, sorted(hov_pt))
                 )
             prev_n = len(pt_clicks)
             hl.click_phys(px_p, py_p, settle_frames=2)
             assert len(pt_clicks) == prev_n + 1 and pt_clicks[-1] == tag_pt, (
-                "M4 Reverse Pass-Through FAIL: clicking %s under active Snackbar/Toast did not increment onClick! clicks=%r"
+                "M4 Reverse Pass-Through FAIL: clicking %s under active Snackbar did not increment onClick! clicks=%r"
                 % (tag_pt, pt_clicks)
             )
     finally:
@@ -5351,6 +5379,870 @@ def _fsm_hover_field_official_oracle(hl, mode="pc"):
     return _run_hover_field_manifest(hl, _HOVER_FIELD_MANIFEST, extra_diff_vp_fields=deferred)
 
 
+# ---------------------------------------------------------------------------
+# FSM 16 (Stage 15 §15.1 Stage 2.2): Mealy Side-Effect Output Gate
+#        Driven 100% by `docs/notification_manifest.json` & `docs/native_toast_truth.json`
+# ---------------------------------------------------------------------------
+
+# Non-interactive / async / alternate-fixture Checkpoint A triggers not wired in
+# the offline `world-2` harness; EVERY interactive Checkpoint A trigger MUST run live!
+_MEALY_DEFERRED_CHECKPOINT_A_TRIGGERS = {
+    "ew_save_world": "requires_async_save_on_exit_task",
+    "ew_export_template": "requires_template_export_action_not_in_world2_fixture",
+    "ew_settings_unlocked": "requires_locked_template_world_fixture",
+    "ew_world_converted_infinite": "requires_legacy_finite_world_fixture",
+    "ew_clear_player_data": "requires_async_clear_player_data_task",
+    "ew_missing_deps_download_complete": "requires_async_missing_dependencies_download_modal",
+}
+
+
+def _to_utf8_bytes(val):
+    if val is None:
+        return b""
+    if isinstance(val, unicode):
+        return val.encode("utf-8")
+    return bytes(val)
+
+
+def _sanitize_key_fragment(text):
+    out = []
+    for ch in _to_unicode_str(text):
+        if ("a" <= ch <= "z") or ("A" <= ch <= "Z") or ("0" <= ch <= "9") or ch == "_":
+            out.append(ch)
+        else:
+            out.append("_")
+    return "".join(out)
+
+
+def _format_manifest_copy(entry, arg=None):
+    tmpl = _to_unicode_str(entry["official_zh_cn_template"])
+    if arg is None:
+        return tmpl
+    arg_u = _to_unicode_str(arg)
+    if entry.get("quote_arg"):
+        arg_fmt = _to_unicode_str(entry.get("arg_format") or '"%s"')
+        arg_u = arg_fmt % arg_u
+    return tmpl.replace("%1$s", arg_u).replace("%s", arg_u)
+
+
+class _MealyNotifSpy(object):
+    """Synchronous listener capturing every enqueued snackbar/toast + audio output per Mealy edge."""
+
+    def __init__(self, notif_mod, hl):
+        self._notif = notif_mod
+        self._hl = hl
+        self._seen_sb_ids = set()
+        self._seen_tt_ids = set()
+        self.snackbars = []
+        self.toasts = []
+
+    def _on_sb(self):
+        for item in list(getattr(self._notif, "_SNACKBAR_QUEUE", ())):
+            iid = item.get("id")
+            if iid not in self._seen_sb_ids:
+                self._seen_sb_ids.add(iid)
+                self.snackbars.append(dict(item))
+
+    def _on_tt(self):
+        for item in list(getattr(self._notif, "_TOAST_QUEUE", ())):
+            iid = item.get("id")
+            if iid not in self._seen_tt_ids:
+                self._seen_tt_ids.add(iid)
+                self.toasts.append(dict(item))
+
+    def start(self):
+        self._notif._SNACKBAR_LISTENERS.append(self._on_sb)
+        self._notif._TOAST_LISTENERS.append(self._on_tt)
+
+    def stop(self):
+        if self._on_sb in self._notif._SNACKBAR_LISTENERS:
+            self._notif._SNACKBAR_LISTENERS.remove(self._on_sb)
+        if self._on_tt in self._notif._TOAST_LISTENERS:
+            self._notif._TOAST_LISTENERS.remove(self._on_tt)
+
+    def reset_edge(self, clear_queues=True):
+        if clear_queues:
+            self._notif.clear_snackbars()
+            self._notif.clear_toasts()
+        del self.snackbars[:]
+        del self.toasts[:]
+        self._hl.clear_sounds()
+
+
+def _fsm_mealy_notification_manifest(hl, mode="pc"):
+    """Verify Mealy side-effect outputs Lambda(s, a) = o from `docs/notification_manifest.json` & `docs/native_toast_truth.json`."""
+    import oreui.core._notifications as notif_mod
+    from oreui.templates.settings_screen import SettingsTemplate
+    from oreui.templates.worlds_edit import EditWorldTemplate
+    from oreui.tokens.harness_fixtures import get_fixture
+    from verify_closed_loop import (
+        _click_pack_tab,
+        _find_visible_buttons,
+        _load_json,
+        _scroll_right_pane,
+    )
+
+    assert os.path.isfile(_to_unicode_path(_NOTIFICATION_MANIFEST_PATH)), (
+        "Missing notification manifest: %s" % _NOTIFICATION_MANIFEST_PATH
+    )
+    assert os.path.isfile(_to_unicode_path(_NATIVE_TOAST_TRUTH_PATH)), (
+        "Missing native toast truth: %s" % _NATIVE_TOAST_TRUTH_PATH
+    )
+
+    manifest = _load_json(_NOTIFICATION_MANIFEST_PATH)
+    truth = _load_json(_NATIVE_TOAST_TRUTH_PATH)
+
+    summary = manifest.get("summary") or {}
+    assert int(summary.get("unmapped_js_sites", -1)) == 0, (
+        "notification_manifest.json has unmapped_js_sites=%r" % (summary.get("unmapped_js_sites"),)
+    )
+    assert not (summary.get("missing_lang_keys") or []), (
+        "notification_manifest.json has missing_lang_keys=%r" % (summary.get("missing_lang_keys"),)
+    )
+    assert not (summary.get("missing_js_offsets") or []), (
+        "notification_manifest.json has missing_js_offsets=%r" % (summary.get("missing_js_offsets"),)
+    )
+
+    triggers_by_id = dict((t["trigger_id"], t) for t in (manifest.get("checkpoint_a_triggers") or ()))
+    silent_by_id = dict((s["control_id"], s) for s in (manifest.get("silent_controls") or ()))
+
+    # Read verified C++ ToastManager sound & duration rules directly from JSON truth
+    sound_spec = (truth.get("queue_and_sound_rule") or {}).get("sounds", {}).get("default_show") or {}
+    expected_toast_sound = _to_unicode_str(sound_spec.get("sound") or "random.toast")
+    toast_sound_applies_to = set(sound_spec.get("applies_to") or ())
+    toast_sound_token = expected_toast_sound.replace(".", "_")
+
+    dur_rule = truth.get("display_duration_rule") or {}
+    presets_sec = dur_rule.get("presets_sec") or {}
+    extra_preset = int(dur_rule.get("extra_time_applies_only_when_preset_eq", 0))
+    per_byte_sec = float(dur_rule.get("per_byte_sec", 0.05))
+    sb_extra_max_sec = float((truth.get("snackbar") or {}).get("extra_display_time_max_sec", 3.0))
+    tt_extra_max_sec = float((truth.get("popup") or {}).get("extra_display_time_max_sec", 7.0))
+
+    # Cross-check manifest duration_rule matches native_toast_truth.json
+    m_dur = (manifest.get("duration_rule") or {}).get("spec") or {}
+    assert abs(float(m_dur.get("per_byte_sec", -1.0)) - per_byte_sec) < 1e-6
+    assert abs(float(m_dur.get("snackbar_extra_max_sec", -1.0)) - sb_extra_max_sec) < 1e-6
+    assert abs(float(m_dur.get("popup_extra_max_sec", -1.0)) - tt_extra_max_sec) < 1e-6
+
+    def _expected_snackbar_ms(preset, msg_text):
+        base_ms = float(presets_sec[str(int(preset))]) * 1000.0
+        if int(preset) == extra_preset:
+            b_len = len(_to_utf8_bytes(msg_text))
+            return base_ms + min(sb_extra_max_sec * 1000.0, float(b_len) * per_byte_sec * 1000.0)
+        return base_ms
+
+    def _expected_toast_ms(preset, title_text, sub_text):
+        base_ms = float(presets_sec[str(int(preset))]) * 1000.0
+        if int(preset) == extra_preset:
+            b_len = len(_to_utf8_bytes(title_text)) + len(_to_utf8_bytes(sub_text))
+            return base_ms + min(tt_extra_max_sec * 1000.0, float(b_len) * per_byte_sec * 1000.0)
+        return base_ms
+
+    def _has_toast_sound(snd_list):
+        for s in snd_list or ():
+            sn = _to_unicode_str(s.get("sound_name") or "")
+            if expected_toast_sound in sn or toast_sound_token in sn:
+                return True
+        return False
+
+    scale = float(hl.gui_scale)
+    vp_w = float(hl.res["phys_width"]) / scale
+    vp_h = float(hl.res["phys_height"]) / scale
+
+    # Read fixture names dynamically (zero hardcoded fixture copy!)
+    worlds_fx = get_fixture("worlds_list_zh") or []
+    w2_meta = next((w for w in worlds_fx if _to_unicode_str(w.get("id")) == "world-2"), None)
+    assert w2_meta is not None, "Missing world-2 in worlds_list_zh fixture"
+    world_name = _to_unicode_str(w2_meta.get("name"))
+
+    packs_fx = get_fixture("resource_packs_zh") or {}
+    rp_pool = list(packs_fx.get("activeTexturePacks") or ()) + list(packs_fx.get("availableTexturePacks") or ())
+    bp_pool = list(packs_fx.get("activeBehaviorPacks") or ()) + list(packs_fx.get("availableBehaviorPacks") or ())
+    rp_names = [_to_unicode_str(p["name"]) for p in rp_pool]
+    bp_names = [_to_unicode_str(p["name"]) for p in bp_pool]
+
+    def _extract_pack_name(btn_node, pool_names):
+        _bx, by, _bw, bh = _node_rect_logical(btn_node)
+        row_hits = [
+            h for h in _find_ore_text(hl, min_x=vp_w * 0.25)
+            if (by - 2.0) <= (h["y"] + h["h"] * 0.5) <= (by + bh + 2.0)
+        ]
+        for h in row_hits:
+            txt = _to_unicode_str(h.get("text") or "").strip()
+            if txt in pool_names:
+                return txt
+        for h in row_hits:
+            txt = _to_unicode_str(h.get("text") or "").strip().rstrip(".")
+            if len(txt) >= 3:
+                for pname in pool_names:
+                    if pname.startswith(txt) or txt in pname:
+                        return pname
+        return None
+
+    def _scroll_node_into_view(node):
+        gx, gy, _gw, gh = _node_rect_logical(node)
+        if gy < 32.0 or (gy + gh) > (vp_h - 24.0):
+            svs = [
+                n for n in hl.find_nodes(lambda x: x.get("type") == "scroll_view" and _is_effectively_visible(x))
+                if _node_rect_logical(n)[2] >= vp_w * 0.40
+            ]
+            if svs:
+                svs.sort(key=lambda n: -_node_rect_logical(n)[2])
+                sv = hl.session.context.get_top_screen().GetBaseUIControl(svs[0]["path"]).asScrollView()
+                sv.SetScrollViewPos(max(0.0, float(sv.GetScrollViewPos() or 0.0) + (gy - vp_h * 0.45)))
+                hl.step_frames(3)
+        return hl.node_by_path(node["path"])
+
+    def _click_text_hit(hit, settle_frames=16):
+        px, py = hl.logical_to_phys(hit["x"] + hit["w"] * 0.5, hit["y"] + hit["h"] * 0.5)
+        hl.click_phys(px, py, settle_frames=settle_frames)
+
+    failures = []
+    live_triggers_executed = set()
+    live_silent_executed = set()
+    edge_outcomes = {}
+
+    def _record_fail(check_id, detail):
+        failures.append("%s: %s" % (check_id, detail))
+        edge_outcomes[check_id] = {"ok": False, "detail": detail}
+
+    def _record_pass(check_id, info=None):
+        edge_outcomes[check_id] = {"ok": True, "info": info or {}}
+
+    def _fmt_u(val):
+        return '"%s"' % _to_unicode_str(val)
+
+    def _check_snackbar_edge(check_id, trigger_id, spy_obj, expected_msg, sounds, check_sound=False):
+        live_triggers_executed.add(trigger_id)
+        if not spy_obj.snackbars:
+            _record_fail(
+                check_id,
+                "MISSING_TRIGGER (enqueued=0, expected=%s, i18n_key=%s)"
+                % (_fmt_u(expected_msg), triggers_by_id[trigger_id]["i18n_key"]),
+            )
+            return
+        got_msgs = [_to_unicode_str(it.get("message")) for it in spy_obj.snackbars]
+        errs = []
+        if len(got_msgs) != 1:
+            errs.append("expected 1 snackbar, got %d ([%s])" % (len(got_msgs), ", ".join(_fmt_u(m) for m in got_msgs)))
+        if got_msgs[0] != expected_msg:
+            errs.append(
+                "COPY_MISMATCH (got=%s != official=%s, i18n_key=%s)"
+                % (_fmt_u(got_msgs[0]), _fmt_u(expected_msg), triggers_by_id[trigger_id]["i18n_key"])
+            )
+        if check_sound and ("snackbar" in toast_sound_applies_to):
+            if not _has_toast_sound(sounds):
+                snd_names = [_to_unicode_str(s.get("sound_name") or "") for s in sounds]
+                errs.append("MISSING_SNACKBAR_SOUND (expected %s, got [%s])" % (_fmt_u(expected_toast_sound), ", ".join(_fmt_u(x) for x in snd_names)))
+        if errs:
+            _record_fail(check_id, "; ".join(errs))
+        else:
+            _record_pass(check_id, {"message": got_msgs[0]})
+
+    spy = _MealyNotifSpy(notif_mod, hl)
+    notif_mod.reset_notification_queues()
+    notif_mod.set_notification_duration_preset(0)
+    spy.start()
+
+    try:
+        # ------------------------------------------------------------------
+        # 1. EditWorld -> Resource Packs (`/edit-world/world-2/resource-packs`)
+        # ------------------------------------------------------------------
+        _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="resource_packs"), settle=14)
+
+        # 1a. Activate an available resource pack -> addonPackActivated + random.toast
+        _click_pack_tab(hl, 1)
+        hl.step_frames(6)
+        act_btns = sorted(
+            _find_visible_buttons(hl, lambda n: "pack_action__" in (n.get("path") or "")),
+            key=lambda n: _node_rect_logical(n)[1],
+        )
+        if not act_btns:
+            # Expand collapsed "已拥有" accordion
+            owned_hits = _find_ore_text(hl, text="已拥有", min_x=vp_w * 0.25)
+            assert owned_hits, "Missing '已拥有' accordion on Resource Packs -> Available"
+            _click_text_hit(owned_hits[0], settle_frames=18)
+            act_btns = sorted(
+                _find_visible_buttons(hl, lambda n: "pack_action__" in (n.get("path") or "")),
+                key=lambda n: _node_rect_logical(n)[1],
+            )
+        assert act_btns, "No available resource pack activate button found"
+        act_btn = _scroll_node_into_view(act_btns[0]) or act_btns[0]
+        rp_act_name = _extract_pack_name(act_btn, rp_names)
+        assert rp_act_name, "Could not resolve resource pack name on row for %r" % (act_btn["path"],)
+        spy.reset_edge()
+        hl.click_phys(*hl.node_center_phys(act_btn), settle_frames=16)
+        rp_act_snds = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "ew_rp_activate",
+            "ew_pack_activate",
+            spy,
+            _format_manifest_copy(triggers_by_id["ew_pack_activate"], rp_act_name),
+            rp_act_snds,
+            check_sound=True,
+        )
+
+        # 1b. Reorder active resource packs -> `"<worldName>" 已保存`
+        _scroll_right_pane(hl, 0.0, min_width=vp_w * 0.40)
+        _click_pack_tab(hl, 0)
+        hl.step_frames(6)
+        drag_hdls = sorted(
+            _find_visible_buttons(hl, lambda n: "drag_handle__" in (n.get("path") or "")),
+            key=lambda n: _node_rect_logical(n)[1],
+        )
+        assert len(drag_hdls) >= 2, "Expected >=2 active resource pack drag handles after activation, got %d" % len(drag_hdls)
+        _scroll_node_into_view(drag_hdls[0])
+        drag_hdls = sorted(
+            _find_visible_buttons(hl, lambda n: "drag_handle__" in (n.get("path") or "")),
+            key=lambda n: _node_rect_logical(n)[1],
+        )
+        h0, h1 = drag_hdls[0], drag_hdls[1]
+        order_before = [_extract_pack_name(h, rp_names) for h in drag_hdls]
+        x0, y0 = hl.node_center_phys(h0)
+        x1, y1 = hl.node_center_phys(h1)
+        spy.reset_edge()
+        hl.drag_phys(x0, y0, x1, y1, steps=8, settle_frames=16)
+        rp_reord_snds = hl.sounds(clear=True)
+        drag_hdls_after = sorted(
+            _find_visible_buttons(hl, lambda n: "drag_handle__" in (n.get("path") or "")),
+            key=lambda n: _node_rect_logical(n)[1],
+        )
+        order_after = [_extract_pack_name(h, rp_names) for h in drag_hdls_after]
+        if order_after == order_before:
+            _record_fail(
+                "ew_rp_reorder_action",
+                "Drag reorder did not change active pack order (before=[%s], after=[%s])"
+                % (", ".join(_fmt_u(x) for x in order_before), ", ".join(_fmt_u(x) for x in order_after)),
+            )
+        _check_snackbar_edge(
+            "ew_rp_reorder_saved",
+            "ew_pack_reorder_saved",
+            spy,
+            _format_manifest_copy(triggers_by_id["ew_pack_reorder_saved"], world_name),
+            rp_reord_snds,
+            check_sound=False,
+        )
+
+        # 1c. Deactivate an active resource pack -> addonPackDeactivated
+        deact_btns = sorted(
+            _find_visible_buttons(hl, lambda n: "pack_action__" in (n.get("path") or "")),
+            key=lambda n: _node_rect_logical(n)[1],
+        )
+        assert deact_btns, "No active resource pack deactivate button found"
+        deact_btn = _scroll_node_into_view(deact_btns[0]) or deact_btns[0]
+        rp_deact_name = _extract_pack_name(deact_btn, rp_names)
+        assert rp_deact_name, "Could not resolve active resource pack name on row for %r" % (deact_btn["path"],)
+        spy.reset_edge()
+        hl.click_phys(*hl.node_center_phys(deact_btn), settle_frames=16)
+        rp_deact_snds = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "ew_rp_deactivate",
+            "ew_pack_deactivate",
+            spy,
+            _format_manifest_copy(triggers_by_id["ew_pack_deactivate"], rp_deact_name),
+            rp_deact_snds,
+            check_sound=False,
+        )
+
+        # 1d. Toggle Shared Packs (`sharedPacks`) False -> True (MUST emit globalPacksDeactivatedSnackbarMessage)
+        #     and True -> False (MUST stay strictly silent: 0 snackbars!)
+        _scroll_right_pane(hl, 0.0, min_width=vp_w * 0.40)
+        hl.step_frames(3)
+        sp_lbls = _find_ore_text(hl, text="共享包", min_x=vp_w * 0.25)
+        assert sp_lbls, "Missing '共享包' switch row on Resource Packs tab"
+        sp_y = sp_lbls[0]["y"] + sp_lbls[0]["h"] * 0.5
+        sp_sws = _find_visible_buttons(
+            hl,
+            lambda n: _node_rect_logical(n)[0] >= vp_w * 0.55
+            and 26.0 <= _node_rect_logical(n)[2] <= 34.0
+            and 14.0 <= _node_rect_logical(n)[3] <= 18.0,
+        )
+        assert sp_sws, "Missing '共享包' OreSwitch button"
+        sp_sw = min(sp_sws, key=lambda n: abs((_node_rect_logical(n)[1] + _node_rect_logical(n)[3] * 0.5) - sp_y))
+        sp_cx, sp_cy = hl.node_center_phys(sp_sw)
+
+        spy.reset_edge()
+        hl.click_phys(sp_cx, sp_cy, settle_frames=16)
+        sp_on_snds = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "ew_rp_shared_packs_on",
+            "ew_resource_packs_shared_packs_on",
+            spy,
+            _format_manifest_copy(triggers_by_id["ew_resource_packs_shared_packs_on"]),
+            sp_on_snds,
+            check_sound=False,
+        )
+
+        # 1e. Toggle Shared Packs True -> False: MUST be strictly silent!
+        live_silent_executed.add("ew_resource_packs_shared_packs_off")
+        spy.reset_edge()
+        hl.click_phys(sp_cx, sp_cy, settle_frames=12)
+        exp_off_cnt = int(silent_by_id["ew_resource_packs_shared_packs_off"].get("expected_notification_count", 0))
+        if len(spy.snackbars) != exp_off_cnt:
+            _record_fail(
+                "ew_rp_shared_packs_off_silent",
+                "Expected %d snackbars on sharedPacks True->False, got %d (%r)"
+                % (exp_off_cnt, len(spy.snackbars), [_to_unicode_str(x.get("message")) for x in spy.snackbars]),
+            )
+        else:
+            _record_pass("ew_rp_shared_packs_off_silent", {"count": 0})
+
+        # ------------------------------------------------------------------
+        # 2. EditWorld -> Behavior Packs (`/edit-world/world-2/behavior-packs`)
+        # ------------------------------------------------------------------
+        _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="behavior_packs"), settle=14)
+        _click_pack_tab(hl, 1)
+        hl.step_frames(6)
+        bp_act_btns = sorted(
+            _find_visible_buttons(hl, lambda n: "pack_action__" in (n.get("path") or "")),
+            key=lambda n: _node_rect_logical(n)[1],
+        )
+        assert bp_act_btns, "No available behavior pack activate button found"
+        bp_act_btn = _scroll_node_into_view(bp_act_btns[0]) or bp_act_btns[0]
+        bp_act_name = _extract_pack_name(bp_act_btn, bp_names)
+        assert bp_act_name, "Could not resolve behavior pack name on row for %r" % (bp_act_btn["path"],)
+        spy.reset_edge()
+        hl.click_phys(*hl.node_center_phys(bp_act_btn), settle_frames=16)
+        bp_act_snds = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "ew_bp_activate",
+            "ew_pack_activate",
+            spy,
+            _format_manifest_copy(triggers_by_id["ew_pack_activate"], bp_act_name),
+            bp_act_snds,
+            check_sound=False,
+        )
+
+        _click_pack_tab(hl, 0)
+        hl.step_frames(6)
+        bp_deact_btns = sorted(
+            _find_visible_buttons(hl, lambda n: "pack_action__" in (n.get("path") or "")),
+            key=lambda n: _node_rect_logical(n)[1],
+        )
+        assert bp_deact_btns, "No active behavior pack deactivate button found"
+        bp_deact_btn = _scroll_node_into_view(bp_deact_btns[0]) or bp_deact_btns[0]
+        bp_deact_name = _extract_pack_name(bp_deact_btn, bp_names)
+        assert bp_deact_name, "Could not resolve active behavior pack name on row for %r" % (bp_deact_btn["path"],)
+        spy.reset_edge()
+        hl.click_phys(*hl.node_center_phys(bp_deact_btn), settle_frames=16)
+        bp_deact_snds = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "ew_bp_deactivate",
+            "ew_pack_deactivate",
+            spy,
+            _format_manifest_copy(triggers_by_id["ew_pack_deactivate"], bp_deact_name),
+            bp_deact_snds,
+            check_sound=False,
+        )
+
+        # ------------------------------------------------------------------
+        # 3. EditWorld -> Advanced (`/edit-world/world-2/advanced`): Copy Seed
+        # ------------------------------------------------------------------
+        _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="advanced"), settle=14)
+        seed_hits = _find_ore_text(hl, text="复制种子", min_x=vp_w * 0.30)
+        assert seed_hits, "Missing '复制种子' button on EditWorld -> Advanced"
+        spy.reset_edge()
+        _click_text_hit(seed_hits[0], settle_frames=16)
+        seed_snds = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "ew_advanced_copy_seed",
+            "ew_advanced_copy_seed",
+            spy,
+            _format_manifest_copy(triggers_by_id["ew_advanced_copy_seed"]),
+            seed_snds,
+            check_sound=False,
+        )
+
+        # ------------------------------------------------------------------
+        # 4. EditWorld -> General (`/edit-world/world-2/general`):
+        #    Duplicate World, Export World, Confirm Delete World
+        # ------------------------------------------------------------------
+        _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="general"), settle=38)
+        _scroll_right_pane(hl, 100.0, min_width=vp_w * 0.40)
+        hl.step_frames(3)
+
+        # 4a. Duplicate World (`复制世界`)
+        dup_hits = _find_ore_text(hl, text="复制世界", min_x=vp_w * 0.30)
+        assert dup_hits, "Missing '复制世界' button on EditWorld -> General"
+        spy.reset_edge()
+        _click_text_hit(dup_hits[0], settle_frames=16)
+        dup_snds = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "ew_duplicate_world",
+            "ew_duplicate_world",
+            spy,
+            _format_manifest_copy(triggers_by_id["ew_duplicate_world"], world_name),
+            dup_snds,
+            check_sound=False,
+        )
+
+        # 4b. Export World (`导出世界`)
+        exp_hits = _find_ore_text(hl, text="导出世界", min_x=vp_w * 0.30)
+        assert exp_hits, "Missing '导出世界' button on EditWorld -> General"
+        spy.reset_edge()
+        _click_text_hit(exp_hits[0], settle_frames=16)
+        exp_snds = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "ew_export_world",
+            "ew_export_world",
+            spy,
+            _format_manifest_copy(triggers_by_id["ew_export_world"]),
+            exp_snds,
+            check_sound=False,
+        )
+
+        # 4c. Confirm Delete World (`删除世界` -> modal confirm `删除世界`)
+        del_hits = _find_ore_text(hl, text="删除世界", min_x=vp_w * 0.30)
+        assert del_hits, "Missing '删除世界' button on EditWorld -> General"
+        _click_text_hit(del_hits[0], settle_frames=6)
+        assert _find_ore_text(hl, text="你确定吗？"), "Delete World confirmation modal did not open"
+        modal_del_hits = [
+            h for h in _find_ore_text(hl, text="删除世界")
+            if "ew_main_shell__" not in _to_unicode_str(h.get("native_path") or "")
+        ]
+        assert modal_del_hits, "Missing confirm '删除世界' button inside Delete World modal"
+        spy.reset_edge()
+        _click_text_hit(modal_del_hits[0], settle_frames=16)
+        del_snds = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "ew_delete_world",
+            "ew_delete_world",
+            spy,
+            _format_manifest_copy(triggers_by_id["ew_delete_world"], world_name),
+            del_snds,
+            check_sound=False,
+        )
+
+        # ------------------------------------------------------------------
+        # 5. Settings -> General (Copy Build Info) & Accessibility (`acc-notif-duration`)
+        # ------------------------------------------------------------------
+        _mount(hl, SettingsTemplate(initialCategory="general", inGame=False), settle=14)
+        hl.step_frames(10)  # allow below-fold progressive hydration
+        bi_btns = hl.find_nodes(
+            lambda n: n.get("type") == "button"
+            and _is_effectively_visible(n)
+            and "general_buildInfo__" in (n.get("path") or "")
+        )
+        if not bi_btns:
+            _scroll_right_pane(hl, 100.0, min_width=vp_w * 0.40)
+            hl.step_frames(6)
+            bi_btns = hl.find_nodes(
+                lambda n: n.get("type") == "button"
+                and _is_effectively_visible(n)
+                and "general_buildInfo__" in (n.get("path") or "")
+            )
+        assert bi_btns, "Missing Copy Build Info button (`general_buildInfo__`) on Settings -> General"
+        bi_btn = _scroll_node_into_view(bi_btns[0]) or bi_btns[0]
+        spy.reset_edge()
+        hl.click_phys(*hl.node_center_phys(bi_btn), settle_frames=16)
+        bi_snds = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "settings_general_copy_build_info",
+            "settings_general_copy_build_info",
+            spy,
+            _format_manifest_copy(triggers_by_id["settings_general_copy_build_info"]),
+            bi_snds,
+            check_sound=False,
+        )
+
+        # 5b. Silent control: Settings -> Accessibility -> `acc-notif-duration` (0 -> 1 -> 0, 0 snackbars!)
+        _mount(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle=14)
+        hl.step_frames(10)
+        dur_btns = hl.find_nodes(
+            lambda n: n.get("type") == "button"
+            and _is_effectively_visible(n)
+            and "cw_op_acc_notif_duration__" in (n.get("path") or "")
+        )
+        assert dur_btns, "Missing `acc-notif-duration` control on Settings -> Accessibility"
+        live_silent_executed.add("settings_accessibility_notification_duration")
+        seg1_cands = [b for b in dur_btns if "/seg_1__" in (b.get("path") or "")]
+        spy.reset_edge()
+        if seg1_cands:
+            t_btn = _scroll_node_into_view(seg1_cands[0]) or seg1_cands[0]
+            hl.click_phys(*hl.node_center_phys(t_btn), settle_frames=6)
+        else:
+            t_btn = _scroll_node_into_view(dur_btns[0]) or dur_btns[0]
+            hl.click_phys(*hl.node_center_phys(t_btn), settle_frames=4)
+            dd_opt1 = hl.find_nodes(
+                lambda n: n.get("type") == "button"
+                and _is_effectively_visible(n)
+                and "dd_opt_1__" in (n.get("path") or "")
+            )
+            assert dd_opt1, "Missing dd_opt_1 for acc-notif-duration dropdown"
+            hl.click_phys(*hl.node_center_phys(dd_opt1[0]), settle_frames=6)
+        exp_dur_silent = int(silent_by_id["settings_accessibility_notification_duration"].get("expected_notification_count", 0))
+        dur_errs = []
+        if len(spy.snackbars) != exp_dur_silent:
+            dur_errs.append("expected %d snackbars, got %d" % (exp_dur_silent, len(spy.snackbars)))
+        if notif_mod.get_notification_duration_preset() != 1:
+            dur_errs.append("preset did not update to 1 (got %r)" % (notif_mod.get_notification_duration_preset(),))
+        if dur_errs:
+            _record_fail("settings_acc_notif_duration_silent", "; ".join(dur_errs))
+        else:
+            _record_pass("settings_acc_notif_duration_silent", {"preset": 1, "snackbars": 0})
+        notif_mod.set_notification_duration_preset(0)
+
+        # ------------------------------------------------------------------
+        # 6. Friends Drawer (Gamertag Copy + 3000ms Throttle via Virtual Clock)
+        # ------------------------------------------------------------------
+        _mount(hl, EditWorldTemplate(worldId="world-2", initialTab="general"), settle=38)
+        sbtns = _find_visible_buttons(
+            hl,
+            lambda n: _node_rect_logical(n)[1] <= 12.0
+            and _node_rect_logical(n)[0] >= (vp_w - 110.0)
+            and _node_rect_logical(n)[2] >= 35.0,
+        )
+        assert sbtns, "Missing Social header button on EditWorld"
+        hl.click_phys(*hl.node_center_phys(sbtns[0]), settle_frames=24)
+
+        def _find_copy_gamertag_target():
+            # 1) Explicit copy_gamertag keyed button inside Social Drawer
+            keyed = _find_visible_buttons(
+                hl,
+                lambda n: _node_rect_logical(n)[0] >= (vp_w - 210.0)
+                and (
+                    "copy_gamertag" in (n.get("path") or "").lower()
+                    or "gamertag_copy" in (n.get("path") or "").lower()
+                ),
+            )
+            if keyed:
+                return ("dedicated_key", hl.node_center_phys(keyed[0]))
+            # 2) Button labeled "复制玩家代号" / "复制代号" / "复制" inside Social Drawer
+            for lbl_cand in ("复制玩家代号", "复制游戏代号", "复制代号", "复制"):
+                hits = _find_ore_text(hl, text=lbl_cand, min_x=vp_w - 210.0)
+                if hits:
+                    return ("dedicated_label:" + lbl_cand, hl.logical_to_phys(hits[0]["x"] + hits[0]["w"] * 0.5, hits[0]["y"] + hits[0]["h"] * 0.5))
+            return (None, None)
+
+        gt_kind, gt_xy = _find_copy_gamertag_target()
+        if gt_xy is None:
+            # In official Bedrock, clicking "搜索人员" opens AddFriendSideMenu containing CopyGamertag
+            srch_hits = _find_ore_text(hl, text="搜索人员", min_x=vp_w - 210.0)
+            if srch_hits:
+                _click_text_hit(srch_hits[0], settle_frames=8)
+                gt_kind, gt_xy = _find_copy_gamertag_target()
+        if gt_xy is None:
+            # Fallback to self player card (`fr_self_0__`) on untouched oreui so we prove BOTH missing copy & missing 3s throttle!
+            self_btns = _find_visible_buttons(
+                hl,
+                lambda n: "fr_self_0__" in (n.get("path") or "") and _node_rect_logical(n)[0] >= (vp_w - 210.0),
+            )
+            assert self_btns, "Missing CopyGamertag button AND self player card (`fr_self_0__`) inside Social Drawer"
+            gt_kind = "fallback_fr_self_0"
+            gt_xy = hl.node_center_phys(self_btns[0])
+
+        gt_entry = triggers_by_id["social_copy_gamertag"]
+        gt_exp_msg = _format_manifest_copy(gt_entry)
+        gt_throttle_sec = float(gt_entry.get("throttle_ms", 3000)) / 1000.0
+        live_triggers_executed.add("social_copy_gamertag")
+
+        # 6a. First click -> MUST enqueue official `gamertagCopied`
+        spy.reset_edge()
+        hl.click_phys(gt_xy[0], gt_xy[1], settle_frames=10)
+        gt_snds_1 = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "social_copy_gamertag_click1",
+            "social_copy_gamertag",
+            spy,
+            gt_exp_msg,
+            gt_snds_1,
+            check_sound=False,
+        )
+
+        # 6b. Second click within `< throttle_ms` (0.5s < 3.0s) -> MUST be throttled (0 snackbars!)
+        hl.step_frames(5, dt=0.1)  # +0.5s virtual time (still well inside 3.0s window)
+        spy.reset_edge()
+        hl.click_phys(gt_xy[0], gt_xy[1], settle_frames=6)
+        if len(spy.snackbars) != 0:
+            _record_fail(
+                "social_copy_gamertag_throttle_within_3s",
+                "THROTTLE_MISSING (clicked again within <%.1fs on %s; expected 0 snackbars, got %d: [%s])"
+                % (
+                    gt_throttle_sec,
+                    gt_kind,
+                    len(spy.snackbars),
+                    ", ".join(_fmt_u(x.get("message")) for x in spy.snackbars),
+                ),
+            )
+        else:
+            _record_pass("social_copy_gamertag_throttle_within_3s", {"throttled": True})
+
+        # 6c. Advance virtual clock past `> throttle_ms` (+3.2s) and click again -> MUST emit official copy again!
+        hl.step_frames(32, dt=0.1)  # +3.2s virtual time -> elapsed > 3.0s
+        spy.reset_edge()
+        hl.click_phys(gt_xy[0], gt_xy[1], settle_frames=10)
+        gt_snds_3 = hl.sounds(clear=True)
+        _check_snackbar_edge(
+            "social_copy_gamertag_after_3s",
+            "social_copy_gamertag",
+            spy,
+            gt_exp_msg,
+            gt_snds_3,
+            check_sound=False,
+        )
+
+        # ------------------------------------------------------------------
+        # 7. C++ Hold-Duration Formula (`extraDisplayTime`), Strict FIFO,
+        #    Host Mounting (`OreToastHost` on Settings & EditWorld),
+        #    and Snackbar `"random.toast"` Sound
+        # ------------------------------------------------------------------
+        # 7a. Hold-duration formula across presets 0, 1, 2 for BOTH Snackbar and Popup (OreToast)
+        sb_cases = (
+            ("short", "Hi"),
+            ("utf8", _format_manifest_copy(triggers_by_id["ew_export_world"])),
+            ("long_cap", "A" * 200),
+        )
+        tt_cases = (
+            ("short", "Hi", "OK"),
+            ("utf8", "成就解锁", "获取木头"),
+            ("long_cap", "T" * 100, "S" * 100),
+        )
+        for preset in (0, 1, 2):
+            notif_mod.set_notification_duration_preset(preset)
+            for tag, msg_u in sb_cases:
+                notif_mod.clear_snackbars()
+                notif_mod.queue_snackbar(_to_utf8_bytes(msg_u))
+                act = notif_mod.get_active_snackbar()
+                exp_ms = _expected_snackbar_ms(preset, msg_u)
+                got_ms = float(act["duration_ms"]) if act else -1.0
+                cid = "cpp_duration_snackbar_p%d_%s" % (preset, tag)
+                if abs(got_ms - exp_ms) > 1.0:
+                    _record_fail(
+                        cid,
+                        "EXTRA_DISPLAY_TIME_MISMATCH (preset=%d, bytes=%d, got=%.1fms != expected=%.1fms)"
+                        % (preset, len(_to_utf8_bytes(msg_u)), got_ms, exp_ms),
+                    )
+                else:
+                    _record_pass(cid, {"ms": got_ms})
+            for tag, t_u, s_u in tt_cases:
+                notif_mod.clear_toasts()
+                notif_mod.queue_toast(title=_to_utf8_bytes(t_u), subtitle=_to_utf8_bytes(s_u))
+                act = notif_mod.get_active_toast()
+                exp_ms = _expected_toast_ms(preset, t_u, s_u)
+                got_ms = float(act["duration_ms"]) if act else -1.0
+                cid = "cpp_duration_toast_p%d_%s" % (preset, tag)
+                if abs(got_ms - exp_ms) > 1.0:
+                    _record_fail(
+                        cid,
+                        "EXTRA_DISPLAY_TIME_MISMATCH (preset=%d, bytes=%d, got=%.1fms != expected=%.1fms)"
+                        % (preset, len(_to_utf8_bytes(t_u)) + len(_to_utf8_bytes(s_u)), got_ms, exp_ms),
+                    )
+                else:
+                    _record_pass(cid, {"ms": got_ms})
+        notif_mod.set_notification_duration_preset(0)
+        notif_mod.reset_notification_queues()
+
+        # 7b. Strict FIFO queue policy (snackbar_can_merge == False)
+        if not bool((truth.get("queue_and_sound_rule") or {}).get("snackbar_can_merge", False)):
+            notif_mod.clear_snackbars()
+            id1 = notif_mod.queue_snackbar(b"FIFO_A", duration_ms=1000.0)
+            id2 = notif_mod.queue_snackbar(b"FIFO_B", duration_ms=1000.0)
+            id3 = notif_mod.queue_snackbar(b"FIFO_A", duration_ms=1000.0)
+            q_msgs = [_to_unicode_str(x.get("message")) for x in notif_mod._SNACKBAR_QUEUE]
+            if q_msgs != ["FIFO_A", "FIFO_B", "FIFO_A"] or not (id1 < id2 < id3):
+                _record_fail("cpp_snackbar_strict_fifo", "Expected ['FIFO_A','FIFO_B','FIFO_A'], got %r" % (q_msgs,))
+            else:
+                _record_pass("cpp_snackbar_strict_fifo", {"order": q_msgs})
+            notif_mod.clear_snackbars()
+
+        # 7c. OreToastHost MUST be mounted on BOTH SettingsTemplate AND EditWorldTemplate!
+        for host_tag, screen_builder in (
+            ("settings_toast_host", lambda: SettingsTemplate(initialCategory="general", inGame=False)),
+            ("edit_world_toast_host", lambda: EditWorldTemplate(worldId="world-2", initialTab="general")),
+        ):
+            _mount(hl, screen_builder(), settle=12)
+            notif_mod.reset_notification_queues()
+            hl.clear_sounds()
+            notif_mod.queue_toast(title=_to_utf8_bytes("成就解锁"), subtitle=_to_utf8_bytes("获取木头"), duration_ms=1500.0)
+            hl.step_frames(36)
+            t_nodes = hl.find_nodes(
+                lambda n: "toast_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n)
+            )
+            t_snds = hl.sounds(clear=True)
+            if not t_nodes:
+                _record_fail(host_tag, "MISSING_ORE_TOAST_HOST (`toast_anim_wrap__` did not mount on screen!)")
+            elif ("popup" in toast_sound_applies_to) and (not _has_toast_sound(t_snds)):
+                _record_fail(
+                    host_tag,
+                    "MISSING_TOAST_SOUND (expected %r, got %r)"
+                    % (expected_toast_sound, [_to_unicode_str(s.get("sound_name") or "") for s in t_snds]),
+                )
+            else:
+                _record_pass(host_tag, {"mounted": True, "sound": True})
+            notif_mod.reset_notification_queues()
+
+        # 7d. Snackbar show sound MUST emit `random.toast` (per `docs/native_toast_truth.json` ToastType != 0xd)
+        if "snackbar" in toast_sound_applies_to:
+            notif_mod.reset_notification_queues()
+            hl.clear_sounds()
+            notif_mod.queue_snackbar(
+                _to_utf8_bytes(_format_manifest_copy(triggers_by_id["ew_export_world"])),
+                duration_ms=500.0,
+            )
+            hl.step_frames(16)
+            sb_vis = hl.find_nodes(
+                lambda n: "snackbar_anim_wrap__" in (n.get("path") or "") and _is_effectively_visible(n)
+            )
+            sb_snds = hl.sounds(clear=True)
+            if not sb_vis:
+                _record_fail("cpp_snackbar_show_sound", "OreSnackbar did not mount on EditWorldTemplate!")
+            elif not _has_toast_sound(sb_snds):
+                _record_fail(
+                    "cpp_snackbar_show_sound",
+                    "MISSING_SNACKBAR_SOUND (expected %s on snackbar show, got [%s])"
+                    % (_fmt_u(expected_toast_sound), ", ".join(_fmt_u(s.get("sound_name") or "") for s in sb_snds)),
+                )
+            else:
+                _record_pass("cpp_snackbar_show_sound", {"sound": expected_toast_sound})
+            notif_mod.reset_notification_queues()
+
+        # ------------------------------------------------------------------
+        # 8. Manifest Coverage Guard (100% of Checkpoint A triggers + silent controls)
+        # ------------------------------------------------------------------
+        all_manifest_triggers = set(triggers_by_id.keys())
+        covered_triggers = live_triggers_executed | set(_MEALY_DEFERRED_CHECKPOINT_A_TRIGGERS.keys())
+        uncovered_triggers = sorted(all_manifest_triggers - covered_triggers)
+        unknown_deferred = sorted(set(_MEALY_DEFERRED_CHECKPOINT_A_TRIGGERS.keys()) - all_manifest_triggers)
+        overlap_deferred = sorted(live_triggers_executed & set(_MEALY_DEFERRED_CHECKPOINT_A_TRIGGERS.keys()))
+        if uncovered_triggers or unknown_deferred or overlap_deferred:
+            _record_fail(
+                "manifest_trigger_coverage_guard",
+                "uncovered=%r unknown_deferred=%r overlap=%r"
+                % (uncovered_triggers, unknown_deferred, overlap_deferred),
+            )
+        else:
+            _record_pass(
+                "manifest_trigger_coverage_guard",
+                {"live": len(live_triggers_executed), "deferred": len(_MEALY_DEFERRED_CHECKPOINT_A_TRIGGERS)},
+            )
+
+        all_manifest_silent = set(silent_by_id.keys())
+        uncovered_silent = sorted(all_manifest_silent - live_silent_executed)
+        if uncovered_silent:
+            _record_fail("manifest_silent_coverage_guard", "uncovered_silent=%r" % (uncovered_silent,))
+        else:
+            _record_pass("manifest_silent_coverage_guard", {"live": len(live_silent_executed)})
+    finally:
+        spy.stop()
+        notif_mod.reset_notification_queues()
+        notif_mod.set_notification_duration_preset(0)
+
+    assert not failures, (
+        "Mealy Notification Side-Effect Gate failed (%d failures across %d checks in mode=%s):\n  - %s"
+        % (len(failures), len(edge_outcomes), mode, "\n  - ".join(failures))
+    )
+    return {
+        "mode": mode,
+        "manifest_triggers_total": len(triggers_by_id),
+        "live_triggers_executed": len(live_triggers_executed),
+        "deferred_triggers_categorized": len(_MEALY_DEFERRED_CHECKPOINT_A_TRIGGERS),
+        "silent_controls_verified": len(live_silent_executed),
+        "checks_passed": len(edge_outcomes),
+        "failures": 0,
+    }
+
+
 def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
     """Run all atomic FSM suites parameterized across PC, Touch, and Compact 1920x1080@4x modes."""
     per_mode_suites = [
@@ -5369,6 +6261,7 @@ def run_channel4_fsm_suite(modes=("pc", "touch", "compact_4x")):
         ("fsm_13_visual_hitbox_parity", _fsm_visual_hitbox_parity),
         ("fsm_14_remount_global_coherence", _fsm_remount_global_coherence),
         ("fsm_15_cross_layer_hover_occlusion", _fsm_cross_layer_hover_occlusion),
+        ("fsm_16_mealy_notifications", _fsm_mealy_notification_manifest),
     ]
     results = []
     for mode in modes:

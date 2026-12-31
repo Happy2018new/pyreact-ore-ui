@@ -406,7 +406,7 @@ class _MockBaseScreenNode(object):
 
     def Clone(self, template_path, parent_path, name, sync_refresh=False, force_update=False):
         target_path = parent_path.rstrip("/") + "/" + name
-        if template_path.endswith(("/panel_tmpl", "/ore_clip_panel_tmpl")):
+        if template_path.endswith(("/panel_tmpl", "/ore_clip_panel_tmpl", "/ore_prop_alpha_panel_tmpl")):
             self._register_ctrl(target_path, "panel")
         elif template_path.endswith(("/label_tmpl", "/ore_field_text_tmpl")):
             self._register_ctrl(target_path, "label")

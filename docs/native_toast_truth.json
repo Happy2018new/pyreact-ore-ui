@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "source_binary": "D:\\Program\\Minecraft\\Minecraft.Windows.exe (Bedrock 1.26.71 unpacked)",
+  "source_jsonui": "vanilla/ui/toast_screen.json (byte-identical between Bedrock 1.26.71 ui.brarchive and NetEase 3.11)",
+  "source_textures": {
+    "popup_background": {
+      "texture": "textures/ui/greyBorder",
+      "base_size": [16, 16],
+      "nineslice_size": 4,
+      "colors": {
+        "outer_border": "#000000",
+        "bevel_ring": "#555555",
+        "interior": "#212121"
+      }
+    }
+  },
+  "display_duration_rule": {
+    "evidence": [
+      "ToastManager @ 0x1850373..0x1850600",
+      "RecipeToastController @ 0x66e219c..0x66e2222",
+      "ToastMessage(Snackbar) @ 0x1856e8a..0x1856ec9",
+      "ToastMessage(Popup) @ 0x1856898..0x18568d8"
+    ],
+    "option_id_hex": "0x22b",
+    "presets_sec": {
+      "0": 3.0,
+      "1": 10.0,
+      "2": 30.0
+    },
+    "extra_time_applies_only_when_preset_eq": 0,
+    "per_byte_sec": 0.05
+  },
+  "queue_and_sound_rule": {
+    "evidence": [
+      "ToastManager::pushToast @ 0x1850070..0x1850aa6 (strict FIFO std::vector push_back when mCanMerge==0)",
+      "ToastManager::_popNext @ 0x184d700..0x184d7a7 (erase begin)",
+      "ToastManager::_showNewToast @ 0x184dd90..0x184e229",
+      "ToastManager::_popToast @ 0x184cd60..0x184cdfe"
+    ],
+    "disable_option_id_hex": "0x1a5",
+    "snackbar_can_merge": false,
+    "snackbar_queue_policy": "strict_fifo",
+    "popup_queue_policy": "strict_fifo_unless_can_merge",
+    "sounds": {
+      "default_show": {
+        "sound": "random.toast",
+        "volume": 1.0,
+        "pitch": 1.0,
+        "applies_to": ["popup", "snackbar"]
+      },
+      "recipe_unlock_in": {
+        "toast_type_hex": "0xd",
+        "sound": "random.toast_recipe_unlocking_in",
+        "volume": 1.0,
+        "pitch": 1.0
+      },
+      "recipe_unlock_out": {
+        "toast_type_hex": "0xd",
+        "sound": "random.toast_recipe_unlocking_out",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    }
+  },
+  "snackbar": {
+    "evidence": [
+      "ToastMessage(Snackbar) ctor @ 0x1856cf0..0x1856f47",
+      "Vector constants @ 0x1037fbf0 (1.0, 0.45, 0.0, 0.0) & 0x1037fc00 (0.0, -26.0, 0.0, -18.0)",
+      "ToastScreenController::showToast @ 0x695b360..0x695c18a"
+    ],
+    "toast_type_hex": "0xe",
+    "control_id": "snackbar",
+    "jsonui_def": "toast_screen.snackbar",
+    "transition_in_sec": 0.2,
+    "transition_out_sec": 0.15,
+    "easing": "linear",
+    "extra_display_time_max_sec": 3.0,
+    "popup_alpha": 1.0,
+    "popup_background_alpha": 0.45,
+    "offset_enter_from": [0.0, 0.0],
+    "offset_rest": [0.0, -26.0],
+    "offset_exit_to": [0.0, -18.0],
+    "exit_drop_px": 8.0,
+    "bar_color_rgb_norm": [0.12, 0.12, 0.12],
+    "shadow_color_rgb_norm": [0.0, 0.0, 0.0],
+    "text_color_rgb_norm": [1.0, 1.0, 1.0],
+    "bar_height_logical": 12.0,
+    "bottom_shadow_height_logical": 2.0,
+    "right_shadow_size_logical": [2.0, 10.0],
+    "right_shadow_offset_logical": [0.0, 2.0],
+    "padding_logical": {
+      "left": 4.0,
+      "right": 3.0,
+      "top": 1.0
+    },
+    "font": {
+      "font_type": "smooth",
+      "font_size": "normal",
+      "font_scale_factor": 0.8,
+      "shadow": false
+    },
+    "measured_630x360_logical": {
+      "rest_bar_y": [333.0, 345.0],
+      "rest_bottom_shadow_y": [345.0, 347.0],
+      "rest_bar_bottom_margin": 15.0,
+      "rest_shadow_bottom_margin": 13.0,
+      "exit_end_bar_y": [341.0, 353.0],
+      "exit_end_shadow_bottom_margin": 5.0
+    }
+  },
+  "popup": {
+    "evidence": [
+      "ToastMessage(Popup) ctor @ 0x18564b0..0x185696d",
+      "ToastScreenController::addStaticScreenVars @ 0x695b0a0..0x695b182",
+      "ToastScreenController::showToast @ 0x695b85f..0x695c18a (Pocket in-game +[0, 12] @ 0x105175c0)"
+    ],
+    "control_id": "popup",
+    "jsonui_def": "toast_screen.popup",
+    "popup_size": ["100% - 50px", 32],
+    "transition_in_sec": 0.5,
+    "transition_out_sec": 0.4,
+    "easing": "linear",
+    "extra_display_time_max_sec": 7.0,
+    "popup_alpha": 1.0,
+    "popup_background_alpha": 0.0,
+    "offset_enter_from": [0.0, 0.0],
+    "offset_rest_desktop": [0.0, 32.0],
+    "offset_exit_to": [0.0, 0.0],
+    "pocket_in_game_offset_add": [0.0, 12.0],
+    "anchor_from": "top_middle",
+    "anchor_to": "bottom_middle",
+    "consume_hover_events": true,
+    "prevent_touch_input": true,
+    "has_close_button": false,
+    "content_offset_logical": [6.0, 0.0],
+    "icon_size_logical": [13.0, 13.0],
+    "text_padding_logical": 2.0,
+    "subtitle_color_hex": "#aaaaaa",
+    "visual_button_size_logical": [40.0, 16.0],
+    "measured_630x360_logical": {
+      "rest_box": [25.0, 0.0, 605.0, 32.0],
+      "rest_top_margin_desktop": 0.0,
+      "rest_top_margin_pocket_ingame": 12.0
+    }
+  }
+}

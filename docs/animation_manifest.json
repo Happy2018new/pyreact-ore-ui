@@ -1796,19 +1796,19 @@
       "kind": "jsonui_anim",
       "css_name_or_selector": "toast_screen.popup_anim",
       "raw_rule": "{\"popup_anim\":{\"$anim_event_name|default\":\"toast_animation_finished\",\"anim_type\":\"offset\",\"duration\":\"$transition_time\",\"easing\":\"linear\",\"end_event\":\"$anim_event_name\",\"from\":\"$popup_distance_from\",\"to\":\"$popup_distance_to\"}}",
-      "duration_ms": 600,
+      "duration_ms": 500,
       "delay_ms": 0,
       "easing": "linear",
       "properties": [
         "offset"
       ],
-      "js_component_hint": "vanilla/ui/toast_screen.json popup_anim (offset linear for top popup & bottom snackbar)",
+      "js_component_hint": "vanilla/ui/toast_screen.json popup_anim (offset linear: 500/400ms popup, 200/150ms snackbar)",
       "scope": "checkpoint_a",
       "ch3b_test_id": "OreToast_600ms_top",
       "additional_ch3b_test_ids": [
         "OreSnackbar_250ms_bottom"
       ],
-      "rationale": "Shared JSON UI offset animation (`$popup_distance_from -> $popup_distance_to`) instantiated at 600ms for top OreToast (`popup`) and 250ms for bottom OreSnackbar (`snackbar`).",
+      "rationale": "Shared JSON UI offset animation (`$popup_distance_from -> $popup_distance_to`, linear) instantiated at 500ms enter / 400ms exit for top OreToast (`popup`) and 200ms enter / 150ms exit for bottom OreSnackbar (`snackbar`) per Bedrock 1.26.71 `docs/native_toast_truth.json`.",
       "source_file": "toast_screen.json",
       "registry_mapped": true
     },
@@ -1817,17 +1817,17 @@
       "kind": "jsonui_anim",
       "css_name_or_selector": "toast_screen.popup",
       "raw_rule": "{\"$alpha_anims|default\":[],\"$background_alpha_anims|default\":null,\"$offset_anims|default\":[\"@toast_screen.popup_anim\"],\"anchor_from\":\"$toast_anchor_from\",\"anchor_to\":\"$toast_anchor_to\",\"anims\":\"$offset_anims\",\"control\":\"popup@common.input_panel\"}",
-      "duration_ms": 600,
+      "duration_ms": 500,
       "delay_ms": 0,
       "easing": "linear",
       "properties": [
         "offset"
       ],
-      "js_component_hint": "vanilla/ui/toast_screen.json popup control (top_middle system toast notification)",
+      "js_component_hint": "vanilla/ui/toast_screen.json popup control (top_middle system toast notification, 500ms/400ms linear)",
       "scope": "checkpoint_a",
       "ch3b_test_id": "OreToast_600ms_top",
       "additional_ch3b_test_ids": [],
-      "rationale": "Official JSON UI top-middle system toast popup binding `@toast_screen.popup_anim` (600ms slide in/out).",
+      "rationale": "Official JSON UI top-middle system toast popup binding `@toast_screen.popup_anim` (500ms enter [0,0]->[0,32] / 400ms exit [0,32]->[0,0], `textures/ui/greyBorder` 9-slice, `docs/native_toast_truth.json`).",
       "source_file": "toast_screen.json",
       "registry_mapped": true
     },
@@ -1874,17 +1874,17 @@
       "kind": "jsonui_anim",
       "css_name_or_selector": "toast_screen.fade_anim_snackbar",
       "raw_rule": "{\"fade_anim_snackbar\":{\"anim_type\":\"alpha\",\"duration\":\"$transition_time\",\"easing\":\"linear\",\"from\":\"$popup_alpha_from\",\"to\":\"$popup_alpha_to\"}}",
-      "duration_ms": 250,
+      "duration_ms": 200,
       "delay_ms": 0,
       "easing": "linear",
       "properties": [
         "alpha"
       ],
-      "js_component_hint": "vanilla/ui/toast_screen.json fade_anim_snackbar (alpha linear for snackbar body/text)",
+      "js_component_hint": "vanilla/ui/toast_screen.json fade_anim_snackbar (alpha linear 200/150ms for snackbar body/text)",
       "scope": "checkpoint_a",
       "ch3b_test_id": "OreSnackbar_250ms_bottom",
       "additional_ch3b_test_ids": [],
-      "rationale": "Linear alpha fade-in/out (`$popup_alpha_from -> $popup_alpha_to`) on Ore UI JSON UI snackbar background & text.",
+      "rationale": "Linear alpha fade-in (200ms, 0->1) / fade-out (150ms, 1->0) on Ore UI JSON UI snackbar background & text (`docs/native_toast_truth.json`).",
       "source_file": "toast_screen.json",
       "registry_mapped": true
     },
@@ -1893,17 +1893,17 @@
       "kind": "jsonui_anim",
       "css_name_or_selector": "toast_screen.fade_anim_snackbar_background",
       "raw_rule": "{\"fade_anim_snackbar_background\":{\"anim_type\":\"alpha\",\"duration\":\"$transition_time\",\"easing\":\"linear\",\"from\":\"$popup_background_alpha_from\",\"to\":\"$popup_background_alpha_to\"}}",
-      "duration_ms": 250,
+      "duration_ms": 200,
       "delay_ms": 0,
       "easing": "linear",
       "properties": [
         "alpha"
       ],
-      "js_component_hint": "vanilla/ui/toast_screen.json fade_anim_snackbar_background (alpha linear for snackbar 2px shadow)",
+      "js_component_hint": "vanilla/ui/toast_screen.json fade_anim_snackbar_background (alpha linear 200/150ms for snackbar 2px shadow @ 0.45)",
       "scope": "checkpoint_a",
       "ch3b_test_id": "OreSnackbar_250ms_bottom",
       "additional_ch3b_test_ids": [],
-      "rationale": "Linear alpha fade-in/out (`$popup_background_alpha_from -> $popup_background_alpha_to`) on Ore UI JSON UI snackbar bottom/right 2px shadow.",
+      "rationale": "Linear alpha fade-in (200ms, 0->0.45) / fade-out (150ms, 0.45->0) on Ore UI JSON UI snackbar bottom/right 2px shadow (`docs/native_toast_truth.json`).",
       "source_file": "toast_screen.json",
       "registry_mapped": true
     },
@@ -1912,18 +1912,18 @@
       "kind": "jsonui_anim",
       "css_name_or_selector": "toast_screen.snackbar",
       "raw_rule": "{\"$alpha_anims|default\":[\"@toast_screen.fade_anim_snackbar\"],\"$background_alpha_anims|default\":[\"@toast_screen.fade_anim_snackbar_background\"],\"$offset_anims|default\":[\"@toast_screen.popup_anim\"],\"anchor_from\":\"bottom_middle\",\"anchor_to\":\"center\",\"anims\":\"$offset_anims\",\"control\":\"snackbar\"}",
-      "duration_ms": 250,
+      "duration_ms": 200,
       "delay_ms": 0,
       "easing": "linear",
       "properties": [
         "offset",
         "alpha"
       ],
-      "js_component_hint": "vanilla/ui/toast_screen.json snackbar control (bottom_middle, 12px height, 2px black shadow)",
+      "js_component_hint": "vanilla/ui/toast_screen.json snackbar control (bottom_middle, 12px height, 2px black shadow @ 0.45, 200ms/150ms linear)",
       "scope": "checkpoint_a",
       "ch3b_test_id": "OreSnackbar_250ms_bottom",
       "additional_ch3b_test_ids": [],
-      "rationale": "Official JSON UI Ore UI snackbar binding `@toast_screen.popup_anim`, `@toast_screen.fade_anim_snackbar`, and `@toast_screen.fade_anim_snackbar_background`.",
+      "rationale": "Official JSON UI Ore UI snackbar binding `@toast_screen.popup_anim` (200ms enter [0,0]->[0,-26] / 150ms exit [0,-26]->[0,-18]), `@toast_screen.fade_anim_snackbar`, and `@toast_screen.fade_anim_snackbar_background` (`docs/native_toast_truth.json`).",
       "source_file": "toast_screen.json",
       "registry_mapped": true
     }

@@ -1,0 +1,1403 @@
+{
+  "schema_version": "1.0",
+  "bedrock_version": "1.26.71",
+  "sources": {
+    "hbui_js": "index-a4f182116a64afbf2657.js",
+    "oreui_zh_cn_lang": "oreui/texts/zh_CN.lang",
+    "vanilla_zh_cn_lang": "vanilla/texts/zh_CN.lang",
+    "native_toast_truth": "docs/native_toast_truth.json"
+  },
+  "duration_rule": {
+    "summary": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+    "spec": {
+      "option_id_hex": "0x22b",
+      "presets_sec": {
+        "0": 3.0,
+        "1": 10.0,
+        "2": 30.0
+      },
+      "extra_time_applies_only_when_preset_eq": 0,
+      "per_byte_sec": 0.05,
+      "snackbar_extra_max_sec": 3.0,
+      "popup_extra_max_sec": 7.0
+    },
+    "accessibility_setting": {
+      "screen": "Settings",
+      "tab": "Accessibility",
+      "route": "/oreui-settings/accessibility",
+      "control_id": "acc-notif-duration",
+      "option_id_hex": "0x22b",
+      "ch4_test_id": "mealy_settings_acc_notif_duration"
+    }
+  },
+  "queue_and_sound_rule": {
+    "evidence": [
+      "ToastManager::pushToast @ 0x1850070..0x1850aa6 (strict FIFO std::vector push_back when mCanMerge==0)",
+      "ToastManager::_popNext @ 0x184d700..0x184d7a7 (erase begin)",
+      "ToastManager::_showNewToast @ 0x184dd90..0x184e229",
+      "ToastManager::_popToast @ 0x184cd60..0x184cdfe"
+    ],
+    "disable_option_id_hex": "0x1a5",
+    "snackbar_can_merge": false,
+    "snackbar_queue_policy": "strict_fifo",
+    "popup_queue_policy": "strict_fifo_unless_can_merge",
+    "sounds": {
+      "default_show": {
+        "sound": "random.toast",
+        "volume": 1.0,
+        "pitch": 1.0,
+        "applies_to": [
+          "popup",
+          "snackbar"
+        ]
+      },
+      "recipe_unlock_in": {
+        "toast_type_hex": "0xd",
+        "sound": "random.toast_recipe_unlocking_in",
+        "volume": 1.0,
+        "pitch": 1.0
+      },
+      "recipe_unlock_out": {
+        "toast_type_hex": "0xd",
+        "sound": "random.toast_recipe_unlocking_out",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    }
+  },
+  "summary": {
+    "total_js_queue_snackbar_sites": 58,
+    "checkpoint_a_js_sites": 23,
+    "out_of_scope_js_sites": 35,
+    "unmapped_js_sites": 0,
+    "cpp_bridge_triggers": 1,
+    "checkpoint_a_triggers_count": 16,
+    "silent_controls_count": 2,
+    "missing_lang_keys": [],
+    "missing_js_offsets": []
+  },
+  "checkpoint_a_triggers": [
+    {
+      "trigger_id": "ew_pack_activate",
+      "screen": "EditWorld",
+      "tab": "Resource Packs / Behavior Packs",
+      "route": "/edit-world/world-2/resource-packs",
+      "additional_routes": [
+        "/edit-world/world-2/behavior-packs"
+      ],
+      "action_desc": "Click Activate on an available resource pack or behavior pack (`activatePack`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1930816,
+      "official_js_offsets": [
+        1930816,
+        1932009,
+        1932200,
+        1937201
+      ],
+      "i18n_key": "hbui.EditWorld.notificationToasts.addonPackActivated",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "%1$s 已激活",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "activation succeeds without errorCode (or after confirming PackDataWarning modal)",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_pack_activate",
+      "fallback_arg": "Pack"
+    },
+    {
+      "trigger_id": "ew_pack_deactivate",
+      "screen": "EditWorld",
+      "tab": "Resource Packs / Behavior Packs",
+      "route": "/edit-world/world-2/resource-packs",
+      "additional_routes": [
+        "/edit-world/world-2/behavior-packs"
+      ],
+      "action_desc": "Click Deactivate on an active resource pack or behavior pack (`deactivatePack`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1930991,
+      "official_js_offsets": [
+        1930991,
+        1932521
+      ],
+      "i18n_key": "hbui.EditWorld.notificationToasts.addonPackDeactivated",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "%1$s 已停用",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "deactivation succeeds without errorCode (or after confirming PackDataWarning modal)",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_pack_deactivate",
+      "fallback_arg": "Pack"
+    },
+    {
+      "trigger_id": "ew_pack_reorder_saved",
+      "screen": "EditWorld",
+      "tab": "Resource Packs / Behavior Packs",
+      "route": "/edit-world/world-2/resource-packs",
+      "additional_routes": [
+        "/edit-world/world-2/behavior-packs"
+      ],
+      "action_desc": "Reorder active resource/behavior pack priority (`changePackPriority`, move up/down or drag).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1932644,
+      "official_js_offsets": [
+        1932644
+      ],
+      "i18n_key": "hbui.EditWorld.notificationToasts.saved",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "%1$s 已保存",
+      "quote_arg": true,
+      "throttle_ms": 0,
+      "condition": "pack priority order changes; world name is wrapped in ASCII double quotes",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_pack_reorder_saved",
+      "arg_format": "\"%s\""
+    },
+    {
+      "trigger_id": "ew_resource_packs_shared_packs_on",
+      "screen": "EditWorld",
+      "tab": "Resource Packs",
+      "route": "/edit-world/world-2/resource-packs",
+      "additional_routes": [],
+      "action_desc": "Toggle Shared Packs (`sharedPacks`) switch ON (False -> True).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1773712,
+      "official_js_offsets": [
+        1773712,
+        1888779
+      ],
+      "i18n_key": "hbui.CreateNewWorld.resourcePacks.globalPacksDeactivatedSnackbarMessage",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "全局包已停用",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "sharedPacks transitions False -> True (not on initial mount; True -> False emits NO snackbar)",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_shared_packs_on"
+    },
+    {
+      "trigger_id": "ew_advanced_copy_seed",
+      "screen": "EditWorld",
+      "tab": "Advanced",
+      "route": "/edit-world/world-2/advanced",
+      "additional_routes": [],
+      "action_desc": "Click Copy Seed button (`worldSeedCopyButton`, `复制种子`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1726778,
+      "official_js_offsets": [
+        1726778,
+        1857563
+      ],
+      "i18n_key": "hbui.CreateNewWorld.advanced.copyToClipboard",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "已复制到剪贴板",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "clipboard copy supported on EditWorld Advanced tab",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_advanced_copy_seed"
+    },
+    {
+      "trigger_id": "ew_save_world",
+      "screen": "EditWorld",
+      "tab": "General",
+      "route": "/edit-world/world-2/general",
+      "additional_routes": [],
+      "action_desc": "Save modified world changes (`saveLocalWorld` on Back/Play/Export).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1933425,
+      "official_js_offsets": [
+        1933425,
+        1934020,
+        1934880
+      ],
+      "i18n_key": "hbui.EditWorld.notificationToasts.saved",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "%1$s 已保存",
+      "quote_arg": true,
+      "throttle_ms": 0,
+      "condition": "worldHasBeenModified == True and saveLocalWorldError == null; world name quoted as '\"%s\"'",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_save_world",
+      "arg_format": "\"%s\""
+    },
+    {
+      "trigger_id": "ew_delete_world",
+      "screen": "EditWorld",
+      "tab": "General",
+      "route": "/edit-world/world-2/general",
+      "additional_routes": [],
+      "action_desc": "Confirm Delete World inside Delete World danger modal (`deleteWorld`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1934642,
+      "official_js_offsets": [
+        1934642
+      ],
+      "i18n_key": "hbui.EditWorld.notificationToasts.deleted",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "%1$s 已删除",
+      "quote_arg": true,
+      "throttle_ms": 0,
+      "condition": "user confirms delete modal; world name quoted as '\"%s\"'",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_delete_world",
+      "arg_format": "\"%s\""
+    },
+    {
+      "trigger_id": "ew_duplicate_world",
+      "screen": "EditWorld",
+      "tab": "General",
+      "route": "/edit-world/world-2/general",
+      "additional_routes": [],
+      "action_desc": "Click Duplicate World (`startDuplicateWorld`, `复制世界`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1929924,
+      "official_js_offsets": [
+        1929924,
+        1934532
+      ],
+      "i18n_key": "hbui.EditWorld.notificationToasts.duplicated",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "%1$s 已复制",
+      "quote_arg": true,
+      "throttle_ms": 0,
+      "condition": "duplicate world task finishes; world name quoted as '\"%s\"'",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_duplicate_world",
+      "arg_format": "\"%s\""
+    },
+    {
+      "trigger_id": "ew_export_world",
+      "screen": "EditWorld",
+      "tab": "General",
+      "route": "/edit-world/world-2/general",
+      "additional_routes": [],
+      "action_desc": "Export World completes (`exportWorldResult === DR.Ok`, `导出世界`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1941015,
+      "official_js_offsets": [
+        1941015
+      ],
+      "i18n_key": "hbui.EditWorld.notificationToasts.exportedWorld",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "世界导出成功",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "export type is Regular and exportWorldResult === DR.Ok",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_export_world"
+    },
+    {
+      "trigger_id": "ew_export_template",
+      "screen": "EditWorld",
+      "tab": "General",
+      "route": "/edit-world/world-2/general",
+      "additional_routes": [],
+      "action_desc": "Export World as Template completes (`exportWorldResult === DR.Ok`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1941015,
+      "official_js_offsets": [
+        1941015
+      ],
+      "i18n_key": "hbui.EditWorld.notificationToasts.exportedTemplate",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "模板导出成功",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "export type is Template and exportWorldResult === DR.Ok",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_export_template"
+    },
+    {
+      "trigger_id": "ew_settings_unlocked",
+      "screen": "EditWorld",
+      "tab": "General",
+      "route": "/edit-world/world-2/general",
+      "additional_routes": [],
+      "action_desc": "Unlock template world settings (`unlockTemplateSettings`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1932867,
+      "official_js_offsets": [
+        1932867
+      ],
+      "i18n_key": "hbui.EditWorld.notificationToasts.settingsUnlocked",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "设置已解锁",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "isLockedTemplate world unlocked and saved",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_settings_unlocked"
+    },
+    {
+      "trigger_id": "ew_world_converted_infinite",
+      "screen": "EditWorld",
+      "tab": "Advanced",
+      "route": "/edit-world/world-2/advanced",
+      "additional_routes": [],
+      "action_desc": "Convert legacy limited world to infinite (`makeWorldInfinite`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1936244,
+      "official_js_offsets": [
+        1936244
+      ],
+      "i18n_key": "hbui.EditWorld.notificationToasts.worldConverted",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "世界已更新",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "old finite world converted via MakeWorldInfinite",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_world_converted_infinite"
+    },
+    {
+      "trigger_id": "ew_clear_player_data",
+      "screen": "EditWorld",
+      "tab": "Advanced",
+      "route": "/edit-world/world-2/advanced",
+      "additional_routes": [],
+      "action_desc": "Clear player data finishes (`clearPlayerDataTaskState === ND.DONE`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1936392,
+      "official_js_offsets": [
+        1936392
+      ],
+      "i18n_key": "hbui.EditWorld.clearPlayerDataToast",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "数据已成功删除",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "clearPlayerData task transitions to DONE",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_clear_player_data"
+    },
+    {
+      "trigger_id": "ew_missing_deps_download_complete",
+      "screen": "EditWorld",
+      "tab": "General",
+      "route": "/edit-world/world-2/general",
+      "additional_routes": [],
+      "action_desc": "Download missing pack dependencies finishes inside EditWorld.",
+      "notification_type": "snackbar",
+      "official_js_offset": 1923147,
+      "official_js_offsets": [
+        1923147
+      ],
+      "i18n_key": "hbui.PlayScreen.missingDependenciesModal.downloadComplete",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "所有资源已下载",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "downloadAssetsAndStartWorld callback completes",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_ew_missing_deps_download_complete"
+    },
+    {
+      "trigger_id": "social_copy_gamertag",
+      "screen": "EditWorld",
+      "tab": "Friends Drawer",
+      "route": "/edit-world/world-2/general#social-drawer",
+      "additional_routes": [],
+      "action_desc": "Click Copy Gamertag inside Friends Drawer / AddFriendSideMenu (`CopyGamertag`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 2433127,
+      "official_js_offsets": [
+        2433127
+      ],
+      "i18n_key": "hbui.AddFriendSideMenu.gamertagCopied",
+      "lang_source": "oreui/texts/zh_CN.lang",
+      "official_zh_cn_template": "玩家代号已复制",
+      "quote_arg": false,
+      "throttle_ms": 3000,
+      "condition": "xblState/platformState Loaded; throttled by 3000ms timer ref (`setTimeout(..., 3e3)`)",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_social_copy_gamertag"
+    },
+    {
+      "trigger_id": "settings_general_copy_build_info",
+      "screen": "Settings",
+      "tab": "General",
+      "route": "/oreui-settings/general",
+      "additional_routes": [],
+      "action_desc": "Click Copy button on Build Info row (`general.buildInfo` -> C++ `vanilla.menus.settingsActionQuery`).",
+      "notification_type": "snackbar",
+      "official_js_offset": 1660109,
+      "official_js_offsets": [
+        1660109
+      ],
+      "i18n_key": "options.buildInfo.notification",
+      "lang_source": "vanilla/texts/zh_CN.lang",
+      "official_zh_cn_template": "已复制数据到剪贴板",
+      "quote_arg": false,
+      "throttle_ms": 0,
+      "condition": "JS dispatches `vanilla.menus.settingsActionQuery('general.buildInfo')`; C++ engine copies build info and queues native snackbar with `options.buildInfo.notification`",
+      "duration_rule": "preset 0 -> 3.0 + min(3.0, byte_len * 0.05); preset 1 -> 10.0; preset 2 -> 30.0",
+      "ch4_test_id": "mealy_settings_copy_build_info"
+    }
+  ],
+  "silent_controls": [
+    {
+      "control_id": "ew_resource_packs_shared_packs_off",
+      "screen": "EditWorld",
+      "tab": "Resource Packs",
+      "route": "/edit-world/world-2/resource-packs",
+      "action_desc": "Toggle Shared Packs (`sharedPacks`) switch OFF (True -> False).",
+      "expected_notification_count": 0,
+      "condition": "official JS `ee((e,t)=>{e&&!k.current&&t.queueSnackbar(...)})` ONLY fires when `e === true`",
+      "ch4_test_id": "mealy_ew_shared_packs_off_silent"
+    },
+    {
+      "control_id": "settings_accessibility_notification_duration",
+      "screen": "Settings",
+      "tab": "Accessibility",
+      "route": "/oreui-settings/accessibility",
+      "action_desc": "Change Notification Duration dropdown (`acc-notif-duration`, option 0x22b: preset 0=3s, 1=10s, 2=30s).",
+      "expected_notification_count": 0,
+      "side_effect": "Updates global notification hold duration preset (`0 -> 3.0 + min(3.0, byte_len * 0.05); 1 -> 10.0; 2 -> 30.0`) without emitting a snackbar.",
+      "ch4_test_id": "mealy_settings_acc_notif_duration"
+    }
+  ],
+  "audited_js_sites": [
+    {
+      "site_index": 1,
+      "official_js_offset": 739749,
+      "raw_arg": "n(\".success\")",
+      "enclosing_namespaces": [
+        "SocialDrawerTabErrorState",
+        "SocialDrawerTabErrorState",
+        "ExitQueueModal"
+      ],
+      "context_excerpt": "xitQueueModal\"),a=vB(),r=Wo(Ix),l=J(t=>()=>{a(),t.queueSnackbar(n(\".success\")),e()},[a,e,n],[r]);return t.createElement(",
+      "i18n_key": "hbui.ExitQueueModal.success",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Multiplayer matchmaking queue exit modal (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 2,
+      "official_js_offset": 740884,
+      "raw_arg": "n(\".success\")",
+      "enclosing_namespaces": [
+        "ExitQueueModal",
+        "SocialWorldTab",
+        "ExitQueueModal"
+      ],
+      "context_excerpt": "econds),[],[r]),m=J((e,t)=>()=>{e?c.show():(o(),t.queueSnackbar(n(\".success\")))},[o,c,n],[l,i]);return t.createElement(t",
+      "i18n_key": "hbui.ExitQueueModal.success",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Multiplayer matchmaking queue direct exit button (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 3,
+      "official_js_offset": 889171,
+      "raw_arg": "o",
+      "enclosing_namespaces": [
+        "Window",
+        "DescriptionList",
+        "AchievementDetails"
+      ],
+      "context_excerpt": "SnackBar\":\".setInProgressSnackBar\"),i=J(e=>()=>{e.queueSnackbar(o)},[o],[Wo(Ix)]);return t.createElement(\"div\",{classNam",
+      "i18n_key": "hbui.AchievementDetails.setInProgressSnackBar|removeInProgressSnackBar",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on /achievements details route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 4,
+      "official_js_offset": 959192,
+      "raw_arg": "e(\".notification.selectedPlayerPermissionsChangedFlag\")",
+      "enclosing_namespaces": [],
+      "context_excerpt": "],[_]),ee((t,n,a,r,l,o,i)=>{o||(t&&d.show(),n&&(l.queueSnackbar(e(\".notification.selectedPlayerPermissionsChangedFlag\"))",
+      "i18n_key": "hbui.PlayerPermissions.notification.selectedPlayerPermissionsChangedFlag",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "In-game player permissions screen (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 5,
+      "official_js_offset": 959322,
+      "raw_arg": "e(\".notification.kickCommandFailedFlag\")",
+      "enclosing_namespaces": [],
+      "context_excerpt": "ectedPlayerPermissionsChanged)),a&&s.show(),r&&(l.queueSnackbar(e(\".notification.kickCommandFailedFlag\")),ge(Tj.KickComm",
+      "i18n_key": "hbui.PlayerPermissions.notification.kickCommandFailedFlag",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "In-game player kick command failure toast (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 6,
+      "official_js_offset": 959410,
+      "raw_arg": "e(\".notification.kickCommandSuccess\")",
+      "enclosing_namespaces": [],
+      "context_excerpt": "mandFailedFlag\")),ge(Tj.KickCommandFailed)),i&&(l.queueSnackbar(e(\".notification.kickCommandSuccess\")),ge(Tj.KickCommand",
+      "i18n_key": "hbui.PlayerPermissions.notification.kickCommandSuccess",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "In-game player kick command success toast (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 7,
+      "official_js_offset": 1049233,
+      "raw_arg": "n(\".giftAccepted\")",
+      "enclosing_namespaces": [
+        "InboxGiftDetails.confirmDecline",
+        "InboxGiftDetails.error",
+        "InboxGiftDetails"
+      ],
+      "context_excerpt": "q.UNKNOWN:}return t},[],[l]),y=J((e,t)=>()=>{t&&e.queueSnackbar(n(\".giftAccepted\"))},[n],[f,d]),S=J((e,t)=>()=>{t&&e.que",
+      "i18n_key": "hbui.InboxGiftDetails.giftAccepted",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on Inbox Gift Details route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 8,
+      "official_js_offset": 1049300,
+      "raw_arg": "n(\".giftDeclined\")",
+      "enclosing_namespaces": [
+        "InboxGiftDetails.confirmDecline",
+        "InboxGiftDetails.error",
+        "InboxGiftDetails"
+      ],
+      "context_excerpt": ".giftAccepted\"))},[n],[f,d]),S=J((e,t)=>()=>{t&&e.queueSnackbar(n(\".giftDeclined\"))},[n],[f,m]),C=J(e=>()=>{e||(i.show()",
+      "i18n_key": "hbui.InboxGiftDetails.giftDeclined",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on Inbox Gift Details route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 9,
+      "official_js_offset": 1149893,
+      "raw_arg": "i(\".screenshotDeleted\")",
+      "enclosing_namespaces": [
+        "ScreenshotDetailsSideMenu",
+        "ScreenshotDetailsSideMenu.narration",
+        "ScreenshotDetailsSideMenu"
+      ],
+      "context_excerpt": "{null!=n&&(b.hide(),e.deleteScreenshots([n.id]),t.queueSnackbar(i(\".screenshotDeleted\")),d.goBack())},[d,b,i],[u,Wo(Ix),",
+      "i18n_key": "hbui.ScreenshotDetailsSideMenu.screenshotDeleted",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on /profile/screenshots details route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 10,
+      "official_js_offset": 1159375,
+      "raw_arg": "e(1===a.length?\".deleteScreenshotSnack\":\".deleteScreenshotSnackPlural\",[a.length.toString()])",
+      "enclosing_namespaces": [
+        "ScreenshotGalleryInfoModal",
+        "ScreenshotGalleryRoute.deleteScreenshotsModal",
+        "ScreenshotGalleryRoute"
+      ],
+      "context_excerpt": "],[h]),y=J((t,n,a)=>()=>{t.deleteScreenshots(a),n.queueSnackbar(e(1===a.length?\".deleteScreenshotSnack\":\".deleteScreensh",
+      "i18n_key": "hbui.ScreenshotGalleryRoute.deleteScreenshotSnack",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on /profile/screenshots gallery route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 11,
+      "official_js_offset": 1180155,
+      "raw_arg": "i(\".successSnackbarMessage\",[l])",
+      "enclosing_namespaces": [
+        "SetWorldThumbnailRoute.errorState",
+        "SetWorldThumbnailRoute",
+        "SetWorldThumbnailRoute.narration"
+      ],
+      "context_excerpt": "(n.saveScreenshotAsWorldIcon(r,a.filePath,a.id),t.queueSnackbar(i(\".successSnackbarMessage\",[l])),e.goBack())},[e,i],[a,",
+      "i18n_key": "hbui.SetWorldThumbnailRoute.successSnackbarMessage",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on /set-world-thumbnail gallery route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 12,
+      "official_js_offset": 1486875,
+      "raw_arg": "e(\".missingDependenciesModal.downloadComplete\")",
+      "enclosing_namespaces": [
+        "PlayScreen"
+      ],
+      "context_excerpt": ">()=>{null!=t&&(r||n.show(),A(encodeURI(t),()=>{a.queueSnackbar(e(\".missingDependenciesModal.downloadComplete\"))}))},[A,",
+      "i18n_key": "hbui.PlayScreen.missingDependenciesModal.downloadComplete",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on /play screen world launch modal (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 13,
+      "official_js_offset": 1532680,
+      "raw_arg": "t",
+      "enclosing_namespaces": [
+        "PlayScreen.serverTab.confirmDeletion",
+        "PlayScreen.serverTab.serverForm"
+      ],
+      "context_excerpt": "g()),y(!1),c(\"\",\"\",\"\")},[O,z,F,y,c]),X=J(e=>t=>{e.queueSnackbar(t)},[],[d]),K=J((t,n,a,r)=>()=>{const l=t.addExternalSer",
+      "i18n_key": "hbui.PlayScreen.serverTab.serverForm.serverAddedNotification",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on /play external server form (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 14,
+      "official_js_offset": 1554050,
+      "raw_arg": "e(\".importNotification\")",
+      "enclosing_namespaces": [
+        "StartFromTemplateRoute.SideMenu",
+        "SideMenu",
+        "StartFromTemplateRoute.useTemplateOperations"
+      ],
+      "context_excerpt": ".OwnedByMeTab}),t.importWorldTemplate(),yield l,n.queueSnackbar(e(\".importNotification\")),t.resetImportTask()},[l,e,r],[",
+      "i18n_key": "hbui.StartFromTemplateRoute.useTemplateOperations.importNotification",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on StartFromTemplate route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 15,
+      "official_js_offset": 1590424,
+      "raw_arg": "e(\".importCancelled\")",
+      "enclosing_namespaces": [],
+      "context_excerpt": "e||I(9)},[I],[r]),ee((t,n)=>{n===tN.Cancelled&&(t.queueSnackbar(e(\".importCancelled\")),Y())},[e,Y],[N,$]),t.createElemen",
+      "i18n_key": "hbui.StartFromTemplateRoute.importCancelled",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on StartFromTemplate route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 16,
+      "official_js_offset": 1597638,
+      "raw_arg": "e(\".notification.downloadComplete\")",
+      "enclosing_namespaces": [
+        "StartFromTemplateRoute.InstallModal",
+        "StartFromTemplateRoute.TemplateOperationsErrorModal",
+        "StartFromTemplateRoute"
+      ],
+      "context_excerpt": "()},[],[n]);return ee((t,n)=>{t===eN.Importing&&n.queueSnackbar(e(\".notification.downloadComplete\"))},[e],[m,a]),t.creat",
+      "i18n_key": "hbui.StartFromTemplateRoute.notification.downloadComplete",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on StartFromTemplate route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 17,
+      "official_js_offset": 1726778,
+      "raw_arg": "e(\".copyToClipboard\")",
+      "enclosing_namespaces": [
+        "CreateNewWorld.all",
+        "CreateNewWorld.advanced.narration",
+        "CreateNewWorldSideMenu"
+      ],
+      "context_excerpt": ",[],[d]),L=J((t,n,a)=>()=>{n.copyToClipboard(t),a.queueSnackbar(e(\".copyToClipboard\"))},[e],[O,d,u]),M=s?L:()=>o.push(\"/",
+      "i18n_key": "hbui.CreateNewWorld.advanced.copyToClipboard",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_advanced_copy_seed",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 18,
+      "official_js_offset": 1773712,
+      "raw_arg": "y(\".globalPacksDeactivatedSnackbarMessage\")",
+      "enclosing_namespaces": [
+        "CreateNewWorld.resourcePacks",
+        "CreateNewWorld.resourcePacks",
+        "CreateNewWorldSideMenu"
+      ],
+      "context_excerpt": "),[i,m,v,p,k]);return ee((e,t)=>{e&&!N.current&&t.queueSnackbar(y(\".globalPacksDeactivatedSnackbarMessage\")),N.current=!",
+      "i18n_key": "hbui.CreateNewWorld.resourcePacks.globalPacksDeactivatedSnackbarMessage",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_resource_packs_shared_packs_on",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 19,
+      "official_js_offset": 1857563,
+      "raw_arg": "o(\".copyToClipboard\")",
+      "enclosing_namespaces": [
+        "CreateNewWorld.advanced",
+        "CreateNewWorld.all"
+      ],
+      "context_excerpt": ",[],[d]),f=J((e,t,n)=>()=>{t.copyToClipboard(e),n.queueSnackbar(o(\".copyToClipboard\"))},[o],[m,d,u]),g=c?f:()=>s.push(\"/",
+      "i18n_key": "hbui.CreateNewWorld.advanced.copyToClipboard",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_advanced_copy_seed",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 20,
+      "official_js_offset": 1888779,
+      "raw_arg": "s(\".globalPacksDeactivatedSnackbarMessage\")",
+      "enclosing_namespaces": [
+        "CreateNewWorld.resourcePacks",
+        "CreateNewWorld.resourcePacks",
+        "CreateNewWorldSideMenu"
+      ],
+      "context_excerpt": "C}),[e,a,E,C]);return ee((e,t)=>{e&&!k.current&&t.queueSnackbar(s(\".globalPacksDeactivatedSnackbarMessage\")),k.current=!",
+      "i18n_key": "hbui.CreateNewWorld.resourcePacks.globalPacksDeactivatedSnackbarMessage",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_resource_packs_shared_packs_on",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 21,
+      "official_js_offset": 1908261,
+      "raw_arg": "p(\".notificationToasts.addonPackActivated\",[n===l?\"Pack\":n])",
+      "enclosing_namespaces": [
+        "CreateNewWorld.dlcCheckErrorModal",
+        "EditWorld",
+        "CreateNewWorld"
+      ],
+      "context_excerpt": "atedPackId){const n=v(e.lastActivatedPackId,!0);t.queueSnackbar(p(\".notificationToasts.addonPackActivated\",[n===l?\"Pack\"",
+      "i18n_key": "hbui.EditWorld.notificationToasts.addonPackActivated",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "CreateNewWorld route pack activation controller (EditWorld equivalent is covered in Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 22,
+      "official_js_offset": 1908514,
+      "raw_arg": "p(\".notificationToasts.addonPackDeactivated\",[a===l?\"Pack\":a])",
+      "enclosing_namespaces": [
+        "CreateNewWorld.dlcCheckErrorModal",
+        "EditWorld",
+        "CreateNewWorld"
+      ],
+      "context_excerpt": ",C=J((e,t)=>n=>{e.deactivate(n);const a=v(n,!1);t.queueSnackbar(p(\".notificationToasts.addonPackDeactivated\",[a===l?\"Pac",
+      "i18n_key": "hbui.EditWorld.notificationToasts.addonPackDeactivated",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "CreateNewWorld route pack deactivation controller (EditWorld equivalent is covered in Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 23,
+      "official_js_offset": 1923147,
+      "raw_arg": "n(\".missingDependenciesModal.downloadComplete\")",
+      "enclosing_namespaces": [
+        "EditWorld.EditThumbnailModal",
+        "PlayScreen"
+      ],
+      "context_excerpt": "ate:A}=Q0(),L=J((e,t)=>()=>{N(encodeURI(e),()=>{t.queueSnackbar(n(\".missingDependenciesModal.downloadComplete\"))})},[N,n",
+      "i18n_key": "hbui.PlayScreen.missingDependenciesModal.downloadComplete",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_missing_deps_download_complete",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 24,
+      "official_js_offset": 1929924,
+      "raw_arg": "n(o,[`\"${l}\"`])",
+      "enclosing_namespaces": [
+        "EditWorld"
+      ],
+      "context_excerpt": "ld(r),yield ce,a.clearDuplicateWorldTaskState(),t.queueSnackbar(n(o,[`\"${l}\"`])),i&&g.goBack()},[n,ie,ce,o,g],[y,C,w,p,t",
+      "i18n_key": "hbui.EditWorld.notificationToasts.duplicated",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_duplicate_world",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 25,
+      "official_js_offset": 1930816,
+      "raw_arg": "n(i,[e===l?\"Pack\":e])",
+      "enclosing_namespaces": [
+        "EditWorld"
+      ],
+      "context_excerpt": "if(null!=c)ue({errorCode:c});else{const e=Se(o);a.queueSnackbar(n(i,[e===l?\"Pack\":e]))}},[K,ge,ue,Se,n],[P,p,C,O]),we=J(",
+      "i18n_key": "hbui.EditWorld.notificationToasts.addonPackActivated",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_pack_activate",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 26,
+      "official_js_offset": 1930991,
+      "raw_arg": "n(c,[e===l?\"Pack\":e])",
+      "enclosing_namespaces": [
+        "EditWorld"
+      ],
+      "context_excerpt": "if(null!=i)ue({errorCode:i});else{const e=Se(r);a.queueSnackbar(n(c,[e===l?\"Pack\":e])),o&&ye(!1)}},[ue,ye,Se,n],[P,p,C])",
+      "i18n_key": "hbui.EditWorld.notificationToasts.addonPackDeactivated",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_pack_deactivate",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 27,
+      "official_js_offset": 1932009,
+      "raw_arg": "n(i,[e===l?\"Pack\":e])",
+      "enclosing_namespaces": [],
+      "context_excerpt": "if(null!=d)ue({errorCode:d});else{const e=Se(o);a.queueSnackbar(n(i,[e===l?\"Pack\":e]))}},[X,K,Ie,me,Ce,ge,ue,Se,n],[P,p,",
+      "i18n_key": "hbui.EditWorld.notificationToasts.addonPackActivated",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_pack_activate",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 28,
+      "official_js_offset": 1932200,
+      "raw_arg": "n(i,[e===l?\"Pack\":e])",
+      "enclosing_namespaces": [],
+      "context_excerpt": "f(null!=r)ue({errorCode:r});else{const e=Se(Ee);a.queueSnackbar(n(i,[e===l?\"Pack\":e]))}},[K,ue,Se,Ee,n],[P,p,C]);ee(e=>{",
+      "i18n_key": "hbui.EditWorld.notificationToasts.addonPackActivated",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_pack_activate",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 29,
+      "official_js_offset": 1932521,
+      "raw_arg": "n(c,[e===l?\"Pack\":e])",
+      "enclosing_namespaces": [],
+      "context_excerpt": "if(null!=i)ue({errorCode:i});else{const e=Se(r);a.queueSnackbar(n(c,[e===l?\"Pack\":e]))}},[fe,ue,Se,n],[P,p,C]),Oe=J((e,t",
+      "i18n_key": "hbui.EditWorld.notificationToasts.addonPackDeactivated",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_pack_deactivate",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 30,
+      "official_js_offset": 1932644,
+      "raw_arg": "n(a,[`\"${l}\"`])",
+      "enclosing_namespaces": [],
+      "context_excerpt": "l)=>(o,i,c,s)=>{e.changePackPriority(t,o,i,c,s),r.queueSnackbar(n(a,[`\"${l}\"`]))},[n,a],[P,p,C,te]),Ae=J(e=>t=>{g.push(`",
+      "i18n_key": "hbui.EditWorld.notificationToasts.saved",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_pack_reorder_saved",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 31,
+      "official_js_offset": 1932867,
+      "raw_arg": "n(d)",
+      "enclosing_namespaces": [],
+      "context_excerpt": "sLockedTemplate=!1,e.saveLocalWorld(r),yield ie,a.queueSnackbar(n(d)),e.clearSaveLocalWorldTaskState())},[ie,d,n],[y,Z,C",
+      "i18n_key": "hbui.EditWorld.notificationToasts.settingsUnlocked",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_settings_unlocked",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 32,
+      "official_js_offset": 1933425,
+      "raw_arg": "n(a,[`\"${l}\"`])",
+      "enclosing_namespaces": [],
+      "context_excerpt": "alWorldError&&(e.clearSaveLocalWorldTaskState(),t.queueSnackbar(n(a,[`\"${l}\"`])),g.goBack())},[n,m,ie,a,g],[y,C,p,te]),z",
+      "i18n_key": "hbui.EditWorld.notificationToasts.saved",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_save_world",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 33,
+      "official_js_offset": 1934020,
+      "raw_arg": "n(a,[`\"${o}\"`])",
+      "enclosing_namespaces": [],
+      "context_excerpt": "yer.playerAccess)};t.saveLocalWorld(r),yield ie,l.queueSnackbar(n(a,[`\"${o}\"`])),t.clearSaveLocalWorldTaskState(),e.allC",
+      "i18n_key": "hbui.EditWorld.notificationToasts.saved",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_save_world",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 34,
+      "official_js_offset": 1934532,
+      "raw_arg": "n(o,[`\"${r}\"`])",
+      "enclosing_namespaces": [],
+      "context_excerpt": "ld(a),yield ce,t.clearDuplicateWorldTaskState(),e.queueSnackbar(n(o,[`\"${r}\"`])),g.goBack()},[n,ce,o,g],[C,w,p,te]),Xe=J",
+      "i18n_key": "hbui.EditWorld.notificationToasts.duplicated",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_duplicate_world",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 35,
+      "official_js_offset": 1934642,
+      "raw_arg": "n(r,[`\"${o}\"`])",
+      "enclosing_namespaces": [],
+      "context_excerpt": ",te]),Xe=J((t,a,l,o)=>()=>{e(),t.deleteWorld(l),a.queueSnackbar(n(r,[`\"${o}\"`])),g.goBack()},[n,r,g,e],[w,C,p,te]),Ke=J(",
+      "i18n_key": "hbui.EditWorld.notificationToasts.deleted",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_delete_world",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 36,
+      "official_js_offset": 1934880,
+      "raw_arg": "n(a,[`\"${l}\"`])",
+      "enclosing_namespaces": [],
+      "context_excerpt": "ld(t),yield ie,e.clearSaveLocalWorldTaskState(),r.queueSnackbar(n(a,[`\"${l}\"`])),Ke(o)},[n,ie,a,Ke],[y,p,C,te]),qe=(0,t.",
+      "i18n_key": "hbui.EditWorld.notificationToasts.saved",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_save_world",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 37,
+      "official_js_offset": 1936244,
+      "raw_arg": "s",
+      "enclosing_namespaces": [],
+      "context_excerpt": "ite(t),yield ut,e.clearMakeWorldInfiniteState(),n.queueSnackbar(s),m(!1)},[ut,m,s,E],[w,p,C]);(()=>{const e=Wo(Ix),t=Wo(",
+      "i18n_key": "hbui.EditWorld.notificationToasts.worldConverted",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_world_converted_infinite",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 38,
+      "official_js_offset": 1936392,
+      "raw_arg": "n(\".clearPlayerDataToast\")",
+      "enclosing_namespaces": [
+        "EditWorld"
+      ],
+      "context_excerpt": "((e,t)=>{e.clearPlayerDataTaskState===ND.DONE&&(t.queueSnackbar(n(\".clearPlayerDataToast\")),e.resetClearPlayerData())},[",
+      "i18n_key": "hbui.EditWorld.clearPlayerDataToast",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_clear_player_data",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 39,
+      "official_js_offset": 1937201,
+      "raw_arg": "o(\".notificationToasts.addonPackActivated\",[e===l?\"Pack\":e])",
+      "enclosing_namespaces": [
+        "EditWorld",
+        "EditWorld"
+      ],
+      "context_excerpt": ");if(null!=c)r({errorCode:c});else{const e=i(a);n.queueSnackbar(o(\".notificationToasts.addonPackActivated\",[e===l?\"Pack\"",
+      "i18n_key": "hbui.EditWorld.notificationToasts.addonPackActivated",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_pack_activate",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 40,
+      "official_js_offset": 1941015,
+      "raw_arg": "r",
+      "enclosing_namespaces": [
+        "EditWorld.exportWorldFlow",
+        "EditWorld.notificationToasts",
+        "ExportWorld.error"
+      ],
+      "context_excerpt": ".exportedTemplate\":\".exportedWorld\");a===DR.Ok?(t.queueSnackbar(r),v()):a===DR.Cancelled&&e.clearExportWorldResult()},[c",
+      "i18n_key": "hbui.EditWorld.notificationToasts.exportedWorld",
+      "scope": "checkpoint_a",
+      "trigger_id": "ew_export_world",
+      "additional_trigger_ids": [
+        "ew_export_template"
+      ],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 41,
+      "official_js_offset": 1946076,
+      "raw_arg": "i(a,[s.current])",
+      "enclosing_namespaces": [
+        "RealmsStories",
+        "RealmsStories",
+        "Realms.RealmsHub.members"
+      ],
+      "context_excerpt": "eak;case KM.Unblock:a=\".unblock.success\"}\"\"!=a&&n.queueSnackbar(i(a,[s.current])),o(dne(\"realms.hub.member.manage\")),s.c",
+      "i18n_key": "hbui.Realms.RealmsHub.members.remove.success|block.success|unblock.success",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsHub members route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 42,
+      "official_js_offset": 1993714,
+      "raw_arg": "s(a?\".options.notify.admin.toast\":\".options.notify.toast\")",
+      "enclosing_namespaces": [
+        "RealmsStories.feedPost"
+      ],
+      "context_excerpt": "n,a)=>{e.reportToClubOwnerStatus===ER.Success&&(t.queueSnackbar(s(a?\".options.notify.admin.toast\":\".options.notify.toast",
+      "i18n_key": "hbui.RealmsStories.feedPost.options.notify.toast",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsStories feed route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 43,
+      "official_js_offset": 2075696,
+      "raw_arg": "n(\".OverwriteSaves.successSnackbar\")",
+      "enclosing_namespaces": [
+        "Realms.RealmsHub.SavesScreen"
+      ],
+      "context_excerpt": "ent&&e.state===fr.Done&&(e.result===gr.Success&&t.queueSnackbar(n(\".OverwriteSaves.successSnackbar\")),X.current=!1)},[n]",
+      "i18n_key": "hbui.Realms.RealmsHub.SavesScreen.OverwriteSaves.successSnackbar",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsHub SavesScreen route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 44,
+      "official_js_offset": 2075866,
+      "raw_arg": "n(\".OverwriteSaves.successSnackbar\")",
+      "enclosing_namespaces": [
+        "Realms.RealmsHub.SavesScreen"
+      ],
+      "context_excerpt": "ent&&e.state===fr.Done&&(e.result===gr.Success&&t.queueSnackbar(n(\".OverwriteSaves.successSnackbar\")),K.current=!1)},[n]",
+      "i18n_key": "hbui.Realms.RealmsHub.SavesScreen.OverwriteSaves.successSnackbar",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsHub SavesScreen route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 45,
+      "official_js_offset": 2078011,
+      "raw_arg": "n(\".realmReplacedSnackbar\")",
+      "enclosing_namespaces": [],
+      "context_excerpt": "ate===fr.Done&&(e.result===gr.Success&&(C(+a,r),t.queueSnackbar(n(\".realmReplacedSnackbar\"))),Le.current=!1)},[n,C],[g,_",
+      "i18n_key": "hbui.Realms.RealmsHub.SavesScreen.realmReplacedSnackbar",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsHub SavesScreen route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 46,
+      "official_js_offset": 2078439,
+      "raw_arg": "n(\".saveDownloadedSnackbar\")",
+      "enclosing_namespaces": [],
+      "context_excerpt": "|(M.hide(),L.hide(),Fe.current=!1),e===WM.Done&&t.queueSnackbar(n(\".saveDownloadedSnackbar\")))},[M,L,n],[I,_]);const We=",
+      "i18n_key": "hbui.Realms.RealmsHub.SavesScreen.saveDownloadedSnackbar",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsHub SavesScreen route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 47,
+      "official_js_offset": 2088630,
+      "raw_arg": "t",
+      "enclosing_namespaces": [],
+      "context_excerpt": "=>{e.addNavigationEffect(t)},[],[s]),m=J(e=>t=>{e.queueSnackbar(t)},[],[d]);(0,t.useEffect)(()=>{let t;u({effectId:e,eff",
+      "i18n_key": "<dynamic:RealmsNavigationEffectHelper>",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Realms async navigation effect helper `xke` (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 48,
+      "official_js_offset": 2092910,
+      "raw_arg": "l(\".leaveRealmNotification\",[n])",
+      "enclosing_namespaces": [
+        "Realms.RealmsHub.Settings.Hub",
+        "Realms.RealmsHub.Settings.Hub.Settings",
+        "PlayScreen.realmsTab"
+      ],
+      "context_excerpt": "back)(()=>{f.show()},[f]),v=J((e,t,n)=>()=>{e&&(t.queueSnackbar(l(\".leaveRealmNotification\",[n])),E(),r())},[r,l,E],[s,c",
+      "i18n_key": "hbui.PlayScreen.realmsTab.leaveRealmNotification",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on Play/RealmsHub leave-realm flow (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 49,
+      "official_js_offset": 2137875,
+      "raw_arg": "i(\".notify.report.toast\")",
+      "enclosing_namespaces": [
+        "RealmsFeedModeration.item"
+      ],
+      "context_excerpt": "e((e,t,n)=>{e.reportToXboxStatus===ER.Success&&(t.queueSnackbar(i(\".notify.report.toast\")),n.clearReportStatuses(e.id))}",
+      "i18n_key": "hbui.RealmsFeedModeration.item.notify.report.toast",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsFeedModeration route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 50,
+      "official_js_offset": 2144304,
+      "raw_arg": "e(\".notify.dismiss.toast\")",
+      "enclosing_namespaces": [
+        "RealmsFeedModeration"
+      ],
+      "context_excerpt": "=Wo(Ix);ee((t,n,a)=>{a.hasDeleted==bR.Dismiss&&(t.queueSnackbar(e(\".notify.dismiss.toast\")),n.clearDeletionStatuses(),C(",
+      "i18n_key": "hbui.RealmsFeedModeration.notify.dismiss.toast",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsFeedModeration route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 51,
+      "official_js_offset": 2144412,
+      "raw_arg": "e(\".notify.deleteComment.toast\")",
+      "enclosing_namespaces": [
+        "RealmsFeedModeration"
+      ],
+      "context_excerpt": "tatuses(),C()),a.hasDeleted==bR.DeleteComment&&(t.queueSnackbar(e(\".notify.deleteComment.toast\")),n.clearDeletionStatuse",
+      "i18n_key": "hbui.RealmsFeedModeration.notify.deleteComment.toast",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsFeedModeration route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 52,
+      "official_js_offset": 2144523,
+      "raw_arg": "e(\".notify.deletePost.toast\")",
+      "enclosing_namespaces": [
+        "RealmsFeedModeration"
+      ],
+      "context_excerpt": "onStatuses(),C()),a.hasDeleted==bR.DeletePost&&(t.queueSnackbar(e(\".notify.deletePost.toast\")),n.clearDeletionStatuses()",
+      "i18n_key": "hbui.RealmsFeedModeration.notify.deletePost.toast",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsFeedModeration route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 53,
+      "official_js_offset": 2264601,
+      "raw_arg": "r(a?\".options.notify.admin.toast\":\".options.notify.toast\")",
+      "enclosing_namespaces": [
+        "RealmsStories.feedPost"
+      ],
+      "context_excerpt": "n,a)=>{e.reportToClubOwnerStatus===ER.Success&&(t.queueSnackbar(r(a?\".options.notify.admin.toast\":\".options.notify.toast",
+      "i18n_key": "hbui.RealmsStories.feedPost.options.notify.toast",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on RealmsStories feed post comment route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 54,
+      "official_js_offset": 2295705,
+      "raw_arg": "e(\".successSnackbar\",[a])",
+      "enclosing_namespaces": [
+        "JoinRealmsServerError",
+        "JoinRealmsServerErrorModal",
+        "JoinRealmsServerTransient"
+      ],
+      "context_excerpt": "Callback)(e=>{m(!1),s(e)},[s,m]),f=J(t=>(n,a)=>{t.queueSnackbar(e(\".successSnackbar\",[a])),p(Number(n))},[e,p],[l]),g=fu",
+      "i18n_key": "hbui.JoinRealmsServerTransient.successSnackbar",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on Realms slot/server join route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 55,
+      "official_js_offset": 2304344,
+      "raw_arg": "o(\".postedTo\",[n.name])",
+      "enclosing_namespaces": [
+        "RealmsNewStoryRoute",
+        "RealmsStories"
+      ],
+      "context_excerpt": "ost-to-realm-stories\"));){var r;++a}a<e.length&&t.queueSnackbar(o(\".postedTo\",[n.name]))},[o],[r,m,l]);ee(e=>{e===ER.Suc",
+      "i18n_key": "hbui.RealmsNewStoryRoute.postedTo",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on /post-to-realm-stories route (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 56,
+      "official_js_offset": 2373690,
+      "raw_arg": "e(\".notification.worldDeleted\")",
+      "enclosing_namespaces": [
+        "Storage.CloudSyncOutOfStorageModal",
+        "Storage.buttons.narration",
+        "Storage.ManageWorldStorage"
+      ],
+      "context_excerpt": "e(),d=OAe.useModal(),u=B(),m=J((t,n)=>()=>{s(n),t.queueSnackbar(e(\".notification.worldDeleted\")),u.goBack()},[u,e,s],[Wo",
+      "i18n_key": "hbui.Storage.ManageWorldStorage.notification.worldDeleted",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on ManageWorldStorageRoute (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 57,
+      "official_js_offset": 2376565,
+      "raw_arg": "a",
+      "enclosing_namespaces": [
+        "Storage.ManageWorldStorage"
+      ],
+      "context_excerpt": "otification.worldRemovedFromCloud\")}a.length>0&&e.queueSnackbar(a)},[n],[Wo(Ix),c]);return ee((e,t,n)=>{if(e)f();else if",
+      "i18n_key": "hbui.Storage.ManageWorldStorage.notification.worldUploaded|worldSaved|worldRemovedFromCloud",
+      "scope": "out_of_scope_route",
+      "trigger_id": null,
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": "Only mounted on ManageWorldStorageRoute cloud sync flow (outside Checkpoint A).",
+      "registry_mapped": true,
+      "ambiguous_match": false
+    },
+    {
+      "site_index": 58,
+      "official_js_offset": 2433127,
+      "raw_arg": "e(\".gamertagCopied\")",
+      "enclosing_namespaces": [
+        "AddFriendSideMenu.narration",
+        "AddFriendSideMenu",
+        "AddFriendSideMenu.narration"
+      ],
+      "context_excerpt": "!==qD.Loaded||(n.copyToClipboard(o),l.current||(a.queueSnackbar(e(\".gamertagCopied\")),l.current=setTimeout(()=>{l.curren",
+      "i18n_key": "hbui.AddFriendSideMenu.gamertagCopied",
+      "scope": "checkpoint_a",
+      "trigger_id": "social_copy_gamertag",
+      "additional_trigger_ids": [],
+      "out_of_scope_reason": null,
+      "registry_mapped": true,
+      "ambiguous_match": false
+    }
+  ]
+}

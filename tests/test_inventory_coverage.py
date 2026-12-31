@@ -299,14 +299,14 @@ def test_world_delete_confirmation():
         sess.click_button_with_label("删除世界")
         assert sess.find_labels("将会永远消失")
         sess.click_button_with_label("继续编辑")
-        assert not sess.find_labels("将会永远消失") and not sess.find_labels("已删除世界")
+        assert not sess.find_labels("将会永远消失") and not sess.find_labels("已删除")
         sess.click_button_with_label("删除世界")
         # The underlying page and the modal have identically labeled buttons.
         modal_label, = [c for c in sess.find_labels("删除世界") if "/content/" in c.path and "/ore_cached_page_" not in c.path]
         button = sess.host.controls[modal_label.path.split("/content/")[0]]
         assert "destructive" in button.GetChildByPath("/default").sprite
         sess.click_button(button)
-        assert not sess.find_labels("将会永远消失") and sess.find_labels("已删除世界")
+        assert not sess.find_labels("将会永远消失") and sess.find_labels('"红石机械工坊" 已删除')
     finally:
         sess.unmount()
 

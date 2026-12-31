@@ -254,3 +254,43 @@ def find_complement_clusters(diff_mask_ba, width, height, allowed_mask_ba=None, 
                 })
     clusters.sort(key=lambda c: -c["area"])
     return clusters
+
+
+def _png_chunk(ctype, payload):
+    crc = zlib.crc32(ctype)
+    crc = zlib.crc32(payload, crc) & 0xFFFFFFFF
+    return struct.pack(">I", len(payload)) + ctype + payload + struct.pack(">I", crc)
+
+
+def encode_png_rgba(path, width, height, rgba_bytes):
+    """Encode RGBA8 raw bytes as an uncompressed-filter-0 PNG file (pure Python 2.7 stdlib)."""
+    w = int(width)
+    h = int(height)
+    stride = w * 4
+    if len(rgba_bytes) != stride * h:
+        raise ValueError("RGBA buffer size mismatch: got %d expected %d" % (len(rgba_bytes), stride * h))
+    raw_rows = []
+    for y in range(h):
+        raw_rows.append(b"\x00" + rgba_bytes[y * stride:(y + 1) * stride])
+    idat = zlib.compress(b"".join(raw_rows), 6)
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+    png = b"\x89PNG\r\n\x1a\n" + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", idat) + _png_chunk(b"IEND", b"")
+    with open(path, "wb") as f:
+        f.write(png)
+
+
+def encode_png_gray(path, width, height, gray_bytes):
+    """Encode 8-bit grayscale (L-mode) raw bytes as a PNG file (pure Python 2.7 stdlib)."""
+    w = int(width)
+    h = int(height)
+    if len(gray_bytes) != w * h:
+        raise ValueError("Gray buffer size mismatch: got %d expected %d" % (len(gray_bytes), w * h))
+    raw_rows = []
+    for y in range(h):
+        raw_rows.append(b"\x00" + gray_bytes[y * w:(y + 1) * w])
+    idat = zlib.compress(b"".join(raw_rows), 6)
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)
+    png = b"\x89PNG\r\n\x1a\n" + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", idat) + _png_chunk(b"IEND", b"")
+    with open(path, "wb") as f:
+        f.write(png)
+

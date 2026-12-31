@@ -32,11 +32,15 @@ from ctypes import wintypes
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TOOLS_DIR = REPO_ROOT / "tools"
@@ -54,14 +58,14 @@ import verify_netease311_parity as vne
 # Process Isolation Helpers (NEVER touch pre-existing user game PIDs!)
 # ---------------------------------------------------------------------------
 
-def _list_minecraft_pids() -> set[int]:
-    """Return PIDs of currently running `Minecraft.Windows.exe` processes."""
+def _list_minecraft_proc_parents() -> Dict[int, int]:
+    """Return `{pid: parent_pid}` for currently running `Minecraft.Windows.exe` processes."""
     if os.name != "nt":
-        return set()
+        return {}
     cmd = (
         "$ErrorActionPreference='SilentlyContinue'; "
         "Get-CimInstance Win32_Process -Filter \"Name='Minecraft.Windows.exe'\" | "
-        "ForEach-Object { $_.ProcessId }"
+        "ForEach-Object { \"$($_.ProcessId),$($_.ParentProcessId)\" }"
     )
     proc = subprocess.run(
         ["powershell.exe", "-NoProfile", "-Command", cmd],
@@ -72,12 +76,17 @@ def _list_minecraft_pids() -> set[int]:
         timeout=15,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
-    pids: set[int] = set()
+    out: Dict[int, int] = {}
     for ln in (proc.stdout or "").splitlines():
-        s = ln.strip()
-        if s.isdigit():
-            pids.add(int(s))
-    return pids
+        parts = [p.strip() for p in ln.strip().split(",")]
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            out[int(parts[0])] = int(parts[1])
+    return out
+
+
+def _list_minecraft_pids() -> set[int]:
+    """Return PIDs of currently running `Minecraft.Windows.exe` processes."""
+    return set(_list_minecraft_proc_parents().keys())
 
 
 def _is_pid_alive(pid: int) -> bool:
@@ -170,6 +179,82 @@ def _assert_zero_split_brain(slider_sync: Dict[str, Any], engine_label: str) -> 
             "%s raw slider mismatch on pp_raw_slider: %r" % (engine_label, checks["pp_raw_slider"])
         )
     return checks
+
+
+# ---------------------------------------------------------------------------
+# Visual Property Propagation Probe (`M_prop`) Pixel Measurement Helpers
+# ---------------------------------------------------------------------------
+
+_MPROP_ALPHA = 0.35
+_MPROP_TEXT_PATCHES = frozenset((
+    "p1_lbl", "p2_lbl", "p2_lbl_ascii", "p2_oretext", "p3_lbl", "p3_lbl_ascii", "p4_lbl",
+))
+_MPROP_REQUIRED_PATCHES = (
+    "bg_ref",
+    "p1_img", "p1_lbl", "p1_old9",
+    "p2_img", "p2_lbl", "p2_lbl_ascii", "p2_oretext", "p2_old9",
+    "p3_img", "p3_lbl", "p3_lbl_ascii",
+    "p4_img", "p4_lbl",
+    "p5_clip_in", "p5_clip_out",
+)
+
+
+def _measure_prop_strip_pixels(
+    img_path: Path,
+    prop_rects: Dict[str, Dict[str, float]],
+    screen_size: List[float],
+    crop_box: Optional[Tuple[int, int, int, int]] = None,
+) -> Dict[str, Any]:
+    """Measure per-patch mean RGB, luma, top-10% luma, peak luma, and effective alpha on `M_prop`."""
+    with Image.open(img_path) as im_raw:
+        im = im_raw.convert("RGB")
+    if crop_box is not None and crop_box != (0, 0, im.size[0], im.size[1]):
+        im = im.crop(crop_box)
+    arr = np.asarray(im, dtype=np.float32)
+    ih, iw, _ = arr.shape
+    sw = max(1.0, float(screen_size[0]))
+    sh = max(1.0, float(screen_size[1]))
+
+    patches: Dict[str, Dict[str, Any]] = {}
+    for name in sorted(prop_rects.keys()):
+        r = prop_rects[name]
+        x0 = max(0, min(iw - 1, int(round(float(r["x"]) * iw / sw))))
+        y0 = max(0, min(ih - 1, int(round(float(r["y"]) * ih / sh))))
+        x1 = max(x0 + 1, min(iw, int(round((float(r["x"]) + float(r["w"])) * iw / sw))))
+        y1 = max(y0 + 1, min(ih, int(round((float(r["y"]) + float(r["h"])) * ih / sh))))
+        pw, ph = x1 - x0, y1 - y0
+        is_text = (name in _MPROP_TEXT_PATCHES)
+        mx = 1 if is_text else min(max(2, int(round(pw * 0.2))), max(0, (pw - 2) // 2))
+        my = 1 if is_text else min(max(2, int(round(ph * 0.2))), max(0, (ph - 2) // 2))
+        sub = arr[y0 + my:y1 - my, x0 + mx:x1 - mx]
+        if sub.size == 0:
+            sub = arr[y0:y1, x0:x1]
+        flat = sub.reshape(-1, 3)
+        mean_rgb = flat.mean(axis=0)
+        luma = 0.299 * flat[:, 0] + 0.587 * flat[:, 1] + 0.114 * flat[:, 2]
+        k = max(1, int(round(len(luma) * 0.10)))
+        top10_luma = float(luma[np.argpartition(luma, -k)[-k:]].mean())
+        patches[name] = {
+            "px_box": [x0, y0, x1, y1],
+            "mean_rgb": [round(float(v), 2) for v in mean_rgb],
+            "mean_luma": round(float(luma.mean()), 2),
+            "top10_luma": round(top10_luma, 2),
+            "max_luma": round(float(luma.max()), 2),
+        }
+
+    bg_luma = float((patches.get("bg_ref") or {}).get("mean_luma", 49.9))
+    denom = max(1.0, 255.0 - bg_luma)
+    for name, info in patches.items():
+        ref_luma = info["top10_luma"] if (name in _MPROP_TEXT_PATCHES) else info["mean_luma"]
+        info["eff_alpha"] = round((float(ref_luma) - bg_luma) / denom, 4)
+        info["peak_eff_alpha"] = round((float(info["max_luma"]) - bg_luma) / denom, 4)
+
+    return {
+        "image_size": [iw, ih],
+        "screen_size": [round(sw, 2), round(sh, 2)],
+        "bg_luma": round(bg_luma, 2),
+        "patches": patches,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -486,6 +571,20 @@ def run():
         out["steps"]["m4_modal_closed"] = ppb.get_parity_snapshot()
 
         out["final"] = ppb.get_parity_snapshot()
+
+        # Step M_prop: Visual Property Propagation Probe Strip (P1..P5 pixel parity)
+        mprop_png = os.environ.get("OREUI_MPROP_RUST_PNG")
+        if mprop_png:
+            mprop_info = ppb.apply_prop_probe("probe", 0.35)
+            hl.step_frames(2)
+            hl.render_png(mprop_png)
+            out["m_prop"] = {
+                "probe_info": mprop_info,
+                "screen_size": list(snap0["states"]["screen_size"]),
+            }
+            ppb.apply_prop_probe("reset")
+            hl.step_frames(1)
+
         sys.stdout.write(json.dumps(out))
 
 if __name__ == "__main__":
@@ -493,12 +592,16 @@ if __name__ == "__main__":
 """
 
 
-def run_rust_headless_parity(tmp_dir: Path) -> Dict[str, Any]:
+def run_rust_headless_parity(tmp_dir: Path, out_dir: Path) -> Dict[str, Any]:
     script_path = tmp_dir / "rust_parity_driver.py"
     script_path.write_text(_RUST_DRIVER_PY2, encoding="utf-8")
+    rust_mprop_tmp_png = tmp_dir / "mprop_rust_probe.png"
+    env = dict(os.environ)
+    env["OREUI_MPROP_RUST_PNG"] = str(rust_mprop_tmp_png)
     proc = subprocess.run(
         [PY27_EXE, str(script_path)],
         cwd=str(REPO_ROOT),
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -515,6 +618,20 @@ def run_rust_headless_parity(tmp_dir: Path) -> Dict[str, Any]:
     data["split_brain_checks"] = _assert_zero_split_brain(
         data["final"]["states"]["slider_sync"], "rust_headless"
     )
+    mprop = data.get("m_prop") or {}
+    probe_info = mprop.get("probe_info") or {}
+    if not probe_info.get("ok") or not rust_mprop_tmp_png.is_file():
+        raise RuntimeError("Rust M_prop capture failed: %r" % (mprop,))
+    saved_png = out_dir / "mprop_rust_probe.png"
+    shutil.copy2(rust_mprop_tmp_png, saved_png)
+    mprop["screenshot_path"] = str(saved_png)
+    mprop["measured"] = _measure_prop_strip_pixels(
+        saved_png,
+        probe_info["rects"],
+        mprop["screen_size"],
+        crop_box=None,
+    )
+    data["m_prop"] = mprop
     return data
 
 
@@ -1205,7 +1322,7 @@ def run_netease311_primitive_parity(
         res["steps"]["m4_modal_closed"] = _get_ne_snapshot(session_file, owner, tmp_dir, "m4_close")
         vne._verify_focus_guard("after_m4_close", game_pid, focus_checks)
 
-        # 13. Final snapshot, zero split-brain check, WGC screenshot, and 0-error log check
+        # 13. Final snapshot, zero split-brain check, WGC screenshot, M_prop pixel probe, and 0-error log check
         final_snap = _get_ne_snapshot(session_file, owner, tmp_dir, "final")
         res["final"] = final_snap
         res["split_brain_checks"] = _assert_zero_split_brain(
@@ -1213,6 +1330,45 @@ def run_netease311_primitive_parity(
         )
         res["screenshot"] = vne._capture_wgc(session_file, owner, out_dir / "primitive_parity_ne311.jpg")
         vne._verify_focus_guard("after_wgc", game_pid, focus_checks)
+
+        # 13b. M_prop — Visual Property Propagation Probe Strip (P1..P5 WGC pixel measurement)
+        ne_geom = vne._query_game_geometry(session_file, owner, game_pid, tmp_dir, "mprop")
+        mprop_apply_py2 = (
+            "import json\n"
+            "from oreui_showcase import primitive_parity_board as ppb\n"
+            "_result = json.dumps(ppb.apply_prop_probe('probe', 0.35))\n"
+        )
+        mprop_raw = vne._exec_game_py2(session_file, owner, mprop_apply_py2, tmp_dir, "mprop_apply")
+        mprop_info = json.loads(mprop_raw) if isinstance(mprop_raw, str) else mprop_raw
+        if not (isinstance(mprop_info, dict) and mprop_info.get("ok")):
+            raise RuntimeError("NetEase 3.11 apply_prop_probe failed: %r" % (mprop_info,))
+        time.sleep(0.25)
+        mprop_jpg = out_dir / "mprop_ne311_probe.jpg"
+        mprop_shot = vne._capture_wgc(session_file, owner, mprop_jpg)
+        vne._verify_focus_guard("after_mprop_wgc", game_pid, focus_checks)
+        mprop_crop, mprop_crop_meta = vne._resolve_wgc_crop_box(
+            (int(mprop_shot["width"]), int(mprop_shot["height"])), ne_geom
+        )
+        mprop_measured = _measure_prop_strip_pixels(
+            mprop_jpg,
+            mprop_info["rects"],
+            ne_geom["screen_size"],
+            crop_box=mprop_crop,
+        )
+        res["m_prop"] = {
+            "probe_info": mprop_info,
+            "screenshot": mprop_shot,
+            "crop_box": list(mprop_crop),
+            "crop_meta": mprop_crop_meta,
+            "measured": mprop_measured,
+        }
+        mprop_reset_py2 = (
+            "import json\n"
+            "from oreui_showcase import primitive_parity_board as ppb\n"
+            "_result = json.dumps(ppb.apply_prop_probe('reset'))\n"
+        )
+        vne._exec_game_py2(session_file, owner, mprop_reset_py2, tmp_dir, "mprop_reset")
+        vne._verify_focus_guard("after_mprop_reset", game_pid, focus_checks)
 
         logs = _query_ne_logs_filtered(session_file, owner)
         res["logs"] = logs
@@ -1230,11 +1386,16 @@ def run_netease311_primitive_parity(
             if (not _is_pid_alive(game_pid)) and (not _is_pid_alive(mcdk_pid)):
                 break
             time.sleep(0.2)
-        post_mc_pids = _list_minecraft_pids()
-        new_leaked_mc_pids = sorted(post_mc_pids - pre_existing_mc_pids)
+        post_mc_parents = _list_minecraft_proc_parents()
+        post_mc_pids = set(post_mc_parents.keys())
+        own_leaked_mc_pids = sorted(
+            pid for pid, ppid in post_mc_parents.items()
+            if (game_pid > 0 and pid == game_pid) or (mcdk_pid > 0 and ppid == mcdk_pid)
+        )
+        other_new_mc_pids = sorted(post_mc_pids - pre_existing_mc_pids - set(own_leaked_mc_pids))
         own_game_alive = _is_pid_alive(game_pid) or (game_pid in post_mc_pids)
         own_mcdk_alive = _is_pid_alive(mcdk_pid)
-        own_proc_cleaned = (not own_game_alive) and (not own_mcdk_alive) and (len(new_leaked_mc_pids) == 0)
+        own_proc_cleaned = (not own_game_alive) and (not own_mcdk_alive) and (len(own_leaked_mc_pids) == 0)
         cleanup.update({
             "own_game_pid": game_pid,
             "own_mcdk_pid": mcdk_pid,
@@ -1242,9 +1403,10 @@ def run_netease311_primitive_parity(
             "own_mcdk_alive": own_mcdk_alive,
             "pre_existing_mc_pids": sorted(pre_existing_mc_pids),
             "post_mc_pids": sorted(post_mc_pids),
-            "new_leaked_mc_pids": new_leaked_mc_pids,
+            "own_leaked_mc_pids": own_leaked_mc_pids,
+            "other_concurrent_mc_pids": other_new_mc_pids,
             "own_proc_cleaned": own_proc_cleaned,
-            "leaked_mc_procs": len(new_leaked_mc_pids),
+            "leaked_mc_procs": len(own_leaked_mc_pids),
         })
         res["cleanup"] = cleanup
         try:
@@ -1794,6 +1956,69 @@ def compare_dual_engine_parity(rust_res: Dict[str, Any], ne_res: Dict[str, Any])
         "ne_split_brain_ok": all(v["ok"] for v in ne_res["split_brain_checks"].values()),
     }
 
+    # 9. M_prop — Visual Property Propagation Pixel Parity (P1..P5: propagate_alpha, direct alpha, visible, clip)
+    r_mp = ((rust_res.get("m_prop") or {}).get("measured") or {}).get("patches") or {}
+    n_mp = ((ne_res.get("m_prop") or {}).get("measured") or {}).get("patches") or {}
+    mprop_patch_checks: Dict[str, Any] = {}
+    mprop_ok = True
+
+    def _patch_semantic_ok(name: str, info: Dict[str, Any]) -> bool:
+        ea = float(info["eff_alpha"])
+        pa = float(info["peak_eff_alpha"])
+        ml = float(info["mean_luma"])
+        if name == "bg_ref":
+            return 42.0 <= ml <= 58.0
+        if name in ("p1_img", "p1_lbl", "p1_old9", "p2_old9", "p5_clip_in"):
+            return ea >= 0.95
+        if name in ("p2_img", "p2_lbl", "p2_oretext", "p3_img", "p3_lbl"):
+            return 0.28 <= ea <= 0.42
+        if name in ("p2_lbl_ascii", "p3_lbl_ascii"):
+            return (0.16 <= ea <= 0.42) and (0.26 <= pa <= 0.44)
+        if name in ("p4_img", "p4_lbl", "p5_clip_out"):
+            return abs(ea) <= 0.03
+        return True
+
+    for pname in _MPROP_REQUIRED_PATCHES:
+        rp = r_mp.get(pname)
+        np_ = n_mp.get(pname)
+        if rp is None or np_ is None:
+            mprop_ok = False
+            discrepancies.append("M_prop missing patch %s (rust=%r, ne=%r)" % (pname, rp is not None, np_ is not None))
+            continue
+        r_sem = _patch_semantic_ok(pname, rp)
+        n_sem = _patch_semantic_ok(pname, np_)
+        delta_ea = round(abs(float(rp["eff_alpha"]) - float(np_["eff_alpha"])), 4)
+        parity_ok = (delta_ea <= 0.05)
+        p_ok = r_sem and n_sem and parity_ok
+        mprop_patch_checks[pname] = {
+            "passed": p_ok,
+            "rust_mean_rgb": rp["mean_rgb"],
+            "ne_mean_rgb": np_["mean_rgb"],
+            "rust_luma": [rp["mean_luma"], rp["top10_luma"], rp["max_luma"]],
+            "ne_luma": [np_["mean_luma"], np_["top10_luma"], np_["max_luma"]],
+            "rust_eff_alpha": rp["eff_alpha"],
+            "ne_eff_alpha": np_["eff_alpha"],
+            "delta_eff_alpha": delta_ea,
+            "rust_semantic_ok": r_sem,
+            "ne_semantic_ok": n_sem,
+        }
+        if not p_ok:
+            mprop_ok = False
+            discrepancies.append(
+                "M_prop patch %s failed: rust_ea=%.4f (sem=%r) ne_ea=%.4f (sem=%r) delta=%.4f"
+                % (pname, rp["eff_alpha"], r_sem, np_["eff_alpha"], n_sem, delta_ea)
+            )
+
+    checks["m_prop_visual_property_propagation_parity"] = {
+        "passed": mprop_ok and (len(mprop_patch_checks) == len(_MPROP_REQUIRED_PATCHES)),
+        "probe_alpha": _MPROP_ALPHA,
+        "patch_count": len(mprop_patch_checks),
+        "max_eff_alpha_delta": round(
+            max((v["delta_eff_alpha"] for v in mprop_patch_checks.values()), default=0.0), 4
+        ),
+        "patches": mprop_patch_checks,
+    }
+
     all_passed = all(v["passed"] for v in checks.values()) and not discrepancies
     return {
         "passed": all_passed,
@@ -1827,7 +2052,7 @@ def run_primitive_parity(
         "error": None,
     }
     try:
-        rust_res = run_rust_headless_parity(tmp_dir)
+        rust_res = run_rust_headless_parity(tmp_dir, out_dir)
         report["rust_headless"] = rust_res
 
         if rust_only:

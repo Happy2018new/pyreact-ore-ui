@@ -568,44 +568,47 @@ TRANSITION_REGISTRY: Dict[str, Dict[str, Any]] = {
 
 
 # JSON UI `toast_screen.json` animations & snackbar/popup control bindings.
+# Durations & easings verified directly against Bedrock 1.26.71 C++ binary (`docs/native_toast_truth.json`):
+#   - Popup (`toast_screen.popup`):    500ms enter / 400ms exit linear
+#   - Snackbar (`toast_screen.snackbar`): 200ms enter / 150ms exit linear
 JSONUI_ANIM_REGISTRY: Dict[str, Dict[str, Any]] = {
     "toast_screen.popup_anim": {
-        "component": "vanilla/ui/toast_screen.json popup_anim (offset linear for top popup & bottom snackbar)",
+        "component": "vanilla/ui/toast_screen.json popup_anim (offset linear: 500/400ms popup, 200/150ms snackbar)",
         "scope": "checkpoint_a",
         "ch3b_test_id": "OreToast_600ms_top",
         "additional_ch3b_test_ids": ["OreSnackbar_250ms_bottom"],
-        "default_duration_ms": 600,
-        "rationale": "Shared JSON UI offset animation (`$popup_distance_from -> $popup_distance_to`) instantiated at 600ms for top OreToast (`popup`) and 250ms for bottom OreSnackbar (`snackbar`).",
+        "default_duration_ms": 500,
+        "rationale": "Shared JSON UI offset animation (`$popup_distance_from -> $popup_distance_to`, linear) instantiated at 500ms enter / 400ms exit for top OreToast (`popup`) and 200ms enter / 150ms exit for bottom OreSnackbar (`snackbar`) per Bedrock 1.26.71 `docs/native_toast_truth.json`.",
     },
     "toast_screen.fade_anim_snackbar": {
-        "component": "vanilla/ui/toast_screen.json fade_anim_snackbar (alpha linear for snackbar body/text)",
+        "component": "vanilla/ui/toast_screen.json fade_anim_snackbar (alpha linear 200/150ms for snackbar body/text)",
         "scope": "checkpoint_a",
         "ch3b_test_id": "OreSnackbar_250ms_bottom",
-        "default_duration_ms": 250,
-        "rationale": "Linear alpha fade-in/out (`$popup_alpha_from -> $popup_alpha_to`) on Ore UI JSON UI snackbar background & text.",
+        "default_duration_ms": 200,
+        "rationale": "Linear alpha fade-in (200ms, 0->1) / fade-out (150ms, 1->0) on Ore UI JSON UI snackbar background & text (`docs/native_toast_truth.json`).",
     },
     "toast_screen.fade_anim_snackbar_background": {
-        "component": "vanilla/ui/toast_screen.json fade_anim_snackbar_background (alpha linear for snackbar 2px shadow)",
+        "component": "vanilla/ui/toast_screen.json fade_anim_snackbar_background (alpha linear 200/150ms for snackbar 2px shadow @ 0.45)",
         "scope": "checkpoint_a",
         "ch3b_test_id": "OreSnackbar_250ms_bottom",
-        "default_duration_ms": 250,
-        "rationale": "Linear alpha fade-in/out (`$popup_background_alpha_from -> $popup_background_alpha_to`) on Ore UI JSON UI snackbar bottom/right 2px shadow.",
+        "default_duration_ms": 200,
+        "rationale": "Linear alpha fade-in (200ms, 0->0.45) / fade-out (150ms, 0.45->0) on Ore UI JSON UI snackbar bottom/right 2px shadow (`docs/native_toast_truth.json`).",
     },
     "toast_screen.snackbar": {
-        "component": "vanilla/ui/toast_screen.json snackbar control (bottom_middle, 12px height, 2px black shadow)",
+        "component": "vanilla/ui/toast_screen.json snackbar control (bottom_middle, 12px height, 2px black shadow @ 0.45, 200ms/150ms linear)",
         "scope": "checkpoint_a",
         "ch3b_test_id": "OreSnackbar_250ms_bottom",
-        "default_duration_ms": 250,
+        "default_duration_ms": 200,
         "default_easing": "linear",
-        "rationale": "Official JSON UI Ore UI snackbar binding `@toast_screen.popup_anim`, `@toast_screen.fade_anim_snackbar`, and `@toast_screen.fade_anim_snackbar_background`.",
+        "rationale": "Official JSON UI Ore UI snackbar binding `@toast_screen.popup_anim` (200ms enter [0,0]->[0,-26] / 150ms exit [0,-26]->[0,-18]), `@toast_screen.fade_anim_snackbar`, and `@toast_screen.fade_anim_snackbar_background` (`docs/native_toast_truth.json`).",
     },
     "toast_screen.popup": {
-        "component": "vanilla/ui/toast_screen.json popup control (top_middle system toast notification)",
+        "component": "vanilla/ui/toast_screen.json popup control (top_middle system toast notification, 500ms/400ms linear)",
         "scope": "checkpoint_a",
         "ch3b_test_id": "OreToast_600ms_top",
-        "default_duration_ms": 600,
+        "default_duration_ms": 500,
         "default_easing": "linear",
-        "rationale": "Official JSON UI top-middle system toast popup binding `@toast_screen.popup_anim` (600ms slide in/out).",
+        "rationale": "Official JSON UI top-middle system toast popup binding `@toast_screen.popup_anim` (500ms enter [0,0]->[0,32] / 400ms exit [0,32]->[0,0], `textures/ui/greyBorder` 9-slice, `docs/native_toast_truth.json`).",
     },
     "toast_screen.fade_anim_wait": {
         "component": "vanilla/ui/toast_screen.json fade_anim_wait (formfitting_alpha_toast 3.0s wait)",

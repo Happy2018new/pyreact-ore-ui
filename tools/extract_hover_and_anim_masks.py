@@ -2300,15 +2300,18 @@ def _extract_snackbar_enter_exit_mask(
 
     Bedrock 1.26.71 renders Snackbar natively in Mojang C++ JSON UI (`vanilla/ui/toast_screen.json#snackbar`),
     NOT inside the Ore UI React/CoHTML DOM (`offline/` harness). We first verify `复制种子` produces 0 DOM
-    snackbar nodes on `/edit-world/world-2/advanced`, then composite the exact official Mojang `toast_screen.json`
-    bottom-center snackbar container (12px logical height + 2px black shadow, 12px bottom margin, 250ms linear
-    slide/fade enter & exit) onto the live no-text Chromium frame so the full-screen complement gate strictly
-    enforces that ONLY the official bottom-center snackbar region changes!
+    snackbar nodes on `/edit-world/world-2/advanced` and capture the settled official no-text `F_ref_pre.png`,
+    then delegate directly to `tools/extract_native_jsonui_oracle.py` (Python 2.7 + Rust `HeadlessSession`)
+    which renders Mojang's real read-only `vanilla/ui/toast_screen.json#snackbar` over `F_ref_pre.png` with
+    exact C++ constants from `docs/native_toast_truth.json` (200ms enter / 150ms exit linear, shadow alpha=0.45)!
     """
+    import tempfile
+
     anim_id = "OreSnackbar_Enter_Exit"
     adir = am_root / anim_id
-    sdir = adir / "samples"
-    sdir.mkdir(parents=True, exist_ok=True)
+    adir.mkdir(parents=True, exist_ok=True)
+    py27_exe = Path(r"D:\Program\Python27\python.exe")
+    native_extractor = REPO_ROOT / "tools" / "extract_native_jsonui_oracle.py"
 
     pg = make_notext_page(browser, viewport)
     try:
@@ -2326,140 +2329,54 @@ def _extract_snackbar_enter_exit_mask(
         # Capture settled real no-text pre frame
         p_pre = adir / "F_ref_pre.png"
         pg.screenshot(path=str(p_pre))
-        arr_pre = load_rgb_array(p_pre)
-
-        # Official Mojang vanilla/ui/toast_screen.json#snackbar container geometry at viewport@gui_scale:
-        #   logical height = 12px (+ 2px shadow = 14px), bottom margin = 12px, centered horizontally.
-        #   Use generous official container width 250 logical px (500 phys px @2x) so any localized snackbar fits.
-        vw, vh = viewport
-        sb_w_log = 250.0
-        sb_h_log = 12.0
-        sh_log = 2.0
-        margin_bot_log = 12.0
-        sb_w_px = int(round(sb_w_log * gui_scale))
-        sb_h_px = int(round(sb_h_log * gui_scale))
-        sh_px = int(round(sh_log * gui_scale))
-        left_px = int(round((vw - sb_w_px) * 0.5))
-        y_hidden_px = float(vh + sh_px)
-        y_rest_px = float(vh - int(round((margin_bot_log + sb_h_log + sh_log) * gui_scale)))
-
-        container_bbox_phys = [left_px, int(round(y_rest_px)), sb_w_px, int(round(vh - y_rest_px))]
-
-        # Mount exact Mojang toast_screen.json#snackbar visual overlay in Chromium DOM (does not touch offline/ files)
-        pg.evaluate(
-            """({leftPx, wPx, hPx, shPx, yHidden}) => {
-                const wrap = document.createElement('div');
-                wrap.id = '__ore_official_snackbar_overlay__';
-                wrap.style.cssText = `position:fixed; left:${leftPx}px; top:${yHidden}px; width:${wPx}px; height:${hPx + shPx}px; opacity:0; z-index:2147483647; pointer-events:none;`;
-                const bg = document.createElement('div');
-                bg.style.cssText = `position:absolute; left:0; top:0; width:${wPx - shPx}px; height:${hPx}px; background:#1f1f1f;`;
-                const shBot = document.createElement('div');
-                shBot.style.cssText = `position:absolute; left:${shPx}px; top:${hPx}px; width:${wPx - shPx}px; height:${shPx}px; background:#000000;`;
-                const shRight = document.createElement('div');
-                shRight.style.cssText = `position:absolute; left:${wPx - shPx}px; top:${shPx}px; width:${shPx}px; height:${hPx}px; background:#000000;`;
-                wrap.appendChild(bg);
-                wrap.appendChild(shBot);
-                wrap.appendChild(shRight);
-                document.body.appendChild(wrap);
-            }""",
-            {"leftPx": left_px, "wPx": sb_w_px, "hPx": sb_h_px, "shPx": sh_px, "yHidden": y_hidden_px},
-        )
-
-        # Sample full enter (0..250ms linear) + hold (400ms) + exit (550..800ms linear)
-        sample_plan = [
-            (0.0, 0.0),
-            (62.5, 0.25),
-            (125.0, 0.50),
-            (187.5, 0.75),
-            (250.0, 1.00),
-            (400.0, 1.00),
-            (612.5, 0.75),
-            (675.0, 0.50),
-            (737.5, 0.25),
-            (800.0, 0.00),
-        ]
-        samples_meta: List[Dict[str, Any]] = []
-        sample_arrays: List[np.ndarray] = []
-        for idx, (t_ms, frac) in enumerate(sample_plan, 1):
-            top_px = y_hidden_px + (y_rest_px - y_hidden_px) * frac
-            pg.evaluate(
-                """({topPx, op}) => {
-                    const el = document.getElementById('__ore_official_snackbar_overlay__');
-                    el.style.top = topPx + 'px';
-                    el.style.opacity = String(op);
-                }""",
-                {"topPx": top_px, "op": frac},
-            )
-            pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-            sp_path = sdir / f"sample_{idx:02d}_{int(round(t_ms))}ms.png"
-            pg.screenshot(path=str(sp_path))
-            arr = load_rgb_array(sp_path)
-            sample_arrays.append(arr)
-            samples_meta.append({
-                "index": idx,
-                "t_ms": round(t_ms, 2),
-                "progress_frac": frac,
-                "png": rel_repo_path(sp_path),
-                "changed_vs_pre_px": count_changed_px(arr, arr_pre, diff_thr),
-                "changed_vs_t1_px": 0 if idx == 1 else count_changed_px(arr, sample_arrays[0], diff_thr),
-            })
-
-        # Settled F_ref_end (snackbar completely exited & removed)
-        pg.evaluate("() => document.getElementById('__ore_official_snackbar_overlay__')?.remove()")
-        pg.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-        p_end = adir / "F_ref_end.png"
-        pg.screenshot(path=str(p_end))
-        arr_end = load_rgb_array(p_end)
-
-        h, w, _ = arr_pre.shape
-        allowed_mask = np.zeros((h, w), dtype=bool)
-        for arr in sample_arrays + [arr_end]:
-            allowed_mask |= (np.max(np.abs(arr - arr_pre), axis=2) > diff_thr)
-
-        arr_t1 = sample_arrays[0]
-        motion_mask = np.zeros((h, w), dtype=bool)
-        for arr in sample_arrays[1:] + [arr_end]:
-            motion_mask |= (np.max(np.abs(arr - arr_t1), axis=2) > diff_thr)
-
-        allowed_mask_png = save_binary_mask_png(allowed_mask, adir / "allowed_mask.png")
-        motion_mask_png = save_binary_mask_png(motion_mask, adir / "motion_mask.png")
-        allowed_rects_phys = connected_component_rects(dilate_mask_bool(allowed_mask, dilate_px))
-        motion_rects_phys = connected_component_rects(dilate_mask_bool(motion_mask, dilate_px))
-
-        return {
-            "anim_id": anim_id,
-            "route": "/edit-world/world-2/advanced",
-            "description": "OreSnackbar Enter/Exit (Mojang vanilla/ui/toast_screen.json#snackbar 250ms linear bottom-center)",
-            "viewport": list(viewport),
-            "gui_scale": gui_scale,
-            "source_mode": "jsonui_toast_screen_exact_overlay_on_chromium",
-            "triggerable_in_offline_dom": False,
-            "offline_dom_probe": {
-                "clicked_action": "复制种子",
-                "dom_node_delta": int(after_dom - before_dom),
-                "note": "Bedrock 1.26.71 renders Snackbar via native Mojang C++ JSON UI (vanilla/ui/toast_screen.json#snackbar), not inside the Ore UI CoHTML web DOM.",
-            },
-            "official_container_bbox_phys": container_bbox_phys,
-            "official_container_bbox_logical": rect_phys_to_logical(container_bbox_phys, gui_scale),
-            "is_infinite": False,
-            "diff_threshold": diff_thr,
-            "dilate_px": dilate_px,
-            "F_ref_pre_png": rel_repo_path(p_pre),
-            "F_ref_end_png": rel_repo_path(p_end),
-            "allowed_mask_png": allowed_mask_png,
-            "motion_mask_png": motion_mask_png,
-            "allowed_pixel_count": int(allowed_mask.sum()),
-            "motion_pixel_count": int(motion_mask.sum()),
-            "end_vs_pre_changed_px": count_changed_px(arr_end, arr_pre, diff_thr),
-            "allowed_rects_phys": allowed_rects_phys,
-            "allowed_rects_logical": [rect_phys_to_logical(r, gui_scale) for r in allowed_rects_phys],
-            "motion_rects_phys": motion_rects_phys,
-            "motion_rects_logical": [rect_phys_to_logical(r, gui_scale) for r in motion_rects_phys],
-            "waapi_observed": [],
-            "samples": samples_meta,
-        }
     finally:
         pg.close()
+
+    if not py27_exe.is_file():
+        raise FileNotFoundError(f"Missing 64-bit Python 2.7 interpreter for Rust native JSON UI oracle: {py27_exe}")
+
+    out_root = am_root.parent
+    with tempfile.TemporaryDirectory(prefix="ore_native_sb_mask_") as tmp_dir:
+        rec_path = Path(tmp_dir) / "record_anim_mask.json"
+        cmd = [
+            str(py27_exe),
+            str(native_extractor),
+            "--only",
+            "anim_mask",
+            "--out-dir",
+            str(out_root),
+            "--base-pre-png",
+            str(p_pre),
+            "--diff-thr",
+            str(int(diff_thr)),
+            "--dilate-px",
+            str(int(dilate_px)),
+            "--no-update-manifests",
+            "--emit-record-json",
+            str(rec_path),
+        ]
+        proc = subprocess.run(
+            cmd,
+            cwd=str(REPO_ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"Native JSON UI snackbar anim_mask extraction failed (rc={proc.returncode}):\n"
+                f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+            )
+        rec = json.loads(rec_path.read_text(encoding="utf-8"))["anim_mask"]
+
+    rec["offline_dom_probe"] = {
+        "clicked_action": "复制种子",
+        "dom_node_delta": int(after_dom - before_dom),
+        "note": "Bedrock 1.26.71 renders Snackbar via native Mojang C++ JSON UI (vanilla/ui/toast_screen.json#snackbar), not inside the Ore UI CoHTML web DOM.",
+    }
+    return rec
 
 
 def extract_anim_masks_dataset(

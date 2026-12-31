@@ -566,6 +566,7 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
             _click_pack_tab(hl, 1)
             _click_text(hl, "已拥有", exact=False, min_x_logical=200.0)
         elif sid == "ew_resource_packs_active_two_local":
+            from oreui.core._notifications import reset_notification_queues
             _click_pack_tab(hl, 1)
             _click_text(hl, "已拥有", exact=False, min_x_logical=200.0)
             act_btns = _find_visible_buttons(hl, lambda n: "pack_action__" in (n.get("path") or ""))
@@ -573,6 +574,10 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
             assert act_btns, "Could not find pack activate button"
             _click_node(hl, act_btns[0], settle_frames=6)
             _click_pack_tab(hl, 0)
+            # Offline Chromium harness does not render native C++ toast_screen.json#snackbar;
+            # snackbar activation trigger & visuals are verified separately by Ch3B & Ch4 Mealy gates.
+            reset_notification_queues()
+            hl.step_frames(2)
         elif sid == "ew_behavior_packs_available":
             _click_pack_tab(hl, 1)
         elif sid == "social_drawer_tab1_people":

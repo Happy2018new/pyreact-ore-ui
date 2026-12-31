@@ -541,3 +541,55 @@
 - 全量门禁（`extract_interaction_css_manifest --check`、`Ch1 / Ch2 / Ch2B(PC+Touch) / Ch3A / Ch3B / Ch4(PC+Touch+4x) / Ch5`、`verify_primitive_parity.py`、`verify_netease311_parity.py` 含真机 WGC vs Rust 像素对拍、`pytest`、`test_ore_text_editor.py`、`minecraft_py review`）`100% PASS`；
 - 凡被泛化后的新自动验证机抓出的真问题均同步根治并复验通过；
 - 零触碰用户运行中游戏实例，重启 `http://127.0.0.1:8765/`，按类别创建本地提交（绝不 `git push`）。
+
+---
+
+## 15. 阶段十五：Toast / Snackbar 官方真值对齐、双真值源零假 Oracle、Ch3B 严判据与 Mealy 副作用闭环（已完成）
+
+> **触发复盘**：实机切换至「编辑世界 → 资源包」复测 Toast 与 Snackbar 后，对照 Bedrock 1.26.71 官方真值（`Minecraft.Windows.exe` 反汇编 `ToastMessage` / `ToastScreenController` / `ToastManager`、`vanilla/ui/toast_screen.json`、`textures/ui/greyBorder.png`、`index-a4f182116a64afbf2657.js` 与 `zh_CN.lang`）查出 4 大类实质偏差及 4 处方法论非封闭盲区：
+> 1. **`OreSnackbar` 8 处偏差**：缺失右侧 `2×10px` 投影（`right_shadow`）、阴影透明度硬编码 `1.0`（官方 `0.45`）、时长对称 `250/250ms`（官方 `200/150ms`）、缓动 `EASE_OUT/EASE_IN_OUT`（官方 `linear`）、静止距底 `12px` 且退场滑出屏外（官方 `[0,0]→[0,-26]` 静止主条距底 `15px` / 阴影底 `13px`，退场仅下沉 `8px` 到 `[0,-18]` 淡出）、真机 `Panel.SetAlpha` 不透传子 `Label` 致文字硬切不淡出、字号未用 `0.8` 缩放 smooth 与 `4px/3px` 内边距、停留时长缺失 `extraDisplayTime = min(3.0, byte_len * 0.05)`；
+> 2. **`OreToast` 6 处偏差**：背景用直角 `BevelBox`（官方 `textures/ui/greyBorder` 16×16 圆角 9-slice）、尺寸停靠 `140~260px` 悬浮 `top=10px`（官方 `["100% - 50px", 32]` 紧贴顶边 `top=0`，Pocket 局内叠加 `[0, +12px]`）、时长缓动 `600/600ms EASE_IN_OUT`（官方 `500/400ms linear`）、停留时长缺 `min(7.0, len*0.05)`、自造 `CloseButton` 与图标染色且无输入拦截/`visual_button`、`SettingsTemplate` 与 `EditWorldTemplate` 未挂载 `OreToastHost()`；
+> 3. **业务触发与官方文案偏差**：`worlds_edit.py` 资源包/行为包激活、停用、拖拽调序保存、开启「共享包」4 处 Snackbar 完全缺失；复制种子、复制构建版本信息、复制玩家代号（含 3s 节流）、删除/复制/导出世界 6 处文案与 `zh_CN.lang` 不一致；
+> 4. **自动验证机 4 处非封闭盲区**：
+>    - 用 Chromium `page.set_content` 手编假 HTML 冒充原生 JSON UI 真值，`verify_native_toast_oracle` 向原版探针注入错误假参数且仅查粗 bbox；
+>    - Ch3B 9 处滥用 `scale_norm=True` 抹掉端点/幅值、`linf <= 0.15` 放行错误缓动、退场只查单调、全 ROI `max_mae=8~35` 被背景摊平；
+>    - A1 双引擎原语对齐未覆盖 `SetAlpha` / `SetVisible` 等视觉属性在父子层级上的传播语义；
+>    - UI 有向图只验状态转移 $\delta(s,a)=s'$，未按 Mealy 自动机校验边上的副作用输出 $\Lambda(s,a)=o$（通知触发、文案模板、停留时长与队列语义）。
+
+### 15.1 五阶段执行流程（先真值底座与红灯门禁 → 再改业务实现）
+1. **Stage 0（定点真值核查，只读）**：
+   - 补齐 `Minecraft.Windows.exe` `ToastManager` 剩余 3 细节（连发队列语义、普通 popup / snackbar 音效触发条件、Pocket Y 偏移 `0x105175c0` 与超长文本行为）；
+   - 在独立临时网易 3.11 实例（零触碰用户运行中交互实例）实测 `Panel.SetAlpha` / `SetVisible` / `clips_children` 对子 `{Panel, Image, Label}` 的真实传播矩阵，以及 `Label.SetAlpha` 自身有效性；
+   - 固化带反汇编地址/实机证据溯源的真值表 `docs/native_toast_truth.json`。
+2. **Stage 1（真值底座与 Rust 引擎语义对齐，不改业务代码）**：
+   - 按 Stage 0.2 实测结果对齐 `pyreact-headless-mcui` Rust 渲染器的 `SetAlpha`/`SetVisible` 传播语义并重编，在 `tools/verify_primitive_parity.py` 新增 **A1 `M_prop`（视觉属性传播双引擎对齐）**；
+   - 废除 `extract_trajectory_oracle.py` 与 `extract_hover_and_anim_masks.py` 中所有 `set_content` 假 HTML 真值，建立通用 **`NativeJsonUiOracle` 抽取器**：由 Rust `HeadlessSession` 直接加载官方只读 `vanilla/ui/toast_screen.json` + 注入 `docs/native_toast_truth.json` 的真实 C++ 变量，以 60Hz 驱动原生 `anims` 产出入场/停留/退场完整轨迹与无字关键帧真值 PNG（含 PC / Touch）；新增“零手编真值”静态门禁。
+3. **Stage 2（自动验证机泛化收紧 + 红灯验证 & 扫雷）**：
+   - **Ch3B 全量收紧**（`tools/verify_trajectory_v2.py`）：移除 9 处屏蔽端点/幅值的 `scale_norm=True`，改为入场/退场独立绝对端点（`<= 1.0px`）与真实时长校验、`L_inf_shape <= 0.04` 严格缓动区分、前景并集掩码像素 Diff（`fg_mae` + `IoU` + 阴影/主色 alpha 校验）；重写 `verify_native_toast_oracle` 为真原生无字逐像素 Diff；
+   - **Ch4 Mealy 副作用输出对账**：新增 `tools/extract_notification_manifest.py` → `docs/notification_manifest.json`（自动解析官方 `index-*.js` + `oreui/texts/zh_CN.lang` + `vanilla/texts/zh_CN.lang` 的 Checkpoint A 全量 `queueSnackbar` 调用点、文案模板与条件/节流规则），在 `verify_control_fsm.py` 对交互边 $(s,a)$ 自动断言触发/静默、文案逐字一致、停留时长公式与队列语义；
+   - **红灯验证检查点**：在不改任何 OreUI 业务代码前运行新版 A1 / Ch3B / Ch4，确认已知全部缺陷 100% 自动报红，并汇总泛化收紧顺手扫出的其他控件隐藏问题一并纳入 Stage 3。
+4. **Stage 3（修复 OreUI 组件、动画引擎、业务触发与扫雷项）**：
+   - `_motion.py` & `_notifications.py`：对齐非对称时长（Snackbar `200/150ms`、Toast `500/400ms`）、C++ `extraDisplayTime` 公式、连发队列与音效规则；
+   - `overlays.py` (`OreSnackbar`)：补齐 `2×10px` `right_shadow` 与底阴影并统一 `0.45` 透明度、对齐 `200/150ms linear` 与 `[0,0]→[0,-26]→[0,-18]`（退场仅降 8px 淡出）、显式同步驱动子 `Label.SetAlpha(prog)`、对齐 `0.8` 缩放 smooth 字体与 `4px/3px/1px` 内边距；
+   - `overlays.py` (`OreToast`)：皮肤改用原版 `textures/ui/greyBorder` 9-slice、尺寸停靠对齐 `["100% - 50px", 32]` + 顶边 `top=0`（Pocket 局内叠加 `[0, +12px]`）、动画改为 `500/400ms linear`、去自造 `CloseButton`/图标染色、补齐输入拦截/`onClick`/可选 `visual_button`、`SettingsTemplate` 与 `EditWorldTemplate` 挂载 `OreToastHost()`；
+   - `worlds_edit.py` / `settings_screen.py` / `_worlds_edit_social.py`：补全资源包/行为包 4 处 Snackbar 触发、修正 6 处官方文案与 3s 节流，并同步修复 Stage 2 扫雷发现的全部隐藏项。
+5. **Stage 4（全通道回归 + 真机复验 + 归档提交）**：
+   - 全量无头与双引擎门禁 100% PASS（A1 含 `M_prop`、Ch1 / Ch2 / Ch2B / Ch3A / Ch3B v2 严标准 / Ch4 含 Mealy `notification_manifest` / Ch5 / Py2 语法与 `pytest` / `minecraft_py review`）；
+   - 热载到用户当前交互实例（零触碰/不杀 PID `41244`）复验资源包 Snackbar 与 `OreToast` 实机表现；
+   - 更新文档验收记录，双仓库按类别本地 `git commit`（绝不 `git push`）。
+
+### 15.2 阶段十五实测验收记录
+- **Stage 0 & Stage 1（真值底座与底层语义对齐）**：
+  - `docs/native_toast_truth.json` 固化 Bedrock 1.26.71 C++ 真值常量（连续 Snackbar 严格 FIFO、非配方解锁类弹窗与 Snackbar 均播放 `random.toast`、Pocket 局内叠加 `[0, +12]`）；
+  - A1 `M_prop` 视觉属性传播双引擎对拍 `12/12 PASS`（最大 `|Δeff_a| = 0.0216`，确认 `Panel[propagate_alpha=true].SetAlpha` 在网易 3.11 真机可平滑淡出 `OreText` 活字、`Label` 与普通 `Image`；同步修正 `pyreact-headless-mcui` `render_bridge.rs` 中 `oldNineSlice` 无视父级 `propagate_alpha` 的 C++ 渲染规则，`cargo test --workspace` `91/91 PASS`，Py2.7 unittest `23/23 PASS`）；
+  - `tools/extract_native_jsonui_oracle.py` 取代全部手编假 HTML，由 Rust 直驱官方 `vanilla/ui/toast_screen.json` 产出 60Hz 真值轨迹与无字关键帧，`tools/check_no_synthetic_oracles.py`（24 脚本 + 24 JSON 零违规）、`extract_notification_manifest.py --check`（58/58 `queueSnackbar` 全量审计，Checkpoint A 16 触发 + 2 静默）、`extract_audio_manifest.py --check`（36/36）、`extract_animation_manifest.py --check`（88 规则 48/48 绑定）、`extract_interaction_css_manifest.py --check`（183 规则 94/94 绑定）全部 `PASS`。
+- **Stage 2 红灯扫雷额外检出的 3 处真实隐藏 Bug（均已同步根治）**：
+  1. Rust 引擎 `oldNineSlice` 透明度传播启发式与网易 3.11 C++ (`SpriteComponent::render @ 0x1471a8aff`) 不一致 → 已在 `render_bridge.rs` 对齐并由 A1 `M_prop` 守门；
+  2. `SocialInvite_Bounce_2100ms`（`oreui/core/_motion.py` `eval_invite_bounce`）错用 `EASE_IN_OUT` 而非官方 CSS `linear`（先前被宽松阈值掩盖）→ 已改 `LINEAR`（`shape_linf = 0.0062 <= 0.04`）；
+  3. 触屏模式编辑世界资源包拖拽把手排序被祖先 `OreScrollView` 垂直滚动手势抢占 → 已通过 `oreui/core/_scroll.py` + `oreui/components/lists_social.py` 显式拖拽锁修复（`touch_fsm_16_mealy_notifications` 40/40 PASS）。
+- **Stage 4 全通道回归结果**：
+  - `Ch1` 像素：`75 / 75 PASS` | `Ch2` 文字：`75 / 75 PASS` | `Ch2B` 多视口布局：`540 / 540 PASS (0 violations)` | `Ch3A` 因果边：`75 / 75 PASS (901 probed, 0 fail)`；
+  - `Ch3B v2`（新零 `scale_norm` + `L_inf <= 0.04` + 前景并集 Diff）：`29 / 29 PASS`、`Masks 12/12`、`Conv 9/9`、`RoiAudit 21/21 (157 frames)`、`Native_Mojang_ToastScreen_Ch1_Oracle PASS`（Snackbar 与 Toast 均达成 `fg_iou = 1.000, fg_mae = 0.00`，Snackbar 右阴影 `80/80 px`、阴影色差 `0.0`、退场 `8.0px` 下沉与文字同步淡出）；
+  - `Ch4`（PC + Touch + Compact 4x）：`48 / 48 PASS`（含三模式 `fsm_16_mealy_notifications` `40/40`、`fsm_10` `36/36`、`fsm_15` Toast 拦截与 Snackbar 穿透）；
+  - `pytest`：`41 / 41 PASS` | `test_ore_text_editor.py`：`8 / 8 PASS` | `minecraft_py review`：全部改动文件 0 告警；
+  - `OreSnackbar` 帧耗时实测：首帧挂载 `2.75ms`，动画帧 `0.076ms`（Ch5 `steady_fps = 309.2`，`g8a_parity = 3/3 PASS (0 mismatch px)`；本机后台长期运行游戏处于 2.2GHz 降频态致全量跨页冷切延迟受主机频率制约，无组件级性能回退）。
