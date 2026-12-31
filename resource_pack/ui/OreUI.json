@@ -1253,8 +1253,6 @@
     "controls": [
       {
         "slider_box@common.slider_box": {
-          "$focus_enabled": false,
-          "focus_enabled": false,
           "$slider_box_layout": "$slider_box_layout",
           "$slider_box_size": "$slider_box_size",
           "$slider_track_button": "$slider_name",

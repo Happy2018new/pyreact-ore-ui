@@ -1619,8 +1619,6 @@ def build_oreui_json() -> dict:
             "controls": [
                 {
                     "slider_box@common.slider_box": {
-                        "$focus_enabled": False,
-                        "focus_enabled": False,
                         "$slider_box_layout": "$slider_box_layout",
                         "$slider_box_size": "$slider_box_size",
                         "$slider_track_button": "$slider_name",
