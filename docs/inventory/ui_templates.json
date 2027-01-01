@@ -1,0 +1,1755 @@
+{
+  "bedrock": "1.26.71",
+  "source_index": "component_sources.json",
+  "page_index": "page_specs.json",
+  "base": "screens_t2.json",
+  "play": "play.json",
+  "templates": {
+    "main_home": {
+      "name": "主菜单与发现位",
+      "inputs": "账号、平台、发现内容、收件箱计数",
+      "components": ["paper_doll", "button", "scroll_view", "card", "count_badge"],
+      "state_and_callbacks": "主菜单分发开始、市场、资料和设置。加载发现位时保留主操作，收件箱角标随未读状态更新。",
+      "screens": ["main_menu"],
+      "anchors": {"main_menu": {"_ee": 1309618}},
+      "component_count": 5
+    },
+    "idle": {
+      "name": "待机覆盖层",
+      "inputs": "待机状态与提示内容",
+      "components": ["typography", "grid", "bubble", "input_legend", "overlay"],
+      "state_and_callbacks": "在原界面之上展示提示。核对唤醒输入由谁消费和关闭后所处页面。",
+      "screens": ["idle_route"],
+      "anchors": {"idle_route": {"M4": 1193616}},
+      "component_count": 5
+    },
+    "gifting_people": {
+      "name": "赠礼对象选择",
+      "inputs": "可赠送列表、平台限制、已选玩家",
+      "components": ["vanilla_screen_layout", "player_avatar", "checkbox", "scrollable_list_and_grid_list", "list_item"],
+      "state_and_callbacks": "按玩家标识维护选择，空表显示不可赠送。把所选对象与商品一起带入确认。",
+      "screens": ["gifting_friends"],
+      "anchors": {"gifting_friends": {"cte": 1321606}},
+      "component_count": 5
+    },
+    "gifting_purchase": {
+      "name": "赠礼确认与回执",
+      "inputs": "商品、受赠人、货币类型、结算结果",
+      "components": ["typography", "panel_with_action", "centered_page_layout", "image", "button", "checkbox_row"],
+      "state_and_callbacks": "确认页区分现金与虚拟币，确认前检查条款。成功页按回执展示对象，返回与再次购买分开。",
+      "screens": ["gifting_purchase_confirm", "gifting_purchase_complete"],
+      "anchors": {"gifting_purchase_confirm": {"gte": 1328024}},
+      "component_count": 6
+    },
+    "achievement_catalog": {
+      "name": "成就进度与目录",
+      "inputs": "成就全集、过滤枚举、排序、列表或网格",
+      "components": [
+        "vanilla_screen_layout",
+        "side_menu",
+        "filter_bar",
+        "section_list",
+        "semantic_list_item",
+        "progress_bar",
+        "empty_state_message",
+        "modal_menu"
+      ],
+      "state_and_callbacks": "切换布局时保持过滤语义，分开统计已完成和进行中。未就绪、慢加载和不可用各取状态。",
+      "screens": ["achievements"],
+      "anchors": {"achievements": {"cX": 916454}},
+      "component_count": 8
+    },
+    "achievement_detail": {
+      "name": "成就详情",
+      "inputs": "路由中的成就 ID、进度、奖励与统计",
+      "components": ["ellipsis_text", "vanilla_screen_layout", "image", "description_list", "loading_spinner", "empty_state_message"],
+      "state_and_callbacks": "先按 ID 找记录。分别核对完成日期、奖励条件、缺失记录和返回。",
+      "screens": ["achievement_detail"],
+      "anchors": {"achievement_detail": {"nV": 893038}},
+      "component_count": 6
+    },
+    "onboarding_choices": {
+      "name": "新手模式与难度选择",
+      "inputs": "模式、难度与引导实验开关",
+      "components": ["grid", "vanilla_screen_layout", "image", "button", "card"],
+      "state_and_callbacks": "生存与创造进入不同步骤，选择难度保留模式。检查跳过、回退与后续参数。",
+      "screens": ["new_player_path_mode", "new_player_path_survival_difficulty"],
+      "anchors": {"new_player_path_mode": {"T0": 1088745}},
+      "component_count": 5
+    },
+    "onboarding_survey": {
+      "name": "教程反馈",
+      "inputs": "调查入口、跳过回调、外链宿主",
+      "components": ["centered_page_layout", "image", "icon_button", "navigation_bar", "scroll_view"],
+      "state_and_callbacks": "区分进入问卷、跳过与继续生存模式。追踪外部链接请求和返回。",
+      "screens": ["new_player_path_tutorial"],
+      "anchors": {"new_player_path_tutorial": {"K0": 1105445}},
+      "component_count": 5
+    },
+    "onboarding_identity": {
+      "name": "角色与登录步骤",
+      "inputs": "模式、难度、登录状态、实验开关",
+      "components": ["vanilla_screen_layout", "image", "button", "icon_button", "navigation_bar"],
+      "state_and_callbacks": "选择角色与登录均携带已有模式和难度。跳过时核对下一步和用户状态。 角色页的 ZZ 逐一读取 B、C、D 三个实验开关，三者全关时继续会进入 no-variant 分支。",
+      "screens": ["new_player_path_character_selector", "new_player_path_sign_in"],
+      "anchors": {"new_player_path_character_selector": {"u0": 1083811}},
+      "component_count": 5
+    },
+    "onboarding_summary": {
+      "name": "新手启动摘要",
+      "inputs": "最终模式、难度、账号和开局数据",
+      "components": ["vanilla_screen_layout", "image", "button", "tag", "modal"],
+      "state_and_callbacks": "汇总前序选项，启动时核对所选参数。处理重复确认和错误返回。",
+      "screens": ["new_player_path_summary"],
+      "anchors": {"new_player_path_summary": {"G0": 1102924}},
+      "component_count": 5
+    },
+    "safe_frame": {
+      "name": "安全区与数值校准",
+      "inputs": "安全边界或亮度、当前值、建议值",
+      "components": ["centered_page_layout", "button", "slider", "overlay"],
+      "state_and_callbacks": "预览读取编辑中的值。对照重置、确认、返回三条路径，区分浮点值与显示百分比。",
+      "screens": ["pre_start_screen_size", "oreui_settings_gamma"],
+      "anchors": {"pre_start_screen_size": {"DLe": 2416311}},
+      "component_count": 4
+    },
+    "pre_start_flow": {
+      "name": "启动步骤分发",
+      "inputs": "云同步、启动进度、平台和动画设置",
+      "components": ["typography", "image", "sprite_animation", "loading_spinner", "overlay"],
+      "state_and_callbacks": "由宿主进度决定下一步，品牌动画与自动保存提示可以是瞬时状态。记录自动推进后的实际路由。",
+      "screens": ["pre_start", "pre_start_brand_moment", "pre_start_auto_save"],
+      "anchors": {"pre_start_auto_save": {"pLe": 2400011}},
+      "component_count": 5
+    },
+    "pre_start_choices": {
+      "name": "首次启动偏好",
+      "inputs": "屏幕阅读器、界面倍率、目标平台和账号",
+      "components": ["centered_page_layout", "button", "switch", "banner", "overlay"],
+      "state_and_callbacks": "开关调整时记录宿主命令。继续、平台登录和跳过由当前启动状态决定。",
+      "screens": ["pre_start_accessibility_settings", "pre_start_platform_sign_in"],
+      "anchors": {"pre_start_accessibility_settings": {"BLe": 2417969}},
+      "component_count": 5
+    },
+    "account_summary": {
+      "name": "账号确认卡",
+      "inputs": "MSA 资料、入口上下文、可用余额",
+      "components": ["centered_page_layout", "player_avatar", "button", "loading_spinner", "overlay"],
+      "state_and_callbacks": "等待资料后展示头像和账号。按正常入口或首次启动的完成回调返回。",
+      "screens": ["msa_profile", "pre_start_msa_profile"],
+      "anchors": {"msa_profile": {"vLe": 2403974}},
+      "component_count": 5
+    },
+    "sign_in_offer": {
+      "name": "功能登录提示",
+      "inputs": "受限功能、插图、发起登录回调",
+      "components": ["typography", "spacing", "image", "button", "modal"],
+      "state_and_callbacks": "成就、添加好友、更衣室、商城和联机各保留来源。关闭、稍后和登录分别核对。",
+      "screens": ["sign_in_achievements", "sign_in_add_friend", "sign_in_dressing_room", "sign_in_marketplace", "sign_in_worlds_friends_servers"],
+      "anchors": {"sign_in_achievements": {"jJ": 1065607}},
+      "component_count": 5
+    },
+    "first_sign_in": {
+      "name": "首次登录引导",
+      "inputs": "平台登录服务、协议、二维码与状态",
+      "components": ["grid", "image", "qr_code", "button", "inline_message", "overlay"],
+      "state_and_callbacks": "平台差异决定文案与入口。检查不可用、等待、失败、取消及稍后登录。",
+      "screens": ["pre_start_first_time_sign_in", "first_time_sign_in"],
+      "anchors": {"pre_start_first_time_sign_in": {"LLe": 2415025}},
+      "component_count": 6
+    },
+    "account_unlink": {
+      "name": "账号解绑确认",
+      "inputs": "当前用户与平台解绑能力",
+      "components": ["button", "modal", "specialized_modals"],
+      "state_and_callbacks": "确认前保留账号信息。核对取消、请求进行中、错误与完成后的回退。",
+      "screens": ["account_unlink"],
+      "anchors": {"account_unlink": {"IY": 986838}},
+      "component_count": 3
+    },
+    "cloud_sync": {
+      "name": "云同步进度",
+      "inputs": "任务状态与冲突数据",
+      "components": ["typography", "button", "loading_spinner", "modal"],
+      "state_and_callbacks": "Waiting、Resolving、Error、Done、Idle 各取分支，处理重试和取消时的任务归属。",
+      "screens": ["cloud_sync"],
+      "anchors": {"cloud_sync": {"XLe": 2420957}},
+      "component_count": 4
+    },
+    "seed_picker": {
+      "name": "种子模板卡片",
+      "inputs": "种子列表、封面、所选模板",
+      "components": ["grid", "vanilla_screen_layout", "image", "scrollable_list_and_grid_list", "card", "empty_state_message"],
+      "state_and_callbacks": "从创建页进入并将选中的种子交还创建数据。无模板时检查空态和返回。",
+      "screens": ["create_new_world_seed_templates"],
+      "anchors": {"create_new_world_seed_templates": {"vAe": 2352145}},
+      "component_count": 6
+    },
+    "world_config": {
+      "name": "创建与编辑世界的设置骨架",
+      "inputs": "世界 ID 或创建草稿、当前页签、功能权限",
+      "components": [
+        "grid",
+        "option_panel",
+        "panel_with_action",
+        "vanilla_screen_layout",
+        "profanity_filtered_text_field",
+        "switch",
+        "toggles_segmented_control",
+        "dropdown",
+        "side_menu",
+        "scroll_view",
+        "banner"
+      ],
+      "state_and_callbacks": "左侧决定当前页签，内容与操作读取同一草稿。创建、本地编辑与 Realm 编辑分别检查主操作和权限。",
+      "screens": ["create_new_world", "edit_realm_world", "edit_world"],
+      "anchors": {"create_new_world": {"VSe": 1907071}},
+      "component_count": 11
+    },
+    "world_packs": {
+      "name": "资源包与行为包管理",
+      "inputs": "包类型、激活列表、可用列表、依赖和版本",
+      "components": ["drag_and_drop", "button", "tab_bar", "section_list", "accordion", "world_card_and_list_item", "specialized_modals"],
+      "state_and_callbacks": "切换激活与可用、展开分组、启用停用、冲突确认和重排都须保留包 ID。检查依赖取消后的顺序。",
+      "screens": ["create_new_world", "edit_realm_world", "edit_world"],
+      "anchors": {"create_new_world": {"VSe": 1907071}},
+      "component_count": 7
+    },
+    "world_local": {
+      "name": "本地世界编辑操作",
+      "inputs": "worldId、缩略图、存储、导出类型",
+      "components": ["button", "scroll_view", "world_card_and_list_item", "modal", "specialized_modals"],
+      "state_and_callbacks": "编辑、修改封面、备份、导出和删除按选中世界分发。记录确认后的目标与取消路径。",
+      "screens": ["edit_world", "edit_world_thumbnail", "export_world", "storage_manage_world"],
+      "anchors": {"edit_world": {"yCe": 1927668}},
+      "component_count": 5
+    },
+    "world_realm": {
+      "name": "Realm 世界编辑与版本",
+      "inputs": "Realm ID、槽位、状态、分支和版本",
+      "components": ["button", "slider", "side_menu", "pagination", "scroll_view", "accordion", "banner"],
+      "state_and_callbacks": "过期与关闭状态影响主操作。区分普通设置与开发页，按版本号和分页状态加载提交信息。",
+      "screens": ["edit_realm_world"],
+      "anchors": {"edit_realm_world": {"ove": 1815723}},
+      "component_count": 7
+    },
+    "world_catalog": {
+      "name": "从市场内容创建世界",
+      "inputs": "市场通行证、精选与拥有的模板、联网状态",
+      "components": ["vanilla_screen_layout", "dropdown", "side_menu", "scrollable_list_and_grid_list", "detailed_card", "banner", "empty_state_message"],
+      "state_and_callbacks": "分别刷新模板列表，使用选中包的标识和安装状态。评分、下载、权限、空态及卸载清理单独核对。 精选项读取 ratingData，已拥有项从 ownedWorldTemplateData 读取标题与作者。",
+      "screens": ["start_from_template"],
+      "anchors": {"start_from_template": {"Bde": 1598047}},
+      "component_count": 7
+    },
+    "world_export": {
+      "name": "导出设置与确认",
+      "inputs": "导出类型、是否清理玩家数据、世界",
+      "components": ["vanilla_screen_layout", "button", "switch", "section_header", "modal"],
+      "state_and_callbacks": "普通导出和模板导出对照可见选项。显式确认后追至宿主，取消保留原世界。",
+      "screens": ["export_world"],
+      "anchors": {"export_world": {"PCe": 1940324}},
+      "component_count": 5
+    },
+    "settings_groups": {
+      "name": "动态设置侧栏",
+      "inputs": "settings-tabs-groups、路由、局内外、平台",
+      "components": [
+        "form_label_and_description",
+        "option_panel",
+        "panel_with_action",
+        "vanilla_screen_layout",
+        "side_menu",
+        "scroll_view",
+        "section_header"
+      ],
+      "state_and_callbacks": "按查询提供的组与排序挂载侧栏，保留当前组与子页参数。动态组和自定义渲染分开定位。",
+      "screens": ["oreui_settings"],
+      "anchors": {"oreui_settings": {"Sfe": 1671762}},
+      "component_count": 7
+    },
+    "settings_items": {
+      "name": "设置值与动作行",
+      "inputs": "设置 ID、类型、范围、默认值、锁定条件",
+      "components": [
+        "nine_slice_button",
+        "profanity_filtered_text_field",
+        "keybind_input_field",
+        "slider",
+        "switch",
+        "radio_group",
+        "toggles_segmented_control",
+        "dropdown",
+        "inline_message",
+        "progress_bar"
+      ],
+      "state_and_callbacks": "以绑定 ID 关联值、提示和重置。区分开关、选项、数值、文本、改键、动作与只读消息。",
+      "screens": ["oreui_settings", "create_new_world", "edit_realm_world", "edit_world"],
+      "anchors": {"oreui_settings": {"Sfe": 1671762}},
+      "component_count": 10
+    },
+    "settings_dialogs": {
+      "name": "设置副作用与重置",
+      "inputs": "sideEffect、提示类型、目标设置",
+      "components": ["button", "scroll_view", "modal", "specialized_modals"],
+      "state_and_callbacks": "区分朗读错误、字体许可、实验项和重置确认。关闭时恢复原设置组与导航栈。",
+      "screens": ["oreui_settings"],
+      "anchors": {"oreui_settings": {"Sfe": 1671762}},
+      "component_count": 4
+    },
+    "storage_browser": {
+      "name": "存储分类与批量选择",
+      "inputs": "条目类型、选中集合、容量与分页",
+      "components": ["vanilla_screen_layout", "pagination", "list_item", "inline_message", "progress_bar", "modal"],
+      "state_and_callbacks": "分类切换后核对全选、单选、删除前确认与容量变化。空列表和旧世界转换另取路径。",
+      "screens": ["storage_list"],
+      "anchors": {"storage_list": {"rLe": 2392171}},
+      "component_count": 6
+    },
+    "storage_convert": {
+      "name": "世界迁移与结果",
+      "inputs": "世界、存储类型和转换结果",
+      "components": ["centered_page_layout", "button", "world_card_and_list_item", "empty_state_message", "modal"],
+      "state_and_callbacks": "管理页按对象发起操作，结果页读取转换状态。核对保留原件、失败和返回列表时的目标。",
+      "screens": ["storage_manage_world", "storage_manage_old_world", "storage_conversion_result"],
+      "anchors": {"storage_manage_world": {"GAe": 2373311}},
+      "component_count": 5
+    },
+    "realm_marketing": {
+      "name": "Realms 产品介绍",
+      "inputs": "权益、家长控制、多人权限和报价",
+      "components": ["vanilla_screen_layout", "image", "button", "section_list", "accordion", "banner", "loading_spinner"],
+      "state_and_callbacks": "先处理未授权与加载失败。区分查看详情、试用与订阅入口，折叠内容单独取样。",
+      "screens": ["realms_pdp"],
+      "anchors": {"realms_pdp": {"oxe": 2168968}},
+      "component_count": 7
+    },
+    "realm_plans": {
+      "name": "Realms 方案比较",
+      "inputs": "版本、Core 或 Plus、局内外与报价",
+      "components": ["grid", "vanilla_screen_layout", "button", "scroll_view", "banner", "empty_state_message"],
+      "state_and_callbacks": "局外入口选择方案，分别追踪价格、资格、条款和购买标识。两版局内入口都提示返回主菜单购买。",
+      "screens": ["realms_plan_picker_v1", "realms_plan_picker_v2", "realms_plan_picker_in_game_v1", "realms_plan_picker_in_game_v2"],
+      "anchors": {"realms_plan_picker_v1": {"Hxe": 2190687}},
+      "component_count": 6
+    },
+    "realm_checkout": {
+      "name": "Realm 下单与完成页",
+      "inputs": "权益版本、订阅 SKU、名称、协议和服务状态",
+      "components": ["grid", "image", "button", "profanity_filtered_text_field", "checkbox_row", "modal", "specialized_modals"],
+      "state_and_callbacks": "提交前验证名称与确认条件。成功后按已创建的 Realm ID 分发邀请或进入，区分失败和取消。",
+      "screens": ["realms_purchase_complete_v1", "realms_purchase_complete_v2", "realms_purchase_subscription_v1", "realms_purchase_subscription_v2"],
+      "anchors": {"realms_purchase_subscription_v1": {"nRe": 2212920}},
+      "component_count": 7
+    },
+    "realm_reconcile": {
+      "name": "订阅恢复与过期提示",
+      "inputs": "现有订阅、可恢复权益和服务响应",
+      "components": ["button", "semantic_list_item", "modal", "specialized_modals"],
+      "state_and_callbacks": "过期提示与可恢复列表各取入口。检查确认、稍后、重试及归属账号。",
+      "screens": ["realms_plus_ended_screen", "reconcile_realm"],
+      "anchors": {"reconcile_realm": {"qOe": 2342164}},
+      "component_count": 4
+    },
+    "realm_join": {
+      "name": "邀请码与加入请求",
+      "inputs": "邀请链接、解析后的代码、Realm ID、连接来源",
+      "components": ["player_avatar", "button", "profanity_filtered_text_field", "modal", "specialized_modals"],
+      "state_and_callbacks": "手输和带码路径在解析后汇合。区分无效码、成员状态、线上警告和加入失败。",
+      "screens": ["join_realms_server", "join_realms_server_code", "realms_join_from_backend_transient"],
+      "anchors": {"join_realms_server": {"SNe": 2291548}},
+      "component_count": 5
+    },
+    "realm_target": {
+      "name": "订阅、槽位与上传目标",
+      "inputs": "可用订阅、自有世界、槽位、预览权益",
+      "components": ["button", "scrollable_list_and_grid_list", "semantic_list_item", "card", "world_card_and_list_item", "loading_spinner", "modal"],
+      "state_and_callbacks": "校验所有者、已初始化及未过期条件。选择按 ID 传递，单一订阅按自动路径处理。",
+      "screens": ["realms_choose_realm", "realms_upload_world", "realms_choose_slot", "realms_create_preview_single_subscription"],
+      "anchors": {"realms_upload_world": {"cAe": 2348463}},
+      "component_count": 7
+    },
+    "realm_help": {
+      "name": "帮助导航",
+      "inputs": "当前主题、帮助条目、外部链接",
+      "components": ["typography", "grid", "vanilla_screen_layout", "side_menu", "semantic_list_item"],
+      "state_and_callbacks": "切换主题只刷新右侧说明。检查展开、返回与跳转所选目标。",
+      "screens": ["realms_help_guides"],
+      "anchors": {"realms_help_guides": {"eAe": 2344658}},
+      "component_count": 5
+    },
+    "realm_hub": {
+      "name": "Realm 中心外壳",
+      "inputs": "realmId、tab、item、用户角色",
+      "components": ["navigation_bar_layout", "tab_bar", "image_tab_pane", "side_menu", "scroll_view", "count_badge", "integrated_loading_pane"],
+      "state_and_callbacks": "查询参数标识主分区与子项，面板共享所选 Realm。权限、角标与异步加载按区域核对。",
+      "screens": ["realms_hub"],
+      "anchors": {"realms_hub": {"yIe": 2130318}},
+      "component_count": 7
+    },
+    "realm_saves": {
+      "name": "存档与覆盖管理",
+      "inputs": "手动与自动备份、已启用包、容量和勾选集合",
+      "components": ["button", "checkbox", "scroll_view", "accordion", "progress_bar", "modal"],
+      "state_and_callbacks": "按存档 ID 展开详情，记录所需空间与已选范围。下载、覆盖和取消要区分任务状态。",
+      "screens": ["realms_hub", "realms_storage"],
+      "anchors": {"realms_hub": {"yIe": 2130318}},
+      "component_count": 6
+    },
+    "realm_members": {
+      "name": "成员、邀请与权限",
+      "inputs": "Realm、成员 XUID、角色、权限与邀请资格",
+      "components": ["player_avatar", "toggles_segmented_control", "dropdown", "tab_bar", "semantic_list_item", "accordion", "modal"],
+      "state_and_callbacks": "身份与权限分开。按目标玩家核对页签、搜索、邀请、变更角色、移除与取消。",
+      "screens": ["realms_hub", "realms_member_roles_and_permissions", "realms_members_invite", "realms_member_settings"],
+      "anchors": {"realms_hub": {"yIe": 2130318}},
+      "component_count": 7
+    },
+    "stories_feed": {
+      "name": "故事动态与成员页",
+      "inputs": "动态、时间线、成员、未读与订阅状态",
+      "components": ["player_avatar", "tab_bar", "pagination", "section_list", "semantic_list_item", "count_badge", "modal_menu"],
+      "state_and_callbacks": "切换动态、时间线、成员保留当前 Realm。区分退出成员、空列表与加载失败。",
+      "screens": ["realms_hub", "realms_stories", "realms_stories_opted_out_members"],
+      "anchors": {"realms_hub": {"yIe": 2130318}},
+      "component_count": 7
+    },
+    "stories_gate": {
+      "name": "故事入口门控",
+      "inputs": "隐私权限、分享链接、时间线加入与极限世界条件",
+      "components": ["image", "player_avatar", "button", "modal", "specialized_modals"],
+      "state_and_callbacks": "按分享链接、时间线许可与极限模式分发下一步。核对成员资格、确认和返回原目标。",
+      "screens": [
+        "realms_story_entry_route",
+        "post_to_realm_stories",
+        "realms_story_share_link_modal",
+        "hardcore_mode_world_warning_modal",
+        "timeline_opt_in_required"
+      ],
+      "anchors": {"realms_story_share_link_modal": {"CRe": 2241249}},
+      "component_count": 5
+    },
+    "stories_thread": {
+      "name": "评论与发布",
+      "inputs": "storyId、评论、点赞、文字草稿、截图权限",
+      "components": ["image", "player_avatar", "button", "profanity_filtered_text_field", "semantic_list_item", "modal"],
+      "state_and_callbacks": "评论按父 ID 归属，点赞显示依赖 totalLikes。投稿携带所选截图，取消与失败保留正确的返回路径。",
+      "screens": ["realms_story_comments", "realms_new_story", "realms_new_story_screenshot_gallery"],
+      "anchors": {"realms_story_comments": {"KRe": 2265834}},
+      "component_count": 6
+    },
+    "stories_moderation": {
+      "name": "社区举报与管理",
+      "inputs": "内容类型、原作者、审核权限与提醒开关",
+      "components": ["panel_with_action", "player_avatar", "button", "switch", "semantic_list_item", "modal_menu"],
+      "state_and_callbacks": "区分故事、评论和被举报项。按目标内容追踪举报原因、操作菜单、通知列表及设置变更。",
+      "screens": ["realms_stories_report_feed_item", "realms_stories_settings", "moderate_realms_feed", "realms_feed_notifiers"],
+      "anchors": {"realms_stories_report_feed_item": {"oNe": 2274800}},
+      "component_count": 6
+    },
+    "inbox": {
+      "name": "收件箱目录与偏好",
+      "inputs": "动态分类、未读量、消息设置与邀请",
+      "components": ["button", "switch", "side_menu", "section_list", "semantic_list_item", "count_badge"],
+      "state_and_callbacks": "缺页签时按可用分类落位。选择与已读、分类徽章、全部已读及设置保存分别核对。",
+      "screens": ["inbox", "inbox_settings"],
+      "anchors": {"inbox": {"_Q": 1033110}},
+      "component_count": 6
+    },
+    "inbox_content": {
+      "name": "消息详情与公告",
+      "inputs": "消息 ID、实例 ID、模板、图片和 CTA",
+      "components": ["image", "animated_gif_image", "button", "hero_media_card", "modal", "wide_announcement_modal"],
+      "state_and_callbacks": "区分收件箱与消息服务。按模板要求检查图像及按钮数量、缺失消息、无效模板、关闭上报和跳转。 GameDrop 从 patchnotes[].image 与 footerButton.text 读取资源及操作。",
+      "screens": ["announcement_modal", "inbox_message_details"],
+      "anchors": {"announcement_modal": {"Yq": 1013737}},
+      "component_count": 6
+    },
+    "social_legacy": {
+      "name": "旧版好友抽屉",
+      "inputs": "vanilla.parties 关闭、局内外与好友数据",
+      "components": ["player_avatar", "pagination", "list_item", "tutorial_bubble", "drawer"],
+      "state_and_callbacks": "沿旧版列表处理本人资料、好友与搜索。核对打开与关闭时的源路由，区分局内世界玩家。",
+      "screens": ["friends_drawer_route", "global_legacy_friends_drawer"],
+      "anchors": {"global_legacy_friends_drawer": {"xAe": 2365564}},
+      "component_count": 5
+    },
+    "social_search": {
+      "name": "搜索与添加好友",
+      "inputs": "是否自动启动输入、玩家资料与搜索结果",
+      "components": ["player_avatar", "qr_code", "base_text_field", "navigation_bar_layout", "list_item", "accordion", "empty_state_message"],
+      "state_and_callbacks": "区分本人分享、玩家输入、推荐、无结果和关联请求。复制动作与社交状态分开验证。",
+      "screens": ["add_friend"],
+      "anchors": {"add_friend": {"$Me": 2438692}},
+      "component_count": 7
+    },
+    "social_permissions": {
+      "name": "世界玩家权限",
+      "inputs": "当前世界、本地身份与目标 actorId",
+      "components": ["vanilla_screen_layout", "player_avatar", "switch", "toggles_segmented_control", "dropdown", "modal"],
+      "state_and_callbacks": "区分角色与具体权限开关。入口必须携带目标 actorId，检查不可编辑状态和返回。",
+      "screens": ["player_permissions"],
+      "anchors": {"player_permissions": {"XK": 963118}},
+      "component_count": 6
+    },
+    "party_people": {
+      "name": "组队与邀请选择",
+      "inputs": "当前派对、隐私、可邀请成员和上限",
+      "components": ["player_avatar", "checkbox", "toggles_segmented_control", "section_list", "list_item", "empty_state_message"],
+      "state_and_callbacks": "创建时确定隐私，邀请时维护选中集合和成员资格。点击行主区进入玩家资料，邀请需检查勾选操作与最终确认。",
+      "screens": ["create_party", "invite_to_party"],
+      "anchors": {"create_party": {"e4": 1186346}},
+      "component_count": 6
+    },
+    "party_prompt": {
+      "name": "派对提示分发",
+      "inputs": "modal 参数与当前队伍",
+      "components": ["player_avatar", "button", "modal"],
+      "state_and_callbacks": "按拒绝跟随、邀请进入新建 Realm、邀请进入现有 Realm 分发。核对偏好和取消。",
+      "screens": ["party_modal"],
+      "anchors": {"party_modal": {"o4": 1190731}},
+      "component_count": 3
+    },
+    "profile_tabs": {
+      "name": "个人资料与社交关系",
+      "inputs": "本人或他人、XUID、页签、关系与截图",
+      "components": ["vanilla_screen_layout", "player_avatar", "tab_bar", "pagination", "section_list", "virtual_grid_list", "modal_menu"],
+      "state_and_callbacks": "按身份控制操作与资料区域。统计、比较、好友、粉丝和展示截图分别核对目标用户。",
+      "screens": ["profile"],
+      "anchors": {"profile": {"PDe": 2479825}},
+      "component_count": 7
+    },
+    "gallery": {
+      "name": "截图筛选与选择",
+      "inputs": "媒体列表、选择模式、排序、来源和容量",
+      "components": ["image", "checkbox", "dropdown", "pagination", "scrollable_list_and_grid_list", "card", "tag"],
+      "state_and_callbacks": "共用缩略图，区分发布、设为封面、本人相册和他人展示。过滤后按截图 ID 取回原项。",
+      "screens": [
+        "realms_new_story_screenshot_gallery",
+        "edit_world_thumbnail",
+        "profile",
+        "screenshot_gallery",
+        "screenshot_showcase",
+        "manage_showcase"
+      ],
+      "anchors": {"realms_new_story_screenshot_gallery": {"iNe": 2282900}},
+      "component_count": 7
+    },
+    "gallery_detail": {
+      "name": "截图详情与封面目标",
+      "inputs": "截图 ID、当前页码、所属玩家与目标世界",
+      "components": ["image", "button", "pagination", "world_card_and_list_item", "modal_menu"],
+      "state_and_callbacks": "前后翻页切换当前截图。全屏、举报、管理和设置世界缩略图各有独立目标。",
+      "screens": ["screenshot_details", "set_world_thumbnail", "showcase_details"],
+      "anchors": {"screenshot_details": {"G2": 1156083}},
+      "component_count": 5
+    },
+    "report": {
+      "name": "举报流程",
+      "inputs": "目标、原因来源、内容类型和好友关系",
+      "components": ["form_label_and_description", "button", "text_field", "radio_group", "dropdown", "modal"],
+      "state_and_callbacks": "按条件分发服务端原因或旧版表单。选择原因、补充文字和取消提交分别检查。",
+      "screens": ["player_report", "realms_stories_report_feed_item"],
+      "anchors": {"player_report": {"yY": 975891}},
+      "component_count": 6
+    },
+    "network_error": {
+      "name": "断开、错误与封禁",
+      "inputs": "连接错误、处罚类型与期限、账号状态",
+      "components": ["button", "section_list", "empty_state_message", "overlay", "modal"],
+      "state_and_callbacks": "封禁与断线分开。核对详细信息、重连、返回及禁止重试的情况。",
+      "screens": ["player_banned_modal", "disconnected", "disconnected_details"],
+      "anchors": {"player_banned_modal": {"yAe": 2355612}},
+      "component_count": 5
+    },
+    "market_shelf": {
+      "name": "市场商品与货架",
+      "inputs": "布局 ID、FAB、商品权益与可见宽度",
+      "components": ["responsive_column_grid", "async_image", "scroll_view", "marketplace_content_card", "responsive_shelf", "empty_state_message"],
+      "state_and_callbacks": "按服务器顺序组织行与卡。检查分页、到期、已拥有、空愿望单和重试。",
+      "screens": ["marketplace_pass_pdp", "oreui_marketplace_wishlist", "oreui_marketplace_search_see_more"],
+      "anchors": {"oreui_marketplace_wishlist": {"zoe": 1474027}},
+      "component_count": 6
+    },
+    "market_redeem": {
+      "name": "兑换与商品提示",
+      "inputs": "兑换码、账号、请求阶段与重定向偏好",
+      "components": ["button", "text_field", "checkbox_row", "modal", "specialized_modals"],
+      "state_and_callbacks": "兑换区分准备、预览、确认、错误及账号切换。特定内容入口先确认重定向偏好。",
+      "screens": ["oreui_marketplace_redeem", "oreui_marketplace_skin_missing_mario_mash_up"],
+      "anchors": {"oreui_marketplace_redeem": {"ooe": 1452691}},
+      "component_count": 5
+    },
+    "chat_menu": {
+      "name": "文字聊天操作菜单",
+      "inputs": "聊天目标、消息操作或玩家操作",
+      "components": ["modal_menu"],
+      "state_and_callbacks": "按当前上下文过滤复制、静音和举报入口，记录取消及所选目标。",
+      "screens": ["text_chat_options"],
+      "anchors": {"text_chat_options": {"ADe": 2496062}},
+      "component_count": 1
+    },
+    "join_overlay": {
+      "name": "全局加入流程和失败提示",
+      "inputs": "资格检查、队伍、连接状态和错误码",
+      "components": ["player_avatar", "button", "modal", "specialized_modals"],
+      "state_and_callbacks": "先检查资格再加入。后续错误触发专门弹窗，核对回调清理与重复点击。",
+      "screens": ["global_experience_join_error_modal", "global_server_join_flow_overlay"],
+      "anchors": {"global_server_join_flow_overlay": {"U3": 1208726}},
+      "component_count": 4
+    },
+    "modal_host": {
+      "name": "全局弹窗栈与错误后备",
+      "inputs": "入口文档、错误对象、模态层和关闭动作",
+      "components": ["button", "modal", "specialized_modals", "gameplay_react.modal_dialog"],
+      "state_and_callbacks": "区分常驻管理器与可见弹窗。普通、局内和编辑器分别解析宿主组件。关闭最上层再恢复底层。",
+      "screens": [
+        "global_error_modal_index",
+        "global_modal_manager_index",
+        "global_error_modal_editor_menu",
+        "global_modal_manager_editor_menu",
+        "gameplay.error_modal",
+        "gameplay_react.error_modal",
+        "editor.modal.profanity_warning"
+      ],
+      "anchors": {"global_error_modal_index": {"JS": 491812}, "editor.modal.profanity_warning": {"pA": 648983, "rM": 686902}},
+      "component_count": 4
+    },
+    "global_chrome": {
+      "name": "全局提示与资源准备",
+      "inputs": "输入方式、平台、当前页面纹理列表",
+      "components": ["input_legend", "texture_preloader"],
+      "state_and_callbacks": "提示条按输入方式更新。纹理按批预载，记录帧调度和清理。常驻根节点不等同于可见页面。",
+      "screens": ["global_input_legend_index", "global_texture_preloader_index"],
+      "anchors": {"global_input_legend_index": {"LE": 412796}},
+      "component_count": 2
+    },
+    "editor_landing": {
+      "name": "编辑器项目与服务器选择",
+      "inputs": "编辑器入口、项目列表、外部与推荐服务器",
+      "components": ["navigation_bar_layout", "nine_slice_tab_bar", "side_menu", "pagination", "world_card_and_list_item", "ping_and_player_indicators"],
+      "state_and_callbacks": "项目或服务器为主标签。返回、账户和设置由外壳提供，服务器列表需要独立的旧版数据。",
+      "screens": ["editor_menu_play"],
+      "anchors": {"editor_menu_play": {"VM": 789722}},
+      "component_count": 6
+    },
+    "editor_account": {
+      "name": "编辑器菜单账号与退出",
+      "inputs": "当前账号、外壳导航、确认状态",
+      "components": ["player_avatar", "qr_code", "list_item", "modal", "drawer"],
+      "state_and_callbacks": "账号抽屉开关属于布局，退出动作先走确认。表单与项目页分别核对调用方。",
+      "screens": [
+        "editor_menu_servers_add",
+        "editor_menu_servers_edit",
+        "editor_menu_play",
+        "editor_menu_account_drawer",
+        "editor_menu_quit_game_modal"
+      ],
+      "anchors": {"editor_menu_servers_add": {"ID": 806149}},
+      "component_count": 5
+    },
+    "market_search": {
+      "name": "市场搜索页壳",
+      "inputs": "布局与导航标题",
+      "components": ["navigation_bar_layout", "overlay"],
+      "state_and_callbacks": "保留已注册的遮罩和返回入口，当前发行包未挂接搜索结果。",
+      "screens": ["oreui_marketplace_search"],
+      "anchors": {"oreui_marketplace_search": {"joe": 1474417}},
+      "component_count": 2
+    },
+    "death": {
+      "name": "死亡与复活进度",
+      "inputs": "存活、极限、立即重生、死因与动画阶段",
+      "components": [
+        "gameplay_react.button",
+        "gameplay_react.input_legend",
+        "gameplay_react.modal_dialog",
+        "gameplay_react.ore_typography_and_spacing",
+        "gameplay_react.death_screen",
+        "gameplay_react.resource_pack_override_provider"
+      ],
+      "state_and_callbacks": "普通分支可重生或进入原生暂停界面，极限分支可离开或旁观。立即重生跳过按钮，检查一秒重试及存活时退出。",
+      "screens": ["gameplay.death"],
+      "anchors": {"gameplay.death": {"kk": 689256, "aO": 545255, "oO": 547231, "bO": 555592}},
+      "component_count": 6
+    },
+    "sleep": {
+      "name": "床上状态与离床操作",
+      "inputs": "睡眠人数、阈值、聊天可用性",
+      "components": [
+        "gameplay_react.button",
+        "gameplay_react.input_legend",
+        "gameplay_react.ore_typography_and_spacing",
+        "gameplay_react.bedtime_screen",
+        "gameplay_react.resource_pack_override_provider"
+      ],
+      "state_and_callbacks": "按所需人数展示提示。离床请求与聊天入口分开，退出时撤销常驻输入。",
+      "screens": ["gameplay.bedtime"],
+      "anchors": {"gameplay.bedtime": {"Rk": 689313, "mO": 551492, "pO": 552469}},
+      "component_count": 5
+    },
+    "trade": {
+      "name": "交易等级与报价",
+      "inputs": "商人、等级、可见报价、两个原料与结果容器",
+      "components": [
+        "gameplay_react.item_slot",
+        "gameplay_react.geo_item_icon",
+        "gameplay_react.gameplay_tooltip",
+        "gameplay_react.container_progress_bar_and_text",
+        "gameplay_react.input_legend",
+        "gameplay_react.trade_tier_and_offer",
+        "ddui.minecraft_context",
+        "ddui.minecraft_context_list",
+        "ddui.trade_tier",
+        "ddui.trade_offer"
+      ],
+      "state_and_callbacks": "换等级重取当前报价。区分锁定、不可见、售罄和原料不足，核对预览、交易与关闭。",
+      "screens": ["gameplay.trade"],
+      "anchors": {"gameplay.trade": {"uk": 683356, "lk": 680981, "sk": 681596, "kO": 556929, "wO": 556053, "qC": 543884, "QC": 542400}},
+      "component_count": 10
+    },
+    "trade_container": {
+      "name": "交易物品与面板布局",
+      "inputs": "容器路径、插槽索引、进度和布局定义",
+      "components": [
+        "gameplay_react.panel",
+        "gameplay_react.container_layout",
+        "gameplay_react.container_inventory",
+        "gameplay_react.container_fixed_grid",
+        "gameplay_react.item_stack_display",
+        "gameplay_react.floating_cursor_item",
+        "gameplay_react.bundle_tooltip",
+        "gameplay_react.split_amount_selector",
+        "gameplay_react.progress_bar_slider",
+        "gameplay_react.container_scroll_bar",
+        "ddui.panel",
+        "ddui.panel_text",
+        "ddui.panel_spacing",
+        "ddui.panel_close_button",
+        "ddui.container_layout",
+        "ddui.container_fixed_grid_layout",
+        "ddui.container_slot",
+        "ddui.container_progress_bar",
+        "ddui.container_text"
+      ],
+      "state_and_callbacks": "标题、关闭、原料槽、预览、玩家背包分区。按绑定路径识别同索引不同容器，区分显示与可操作。",
+      "screens": ["gameplay.trade", "gameplay.data_driven"],
+      "anchors": {"gameplay.trade": {"uk": 683356, "lk": 680981, "sk": 681596, "kO": 556929, "wO": 556053, "qC": 543884, "QC": 542400}},
+      "component_count": 19
+    },
+    "ddui_react": {
+      "name": "数据驱动节点解析",
+      "inputs": "screenId、instanceId、定义树、数据作用域",
+      "components": [
+        "gameplay_react.panel_close_button",
+        "gameplay_react.panel_text_and_spacing",
+        "ddui.minecraft_context",
+        "ddui.minecraft_context_list",
+        "ddui.minecraft_visibility",
+        "ddui.minecraft_form_panel",
+        "ddui.minecraft_form_text",
+        "ddui.minecraft_form_spacing",
+        "ddui.minecraft_form_close_button",
+        "ddui.minecraft_form_button",
+        "ddui.minecraft_form_divider",
+        "ddui.minecraft_form_scroll_view",
+        "ddui.minecraft_form_horizontal_stack",
+        "ddui.test_source_pack"
+      ],
+      "state_and_callbacks": "根查询决定布局。逐级解析绝对和相对路径，列表展开后保留每一项的上下文。不可见子树与空列表独立处理。",
+      "screens": ["gameplay.data_driven", "gameplay.ddui.custom_form", "gameplay.ddui.message_box"],
+      "anchors": {
+        "gameplay.data_driven": {"Nk": 688166, "ck": 681270, "kO": 556929, "RO": 557093, "wO": 556053, "rA": 663275, "fA": 664594, "dA": 663907}
+      },
+      "component_count": 14
+    },
+    "ddui_form": {
+      "name": "动态自定义表单",
+      "inputs": "表单标题、字段描述、当前值、可编辑状态、提交路径",
+      "components": [
+        "gameplay_react.internal_panel",
+        "gameplay_react.scroll_view",
+        "gameplay_react.base_text_field",
+        "gameplay_react.base_switch",
+        "gameplay_react.base_slider",
+        "gameplay_react.dropdown",
+        "gameplay_react.button",
+        "gameplay_react.flex_padding_container",
+        "ddui.minecraft_form_textfield",
+        "ddui.minecraft_form_switch",
+        "ddui.minecraft_form_slider",
+        "ddui.minecraft_form_dropdown",
+        "ddui.minecraft_form_button",
+        "ddui.minecraft_form_image"
+      ],
+      "state_and_callbacks": "按定义顺序生成输入、开关、滑块、选项和动作。区分即时写入、提交、关闭，检查字段标识和滚动可达性。",
+      "screens": ["gameplay.data_driven", "gameplay.ddui.custom_form"],
+      "anchors": {"gameplay.ddui.custom_form": {"layout": "custom_form", "screenId": "minecraft:custom_form"}},
+      "component_count": 14
+    },
+    "ddui_message": {
+      "name": "消息框按钮组",
+      "inputs": "标题、说明、可见按钮、横竖方向",
+      "components": [
+        "gameplay_react.scroll_view",
+        "gameplay_react.button",
+        "ddui.minecraft_context",
+        "ddui.minecraft_visibility",
+        "ddui.minecraft_form_panel",
+        "ddui.minecraft_form_text",
+        "ddui.minecraft_form_spacing",
+        "ddui.minecraft_form_button",
+        "ddui.minecraft_form_divider",
+        "ddui.minecraft_form_scroll_view",
+        "ddui.minecraft_form_horizontal_stack"
+      ],
+      "state_and_callbacks": "水平与垂直布局共用各按钮标识。隐藏第三个动作时核对其命中区域与次序。",
+      "screens": ["gameplay.ddui.message_box"],
+      "anchors": {"gameplay.ddui.message_box": {"layout": "message_box", "screenId": "minecraft:message_box"}},
+      "component_count": 11
+    },
+    "solid_form": {
+      "name": "新数据驱动表单",
+      "inputs": "原始点号组件、查询返回的 tag 树与类型化属性",
+      "components": [
+        "ddui.minecraft_form_dot_panel",
+        "ddui.minecraft_form_dot_text",
+        "ddui.minecraft_form_dot_spacing",
+        "ddui.minecraft_form_dot_close_button",
+        "ddui.minecraft_primitive_checkbox",
+        "ddui.minecraft_form_dot_textfield",
+        "gameplay_solid.mc_primitive_button",
+        "gameplay_solid.mc_primitive_image",
+        "gameplay_solid.mc_primitive_input_checkbox",
+        "gameplay_solid.mc_primitive_input_text",
+        "gameplay_solid.mc_panel",
+        "gameplay_solid.mc_panel_spacing",
+        "gameplay_solid.mc_panel_text",
+        "gameplay_solid.mc_layout",
+        "gameplay_solid.mc_panel_close_button"
+      ],
+      "state_and_callbacks": "先核对查询返回的 tag 名和属性类型，再看自定义元素的 Shadow DOM。原始表单与网页用的查询适配需分别保留。",
+      "screens": ["gameplay_solid.new_data_driven", "gameplay_solid.ddui.mc_custom_form"],
+      "anchors": {"gameplay_solid.ddui.mc_custom_form": {"layout": "mc_custom_form", "screenId": "minecraft:mc_custom_form"}},
+      "component_count": 15
+    },
+    "solid_demo": {
+      "name": "声明式控件示例面板",
+      "inputs": "演示定义、复选状态与配方过滤绑定",
+      "components": [
+        "gameplay_solid.mc_primitive_button",
+        "gameplay_solid.mc_primitive_image",
+        "gameplay_solid.mc_primitive_input_checkbox",
+        "gameplay_solid.mc_panel",
+        "gameplay_solid.mc_panel_spacing",
+        "gameplay_solid.mc_panel_text",
+        "gameplay_solid.mc_inventory",
+        "gameplay_solid.mc_layout",
+        "gameplay_solid.mc_panel_close_button"
+      ],
+      "state_and_callbacks": "默认、选中、禁用、禁用且选中与数据绑定复选框分别检查。静态演示项不能代替数据写回。",
+      "screens": ["gameplay_solid.demo_data_driven"],
+      "anchors": {"gameplay_solid.demo_data_driven": {"Xe": 82117}},
+      "component_count": 9
+    },
+    "solid_shell": {
+      "name": "容器双面板与玩家物品区",
+      "inputs": "布局、面板主题、容器名、玩家背包与快捷栏",
+      "components": [
+        "gameplay_solid.mc_container_cursor",
+        "gameplay_solid.mc_input_legend",
+        "gameplay_solid.mc_panel",
+        "gameplay_solid.mc_panel_spacing",
+        "gameplay_solid.mc_panel_text",
+        "gameplay_solid.mc_inventory",
+        "gameplay_solid.mc_layout",
+        "gameplay_solid.mc_panel_close_button",
+        "gameplay_solid.bundle_tooltip",
+        "gameplay_solid.split_amount_selector",
+        "gameplay_solid.gameplay_tooltip",
+        "gameplay_solid.internal_hotbar"
+      ],
+      "state_and_callbacks": "对照左右或侧面板及关闭位置，区分光标物品、分拆数量、提示与实际槽位。以容器名和索引共同标识目标。",
+      "screens": [
+        "gameplay_solid.demo_data_driven",
+        "block_actor.anvil",
+        "block_actor.barrel",
+        "block_actor.blast_furnace",
+        "block_actor.chest",
+        "block_actor.copper_chest",
+        "block_actor.dispenser",
+        "block_actor.dropper",
+        "block_actor.ender_chest",
+        "block_actor.furnace",
+        "block_actor.grindstone",
+        "block_actor.hopper",
+        "block_actor.loom",
+        "block_actor.shulker_box",
+        "block_actor.smoker",
+        "block_actor.trapped_chest",
+        "block_actor.workbench",
+        "gameplay_solid.inventory"
+      ],
+      "anchors": {"gameplay_solid.demo_data_driven": {"Xe": 82117}},
+      "component_count": 12
+    },
+    "solid_storage": {
+      "name": "可滚动储物容器",
+      "inputs": "级联主题、容量、设备布局、槽列表",
+      "components": [
+        "gameplay_solid.mc_container_slots",
+        "gameplay_solid.mc_container",
+        "gameplay_solid.mc_panel_decoration",
+        "gameplay_solid.internal_scrollbar_track",
+        "gameplay_solid.internal_scrollable_grid"
+      ],
+      "state_and_callbacks": "木桶、潜影盒与各类箱子分别读取 barrelContainer、shulkerBoxContainer 与 levelEntityContainer。按设备布局和数量求行数，核对主题、装饰与首尾槽。",
+      "screens": [
+        "block_actor.barrel",
+        "block_actor.chest",
+        "block_actor.copper_chest",
+        "block_actor.ender_chest",
+        "block_actor.shulker_box",
+        "block_actor.trapped_chest"
+      ],
+      "anchors": {"block_actor.chest": {"dt[route]": 89923}},
+      "component_count": 5
+    },
+    "solid_fixed": {
+      "name": "固定网格容器",
+      "inputs": "容器、列数、行数与槽位坐标",
+      "components": ["gameplay_solid.mc_container_slot", "gameplay_solid.mc_container_fixed_grid"],
+      "state_and_callbacks": "发射器、投掷器使用方阵，漏斗使用单行。核对索引到坐标的映射、空槽及最后一格。",
+      "screens": ["block_actor.dispenser", "block_actor.dropper", "block_actor.hopper"],
+      "anchors": {"block_actor.dispenser": {"dt[route]": 90786}},
+      "component_count": 2
+    },
+    "solid_rename": {
+      "name": "铁砧输入与费用",
+      "inputs": "名称、两个输入、结果、修复费用与是否可负担",
+      "components": [
+        "gameplay_solid.mc_primitive_input_text",
+        "gameplay_solid.mc_anvil_name_input",
+        "gameplay_solid.mc_container_slot",
+        "gameplay_solid.mc_container_fixed_grid",
+        "gameplay_solid.mc_container_icon",
+        "gameplay_solid.mc_label"
+      ],
+      "state_and_callbacks": "改名与原料变化均更新预览。区分空结果、费用、无法支付和可取结果，保留绑定名。",
+      "screens": ["block_actor.anvil"],
+      "anchors": {"block_actor.anvil": {"dt[route]": 87075}},
+      "component_count": 6
+    },
+    "solid_smelting": {
+      "name": "熔炼与进度指示",
+      "inputs": "原料、燃料、结果、燃烧及加工进度",
+      "components": [
+        "gameplay_solid.mc_container_slot",
+        "gameplay_solid.mc_container_fixed_grid",
+        "gameplay_solid.mc_container_icon",
+        "gameplay_solid.mc_container_slot_progress_decoration"
+      ],
+      "state_and_callbacks": "三种炉具共用槽位语义。检查进度装饰方向、空槽条件和颜色主题，分别核对进度端点。",
+      "screens": ["block_actor.blast_furnace", "block_actor.furnace", "block_actor.smoker"],
+      "anchors": {"block_actor.blast_furnace": {"dt[route]": 88649}},
+      "component_count": 4
+    },
+    "solid_repair": {
+      "name": "砂轮加工",
+      "inputs": "两个输入、预览结果与图标坐标",
+      "components": ["gameplay_solid.mc_container_slot", "gameplay_solid.mc_container_fixed_grid", "gameplay_solid.mc_container_icon"],
+      "state_and_callbacks": "输入交换、只放一个物品或无法加工时分别核对结果及可取条件。",
+      "screens": ["block_actor.grindstone"],
+      "anchors": {"block_actor.grindstone": {"dt[route]": 95099}},
+      "component_count": 3
+    },
+    "solid_loom": {
+      "name": "织布机与图案选择器",
+      "inputs": "旗帜、染料、模板、图案列表与结果",
+      "components": [
+        "gameplay_solid.mc_container_slot",
+        "gameplay_solid.mc_container_fixed_grid",
+        "gameplay_solid.mc_container_icon",
+        "gameplay_solid.mc_container_slot_icon_decoration",
+        "gameplay_solid.mc_loom_patterns",
+        "gameplay_solid.mc_scrollable"
+      ],
+      "state_and_callbacks": "侧面板六列图案随输入刷新。区分图标装饰、可选图案、滚动边界与当前输出。",
+      "screens": ["block_actor.loom"],
+      "anchors": {"block_actor.loom": {"dt[route]": 96878}},
+      "component_count": 6
+    },
+    "solid_crafting": {
+      "name": "合成格与配方书",
+      "inputs": "合成区尺寸、分类、可合成过滤、查询词与虚拟列表",
+      "components": [
+        "gameplay_solid.mc_primitive_input_text",
+        "gameplay_solid.mc_container_slot",
+        "gameplay_solid.mc_focus_grid",
+        "gameplay_solid.mc_container_fixed_grid",
+        "gameplay_solid.mc_container_icon",
+        "gameplay_solid.mc_recipebook_open_close_toggle",
+        "gameplay_solid.mc_inventory_crafting",
+        "gameplay_solid.mc_recipebook_craftable_toggle",
+        "gameplay_solid.mc_recipebook_search",
+        "gameplay_solid.mc_recipebook_tabs",
+        "gameplay_solid.mc_scrollable",
+        "gameplay_solid.mc_virtual_container",
+        "gameplay_solid.mc_recipebook"
+      ],
+      "state_and_callbacks": "工作台与随身合成区尺寸不同。开关配方书、切换分类、搜索和选择均需维持正确的输入区与结果绑定。",
+      "screens": ["block_actor.workbench", "gameplay_solid.inventory"],
+      "anchors": {"block_actor.workbench": {"dt[route]": 100437, "Ye": 83565}},
+      "component_count": 13
+    },
+    "solid_inventory": {
+      "name": "玩家装备与角色预览",
+      "inputs": "装备、角色模型、副手和物品栏",
+      "components": [
+        "gameplay_solid.mc_container_slot_icon_decoration",
+        "gameplay_solid.mc_inventory",
+        "gameplay_solid.mc_inventory_crafting",
+        "gameplay_solid.mc_inventory_equipment",
+        "gameplay_solid.mc_inventory_offhand_slot",
+        "gameplay_solid.mc_paperdoll",
+        "gameplay_solid.internal_scrollbar_track",
+        "gameplay_solid.internal_scrollable_grid"
+      ],
+      "state_and_callbacks": "检查四个装备位置、副手、随身合成区与角色预览的布局，区分空槽图标和已装备物品。",
+      "screens": ["gameplay_solid.inventory"],
+      "anchors": {"gameplay_solid.inventory": {"dt[route]": 100477}},
+      "component_count": 8
+    },
+    "editor_shell": {
+      "name": "编辑器工作区和启动门控",
+      "inputs": "启用开关、会话开始状态、工作区存储与主题",
+      "components": [
+        "typography",
+        "spacing",
+        "button",
+        "editor.theme_provider",
+        "editor.progress_indicator",
+        "editor.drawer_and_split_layout",
+        "editor.panel_content_header",
+        "editor.window_panel",
+        "editor.modal"
+      ],
+      "state_and_callbacks": "禁用时显示回退页。启用后先处理会话等待，开始后装载各停靠区、工具和浮窗。检查切换时订阅释放。",
+      "screens": ["editor.workspace_root", "editor.ui_disabled_fallback", "editor.modal.session_start"],
+      "anchors": {"editor.ui_disabled_fallback": {"pZ": 1236589, "gZ": 1239382, "SF": 837848}},
+      "component_count": 9
+    },
+    "editor_viewport": {
+      "name": "视口与工具模式覆盖",
+      "inputs": "编辑模式、视口边界、鼠标捕获与框选范围",
+      "components": ["drag_and_drop", "editor.text_markup", "editor.drawer_and_split_layout", "editor.crosshair_and_marquee"],
+      "state_and_callbacks": "工具模式和十字准星模式有不同输入归属。按视口原点处理滚动、拖动和反向框选，检查坐标符号与裁剪。",
+      "screens": [
+        "editor.workspace_root",
+        "editor.crosshair_mode_overlay",
+        "editor.overlay.viewport_focus",
+        "editor.overlay.annotations_erase_marquee"
+      ],
+      "anchors": {
+        "editor.workspace_root": {
+          "SZ": 1241102,
+          "gZ": 1239382,
+          "SF": 837848,
+          "bZ": 1237356,
+          "fB": 799319,
+          "iZ": 1233440,
+          "lZ": 1230734,
+          "nZ": 1228322,
+          "oZ": 1230120
+        }
+      },
+      "component_count": 4
+    },
+    "editor_menu": {
+      "name": "脚本菜单与溢出区",
+      "inputs": "脚本菜单、父项、排序、可用宽度",
+      "components": ["editor.text", "editor.menu_bar", "editor.menu_and_menu_item", "editor.tooltip"],
+      "state_and_callbacks": "嵌套菜单按父项归属，缩小时将溢出项移入更多。区分点击操作、展开子菜单与外部关闭。",
+      "screens": ["editor.menu_bar"],
+      "anchors": {"editor.menu_bar": {"yV": 1081587, "CV": 1083031, "EV": 1081434}},
+      "component_count": 4
+    },
+    "editor_actions": {
+      "name": "操作托盘、工具轨和状态栏",
+      "inputs": "工具模式、活动工具、脚本状态项和教程",
+      "components": [
+        "editor.icon",
+        "editor.text_markup",
+        "editor.toggle_button_and_group",
+        "editor.action_bar_and_tray",
+        "editor.tool_rail",
+        "editor.status_bar",
+        "editor.hotbar",
+        "editor.tooltip"
+      ],
+      "state_and_callbacks": "左中右操作区独立响应，工具切换关联属性面板。状态栏文案、图标和提示随脚本消息刷新。",
+      "screens": ["editor.workspace_root", "editor.action_bar", "editor.tool_rail", "editor.status_bar"],
+      "anchors": {
+        "editor.workspace_root": {
+          "SZ": 1241102,
+          "gZ": 1239382,
+          "SF": 837848,
+          "bZ": 1237356,
+          "fB": 799319,
+          "iZ": 1233440,
+          "lZ": 1230734,
+          "nZ": 1228322,
+          "oZ": 1230120
+        }
+      },
+      "component_count": 8
+    },
+    "editor_palette": {
+      "name": "快捷栏与调色板管理",
+      "inputs": "当前调色板、活动槽、普通或加权方块",
+      "components": [
+        "scroll_view",
+        "editor.data_image",
+        "editor.icon_button",
+        "editor.number_input_and_slider",
+        "editor.block_list_and_table",
+        "editor.menu_and_menu_item",
+        "editor.hotbar",
+        "editor.panel_content_header",
+        "editor.expander"
+      ],
+      "state_and_callbacks": "选择新槽与再次选择当前槽分开。核对权重编辑、展开活动调色板、操作菜单与持久化目标。",
+      "screens": ["editor.hotbar", "editor.panel.hotbar_active", "editor.panel.hotbar_management"],
+      "anchors": {"editor.panel.hotbar_active": {"JX": 1170296, "qX": 1167172, "$X": 1161642}},
+      "component_count": 9
+    },
+    "editor_content": {
+      "name": "停靠区内容分发",
+      "inputs": "contentId、storageId、可见性、停靠能力",
+      "components": [
+        "scroll_view",
+        "editor.button",
+        "editor.drawer_and_split_layout",
+        "editor.panel_content_header",
+        "editor.window_panel",
+        "editor.remote_pane"
+      ],
+      "state_and_callbacks": "按 nZ 的内置内容分支选择客户端面板，其他内容交给远程属性面板。切换停靠区域时核对内容 ID 和激活状态。",
+      "screens": [
+        "editor.workspace_root",
+        "editor.panel.ui_settings",
+        "editor.panel.control_help",
+        "editor.panel.log",
+        "editor.panel.structures",
+        "editor.panel.hotbar_active",
+        "editor.panel.hotbar_management",
+        "editor.panel.client_test",
+        "editor.panel.remote_pane_host",
+        "editor.window.floating_host"
+      ],
+      "anchors": {
+        "editor.workspace_root": {
+          "SZ": 1241102,
+          "gZ": 1239382,
+          "SF": 837848,
+          "bZ": 1237356,
+          "fB": 799319,
+          "iZ": 1233440,
+          "lZ": 1230734,
+          "nZ": 1228322,
+          "oZ": 1230120
+        }
+      },
+      "component_count": 6
+    },
+    "editor_preferences": {
+      "name": "编辑器界面选项",
+      "inputs": "倍率候选、字号、显示偏好",
+      "components": [
+        "scroll_view",
+        "editor.text",
+        "editor.flex_box",
+        "editor.divider",
+        "editor.button",
+        "editor.checkbox",
+        "editor.dropdown",
+        "editor.panel_content_header",
+        "editor.tooltip"
+      ],
+      "state_and_callbacks": "从允许的倍率列表读取值，字体与 UI 比例独立。检查改值、重新布局和重开面板后的选择。",
+      "screens": ["editor.panel.ui_settings"],
+      "anchors": {"editor.panel.ui_settings": {"WF": 849650, "KF": 849916, "VF": 849910}},
+      "component_count": 9
+    },
+    "editor_controls": {
+      "name": "操作帮助与快捷键设置",
+      "inputs": "输入绑定、动作组、设备和自定义键位",
+      "components": [
+        "scroll_view",
+        "editor.divider",
+        "editor.keycap_badge",
+        "editor.button",
+        "editor.keybinding_field",
+        "editor.dropdown",
+        "editor.drawer_and_split_layout",
+        "editor.expander",
+        "editor.modal"
+      ],
+      "state_and_callbacks": "帮助面板展示已有绑定。设置弹窗处理重新绑定、冲突与重置，取消时回到原动作组。 编辑器读取 bindingCategories 数组，Hq 按分类 ID 归组后排序。",
+      "screens": ["editor.panel.control_help", "editor.modal.keyboard_settings"],
+      "anchors": {"editor.modal.keyboard_settings": {"HK": 1133711, "FK": 1125138, "sK": 1105544, "wK": 1111480}},
+      "component_count": 9
+    },
+    "editor_logging": {
+      "name": "日志面板与通知",
+      "inputs": "消息队列、级别、标签、通知开关、日志面板是否可见",
+      "components": [
+        "scroll_view",
+        "editor.icon",
+        "editor.text",
+        "editor.icon_button",
+        "editor.checkbox",
+        "editor.dropdown",
+        "editor.toast",
+        "editor.log_and_structure_panels"
+      ],
+      "state_and_callbacks": "日志筛选和清理依据原消息。收到错误事件时核对面板打开和提示抑制，区分队列消费与提示停留。",
+      "screens": ["editor.panel.log", "editor.overlay.log_toast"],
+      "anchors": {"editor.panel.log": {"Yq": 1221508, "qq": 1222060, "Zq": 1222664, "Qq": 1226059}},
+      "component_count": 8
+    },
+    "editor_structures": {
+      "name": "结构浏览与详情",
+      "inputs": "结构列表、标签、来源、剪贴板与只读标志",
+      "components": [
+        "scroll_view",
+        "editor.data_image",
+        "editor.icon_button",
+        "editor.text_field",
+        "editor.vector_input",
+        "editor.tag_container",
+        "editor.list_view_control",
+        "editor.drawer_and_split_layout",
+        "editor.log_and_structure_panels"
+      ],
+      "state_and_callbacks": "搜索、标签、排序和网格切换共用所选结构。详情为同面板尾区，区分只读项与可覆盖项。 GY 从 structureList 读取数据。",
+      "screens": ["editor.panel.structures"],
+      "anchors": {"editor.panel.structures": {"zY": 1199174, "GY": 1199245, "SY": 1180833}},
+      "component_count": 9
+    },
+    "editor_test": {
+      "name": "客户端调试面板与信息窗",
+      "inputs": "实验开关、客户端面板 ID、调试信息",
+      "components": [
+        "scroll_view",
+        "editor.text",
+        "editor.divider",
+        "editor.button",
+        "editor.menu_and_menu_item",
+        "editor.panel_content_header",
+        "editor.window_panel",
+        "editor.expander"
+      ],
+      "state_and_callbacks": "开启实验能力后仍需打开指定内容。区分测试操作与实时信息窗口，检查调试入口和关闭。",
+      "screens": ["editor.panel.client_test", "editor.window.debug_info"],
+      "anchors": {"editor.panel.client_test": {"nY": 1172692}},
+      "component_count": 8
+    },
+    "editor_remote": {
+      "name": "远程属性与脚本面板",
+      "inputs": "脚本定义、控件类型、父 ID、数据存储路径",
+      "components": [
+        "scroll_view",
+        "editor.flex_box",
+        "editor.divider",
+        "editor.button",
+        "editor.button_pane",
+        "editor.link",
+        "editor.checkbox",
+        "editor.toggle_switch",
+        "editor.toggle_button_and_group",
+        "editor.text_field",
+        "editor.number_input_and_slider",
+        "editor.vector_input",
+        "editor.dropdown",
+        "editor.combobox_list_search",
+        "editor.color_picker",
+        "editor.tag_container",
+        "editor.block_list_and_table",
+        "editor.progress_indicator",
+        "editor.property_text_and_image",
+        "editor.data_table",
+        "editor.list_view_control",
+        "editor.collection_tree",
+        "editor.list_pane",
+        "editor.graph",
+        "editor.timelines",
+        "editor.timeline_player",
+        "editor.minimap",
+        "editor.remote_pane"
+      ],
+      "state_and_callbacks": "按属性类型分发编辑器控件。新增、修改、销毁按 ID 处理，嵌套树表、时间轴与地图共用面板生命周期，写回保留来源。",
+      "screens": ["editor.panel.remote_pane_host"],
+      "anchors": {
+        "editor.panel.remote_pane_host": {
+          "aZ": 1229155,
+          "XW": 1068037,
+          "YW": 1068242,
+          "ZW": 1068254,
+          "JW": 1069038,
+          "QW": 1068526,
+          "kW": 1051514,
+          "_W": 1048613,
+          "BW": 1063637,
+          "FW": 1065206
+        }
+      },
+      "component_count": 28
+    },
+    "editor_windows": {
+      "name": "浮窗与介绍页",
+      "inputs": "窗口 ID、停靠开关、介绍内容与活动页签",
+      "components": [
+        "scroll_view",
+        "editor.image",
+        "editor.text_markup",
+        "editor.panel_content_header",
+        "editor.window_panel",
+        "editor.tab_container",
+        "editor.remote_pane"
+      ],
+      "state_and_callbacks": "面板浮动后检查位置和大小。介绍窗口按指定内容和页签打开，区分隐藏、关闭与内容销毁。",
+      "screens": ["editor.window.floating_host", "editor.window.introduction", "editor.window.debug_info"],
+      "anchors": {"editor.window.introduction": {"IX": 1153647, "TX": 1153324, "SX": 1151366, "CX": 1151174, "hX": 1149473}},
+      "component_count": 7
+    },
+    "editor_tutorial": {
+      "name": "教程遮罩和操作目标",
+      "inputs": "教程激活、步骤、目标矩形和提示内容",
+      "components": ["editor.text_markup", "editor.button", "editor.window_panel", "editor.tutorial_overlay"],
+      "state_and_callbacks": "定位当前目标并遮挡其他区域。目标移动时重算提示窗，退出恢复操作托盘和视口交互。",
+      "screens": ["editor.overlay.tutorial", "editor.workspace_root"],
+      "anchors": {"editor.overlay.tutorial": {"CF": 837568, "EF": 830326}},
+      "component_count": 4
+    },
+    "editor_picker": {
+      "name": "方块数据选择器",
+      "inputs": "数据类型、搜索词、颜色与当前选择",
+      "components": [
+        "scroll_view",
+        "editor.data_image",
+        "editor.button",
+        "editor.text_field",
+        "editor.color_picker",
+        "editor.data_picker_modal",
+        "editor.modal"
+      ],
+      "state_and_callbacks": "按名称或颜色筛选方块。预览和确认写回分开，取消恢复原值并归还输入。",
+      "screens": ["editor.modal.data_picker"],
+      "anchors": {"editor.modal.data_picker": {"YD": 768995, "qD": 769604, "ZD": 770594, "pV": 1078999}},
+      "component_count": 7
+    },
+    "editor_script_modal": {
+      "name": "脚本请求弹窗",
+      "inputs": "dialogId、requestId、脚本内容、动作列表",
+      "components": ["editor.flex_box", "editor.button", "editor.remote_pane", "editor.modal"],
+      "state_and_callbacks": "按请求创建和销毁对话框。关闭或选择按钮将请求与对话框 ID 一并返回，检查过期请求。",
+      "screens": ["editor.modal.custom_script_dialog"],
+      "anchors": {"editor.modal.custom_script_dialog": {"mV": 1077697, "bV": 1079476, "gV": 1080214}},
+      "component_count": 4
+    },
+    "editor_update": {
+      "name": "更新信息窗",
+      "inputs": "当前版本、已读记录、教程状态与外部唤起",
+      "components": ["scroll_view", "editor.image", "editor.text_markup", "editor.flex_box", "editor.button", "editor.checkbox", "editor.modal"],
+      "state_and_callbacks": "按版本判断自动展示，教程期间检查抑制逻辑。手动打开与下次提示偏好单独跟踪。",
+      "screens": ["editor.modal.update_info"],
+      "anchors": {"editor.modal.update_info": {"FX": 1158493, "UX": 1159450}},
+      "component_count": 7
+    },
+    "editor_palette_name": {
+      "name": "调色板命名",
+      "inputs": "新建或重命名、原名称、已存在的名称",
+      "components": ["editor.button", "editor.text_field", "editor.modal"],
+      "state_and_callbacks": "区分另存与改名，检查空白、重名、确认回调和取消。",
+      "screens": ["editor.modal.block_palette_operation"],
+      "anchors": {"editor.modal.block_palette_operation": {"OV": 1087672}},
+      "component_count": 3
+    },
+    "editor_structural_change": {
+      "name": "结构删除与覆盖",
+      "inputs": "结构 ID 集合、只读状态、剪贴板",
+      "components": ["editor.text", "editor.button", "editor.modal"],
+      "state_and_callbacks": "分别处理单项、多选、只读警告和剪贴板覆盖。验证取消后选中状态与操作目标。",
+      "screens": ["editor.modal.structure_delete", "editor.modal.structure_update_from_clipboard"],
+      "anchors": {"editor.modal.structure_delete": {"kY": 1189722}},
+      "component_count": 3
+    },
+    "editor_tags": {
+      "name": "结构标签批量编辑",
+      "inputs": "当前共享标签、标签池、所选结构与输入值",
+      "components": ["scroll_view", "editor.button", "editor.text_field", "editor.tag_container", "editor.modal"],
+      "state_and_callbacks": "批量编辑、新增、删除分别处理。检查大小写不敏感的重复值与确认后的共享集合。",
+      "screens": ["editor.modal.structure_multi_tags_edit", "editor.modal.tag_container_new_tag"],
+      "anchors": {"editor.modal.structure_multi_tags_edit": {"MY": 1192020, "DY": 1192577, "LY": 1196284, "BY": 1197955}},
+      "component_count": 5
+    },
+    "editor_guard": {
+      "name": "外链、敏感词与编辑器错误",
+      "inputs": "外链目标、过滤事件、错误消息与宿主操作",
+      "components": ["button", "modal", "editor.text", "editor.button", "editor.modal"],
+      "state_and_callbacks": "sP 将 editor-event:// 分发给 GC，匹配 cP 的 HTTPS 地址直接交给宿主，其他链接先由 uP 确认。过滤警告用 pA，错误页用 vZ。",
+      "screens": ["editor.modal.external_link_warning", "editor.modal.profanity_warning", "editor.modal.error"],
+      "anchors": {"editor.modal.external_link_warning": {"uP": 566221}},
+      "component_count": 5
+    },
+    "play_shell": {
+      "name": "游玩页外壳",
+      "inputs": "当前页签、路由、账号与安全区",
+      "components": [
+        "vanilla_screen_layout",
+        "navigation_bar_layout",
+        "nine_slice_tab_bar",
+        "grid",
+        "screen_transition",
+        "safe_area_provider_and_overlay",
+        "icon",
+        "typography",
+        "highlight_icon",
+        "input_legend"
+      ],
+      "state_and_callbacks": "路由持有 tab 和 id。切换标签用 replace，进入子页用 push。社交抽屉由全局容器挂载。 导航转场与安全区由全局容器提供，按页面上下文取值。",
+      "screens": ["play"],
+      "play_sources": ["play_shell", "tab_bar", "tab_style", "router"],
+      "anchors": {"play": {"xce": 1525191}},
+      "component_count": 10
+    },
+    "worlds": {
+      "name": "世界卡片、列表与分页",
+      "inputs": "本地和网络世界、布局偏好、搜索和权限",
+      "components": [
+        "world_card_and_list_item",
+        "grid",
+        "scroll_view",
+        "pagination",
+        "button",
+        "square_icon_button",
+        "tag",
+        "modal",
+        "banner",
+        "empty_state_message",
+        "icon_button",
+        "progress_bar"
+      ],
+      "state_and_callbacks": "列表偏好写入 screenSpecificOptions，分页写入查询参数。封面与主操作共用启动路径，编辑单独处理。 容量不足时按设备查询结果显示警告，空间读数支持比例时额外挂载存储进度。",
+      "screens": ["play"],
+      "play_sources": [
+        "worlds",
+        "world_header",
+        "card_style",
+        "world_banners",
+        "world_message",
+        "world_empty",
+        "layout",
+        "world_filter",
+        "network_filter",
+        "world_grid",
+        "world_list",
+        "pagination",
+        "grid_threshold"
+      ],
+      "anchors": {"play": {"xce": 1525191}},
+      "component_count": 12
+    },
+    "world_start": {
+      "name": "进入世界与控制方式分流",
+      "inputs": "所选世界、启动设置、触屏提示条件",
+      "components": ["modal", "button", "checkbox", "loading_spinner"],
+      "state_and_callbacks": "目标世界按 id 绑定。按优先级处理前置弹窗、备份、同步或启动。",
+      "screens": ["play_touch_control_selection", "play"],
+      "play_sources": ["start", "startup", "touch_world", "edit", "cloud", "lan"],
+      "anchors": {"play_touch_control_selection": {"P1": 1117716}},
+      "component_count": 4
+    },
+    "realms": {
+      "name": "游玩页 Realm 目录",
+      "inputs": "订阅列表、服务状态、成员与加入资格",
+      "components": ["side_menu", "count_badge", "button", "tag", "modal_menu", "scroll_view", "grid", "modal", "accordion", "specialized_modals"],
+      "state_and_callbacks": "从 URL 选择 Realm，从权限和世界状态决定主操作。列表、详情和角标必须同步切换。 未登录分支可挂载产品介绍与 FAQ 折叠栏。",
+      "screens": ["play"],
+      "play_sources": [
+        "network_gate",
+        "realm_tab",
+        "realm_content",
+        "realm_sort",
+        "realm_select",
+        "realm_list",
+        "realm_menu",
+        "realm_hub",
+        "realm_play",
+        "realm_pdp"
+      ],
+      "anchors": {"play": {"xce": 1525191}},
+      "component_count": 10
+    },
+    "servers": {
+      "name": "服务器目录和体验详情",
+      "inputs": "推荐、旧版或已保存列表、布局与联机状态",
+      "components": ["card", "image", "button", "semantic_list_item", "loading_spinner", "banner", "scroll_view", "async_image"],
+      "state_and_callbacks": "布局查询提供 FAB 顺序和链接，手动添加权限与已保存列表控制底部入口。",
+      "screens": ["play_servers_experience_details", "play"],
+      "play_sources": [
+        "server_tab",
+        "server_auth",
+        "server_layout",
+        "server_buttons",
+        "server_card",
+        "server_tile",
+        "server_hero",
+        "server_motd",
+        "server_details",
+        "server_legacy"
+      ],
+      "anchors": {"play": {"xce": 1525191}},
+      "component_count": 8
+    },
+    "saved": {
+      "name": "已保存服务器与详情",
+      "inputs": "已保存的服务器、玩家数、延迟与选项",
+      "components": ["side_menu", "button", "modal", "scroll_view", "grid", "ellipsis_text", "form_label_and_description", "option_panel"],
+      "state_and_callbacks": "选中项触发详情加载。地址默认隐藏，显示之前确认，换服重置。",
+      "screens": ["play_servers_saved"],
+      "play_sources": ["saved", "saved_details"],
+      "anchors": {"play_servers_saved": {"gse": 1551227}},
+      "component_count": 8
+    },
+    "server_form": {
+      "name": "添加或编辑服务器",
+      "inputs": "服务器 ID、名称、地址、端口与提交方式",
+      "components": ["text_field", "profanity_filtered_text_field", "button", "modal", "grid", "panel_with_action"],
+      "state_and_callbacks": "新增使用草稿，编辑使用服务器详情。dirty 控制返回确认，操作结果决定错误弹窗或导航。",
+      "screens": ["play_servers_add", "play_servers_edit", "editor_menu_servers_add", "editor_menu_servers_edit"],
+      "play_sources": ["server_form", "port", "mapped_input", "keyboard_event", "input_dispatch", "input_active"],
+      "anchors": {"play_servers_add": {"Xce": 1531570}, "editor_menu_servers_add": {"ID": 806149}},
+      "component_count": 6
+    },
+    "social": {
+      "name": "社交抽屉与页签",
+      "inputs": "好友、世界玩家、派对、平台与局内状态",
+      "components": [
+        "drawer",
+        "tab_bar",
+        "section_list",
+        "list_item",
+        "player_avatar",
+        "pagination",
+        "tutorial_bubble",
+        "text_field_button",
+        "modal",
+        "checkbox"
+      ],
+      "state_and_callbacks": "抽屉持有当前玩家、标题和模态可见性。行主操作开资料，尾键传递当前玩家并标记首次提示。 局内玩家从世界列表传递 actorId。好友列表的 nH 转换需对照权限异常记录。",
+      "screens": ["friends_drawer_route", "create_new_world", "play_servers_experience_details", "play", "edit_world", "global_social_drawer"],
+      "play_sources": [
+        "global_drawer",
+        "drawer",
+        "drawer_tab",
+        "drawer_search",
+        "drawer_people",
+        "friends_data",
+        "friends_sort",
+        "friends",
+        "row",
+        "row_fields",
+        "drawer_route",
+        "create_party",
+        "trailing",
+        "row_gate"
+      ],
+      "anchors": {"global_social_drawer": {"h$": 881155}},
+      "component_count": 10
+    },
+    "friend_menu": {
+      "name": "玩家操作菜单",
+      "inputs": "目标身份、关系、平台、权限、派对与当前世界",
+      "components": ["modal_menu", "overlay", "button", "scroll_view"],
+      "state_and_callbacks": "组内不重排，过滤空组。选择时先关闭，再调用对应的社交、组队或导航动作。",
+      "screens": ["friends_drawer_route", "create_new_world", "play_servers_experience_details", "play", "edit_world", "global_social_drawer"],
+      "play_sources": ["menu_rules", "groups", "modal", "menu_dispatch", "relationship", "multiplayer", "profile", "report", "party_remove"],
+      "anchors": {"play_servers_experience_details": {"nse": 1539483}},
+      "component_count": 4
+    },
+    "join": {
+      "name": "加入分流与联机警告",
+      "inputs": "连接类型、目标与家长控制",
+      "components": ["modal", "button", "checkbox", "centered_page_layout", "specialized_modals"],
+      "state_and_callbacks": "先检查安全提示和流量许可，取消和交给宿主只能生效一次。",
+      "screens": [
+        "join_experience",
+        "play_servers_add",
+        "play_servers_saved",
+        "play_servers_experience_details",
+        "play",
+        "online_play_warning",
+        "mobile_data_blocked_modal",
+        "global_experience_join_error_modal",
+        "global_server_join_flow_overlay"
+      ],
+      "play_sources": ["warning", "mobile", "join_server", "realm_join", "join_experience"],
+      "anchors": {"online_play_warning": {"TAe": 2358524}},
+      "component_count": 5
+    },
+    "touch_choice": {
+      "name": "触屏操作方案",
+      "inputs": "当前控制方式、是否首次选择和返回目标",
+      "components": ["video_preview", "button", "typography"],
+      "state_and_callbacks": "选择更新预览，确认写回 touchControlScheme，按入口返回或继续启动世界。",
+      "screens": ["new_player_path_touch_control_selection", "play_touch_control_selection", "touch_control_selection"],
+      "play_sources": ["touch_choices", "touch_world", "shared_touch"],
+      "anchors": {"new_player_path_touch_control_selection": {"U0": 1102232}},
+      "component_count": 3
+    },
+    "system_prompt": {
+      "name": "移动流量与渲染距离提示",
+      "inputs": "网络类别或渲染距离、偏好与继续操作",
+      "components": ["modal", "button", "link", "typography"],
+      "state_and_callbacks": "系统提示依赖当前设置和返回栈。确认时按入口回写设置。",
+      "screens": ["mobile_data_blocked_modal", "render_distance_warning_modal"],
+      "play_sources": ["distance", "mobile"],
+      "anchors": {"mobile_data_blocked_modal": {"kAe": 2364134}},
+      "component_count": 4
+    }
+  },
+  "play_review": {
+    "old_group": "play",
+    "old_t1_count": 45,
+    "study_t1_count": 40,
+    "common_t1_count": 28,
+    "scope": "页内调用、全局容器和底层绘制可重叠。引用位置使用 index 包零基 UTF-16 偏移。",
+    "differences": {
+      "interactive_primitive": {"list": "screens_t2", "rule": "底层交互原语，表单按钮间接使用。", "symbols": ["Xce", "hf", "Pf", "Qd"], "reference_at": [1534521, 357615, 360059]},
+      "focus_border": {
+        "list": "screens_t2",
+        "rule": "按钮的边界绘制。是否显示取决于输入状态。",
+        "symbols": ["Xce", "hf", "Tm", "wm"],
+        "reference_at": [1534521, 356908, 322817]
+      },
+      "focus_container": {"list": "screens_t2", "rule": "世界列表的输入容器，保留布局和事件依赖。", "symbols": ["xce", "yce", "Jm"], "reference_at": [1525779, 1523148]},
+      "lighting_effect": {
+        "list": "screens_t2",
+        "rule": "导航条分隔的明暗效果，属于内部绘制。",
+        "symbols": ["xce", "R$", "EN.Divider", "Fm", "Lm", "Om"],
+        "reference_at": [1525251, 886059, 583928, 325234, 324937]
+      },
+      "screen_transition": {"list": "play", "rule": "入口级转场，按路由的 transition 选择。", "symbols": ["WDe", "Lo"], "reference_at": [2497745]},
+      "semantic_token_provider": {"list": "screens_t2", "rule": "按角色读取令牌的公共方法。", "symbols": ["Xce", "Zl"], "reference_at": [1531900]},
+      "ellipsis_text": {
+        "list": "screens_t2",
+        "rule": "表单弹窗标题的省略文本，另见服务器卡片 k9。",
+        "symbols": ["Xce", "zce", "VE.Header", "eu"],
+        "reference_at": [1531772, 1529876, 424065]
+      },
+      "form_label_and_description": {"list": "screens_t2", "rule": "触屏方案行的标题与说明。", "symbols": ["P1", "H0", "oY", "Rg"], "reference_at": [1117998, 1101363, 968857]},
+      "spacing": {"list": "screens_t2", "rule": "容器中的显式间距，复用尺寸令牌。", "symbols": ["xce", "iu"], "reference_at": [1525680]},
+      "responsive_column_grid": {
+        "list": "play",
+        "rule": "早期误归入 Realms。响应式栏探针在市场愿望单和查看更多页面有明确引用，当前保留在市场货架。",
+        "symbols": ["Hoe", "Woe", "Eoe", "boe"],
+        "reference_at": [1475075, 1473486, 1460913],
+        "also": {"symbols": ["zoe", "Woe", "Eoe"], "reference_at": [1474290, 1473486]}
+      },
+      "option_panel": {"list": "screens_t2", "rule": "已保存服务器的选项面板，随详情分支出现。", "symbols": ["gse", "pse", "kg"], "reference_at": [1552049, 1549688]},
+      "panel_with_action": {
+        "list": "screens_t2",
+        "rule": "表单操作区使用组合面板的按钮间距子项。",
+        "symbols": ["Xce", "Kce", "qK.ButtonSpacing"],
+        "reference_at": [1534335, 1537468]
+      },
+      "centered_page_layout": {"list": "screens_t2", "rule": "联机警告使用居中页壳。", "symbols": ["TAe", "iZ"], "reference_at": [2363341]},
+      "safe_area_provider_and_overlay": {"list": "play", "rule": "全局安全区提供器，跨页面生效。", "symbols": ["WDe", "Dy", "Gc", "Uc"], "reference_at": [2497257, 460398, 262842]},
+      "highlight_icon": {"list": "screens_t2", "rule": "游玩标签使用高亮图标。", "symbols": ["xce", "Oce", "eA"], "reference_at": [1525709, 1526880]},
+      "text_field_button": {"list": "play", "rule": "社交抽屉搜索入口，按按钮处理。", "symbols": ["h$", "b$", "sj", "ij"], "reference_at": [882735, 879432, 752279]},
+      "text_field": {
+        "list": "play",
+        "rule": "添加与编辑共用表单。过滤字段包装普通文本框。",
+        "symbols": ["Xce", "SA", "aE"],
+        "reference_at": [1534761, 625109],
+        "examples": ["29_default"]
+      },
+      "checkbox": {
+        "list": "play",
+        "rule": "更新世界备份选项。另见加入极限世界弹窗与好友移除确认。",
+        "symbols": ["P1", "w1", "r1", "VE.Checkbox", "$f", "_f"],
+        "reference_at": [1117868, 1115786, 1109961, 426999, 366553],
+        "also": {"symbols": ["c_", "JB", "VE.Checkbox", "$f", "_f"], "reference_at": [692473, 681938, 426999, 366553]}
+      },
+      "tab_bar": {
+        "list": "play",
+        "rule": "社交内部标签，与主界面的九宫格标签分开。",
+        "symbols": ["h$", "b$", "FN"],
+        "reference_at": [882735, 879645],
+        "examples": ["137_party", "137_world_peer_open"]
+      },
+      "list_item": {
+        "list": "play",
+        "rule": "好友行的公用列表项，头像和尾键各有作用。",
+        "symbols": ["h$", "b$", "aj", "lj", "YW", "pW"],
+        "reference_at": [882735, 880240, 747355, 749575, 717446]
+      },
+      "accordion": {
+        "list": "screens_t2",
+        "rule": "未登录时 Realms 产品介绍进入 FAQ 折叠栏。",
+        "symbols": ["xce", "qre", "Vre", "$re", "AO"],
+        "reference_at": [1525855, 1416217, 1409803, 1406529],
+        "also": {"symbols": ["xce", "qre", "Yre", "Vre", "$re", "AO"], "reference_at": [1525855, 1415779, 1414040, 1409803, 1406529]},
+        "examples": ["33_logged_out", "33_faq"]
+      },
+      "section_header": {
+        "list": "screens_t2",
+        "rule": "服务器体验详情的分区标题。",
+        "symbols": ["nse", "ase", "rse", "lse", "YO"],
+        "reference_at": [1540040, 1540397, 1541541, 1542907]
+      },
+      "card": {
+        "list": "play",
+        "rule": "服务器标签按布局选择内容卡片。",
+        "symbols": ["xce", "Ice", "U7", "H7", "j7", "W9", "k9", "wV"],
+        "reference_at": [1525932, 1525154, 1292142, 1292014, 1291263, 1270243, 1265001],
+        "examples": ["33_servers"]
+      },
+      "tutorial_bubble": {"list": "play", "rule": "社交引导气泡的展示与已读状态有关。", "symbols": ["h$", "b$", "Yj", "Uj"], "reference_at": [882735, 879597, 769820]},
+      "progress_bar": {
+        "list": "screens_t2",
+        "rule": "世界页存储警告在支持容量查询时挂载进度条。",
+        "symbols": ["xce", "yce", "Mie", "Rie", "Nie", "lE"],
+        "reference_at": [1525779, 1523093, 1499022, 1494285, 1495233],
+        "examples": ["33_low_storage"]
+      },
+      "input_legend": {"list": "screens_t2", "rule": "表单预留底栏空间，实际全局图例由 WDe 挂载。", "symbols": ["Xce", "LE.Space"], "reference_at": [1534438]},
+      "specialized_modals": {
+        "list": "screens_t2",
+        "rule": "Realm 详情的特殊弹窗分支，另见服务器表单 SA 引用 nA。",
+        "symbols": ["xce", "qre", "Yre", "tA"],
+        "reference_at": [1525855, 1415779, 1414919],
+        "also": {"symbols": ["Xce", "SA", "nA"], "reference_at": [1534761, 625187]}
+      },
+      "modal_menu": {
+        "list": "play",
+        "rule": "好友分组操作，Realm 菜单另有 Rae 引用 XU。",
+        "symbols": ["h$", "b$", "tG", "XU.Grouped"],
+        "reference_at": [882735, 877104, 827951],
+        "also": {"symbols": ["zae", "Rae", "XU"], "reference_at": [1385400, 1380751]},
+        "examples": ["137_game_friend", "137_world_peer_menu"]
+      },
+      "drawer": {"list": "play", "rule": "全局抽屉可从 Play、创建或编辑世界进入。", "symbols": ["h$", "KS"], "reference_at": [882492], "examples": ["137_default"]}
+    },
+    "in_game": {
+      "sources": {"nH": 771056, "dG": 831616, "tG": 826311, "_j": 764005, "TI": 551737, "kI": 551767},
+      "world": "137_world_peer_go",
+      "people_anomaly": "137_game_peer_go",
+      "invite": "137_game_friend_go",
+      "check": "world 路径中 dG 展开玩家记录并保留 actorId。people 路径中 nH 将 actorId 作为 id 的后备值，未单独传递 actorId。tG 分发 edit-permissions 时读取 actorId。邀请走命令组 TI 或 kI，保留目标数组。",
+      "invite_result": ["vanillaGameInviteCommandGroup", "inviteXboxPlayers", ["2535498765432100"]]
+    }
+  }
+}

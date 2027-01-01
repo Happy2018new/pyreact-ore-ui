@@ -2,6 +2,7 @@
 
 > **数据来源**：6 套 `hbui` JS Bundle + 8 份 CSS/主题样式表源码级解析 + `Minecraft.Windows.exe.i64` IDA Pro C++ DDUI 与原生交互桥接逆向。
 > **完整机读规格（含逐项精确 CSS 规则、全部 Design Tokens、全部 Props/变体/状态机）**：见同目录 [elements_t1.json](elements_t1.json)。
+> 转写前查[组件源码索引](component_sources.json)中的 JS、CSS、注册入口、资源和逐项复核条件。三层查阅顺序见[准备索引](preparation.md)。
 
 ---
 

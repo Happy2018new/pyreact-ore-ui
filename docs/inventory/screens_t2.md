@@ -2,6 +2,7 @@
 
 > **数据来源**：3 份路由清单（`routes.json` / `routes-react.json` / `routes-solid.json`）+ 全部 6 套前端 JS Bundle 路由/面板/弹窗源码解析 + `Minecraft.Windows.exe.i64` IDA Pro C++ Router / 特性门控 / Facet & CommandGroup 总注册表逆向。
 > **完整机读清单（含逐页路由、子页签枚举、依赖 Facets、使用到的 T1 组件及 C++ 全部 114 Facets + 103 Queries + 49 CommandGroups）**：见同目录 [screens_t2.json](screens_t2.json)。
+> 按相同的页面 ID 查[转写规格](page_specs.json)、[组合模板](ui_templates.json)和[官方网页场景](web_scenarios.json)。入口类型与证据范围见[准备索引](preparation.md)。
 
 ---
 
@@ -295,6 +296,8 @@
 | 123 | `redirect_new_player_path` | `RedirectNewPlayerPath` | `index.html` | `/new-player-path` | `redirect` | redirect_to:/new-player-path/mode | — |
 
 ### `play` — 共 12 项
+
+转写前的组件依赖、模板规则、数据分支和入口操作见 [Play 规格](play.md) 与[机器清单](play.json)。
 
 | # | ID | 界面名称 | 入口 | 路由模式 | 状态 | 子页签 / 变体 | 关键 Facets / Queries |
 | ---: | --- | --- | --- | --- | --- | --- | --- |

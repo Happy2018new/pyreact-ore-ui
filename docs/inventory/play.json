@@ -1,0 +1,3480 @@
+{
+  "schema_version": 1,
+  "bedrock": "1.26.71",
+  "scope": "play",
+  "baseline_commit": "303835e",
+  "sources": {
+    "hbui": [
+      {
+        "file": "index-a4f182116a64afbf2657.js",
+        "sha256": "73fa5e515e820a24ba9326e5acab0dacae91a30e017f36224a984a616ab26584"
+      },
+      {
+        "file": "index-9694a7298a901e20d2f8.css",
+        "sha256": "cf76614aa56f1fa59b821a3b23931e3e610f98cb954eb5a71a1ba73794a19895"
+      },
+      {
+        "file": "menus-theme-1cbf519b33a90decf96e.css",
+        "sha256": "de92a81673dd30cda11c1a0826355d2dfdc7f9183290b2a4bc8869ce7ed8436e"
+      },
+      {"file": "routes.json", "sha256": "31e35dffbd9eb82424c40e290a9c23bf35c847d33f3f26996318caaf75710a56"},
+      {"file": "atlas.json", "sha256": "5bd01665e3711b77604adc80485c0a8e91f0aa0ce5fbdf8432d926dd7772fff4"}
+    ],
+    "offset_unit": "index JS, UTF-8 decoded, zero-based Unicode code points",
+    "symbols": {
+      "router": {"anchor": "function WDe(", "offset": 2497219},
+      "global_drawer": {"anchor": "function _De(", "offset": 2496785},
+      "play_shell": {"anchor": "xce=()=>{const{t:e}=om(\"PlayScreen\")", "offset": 1525191},
+      "tab_bar": {"anchor": "Oce=({disableShortcuts:e})", "offset": 1526062},
+      "layout": {"anchor": "function Die({isListLayout:", "offset": 1501506},
+      "worlds": {"anchor": "function yce()", "offset": 1520510},
+      "world_header": {"anchor": "function mie(", "offset": 1489610},
+      "world_banners": {"anchor": "function Mie(", "offset": 1496670},
+      "world_message": {"anchor": "function fie(", "offset": 1490337},
+      "world_empty": {"anchor": "function wce(", "offset": 1524515},
+      "world_filter": {"anchor": "function G5()", "offset": 1179664},
+      "network_filter": {"anchor": "function dce()", "offset": 1518742},
+      "create": {"anchor": "function sie(e=\"Play\")", "offset": 1488725},
+      "pagination": {"anchor": "function Hie(", "offset": 1502914},
+      "world_grid": {"anchor": "function sce({localWorlds:", "offset": 1517238},
+      "world_list": {"anchor": "function Kie({localWorlds:", "offset": 1508181},
+      "grid_threshold": {"anchor": "lce=e=>25*e+1.6*(e-1)", "offset": 1514651},
+      "lan": {"anchor": "function Uie(", "offset": 1503858},
+      "local_world": {"anchor": "function ice({worldListEntry:", "offset": 1514739},
+      "edit": {"anchor": "function _ie(", "offset": 1502477},
+      "start": {"anchor": "function w1()", "offset": 1115483},
+      "startup": {"anchor": "function q0()", "offset": 1107550},
+      "touch_world": {"anchor": "function P1()", "offset": 1117716},
+      "shared_touch": {"anchor": "function Y0()", "offset": 1107352},
+      "cloud": {"anchor": "function p1(", "offset": 1114622},
+      "network_gate": {"anchor": "function N7(", "offset": 1287429},
+      "realm_tab": {"anchor": "function qre()", "offset": 1415116},
+      "realm_content": {"anchor": "function Yre(", "offset": 1411002},
+      "realm_sort": {"anchor": "function Oae(", "offset": 1381303},
+      "realm_select": {"anchor": "function Bae({item:", "offset": 1382196},
+      "realm_default": {"anchor": "const Lae=", "offset": 1381833},
+      "realm_list": {"anchor": "function zae({loading:", "offset": 1385015},
+      "realm_menu": {"anchor": "Rae=fm(({onClose:e,onAddRealmSubscription:", "offset": 1379686},
+      "realm_play": {"anchor": "function Mne({isRealmOwner:", "offset": 1355802},
+      "realm_hub": {"anchor": "\"data-testid\":\"realms-hub-entry-button\"", "offset": 1355618},
+      "realm_join": {"anchor": "function c_({worldId:", "offset": 688306},
+      "realm_pdp": {"anchor": "function Qre(", "offset": 1416747},
+      "server_tab": {"anchor": "Ice=()=>{const e=zs(\"mc-servers-tab-v2\")", "offset": 1525057},
+      "server_legacy": {"anchor": "function Lle()", "offset": 1439246},
+      "server_auth": {"anchor": "function D7(", "offset": 1289901},
+      "server_layout": {"anchor": "function H7()", "offset": 1291348},
+      "server_buttons": {"anchor": "function B7()", "offset": 1290180},
+      "server_card": {"anchor": "function h9(", "offset": 1261539},
+      "server_motd": {"anchor": "function b9(", "offset": 1261299},
+      "server_details": {"anchor": "function nse()", "offset": 1539483},
+      "join_experience": {"anchor": "ese=()=>{const e=T(e=>e.experienceId", "offset": 1538644},
+      "join_server": {"anchor": "function X3(", "offset": 1212304},
+      "saved": {"anchor": "function gse()", "offset": 1551227},
+      "saved_details": {"anchor": "function pse()", "offset": 1548755},
+      "server_form": {"anchor": "Xce=({routePrefix:e=\"/play\"", "offset": 1531570},
+      "port": {"anchor": "function qce({port:", "offset": 1537983},
+      "warning": {"anchor": "TAe=()=>{const e=j()", "offset": 2358524},
+      "mobile": {"anchor": "kAe=()=>{const e=Xo()", "offset": 2364134},
+      "distance": {"anchor": "CY=()=>{const e=Xo()", "offset": 984183},
+      "drawer": {"anchor": "function h$({routeScheme:", "offset": 881155},
+      "drawer_tab": {"anchor": "function b$({activeTab:", "offset": 876315},
+      "drawer_search": {"anchor": "function sj({closeDrawer:", "offset": 751588},
+      "drawer_people": {"anchor": "om(\"PeopleTab\"),s=Zl(l)", "offset": 810311},
+      "friends_data": {"anchor": "function KH(", "offset": 792084},
+      "friends_sort": {"anchor": "function rB(", "offset": 671771},
+      "friends": {"anchor": "function cH({loading:", "offset": 772749},
+      "profile": {"anchor": "function uz()", "offset": 729509},
+      "row": {"anchor": "function YW({item:", "offset": 713241},
+      "trailing": {"anchor": "function uH({playerItemFacet:", "offset": 780104},
+      "row_gate": {"anchor": "om(\"SocialDrawer.PlayerOptionsMenu\"),p=_j(e,m)", "offset": 779470},
+      "menu_rules": {"anchor": "function _j(e,n)", "offset": 764005},
+      "groups": {"anchor": "XU.Grouped=function(", "offset": 824538},
+      "modal": {"anchor": "function KU(", "offset": 822141},
+      "menu_dispatch": {"anchor": "tG=fm(({onClose:e,title:n,focusedPlayer:", "offset": 826311},
+      "report": {"anchor": "function JU(", "offset": 825778},
+      "touch_choices": {"anchor": "function H0(", "offset": 1098396},
+      "create_party": {"anchor": "e.createParty(),o.push(\"/create-party\")", "offset": 745634},
+      "server_hero": {"anchor": "function F9(", "offset": 1266380},
+      "server_tile": {"anchor": "function k9(", "offset": 1263741},
+      "tab_style": {"anchor": "function Lte(", "offset": 1336821},
+      "card_style": {"anchor": "function Jie(", "offset": 1509847},
+      "row_fields": {"anchor": "function nH(", "offset": 771056},
+      "drawer_route": {"anchor": "function E$(", "offset": 876085},
+      "keyboard_event": {"anchor": "changedCB:(0,t.useCallback)(e=>Cr(\"core:keyboard:changed\"", "offset": 303569},
+      "input_dispatch": {"anchor": "Te.changedCB(ke),Te.submittedCB(Me)", "offset": 377526},
+      "input_active": {"anchor": "document.activeElement===me.current){const t=(null!=F?F:yg)", "offset": 376149},
+      "mapped_input": {"anchor": "f9=mr(\"vanillaMenusExternalServerFormCommandGroup\",", "offset": 1261218},
+      "party_remove": {"anchor": "gL=fm(({onClose:e,gamerTag:n,xuid:a})", "offset": 628562},
+      "multiplayer": {"anchor": "function DW(e,t,n)", "offset": 708580},
+      "relationship": {"anchor": "e[e.TwoWayFriend=1]", "offset": 669819}
+    },
+    "host_bindings": {
+      "inventory": "protocol_schema.json#ida_cpp_verification.verified_targets",
+      "vanilla.social_and_playerSocialManager": {"SocialPlayer": "0x149524700", "playerSocialManager": "0x14EEE4800"},
+      "vanilla.inbox": "0x14EE882D0"
+    },
+    "mock": "offline/harness/mock_data.js",
+    "router_event": "core:router:changed",
+    "fixture_version": "411be6665bd77a36bb0fde45ecd5b26708910ab84d48abdff20844a9b6cbd6a8"
+  },
+  "t1_inventory": "elements_t1.json",
+  "dependency_review": "ui_templates.json#play_review",
+  "templates": {
+    "play_shell": {
+      "t1": [
+        "vanilla_screen_layout",
+        "navigation_bar_layout",
+        "nine_slice_tab_bar",
+        "grid",
+        "screen_transition",
+        "safe_area_provider_and_overlay",
+        "icon",
+        "typography"
+      ],
+      "sources": ["play_shell", "tab_bar", "tab_style", "router"],
+      "state_and_callbacks": "路由持有 tab 和 id。切换标签用 replace，进入子页用 push。社交抽屉由全局容器挂载。"
+    },
+    "worlds": {
+      "t1": [
+        "world_card_and_list_item",
+        "grid",
+        "scroll_view",
+        "pagination",
+        "button",
+        "square_icon_button",
+        "tag",
+        "modal",
+        "banner",
+        "empty_state_message",
+        "icon_button"
+      ],
+      "sources": [
+        "worlds",
+        "world_header",
+        "card_style",
+        "world_banners",
+        "world_message",
+        "world_empty",
+        "layout",
+        "world_filter",
+        "network_filter",
+        "world_grid",
+        "world_list",
+        "pagination",
+        "grid_threshold"
+      ],
+      "state_and_callbacks": "列表偏好写入 screenSpecificOptions，分页写入查询参数。封面与主操作共用启动路径，编辑单独处理。"
+    },
+    "world_start": {
+      "t1": ["modal", "button", "checkbox", "loading_spinner"],
+      "sources": ["start", "startup", "touch_world", "edit", "cloud", "lan"],
+      "state_and_callbacks": "目标世界按 id 绑定。按优先级处理前置弹窗、备份、同步或启动。"
+    },
+    "realms": {
+      "t1": [
+        "side_menu",
+        "count_badge",
+        "button",
+        "tag",
+        "modal_menu",
+        "scroll_view",
+        "responsive_column_grid",
+        "grid",
+        "modal"
+      ],
+      "sources": [
+        "network_gate",
+        "realm_tab",
+        "realm_content",
+        "realm_sort",
+        "realm_select",
+        "realm_list",
+        "realm_menu",
+        "realm_hub",
+        "realm_play",
+        "realm_pdp"
+      ],
+      "state_and_callbacks": "从 URL 选择 Realm，从权限和世界状态决定主操作。列表、详情和角标必须同步切换。"
+    },
+    "servers": {
+      "t1": [
+        "card",
+        "image",
+        "button",
+        "semantic_list_item",
+        "loading_spinner",
+        "banner",
+        "scroll_view",
+        "async_image"
+      ],
+      "sources": [
+        "server_tab",
+        "server_auth",
+        "server_layout",
+        "server_buttons",
+        "server_card",
+        "server_tile",
+        "server_hero",
+        "server_motd",
+        "server_details",
+        "server_legacy"
+      ],
+      "state_and_callbacks": "布局查询提供 FAB 顺序和链接，手动添加权限与已保存列表控制底部入口。"
+    },
+    "saved": {
+      "t1": ["side_menu", "button", "modal", "scroll_view", "grid"],
+      "sources": ["saved", "saved_details"],
+      "state_and_callbacks": "选中项触发详情加载。地址默认隐藏，显示之前确认，换服重置。"
+    },
+    "server_form": {
+      "t1": ["text_field", "profanity_filtered_text_field", "button", "modal", "grid"],
+      "sources": ["server_form", "port", "mapped_input", "keyboard_event", "input_dispatch", "input_active"],
+      "state_and_callbacks": "新增使用草稿，编辑使用服务器详情。dirty 控制返回确认，操作结果决定错误弹窗或导航。"
+    },
+    "social": {
+      "t1": [
+        "drawer",
+        "tab_bar",
+        "section_list",
+        "list_item",
+        "player_avatar",
+        "pagination",
+        "tutorial_bubble",
+        "text_field_button",
+        "modal"
+      ],
+      "sources": [
+        "global_drawer",
+        "drawer",
+        "drawer_tab",
+        "drawer_search",
+        "drawer_people",
+        "friends_data",
+        "friends_sort",
+        "friends",
+        "row",
+        "row_fields",
+        "drawer_route",
+        "create_party",
+        "trailing",
+        "row_gate"
+      ],
+      "state_and_callbacks": "抽屉持有当前玩家、标题和模态可见性。行主操作开资料，尾键传递当前玩家并标记首次提示。"
+    },
+    "friend_menu": {
+      "t1": ["modal_menu", "overlay", "button", "scroll_view"],
+      "sources": [
+        "menu_rules",
+        "groups",
+        "modal",
+        "menu_dispatch",
+        "relationship",
+        "multiplayer",
+        "profile",
+        "report",
+        "party_remove"
+      ],
+      "state_and_callbacks": "组内不重排，过滤空组。选择时先关闭，再调用对应的社交、组队或导航动作。"
+    },
+    "join": {
+      "t1": ["modal", "button", "checkbox"],
+      "sources": ["warning", "mobile", "join_server", "realm_join", "join_experience"],
+      "state_and_callbacks": "先检查安全提示和流量许可，取消和交给宿主只能生效一次。"
+    },
+    "touch_choice": {
+      "t1": ["video_preview", "button", "typography"],
+      "sources": ["touch_choices", "touch_world", "shared_touch"],
+      "state_and_callbacks": "选择更新预览，确认写回 touchControlScheme，按入口返回或继续启动世界。"
+    },
+    "system_prompt": {
+      "t1": ["modal", "button", "link", "typography"],
+      "sources": ["distance", "mobile"],
+      "state_and_callbacks": "系统提示依赖当前设置和返回栈。确认时按入口回写设置。"
+    }
+  },
+  "screens": {
+    "play_touch_control_selection": {
+      "route": "/play/touch-control-selection/:id",
+      "in_routes_json": true,
+      "sources": ["touch_world"],
+      "templates": ["world_start", "touch_choice"]
+    },
+    "join_experience": {
+      "route": "/join-experience/:experienceId",
+      "in_routes_json": true,
+      "sources": ["join_experience"],
+      "templates": ["join"]
+    },
+    "play_servers_add": {
+      "route": "/play/servers/add",
+      "in_routes_json": true,
+      "sources": ["server_form"],
+      "templates": ["server_form", "join"]
+    },
+    "play_servers_saved": {
+      "route": "/play/servers/saved",
+      "in_routes_json": true,
+      "sources": ["saved"],
+      "templates": ["saved", "join"]
+    },
+    "play_servers_experience_details": {
+      "route": "/play/servers/experience/:experienceId/:layoutId",
+      "in_routes_json": true,
+      "sources": ["server_details"],
+      "templates": ["servers", "social", "friend_menu", "join"]
+    },
+    "play_servers_edit": {
+      "route": "/play/servers/:id/:type/edit",
+      "in_routes_json": true,
+      "sources": ["server_form"],
+      "templates": ["server_form"]
+    },
+    "play": {
+      "route": "/play/:tab/:id?/:type?",
+      "in_routes_json": true,
+      "sources": ["play_shell", "tab_bar"],
+      "templates": ["play_shell", "worlds", "world_start", "realms", "servers", "social", "friend_menu", "join"]
+    },
+    "online_play_warning": {
+      "route": "/online-play-warning/:type/:id",
+      "in_routes_json": true,
+      "sources": ["warning"],
+      "templates": ["join"]
+    },
+    "mobile_data_blocked_modal": {
+      "route": "/mobile-data-blocked-modal/show-modal",
+      "in_routes_json": true,
+      "sources": ["mobile"],
+      "templates": ["join", "system_prompt"]
+    },
+    "render_distance_warning_modal": {
+      "route": "/render-distance-warning-modal",
+      "in_routes_json": true,
+      "sources": ["distance"],
+      "templates": ["system_prompt"]
+    },
+    "touch_control_selection": {
+      "route": "/touch-control-selection",
+      "in_routes_json": true,
+      "sources": ["shared_touch"],
+      "templates": ["touch_choice"]
+    },
+    "redirect_play": {"route": "/play", "in_routes_json": false, "sources": ["router"], "templates": []}
+  },
+  "menu_predicates": {
+    "account": "本人登录 Microsoft 且目标 xuid 非 null、非空串",
+    "friend": "relation ∈ {TwoWayFriend=1, Following=2}",
+    "leader": "本人在队且 leaderXuid 等于 currentXuid",
+    "member": "members 含目标 xuid",
+    "joinable": "目标有服务器或 Realm ID，且不同局、允许多人、无 Xbox Live 或家长拒绝，相关主机平台的联网订阅门控已通过"
+  },
+  "menu_options": [
+    {
+      "group": 1,
+      "testid": "remove-from-favorites",
+      "action": "RemoveFromFavorites",
+      "when": "account && !blocked && friend && favoriteStatus == 1",
+      "result": "playerSocialManager.unfavorite(xuid)",
+      "activation_scenarios": ["friend_unfavorite"]
+    },
+    {
+      "group": 1,
+      "testid": "add-to-favorites",
+      "action": "AddToFavorites",
+      "when": "account && !blocked && friend && favoriteStatus != 1",
+      "result": "playerSocialManager.favorite(xuid)",
+      "activation_scenarios": ["friend_favorite"]
+    },
+    {
+      "group": 1,
+      "testid": "add-friend",
+      "action": "AddFriend",
+      "when": "account && !blocked && !friend",
+      "result": "playerSocialManager.addFriend(xuid, SOCIALDRAWER_OPENPARTY)",
+      "activation_scenarios": ["friend_addFriend"]
+    },
+    {
+      "group": 1,
+      "testid": "edit-permissions",
+      "action": "EditPermissions",
+      "when": "inGame && sameGame && canEditPermissions",
+      "result": "isInRealm ? /realms-permissions/{actorId} : /player-permissions/{actorId}",
+      "activation_scenarios": []
+    },
+    {
+      "group": 1,
+      "testid": "party-promote",
+      "action": "PromoteToLeader",
+      "when": "account && leader && member",
+      "result": "partyCommands.setLeader(xuid)",
+      "activation_scenarios": ["friend_setLeader"]
+    },
+    {
+      "group": 1,
+      "testid": "party-remove",
+      "action": "RemoveFromParty",
+      "when": "account && leader && member",
+      "result": "PartyRemovePlayerModal → partyCommands.removeMember(xuid, block)",
+      "activation_scenarios": ["friend_removeMember", "remove_member_prompt"]
+    },
+    {
+      "group": 2,
+      "testid": "invite-to-game",
+      "action": "InviteToGame",
+      "when": "!blocked && inGame && relation == 1 && !sameGame && (xuid != null || platformId != null)",
+      "result": "有非空 xuid 时按 xuid 邀请，否则检查 platformId",
+      "activation_scenarios": []
+    },
+    {
+      "group": 2,
+      "testid": "party-invite",
+      "action": "InviteToParty",
+      "when": "account && !blocked && !member && (leader || !restrictInvitesToLeader)",
+      "result": "partyCommands.sendInvite(xuid)，局内 Realm 另查邀请资格",
+      "disabled_when": "inParty && members.length == maxMemberCount",
+      "badge": "full",
+      "activation_scenarios": ["invite_full_party", "friend_sendInvite"]
+    },
+    {
+      "group": 2,
+      "testid": "join-party",
+      "action": "JoinParty",
+      "when": "account && !blocked && matchingParty && !XboxLive_Parental && !XboxLive && (!(PS || Switch) || premium)",
+      "result": "partyCommands.joinParty(partyId)",
+      "activation_scenarios": ["friend_joinParty"]
+    },
+    {
+      "group": 2,
+      "testid": "join-game",
+      "action": "JoinGame",
+      "when": "!blocked && joinable",
+      "result": "onJoinGameSelected → friend server / Realm",
+      "activation_scenarios": ["friend_joinFriendServer"]
+    },
+    {
+      "group": 3,
+      "testid": "mute-option",
+      "action": "Mute",
+      "when": "account && !muted",
+      "result": "playerSocialManager.mute(xuid)",
+      "activation_scenarios": ["friend_mute"]
+    },
+    {
+      "group": 3,
+      "testid": "unmute-option",
+      "action": "Unmute",
+      "when": "account && muted",
+      "result": "playerSocialManager.unmute(xuid)",
+      "activation_scenarios": ["friend_unmute"]
+    },
+    {
+      "group": 3,
+      "testid": "unblock-option",
+      "action": "Block",
+      "when": "account && !blocked",
+      "result": "playerSocialManager.block(xuid)",
+      "activation_scenarios": ["friend_block", "menu_retargets_xuid"]
+    },
+    {
+      "group": 3,
+      "testid": "block-option",
+      "action": "Unblock",
+      "when": "account && blocked",
+      "result": "playerSocialManager.unblock(xuid)",
+      "activation_scenarios": ["friend_unblock"]
+    },
+    {
+      "group": 3,
+      "testid": "report-option",
+      "action": "Report",
+      "when": "account",
+      "result": "/player-report?gamertag={gamerTag}&isFriend={relation == 1}&xuid={xuid}[&platformId={platformId}]",
+      "activation_scenarios": ["report_player", "social_report_cancel", "report_mutual_friend", "report_player_touch"]
+    },
+    {
+      "group": 3,
+      "testid": "remove-friend",
+      "action": "RemoveFriend",
+      "when": "account && friend",
+      "result": "playerSocialManager.removeFriend(xuid)",
+      "activation_scenarios": ["friend_removeFriend"]
+    }
+  ],
+  "styles": {
+    "social": {
+      "be1c911a58d194ce278e": {
+        "border-top-width": "0.2rem",
+        "padding-bottom": "0.8rem",
+        "padding-left": "0.8rem",
+        "padding-right": "0.8rem",
+        "padding-top": "0.8rem",
+        "width": "37.6rem"
+      },
+      "b3e7614af64d64e2d852": {
+        "align-items": "center",
+        "border-bottom-width": "var(--listItemAdditionalActionDefaultBorderBottomWidth)",
+        "border-image-outset": "var(--listItemAdditionalActionDefaultBorderImageOutset)",
+        "border-image-slice": "var(--listItemAdditionalActionDefaultBorderImageSlice)",
+        "border-image-source": "var(--listItemAdditionalActionDefaultBorderImageSource)",
+        "border-image-width": "var(--listItemAdditionalActionDefaultBorderImageWidth)",
+        "border-left-width": "var(--listItemAdditionalActionDefaultBorderLeftWidth)",
+        "border-right-width": "var(--listItemAdditionalActionDefaultBorderRightWidth)",
+        "border-top-width": "var(--listItemAdditionalActionDefaultBorderTopWidth)",
+        "flex-direction": "column",
+        "image-rendering": "pixelated",
+        "justify-content": "center",
+        "pointer-events": "auto",
+        "position": "relative",
+        "width": "6.8rem",
+        "z-index": "0"
+      }
+    },
+    "friend_menu": {
+      "ba998c1545d9a72f8cd3": {"padding": "0.8rem"},
+      "f0b0e899695627e13ad0": {
+        "border-bottom-width": "0.2rem",
+        "border-left-width": "0.2rem",
+        "border-right-width": "0.2rem",
+        "border-top-width": "0.2rem"
+      },
+      "a8254c4c0a0c833915f1": {
+        "align-items": "center",
+        "border-left-width": "0.2rem",
+        "border-right-width": "0.2rem",
+        "border-top-width": "0.2rem",
+        "display": "flex",
+        "flex-direction": "row",
+        "font-family": "\"Minecraft Seven v2\",var(--localeSpecificNotoSansFonts)",
+        "font-size": "1.6rem",
+        "font-weight": "400",
+        "height": "4.8rem",
+        "justify-content": "space-between",
+        "letter-spacing": "0.04rem",
+        "line-height": "2rem",
+        "padding-left": "1.6rem",
+        "padding-right": "1.6rem",
+        "text-align": "left",
+        "width": "100%"
+      }
+    },
+    "worlds": {
+      "bc51950facfd8d978273": {"width": "4.8rem"},
+      "d12791af9e615ed7b4f2": {
+        "flex-direction": "row",
+        "flex-wrap": "wrap",
+        "margin-bottom": "-1.6rem",
+        "margin-left": "-0.8rem",
+        "margin-right": "-0.8rem"
+      }
+    },
+    "servers": {
+      "b3cc64c60ac49497ddbe": {"align-items": "center", "justify-content": "center", "width": "100%"},
+      "d31bae615416e82b4313": {"display": "flex", "flex-direction": "row-reverse", "gap": "0.8rem", "width": "100%"}
+    },
+    "server_form": {
+      "c9610f507e2734a38dd9": {"border-left-width": "0.2rem", "border-right-width": "0.2rem", "margin-top": "0.8rem"},
+      "eaa54b2e246f7b68995f": {"border-bottom-width": "0.2rem", "border-top-width": "0.2rem"}
+    },
+    "realms": {
+      "f6c683aa35b9da7035d0 .e9c42c497d1502698355,.fcbe0d80baae79f271a9": {"display": "none"},
+      "f6c683aa35b9da7035d0 .fcbe0d80baae79f271a9": {"display": "block"}
+    }
+  },
+  "atlas": "hbui/menus-atlas-1bae67cfb1a6d2b6e120.png",
+  "assets": {
+    "play_shell": [
+      {"name": "UI_Menu_WorldsTab-dfd408c83c4cf07814b8.png"},
+      {
+        "name": "UI_Menu_RealmsTab-c7419af9abd527149fcc.png",
+        "atlas": {"x": 558, "y": 52, "width": 24, "height": 24}
+      },
+      {"name": "UI_Menu_ServerTab-e7c3c035b7d6ba5a414b.png"},
+      {"name": "icon-highlight-spritesheet-87ec62988bf89f63558d.png"},
+      {
+        "name": "tabBar_neutral_default-40e26ac9318c12909f42.png",
+        "atlas": {"x": 213, "y": 310, "width": 5, "height": 7}
+      },
+      {
+        "name": "tabBar_neutral_pressed-9d14d8d1343a1fc3836d.png",
+        "atlas": {"x": 311, "y": 310, "width": 5, "height": 5}
+      },
+      {"name": "arrowBack-b77b12d5d12611651a90.png", "atlas": {"x": 600, "y": 447, "width": 8, "height": 16}}
+    ],
+    "worlds": [
+      {"name": "import-world-icon-4e8aa37086d435c7b044.png"},
+      {"name": "world-preview-default-fancy-244ff8a43e3f54c321e0.jpeg"},
+      {"name": "hardcore-heart-4e8a8866426c2f94f270.png"},
+      {"name": "hardcore-mode-border-21960a28069b65307dcd.png"}
+    ],
+    "realms": [
+      {"name": "Realms_Default_Thumbnail_3840-998f353288f2319bc09b.jpg"},
+      {"name": "Realms-Missing-84884319b654eeae4011.png"},
+      {"name": "Realms-Missing-e89cb34a35facd2151a8.png"},
+      {"name": "Realms-Empty-714f9275b786d6ffa804.png"},
+      {"name": "preproduction-access-art-realms-7007a2cf204971ca3b4b.png"},
+      {
+        "name": "player-online-icon-dimmer-86fcb9b9b802e2204af0.png",
+        "atlas": {"x": 203, "y": 322, "width": 12, "height": 12}
+      }
+    ],
+    "server_form": [
+      {"name": "delete-dc0125fecc577e27a106.png", "atlas": {"x": 558, "y": 364, "width": 24, "height": 24}},
+      {"name": "save-285144e32caffa7cf437.png", "atlas": {"x": 217, "y": 322, "width": 12, "height": 12}}
+    ],
+    "social": [
+      {
+        "name": "crossWhite-0f6ce1fda32c98dfb02d.png",
+        "atlas": {"x": 584, "y": 481, "width": 14, "height": 14}
+      },
+      {
+        "name": "online-favorite-badge-74d3963b887df13edc20.png",
+        "atlas": {"x": 594, "y": 306, "width": 14, "height": 16}
+      },
+      {
+        "name": "online-badge-00ae2c181a54b1096276.png",
+        "atlas": {"x": 584, "y": 559, "width": 12, "height": 14}
+      },
+      {
+        "name": "online-badge-e3691049d5f11f7faedc.png",
+        "atlas": {"x": 584, "y": 525, "width": 12, "height": 16}
+      },
+      {
+        "name": "listItem_action_default-98ec95bb538d5afbcf21.png",
+        "atlas": {"x": 600, "y": 492, "width": 3, "height": 3}
+      },
+      {
+        "name": "listItem_action_hovered-25f289553ec4efa5ec61.png",
+        "atlas": {"x": 605, "y": 492, "width": 3, "height": 3}
+      },
+      {
+        "name": "listItem_action_pressed-e222de76778d18c90218.png",
+        "atlas": {"x": 602, "y": 506, "width": 3, "height": 3}
+      },
+      {
+        "name": "listItem_action_disabled-e34c7d807fefee0b1152.png",
+        "atlas": {"x": 606, "y": 178, "width": 1, "height": 1}
+      }
+    ]
+  },
+  "observed_motion": {
+    "play": [
+      {
+        "target": {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        "sound_events": ["random.click", "ui.drawer_open"],
+        "transition": {"drawer_transform": [275, "ease-in-out"], "overlay_opacity": [275, "ease-out"]}
+      },
+      {
+        "target": {"op": "click_testid", "testid": "player-list-item-options-button"},
+        "sound_events": ["random.click"]
+      },
+      {"target": {"op": "click_testid", "testid": "closeModalTestId"}, "sound_events": ["random.click"]},
+      {
+        "target": {"op": "point", "x": 30, "y": 320},
+        "sound_events": ["ui.drawer_close"],
+        "transition": {"drawer_transform": [275, "ease-in-out"], "overlay_opacity": [275, "ease-out"]}
+      }
+    ],
+    "worlds": [
+      {
+        "target": {"op": "click_testid", "testid": "all-worlds-layout-button"},
+        "sound_events": ["random.click"]
+      },
+      {
+        "target": {"op": "click_testid", "testid": "play-screen-tab-bar-realms"},
+        "sound_events": ["random.click"],
+        "keyframes": {"opacity": ["e32030947eed41ef6218", 200]}
+      }
+    ],
+    "realms": [
+      {"target": {"op": "click_testid", "testid": "realm-add-join-button"}, "sound_events": ["random.click"]},
+      {"target": {"op": "click_testid", "testid": "closeModalTestId"}, "sound_events": ["random.click"]}
+    ],
+    "servers": [
+      {
+        "target": {"op": "click_text", "text": "添加服务器"},
+        "sound_events": ["random.click"],
+        "keyframes": {"in": ["f3c305f9317b1739caed", 400], "out": ["a37329e011e75916a0ee", 400]}
+      }
+    ]
+  },
+  "typography": {
+    "play_worlds_grid": {
+      "游戏": {
+        "font_family_primary": "Minecraft Ten v2",
+        "font_size_logical": 10,
+        "font_weight": 400,
+        "line_height_logical": 12,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#1e1e1f",
+        "shadow": "none"
+      },
+      "世界 (6)": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#ffffff",
+        "shadow": "none"
+      },
+      "创建新世界": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#ffffff",
+        "shadow": "none"
+      },
+      "局域网世界": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#1e1e1f",
+        "shadow": "none"
+      },
+      "翡翠山谷 · 生存冒险": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#ffffff",
+        "shadow": "none"
+      }
+    },
+    "play_worlds_list": {
+      "48.6 MB": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 7,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#b1b2b5",
+        "shadow": "none"
+      },
+      "编辑": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 7,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#ffffff",
+        "shadow": "none"
+      }
+    },
+    "play_realms": {
+      "邀请": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#1e1e1f",
+        "shadow": "none"
+      },
+      "你的 Realms (1)": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 7,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#ffffff",
+        "shadow": "none"
+      },
+      "星辉筑梦领域": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#ffffff",
+        "shadow": "none"
+      },
+      "SteveBuilder": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 7,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#d0d1d4",
+        "shadow": "none"
+      },
+      "Realm Hub": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#1e1e1f",
+        "shadow": "none"
+      }
+    },
+    "play_servers": {
+      "SNOWBALL SHOWDOWN": {
+        "font_family_primary": "Minecraft Ten v2",
+        "font_size_logical": 16,
+        "font_weight": 400,
+        "line_height_logical": 20,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#ffffff",
+        "shadow": "rgba(0, 0, 0, 0.3) 2px 2px 0px"
+      },
+      "冬日仙境": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 10,
+        "font_weight": 400,
+        "line_height_logical": 12,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#ffffff",
+        "shadow": "none"
+      },
+      "OP SMP": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#ffffff",
+        "shadow": "none"
+      }
+    },
+    "play_servers_add": {
+      "添加新服务器": {
+        "font_family_primary": "Minecraft Ten v2",
+        "font_size_logical": 10,
+        "font_weight": 400,
+        "line_height_logical": 12,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#1e1e1f",
+        "shadow": "none"
+      },
+      "服务器名称": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 10,
+        "letter_spacing_logical": 0.2,
+        "color_hex": "#ffffff",
+        "shadow": "none"
+      },
+      "示例服务器名称": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 14,
+        "letter_spacing_logical": 0,
+        "color_hex": "#b1b2b5",
+        "shadow": "none"
+      },
+      "19132": {
+        "font_family_primary": "Minecraft Seven v2",
+        "font_size_logical": 8,
+        "font_weight": 400,
+        "line_height_logical": 14,
+        "letter_spacing_logical": 0,
+        "color_hex": "#ffffff",
+        "shadow": "none"
+      }
+    }
+  },
+  "layout_samples": [
+    {"viewport": [588, 720], "gui_scale": 2, "columns": 1, "mode": "list"},
+    {"viewport": [740, 720], "gui_scale": 2, "columns": 2, "mode": "grid"},
+    {"viewport": [920, 720], "gui_scale": 2, "columns": 3, "mode": "grid"},
+    {"viewport": [1120, 720], "gui_scale": 2, "columns": 4, "mode": "grid"},
+    {"viewport": [1920, 720], "gui_scale": 4, "columns": 3, "mode": "grid"}
+  ],
+  "social_geometry_px": {
+    "friend-list-friend-profile-main-action": [[906, 272, 264, 68], [906, 342, 264, 68], [906, 450, 264, 68]],
+    "player-list-item-options-button": [[1170, 272, 68, 68], [1170, 342, 68, 68], [1170, 450, 68, 68]],
+    "closeModalTestId": [[822, 196, 40, 40]],
+    "modal-menu-group": [[402, 250, 456, 54], [402, 308, 456, 54], [402, 366, 456, 150]],
+    "add-friend": [[404, 252, 452, 48]],
+    "report-option": [[404, 464, 452, 48]]
+  },
+  "batch1_states": {
+    "pc": [
+      "play_worlds_grid",
+      "play_worlds_list",
+      "play_worlds_grid_4x",
+      "play_realms",
+      "play_realms_joined",
+      "play_servers",
+      "play_servers_add"
+    ],
+    "touch": ["play_worlds_grid", "play_worlds_list", "play_realms", "play_servers", "play_servers_add"]
+  },
+  "cached_pc_controls": {
+    "play_realms": ["navigation-bar-layout-back-button", "vanilla-screen-layout-friends-button", "play-screen-tab-bar-all"],
+    "play_realms_joined": ["navigation-bar-layout-back-button", "vanilla-screen-layout-friends-button", "play-screen-tab-bar-all"],
+    "play_servers": ["navigation-bar-layout-back-button", "vanilla-screen-layout-friends-button", "play-screen-tab-bar-all"]
+  },
+  "evidence_defaults": {
+    "locale": "zh_CN",
+    "viewport": [1260, 720],
+    "gui_scale": 2,
+    "in_game": 0,
+    "input_method": 2,
+    "animations": 0,
+    "sound": 0,
+    "motion_probe": {"input_methods": [2, 1], "animations": 1, "sound_log_volume_pitch": [1, 1], "duration_unit": "ms"}
+  },
+  "fixtures": {
+    "mutual": {"vanilla.social.friendsList.xblFriends[0]": {"relation": 1}},
+    "following": {"vanilla.social.friendsList.xblFriends[0]": {"relation": 2, "favoriteStatus": 2}},
+    "blocked_muted": {"vanilla.social.friendsList.xblFriends[0]": {"relation": 1, "isBlocked": true, "isMuted": true}},
+    "muted": {"vanilla.social.friendsList.xblFriends[0]": {"isMuted": true}},
+    "blocked": {"vanilla.social.friendsList.xblFriends[0]": {"isBlocked": true}},
+    "join_game": {"vanilla.social.friendsList.xblFriends[0]": {"relation": 1, "playingOnServerId": "fw-1"}},
+    "no_xuid": {"vanilla.social.friendsList.xblFriends[0]": {"xuid": "", "platformId": "local"}},
+    "leader": {
+      "vanilla.currentParty.dataQuery": {"isInParty": true},
+      "vanilla.currentParty.membersQuery": {
+        "leaderXuid": "2535412345678901",
+        "members": [{"xuid": "2535412345678901"}, {"xuid": "2535498765432100"}]
+      }
+    },
+    "full": {
+      "vanilla.currentParty.dataQuery": {"isInParty": true},
+      "vanilla.currentParty.membersQuery": {"leaderXuid": "2535412345678901", "maxMemberCount": 1, "members": [{"xuid": "2535412345678901"}]}
+    },
+    "restricted": {"vanilla.currentParty.dataQuery": {"isInParty": true, "restrictInvitesToLeader": true}},
+    "join_party": {
+      "vanilla.joinablePartyList": {"joinablePartyFriends": [{"partyId": "TEST", "partyFriend": {"xuid": "2535498765432100"}}]}
+    },
+    "signed_out": {"vanilla.userAccount": {"isLoggedInWithMicrosoftAccount": false}},
+    "no_friends": {"vanilla.social.friendsList": {"xblFriends": [], "platformFriends": []}},
+    "friends_loading": {
+      "vanilla.social.friendsList": {"xblFriends": [], "platformFriends": [], "xblLoadingState": 1, "platformLoadingState": 1}
+    },
+    "friends_error": {"vanilla.social.friendsList": {"xblFriends": [], "xblLoadingState": 3, "platformLoadingState": 3}},
+    "friends_16": {
+      "vanilla.social.friendsList.xblFriends": {
+        "copy_index": 0,
+        "rows": [
+          {"xuid": "10000", "gamerTag": "Test0"},
+          {"xuid": "10001", "gamerTag": "Test1"},
+          {"xuid": "10002", "gamerTag": "Test2"},
+          {"xuid": "10003", "gamerTag": "Test3"},
+          {"xuid": "10004", "gamerTag": "Test4"},
+          {"xuid": "10005", "gamerTag": "Test5"},
+          {"xuid": "10006", "gamerTag": "Test6"},
+          {"xuid": "10007", "gamerTag": "Test7"},
+          {"xuid": "10008", "gamerTag": "Test8"},
+          {"xuid": "10009", "gamerTag": "Test9"},
+          {"xuid": "10010", "gamerTag": "Test10"},
+          {"xuid": "10011", "gamerTag": "Test11"},
+          {"xuid": "10012", "gamerTag": "Test12"},
+          {"xuid": "10013", "gamerTag": "Test13"},
+          {"xuid": "10014", "gamerTag": "Test14"},
+          {"xuid": "10015", "gamerTag": "Test15"}
+        ]
+      }
+    },
+    "worlds_13": {
+      "vanilla.menus.localWorldListQuery.worlds": {"copy_index": 0, "rows": [{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}]}
+    },
+    "empty": {
+      "vanilla.menus.localWorldListQuery": {"worlds": []},
+      "vanilla.lanWorldList": {"lanWorlds": []},
+      "vanilla.friendworldlist": {"friendWorlds": []}
+    },
+    "lan_off": {"core.device.network": {"isLANAllowed": false}},
+    "trial": {"vanilla.userAccount": {"isTrialAccount": true}},
+    "banned": {"vanilla.userAccount": {"isBanned": true}},
+    "offline": {"core.device.network": {"isOnline": false}},
+    "cellular": {"core.device.network": {"onlyCellularAvailable": true, "showCellularDataFee": true}},
+    "preview": {"vanilla.worldTemplateOperations": {"isTemplateScreenAvailable": false}},
+    "no_realms": {"vanilla.realmsListFacet": {"realms": []}},
+    "realm_error": {"vanilla.realmsListFacet": {"state": 3}},
+    "no_inbox": {"vanilla.inbox": {"categoryData": []}},
+    "manual_off": {"core.device.network": {"supportsManualAddedServers": false}},
+    "no_saved": {"vanilla.externalServerWorldList": {"externalServerWorlds": []}},
+    "empty_layout": {"vanilla.menus.layoutQuery": {"fabIds": []}},
+    "linked": {
+      "vanilla.menus.fabQuery(server-shelf-winter).fab.pagedExperiences.experiences[1]": {"linksTo": {"id": "ExampleLayout"}}
+    },
+    "loaded": {
+      "vanilla.networkWorldDetails": {
+        "hasLoadedDetails": true,
+        "networkDetails": {
+          "name": "Example",
+          "id": "1",
+          "address": "example.invalid",
+          "port": 19132,
+          "type": 1,
+          "description": "details",
+          "playerCount": 2,
+          "isSupportedForPartyTravel": true
+        }
+      }
+    },
+    "draft": {"vanilla.menus.externalServerForm": {"name": "Test", "address": "example.invalid", "port": "2345"}},
+    "added": {
+      "vanilla.menus.externalServerForm": {"name": "Test", "address": "example.invalid", "port": "2345"},
+      "vanilla.externalServerWorldList": {"addedServerId": "42"}
+    },
+    "realm_expired": {"vanilla.realmsListFacet.realms[0].world": {"expired": true}},
+    "realm_closed": {"vanilla.realmsListFacet.realms[0].world": {"closed": true}},
+    "realm_full": {"vanilla.realmsListFacet.realms[0].world": {"full": true}},
+    "closed_joined": {"vanilla.realmsListFacet.realms[1].world": {"closed": true}},
+    "accepted": {"vanilla.notificationOptions": {"doNotShowMultiplayerOnlineSafetyWarning": true}},
+    "pdp": {
+      "vanilla.menus.layoutQuery": {"fabIds": ["TestPdp"]},
+      "vanilla.menus.fabQuery": {
+        "fetchStatus": 2,
+        "fabType": "ExperiencePdpFab",
+        "fab": {
+          "experiencePdp": {
+            "title": {"value": "Example World"},
+            "description": {"value": "Sample description"},
+            "creatorName": "Example Creator",
+            "logoImage": {"url": ""},
+            "backgroundImage": {"url": "id://world-1"},
+            "motds": [{"value": "Message A"}, {"value": "Message B"}],
+            "banner": {"url": "id://world-1"},
+            "activities": []
+          }
+        }
+      }
+    },
+    "legacy_servers": {
+      "core.flightingToggle(mc-servers-tab-v2)": {"enabled": false},
+      "vanilla.thirdPartyWorldList": {
+        "creatorExperiences": [],
+        "featuredExperiences": [{"id": "1", "name": "Example", "image": "id://world-1", "msgOfTheDay": "HELLO"}]
+      }
+    },
+    "legacy_social": {"core.staticFeatureFlag(vanilla.parties)": {"enabled": false}}
+  },
+  "scenarios": [
+    {
+      "id": "options_play",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "options_play_touch",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "options_realms",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/realms",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/play/realms/realm-1?socialDrawerTab=people", "/play/realms/realm-1?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/realms/realm-1?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "options_realms_touch",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/realms",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/play/realms/realm-1?socialDrawerTab=people", "/play/realms/realm-1?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/realms/realm-1?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "options_servers",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/servers",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/play/servers?socialDrawerTab=people", "/play/servers?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/servers?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "options_servers_touch",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/servers",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/play/servers?socialDrawerTab=people", "/play/servers?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/servers?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "options_cnw",
+      "screen_id": "create_new_world",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/create-new-world/general",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/create-new-world/general?socialDrawerTab=people", "/create-new-world/general?socialDrawerTab=people"],
+      "expect": {
+        "route": "/create-new-world/general?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "options_cnw_touch",
+      "screen_id": "create_new_world",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/create-new-world/general",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/create-new-world/general?socialDrawerTab=people", "/create-new-world/general?socialDrawerTab=people"],
+      "expect": {
+        "route": "/create-new-world/general?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "options_edit",
+      "screen_id": "edit_world",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/edit-world/world-2/general",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": [
+        "/edit-world/world-2/general?socialDrawerTab=people",
+        "/edit-world/world-2/general?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/edit-world/world-2/general?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "options_edit_touch",
+      "screen_id": "edit_world",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/edit-world/world-2/general",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": [
+        "/edit-world/world-2/general?socialDrawerTab=people",
+        "/edit-world/world-2/general?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/edit-world/world-2/general?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "joined_menu",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules", "realm_select"],
+      "route": "/play/realms",
+      "actions": [
+        {"op": "click_testid", "testid": "realm-list-item-joined-realm"},
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": [
+        "/play/realms/realm-2",
+        "/play/realms/realm-2?socialDrawerTab=people",
+        "/play/realms/realm-2?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/realms/realm-2?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "offline_player",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 2}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "KaiExplorer 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "reopen_other_player",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules", "modal"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "closeModalTestId"},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 1}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "NoorArchitect 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "second_row_after_tutorial",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "closeModalTestId"},
+        {"op": "point", "x": 1204, "y": 376}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "NoorArchitect 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "social_cold",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "note": "首次提示覆盖第二行中心。该点命中提示文本，不能裁为尾键失效。",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "point", "x": 1204, "y": 376}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "text": ["在此查看更多玩家选项"],
+        "absent_testids": ["modal-menu-group"]
+      }
+    },
+    {
+      "id": "menu_mutual",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "fixture": "mutual",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [
+          ["remove-from-favorites"],
+          ["party-invite"],
+          ["mute-option", "unblock-option", "report-option", "remove-friend"]
+        ]
+      }
+    },
+    {
+      "id": "menu_following",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "fixture": "following",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [
+          ["add-to-favorites"],
+          ["party-invite"],
+          ["mute-option", "unblock-option", "report-option", "remove-friend"]
+        ]
+      }
+    },
+    {
+      "id": "menu_blocked_muted",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "fixture": "blocked_muted",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["unmute-option", "block-option", "report-option", "remove-friend"]]
+      }
+    },
+    {
+      "id": "menu_leader",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "fixture": "leader",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "tab-peopleTabLabel"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=party",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend", "party-promote", "party-remove"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "menu_restricted",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "fixture": "restricted",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "tab-peopleTabLabel"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "menu_join_game",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "fixture": "join_game",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [
+          ["remove-from-favorites"],
+          ["party-invite", "join-game"],
+          ["mute-option", "unblock-option", "report-option", "remove-friend"]
+        ]
+      }
+    },
+    {
+      "id": "invite_full_party",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "fixture": "full",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "tab-peopleTabLabel"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "party-invite"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=party",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "text": ["已满"],
+        "no_facet_method": "sendInvite",
+        "disabled": "party-invite",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "social_no_options",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab", "row_gate", "trailing", "groups", "menu_rules"],
+      "route": "/play/all",
+      "fixture": "no_xuid",
+      "actions": [{"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"}],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "testid_counts": {"player-list-item-options-button": 2, "friend-list-friend-profile": 3}
+      }
+    },
+    {
+      "id": "party_tab",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "tab-partyTabLabel"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=party"],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=party",
+        "text": ["无可加入派对", "创建队伍"],
+        "testids": ["party-tab-test-id"]
+      }
+    },
+    {
+      "id": "party_close_reopen",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_tab"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "tab-partyTabLabel"},
+        {"op": "point", "x": 30, "y": 320},
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=party",
+        "/play/all",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {"route": "/play/all?socialDrawerTab=people", "testids": ["people-tab-test-id"]}
+    },
+    {
+      "id": "party_create_route",
+      "screen_id": "play",
+      "sources": ["drawer_tab", "create_party"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "tab-partyTabLabel"},
+        {"op": "click_text", "text": "创建队伍"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=party", "/create-party"],
+      "expect": {"route": "/create-party", "facet_call_once": ["vanilla.partyCommands", "createParty"]}
+    },
+    {
+      "id": "dismiss_menu",
+      "screen_id": "play",
+      "sources": ["drawer", "modal"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "point", "x": 30, "y": 360}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "testids": ["player-list-item-options-button"],
+        "absent_testids": ["modal-menu-group"]
+      }
+    },
+    {
+      "id": "dismiss_drawer",
+      "screen_id": "play",
+      "sources": ["drawer", "modal"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "point", "x": 30, "y": 360},
+        {"op": "point", "x": 30, "y": 360}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all"
+      ],
+      "expect": {"route": "/play/all", "absent_testids": ["modal-menu-group"]}
+    },
+    {
+      "id": "menu_close_touch",
+      "screen_id": "play",
+      "sources": ["drawer", "modal"],
+      "route": "/play/all",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "closeModalTestId"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "testids": ["player-list-item-options-button"],
+        "absent_testids": ["modal-menu-group"]
+      }
+    },
+    {
+      "id": "friend_profile",
+      "screen_id": "play",
+      "sources": ["drawer", "profile"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "friend-list-friend-profile"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/profile/overview?xuid=2535498765432100"],
+      "expect": {"route": "/profile/overview?xuid=2535498765432100"}
+    },
+    {
+      "id": "profile_touch",
+      "screen_id": "play",
+      "sources": ["drawer", "profile"],
+      "route": "/play/all",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "friend-list-friend-profile-main-action"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/profile/overview?xuid=2535498765432100"],
+      "expect": {"route": "/profile/overview?xuid=2535498765432100"}
+    },
+    {
+      "id": "own_profile",
+      "screen_id": "play",
+      "sources": ["drawer", "profile"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "own-profile-main-action"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/profile/overview?xuid=2535412345678901"],
+      "expect": {"route": "/profile/overview?xuid=2535412345678901"}
+    },
+    {
+      "id": "people_search",
+      "screen_id": "play",
+      "sources": ["drawer", "drawer_search"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_text", "text": "搜索人员"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/add-friend/true"],
+      "expect": {"route": "/add-friend/true"}
+    },
+    {
+      "id": "report_player",
+      "screen_id": "play",
+      "sources": ["drawer", "report"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "report-option"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100"
+      ],
+      "expect": {
+        "route": "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100",
+        "text": ["评论（可选）"]
+      }
+    },
+    {
+      "id": "social_report_cancel",
+      "screen_id": "play",
+      "sources": ["drawer", "report"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "report-option"},
+        {"op": "click_text", "text": "取消"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {"route": "/play/all?socialDrawerTab=people"}
+    },
+    {
+      "id": "friend_addFriend",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "add-friend"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.playerSocialManager", "addFriend", "2535498765432100", 8]
+      }
+    },
+    {
+      "id": "friend_mute",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "mute-option"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.playerSocialManager", "mute", "2535498765432100"]
+      }
+    },
+    {
+      "id": "friend_block",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "unblock-option"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.playerSocialManager", "block", "2535498765432100"]
+      }
+    },
+    {
+      "id": "friend_sendInvite",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "party-invite"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.partyCommands", "sendInvite", "2535498765432100"]
+      }
+    },
+    {
+      "id": "friend_unmute",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "fixture": "muted",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "unmute-option"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.playerSocialManager", "unmute", "2535498765432100"]
+      }
+    },
+    {
+      "id": "friend_unblock",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "fixture": "blocked",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "block-option"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.playerSocialManager", "unblock", "2535498765432100"]
+      }
+    },
+    {
+      "id": "friend_favorite",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "fixture": "following",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "add-to-favorites"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.playerSocialManager", "favorite", "2535498765432100"]
+      }
+    },
+    {
+      "id": "friend_unfavorite",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "fixture": "mutual",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "remove-from-favorites"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.playerSocialManager", "unfavorite", "2535498765432100"]
+      }
+    },
+    {
+      "id": "friend_removeFriend",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "fixture": "mutual",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "remove-friend"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.playerSocialManager", "removeFriend", "2535498765432100"]
+      }
+    },
+    {
+      "id": "friend_setLeader",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "fixture": "leader",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "tab-peopleTabLabel"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "party-promote"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=party",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.partyCommands", "setLeader", "2535498765432100"]
+      }
+    },
+    {
+      "id": "friend_joinParty",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "fixture": "join_party",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "join-party"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.partyCommands", "joinParty", "TEST"]
+      }
+    },
+    {
+      "id": "friend_joinFriendServer",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch"],
+      "route": "/play/all",
+      "fixture": "join_game",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "join-game"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.networkWorldJoiner", "joinFriendServer", "fw-1"]
+      }
+    },
+    {
+      "id": "friend_removeMember",
+      "screen_id": "play",
+      "sources": ["menu_rules", "menu_dispatch", "party_remove"],
+      "route": "/play/all",
+      "fixture": "leader",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "tab-peopleTabLabel"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "party-remove"},
+        {"op": "click_text", "text": "移除"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=party",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.partyCommands", "removeMember", "2535498765432100", false]
+      }
+    },
+    {
+      "id": "remove_member_prompt",
+      "screen_id": "play",
+      "sources": ["menu_dispatch", "party_remove"],
+      "route": "/play/all",
+      "fixture": "leader",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "tab-peopleTabLabel"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "party-remove"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=party",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "text": ["移除 AlexCrafter？"],
+        "no_facet_method": "removeMember"
+      }
+    },
+    {
+      "id": "people_signedout",
+      "screen_id": "play",
+      "sources": ["drawer_people", "friends_data"],
+      "route": "/play/all",
+      "fixture": "signed_out",
+      "actions": [{"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"}],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "text": ["你尚未登录"],
+        "absent_testids": ["player-list-item-options-button"]
+      }
+    },
+    {
+      "id": "people_empty",
+      "screen_id": "play",
+      "sources": ["drawer_people", "friends_data"],
+      "route": "/play/all",
+      "fixture": "no_friends",
+      "actions": [{"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"}],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "text": ["让我们添加一些好友吧！"],
+        "absent_testids": ["player-list-item-options-button"]
+      }
+    },
+    {
+      "id": "people_error",
+      "screen_id": "play",
+      "sources": ["drawer_people", "friends_data"],
+      "route": "/play/all",
+      "fixture": "friends_error",
+      "actions": [{"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"}],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "text": ["好友 无法加载"],
+        "absent_testids": ["player-list-item-options-button"]
+      }
+    },
+    {
+      "id": "people_loading",
+      "screen_id": "play",
+      "sources": ["drawer_people", "friends_data"],
+      "route": "/play/all",
+      "fixture": "friends_loading",
+      "actions": [{"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"}],
+      "expect": {"route": "/play/all?socialDrawerTab=people", "absent_testids": ["player-list-item-options-button"]}
+    },
+    {
+      "id": "people_page",
+      "screen_id": "play",
+      "sources": ["friends", "friends_sort"],
+      "route": "/play/all",
+      "fixture": "friends_16",
+      "actions": [{"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"}],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "text": ["在线 (16)"],
+        "testid_counts": {"friend-list-friend-profile": 15}
+      }
+    },
+    {
+      "id": "people_next",
+      "screen_id": "play",
+      "sources": ["friends"],
+      "route": "/play/all",
+      "fixture": "friends_16",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "pagination-index-1"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/play/all?socialDrawerTab=people"],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "text": ["Test15"],
+        "testid_counts": {"friend-list-friend-profile": 1}
+      }
+    },
+    {
+      "id": "route_play",
+      "screen_id": "redirect_play",
+      "sources": ["router"],
+      "route": "/play",
+      "actions": [],
+      "expect": {"route": "/play/all"}
+    },
+    {
+      "id": "all_realms_servers_all",
+      "screen_id": "play",
+      "sources": ["tab_bar", "realm_default"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "play-screen-tab-bar-realms"},
+        {"op": "click_testid", "testid": "play-screen-tab-bar-servers"},
+        {"op": "click_testid", "testid": "play-screen-tab-bar-all"}
+      ],
+      "route_after_each_action": ["/play/realms/realm-1", "/play/servers", "/play/all"],
+      "expect": {"route": "/play/all", "testids": ["lan-world-card-0"]}
+    },
+    {
+      "id": "realms_home",
+      "screen_id": "play",
+      "sources": ["tab_bar"],
+      "route": "/play/realms",
+      "actions": [{"op": "click_testid", "testid": "play-screen-tab-bar-all"}],
+      "expect": {"route": "/play/all", "testids": ["lan-world-card-0"]}
+    },
+    {
+      "id": "servers_home",
+      "screen_id": "play",
+      "sources": ["tab_bar"],
+      "route": "/play/servers",
+      "actions": [{"op": "click_testid", "testid": "play-screen-tab-bar-all"}],
+      "expect": {"route": "/play/all", "testids": ["lan-world-card-0"]}
+    },
+    {
+      "id": "grid_to_list",
+      "screen_id": "play",
+      "sources": ["worlds", "layout"],
+      "route": "/play/all",
+      "actions": [{"op": "click_testid", "testid": "all-worlds-layout-button"}],
+      "expect": {"route": "/play/all", "testids": ["lan-world-list-item-0"], "absent_testids": ["lan-world-card-0"]}
+    },
+    {
+      "id": "list_to_grid",
+      "screen_id": "play",
+      "sources": ["worlds", "layout"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "all-worlds-layout-button"},
+        {"op": "click_testid", "testid": "all-worlds-layout-button"}
+      ],
+      "route_after_each_action": ["/play/all", "/play/all"],
+      "expect": {"route": "/play/all", "testids": ["lan-world-card-0"], "absent_testids": ["lan-world-list-item-0"]}
+    },
+    {
+      "id": "world_narrow",
+      "screen_id": "play",
+      "sources": ["world_header", "grid_threshold", "worlds"],
+      "route": "/play/all",
+      "viewport": [588, 720],
+      "note": "强制单列时检查切换键的可见性与命中，节点可以留在 DOM。",
+      "actions": [],
+      "expect": {"route": "/play/all", "testids": ["lan-world-list-item-0"], "absent_testids": ["lan-world-card-0"]}
+    },
+    {
+      "id": "world_phone",
+      "screen_id": "play",
+      "sources": ["world_header", "grid_threshold", "worlds"],
+      "route": "/play/all",
+      "input_method": 1,
+      "viewport": [620, 720],
+      "note": "强制单列时检查切换键的可见性与命中，节点可以留在 DOM。",
+      "actions": [],
+      "expect": {"route": "/play/all", "testids": ["lan-world-list-item-0"], "absent_testids": ["lan-world-card-0"]}
+    },
+    {
+      "id": "worlds_first_page",
+      "screen_id": "play",
+      "sources": ["pagination", "world_grid"],
+      "route": "/play/all",
+      "fixture": "worlds_13",
+      "actions": [],
+      "expect": {"route": "/play/all", "text": ["世界 (13)"], "testids": ["pagination-index-1"]}
+    },
+    {
+      "id": "world_page",
+      "screen_id": "play",
+      "sources": ["pagination", "world_grid", "world_list"],
+      "route": "/play/all",
+      "fixture": "worlds_13",
+      "actions": [{"op": "click_testid", "testid": "pagination-index-1"}],
+      "expect": {
+        "route": "/play/all/?page=2",
+        "testids": ["multiplayer-world-card-primary-action-12"],
+        "absent_testids": ["lan-world-card-0", "lan-world-list-item-0"]
+      }
+    },
+    {
+      "id": "world_page_touch",
+      "screen_id": "play",
+      "sources": ["pagination", "world_grid", "world_list"],
+      "route": "/play/all",
+      "input_method": 1,
+      "fixture": "worlds_13",
+      "actions": [{"op": "click_testid", "testid": "pagination-index-1"}],
+      "expect": {
+        "route": "/play/all/?page=2",
+        "testids": ["multiplayer-world-card-primary-action-12"],
+        "absent_testids": ["lan-world-card-0", "lan-world-list-item-0"]
+      }
+    },
+    {
+      "id": "world_13_list",
+      "screen_id": "play",
+      "sources": ["pagination", "world_grid", "world_list"],
+      "route": "/play/all",
+      "fixture": "worlds_13",
+      "actions": [
+        {"op": "click_testid", "testid": "all-worlds-layout-button"},
+        {"op": "click_testid", "testid": "pagination-index-1"}
+      ],
+      "route_after_each_action": ["/play/all", "/play/all/?page=2"],
+      "expect": {
+        "route": "/play/all/?page=2",
+        "testids": ["multiplayer-world-list-item-primary-action-12"],
+        "absent_testids": ["lan-world-card-0", "lan-world-list-item-0"]
+      }
+    },
+    {
+      "id": "empty_world",
+      "screen_id": "play",
+      "sources": ["world_empty", "worlds"],
+      "route": "/play/all",
+      "fixture": "empty",
+      "actions": [],
+      "expect": {
+        "route": "/play/all",
+        "text": ["世界 (0)", "这里还没有世界...！"],
+        "absent_testids": ["all-worlds-layout-button"]
+      }
+    },
+    {
+      "id": "world_lan_disabled",
+      "screen_id": "play",
+      "sources": ["network_filter", "tab_bar"],
+      "route": "/play/all",
+      "fixture": "lan_off",
+      "actions": [],
+      "expect": {
+        "route": "/play/all",
+        "text": ["世界 (5)"],
+        "testids": ["friend-world-card-0"],
+        "absent_testids": ["lan-world-card-0"]
+      }
+    },
+    {
+      "id": "world_access_denied",
+      "screen_id": "play",
+      "sources": ["network_filter", "tab_bar", "world_banners"],
+      "route": "/play/all",
+      "fixture": "banned",
+      "note": "标题计数用原始好友世界，卡片用过滤后的好友世界。",
+      "actions": [],
+      "expect": {
+        "route": "/play/all",
+        "text": ["世界 (5)"],
+        "absent_testids": ["lan-world-card-0", "friend-world-card-0"]
+      }
+    },
+    {
+      "id": "create_world",
+      "screen_id": "play",
+      "sources": ["worlds", "create"],
+      "route": "/play/all",
+      "actions": [{"op": "click_text", "text": "创建新世界"}],
+      "expect": {"route": "/start-from-template/marketplace-pass"}
+    },
+    {
+      "id": "create_touch",
+      "screen_id": "play",
+      "sources": ["worlds", "create"],
+      "route": "/play/all",
+      "input_method": 1,
+      "actions": [{"op": "click_text", "text": "创建新世界"}],
+      "expect": {"route": "/start-from-template/marketplace-pass"}
+    },
+    {
+      "id": "create_trial",
+      "screen_id": "play",
+      "sources": ["worlds", "create"],
+      "route": "/play/all",
+      "fixture": "trial",
+      "actions": [{"op": "click_text", "text": "创建新世界"}],
+      "expect": {"route": "/create-new-world/general"}
+    },
+    {
+      "id": "create_offline",
+      "screen_id": "play",
+      "sources": ["worlds", "create"],
+      "route": "/play/all",
+      "fixture": "offline",
+      "actions": [{"op": "click_text", "text": "创建新世界"}],
+      "expect": {"route": "/start-from-template/owned-by-me"}
+    },
+    {
+      "id": "preview_new_world",
+      "screen_id": "play",
+      "sources": ["worlds", "create"],
+      "route": "/play/all",
+      "fixture": "preview",
+      "actions": [{"op": "click_text", "text": "创建新世界"}],
+      "expect": {"route": "/create-new-world/general"}
+    },
+    {
+      "id": "preview_template_unavailable",
+      "screen_id": "play",
+      "sources": ["worlds"],
+      "route": "/play/all",
+      "fixture": "preview",
+      "note": "此视口下模板按钮显示为「创建自...」。",
+      "actions": [{"op": "click_text", "text": "创建自..."}],
+      "expect": {"route": "/play/all", "text": ["不可用"], "testids": ["closeModalTestId"]}
+    },
+    {
+      "id": "world_import",
+      "screen_id": "play",
+      "sources": ["worlds"],
+      "route": "/play/all",
+      "actions": [{"op": "click_text", "text": "导入世界"}],
+      "expect": {"route": "/play/all", "facet_call_once": ["vanilla.worldTransfer", "importWorld.run"]}
+    },
+    {
+      "id": "local_edit",
+      "screen_id": "play",
+      "sources": ["edit", "cloud", "world_list"],
+      "route": "/play/all",
+      "actions": [{"op": "click_testid", "testid": "all-worlds-layout-button"}, {"op": "click_text", "text": "编辑"}],
+      "route_after_each_action": ["/play/all", "/edit-world/world-1/general"],
+      "expect": {"route": "/edit-world/world-1/general", "text": ["编辑世界"]}
+    },
+    {
+      "id": "world_start",
+      "screen_id": "play",
+      "sources": ["start", "startup", "local_world"],
+      "route": "/play/all",
+      "actions": [{"op": "click_testid", "testid": "multiplayer-world-card-primary-action-2"}],
+      "expect": {"route": "/play/all", "facet_call_once": ["vanilla.worldStartup", "startLocalWorld", "world-1"]}
+    },
+    {
+      "id": "world_touch",
+      "screen_id": "play",
+      "sources": ["start", "startup", "local_world"],
+      "route": "/play/all",
+      "input_method": 1,
+      "actions": [{"op": "click_testid", "testid": "multiplayer-world-card-primary-action-2"}],
+      "expect": {"route": "/play/all", "facet_call_once": ["vanilla.worldStartup", "startLocalWorld", "world-1"]}
+    },
+    {
+      "id": "world_experimental",
+      "screen_id": "play",
+      "sources": ["start", "startup", "local_world"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "multiplayer-world-card-primary-action-5"},
+        {"op": "click_text", "text": "继续加载世界"}
+      ],
+      "route_after_each_action": ["/play/all", "/play/all"],
+      "expect": {"route": "/play/all", "facet_call_once": ["vanilla.worldStartup", "startLocalWorld", "world-4"]}
+    },
+    {
+      "id": "experimental_prompt",
+      "screen_id": "play",
+      "sources": ["start"],
+      "route": "/play/all",
+      "actions": [{"op": "click_testid", "testid": "multiplayer-world-card-primary-action-5"}],
+      "expect": {"route": "/play/all", "text": ["是否加载实验世界？"], "no_facet_method": "startLocalWorld"}
+    },
+    {
+      "id": "experimental_cancel",
+      "screen_id": "play",
+      "sources": ["start"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "multiplayer-world-card-primary-action-5"},
+        {"op": "click_text", "text": "返回"}
+      ],
+      "route_after_each_action": ["/play/all", "/play/all"],
+      "expect": {"route": "/play/all", "absent_testids": ["closeModalTestId"], "no_facet_method": "startLocalWorld"}
+    },
+    {
+      "id": "lan_list_warning",
+      "screen_id": "play",
+      "sources": ["lan", "warning"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "all-worlds-layout-button"},
+        {"op": "click_testid", "testid": "lan-world-list-item-0"}
+      ],
+      "route_after_each_action": ["/play/all", "/online-play-warning/LAN/lan-1"],
+      "expect": {"route": "/online-play-warning/LAN/lan-1"}
+    },
+    {
+      "id": "friend_card",
+      "screen_id": "play",
+      "sources": ["lan", "warning"],
+      "route": "/play/all",
+      "actions": [{"op": "click_testid", "testid": "friend-world-card-1"}],
+      "expect": {"route": "/online-play-warning/LAN/fw-1?isFriendWorld=true"}
+    },
+    {
+      "id": "world_card_touch",
+      "screen_id": "play",
+      "sources": ["lan", "warning"],
+      "route": "/play/all",
+      "input_method": 1,
+      "actions": [{"op": "click_testid", "testid": "friend-world-card-1"}],
+      "expect": {"route": "/online-play-warning/LAN/fw-1?isFriendWorld=true"}
+    },
+    {
+      "id": "lan_warning",
+      "screen_id": "play",
+      "sources": ["lan", "warning"],
+      "route": "/play/all",
+      "actions": [{"op": "click_testid", "testid": "lan-world-card-0"}],
+      "expect": {"route": "/online-play-warning/LAN/lan-1"}
+    },
+    {
+      "id": "warning_cancel",
+      "screen_id": "play",
+      "sources": ["lan", "warning"],
+      "route": "/play/all",
+      "actions": [{"op": "click_testid", "testid": "lan-world-card-0"}, {"op": "click_text", "text": "返回"}],
+      "route_after_each_action": ["/online-play-warning/LAN/lan-1", "/play/all"],
+      "expect": {"route": "/play/all", "no_facet_method": "joinLanServer"}
+    },
+    {
+      "id": "warning_proceed",
+      "screen_id": "play",
+      "sources": ["lan", "warning"],
+      "route": "/play/all",
+      "actions": [{"op": "click_testid", "testid": "lan-world-card-0"}, {"op": "click_text", "text": "继续"}],
+      "route_after_each_action": ["/online-play-warning/LAN/lan-1", "/play/all"],
+      "expect": {"route": "/play/all", "facet_call_once": ["vanilla.networkWorldJoiner", "joinLanServer", "lan-1"]}
+    },
+    {
+      "id": "lan_cellular",
+      "screen_id": "play",
+      "sources": ["lan", "warning"],
+      "route": "/play/all",
+      "fixture": "cellular",
+      "actions": [{"op": "click_testid", "testid": "lan-world-card-0"}, {"op": "click_text", "text": "继续"}],
+      "route_after_each_action": ["/online-play-warning/LAN/lan-1", "/play/all"],
+      "expect": {"route": "/play/all", "facet_call_once": ["vanilla.networkWorldJoiner", "joinLanServer", "lan-1"]}
+    },
+    {
+      "id": "mobile_friend",
+      "screen_id": "play",
+      "sources": ["lan", "warning"],
+      "route": "/play/all",
+      "fixture": "cellular",
+      "actions": [{"op": "click_testid", "testid": "friend-world-card-1"}, {"op": "click_text", "text": "继续"}],
+      "route_after_each_action": ["/online-play-warning/LAN/fw-1?isFriendWorld=true", "/online-play-warning/LAN/fw-1?isFriendWorld=true"],
+      "expect": {"route": "/online-play-warning/LAN/fw-1?isFriendWorld=true", "text": ["移动数据被阻止"]}
+    },
+    {
+      "id": "mobile_realm",
+      "screen_id": "play",
+      "sources": ["realm_join", "warning"],
+      "route": "/play/realms",
+      "fixture": "cellular",
+      "actions": [{"op": "click_testid", "testid": "play-realm-button"}, {"op": "click_text", "text": "继续"}],
+      "route_after_each_action": ["/online-play-warning/realm/realm-1", "/online-play-warning/realm/realm-1"],
+      "expect": {"route": "/online-play-warning/realm/realm-1", "text": ["移动数据被阻止"]}
+    },
+    {
+      "id": "realms_switch_back",
+      "screen_id": "play",
+      "sources": ["realm_select", "realm_sort"],
+      "route": "/play/realms",
+      "actions": [
+        {"op": "click_testid", "testid": "realm-list-item-joined-realm"},
+        {"op": "click_testid", "testid": "realm-list-item-your-realm"}
+      ],
+      "route_after_each_action": ["/play/realms/realm-2", "/play/realms/realm-1"],
+      "expect": {"route": "/play/realms/realm-1", "testids": ["realm-list-item-your-realm"]}
+    },
+    {
+      "id": "realm_choices",
+      "screen_id": "play",
+      "sources": ["realm_menu", "realm_list"],
+      "route": "/play/realms",
+      "actions": [{"op": "click_testid", "testid": "realm-add-join-button"}],
+      "expect": {
+        "route": "/play/realms/realm-1",
+        "testids": ["realm-add-subscription-button", "realm-join-existing-button", "realm-learn-more-button"]
+      }
+    },
+    {
+      "id": "realm_menu_close",
+      "screen_id": "play",
+      "sources": ["realm_menu", "realm_list"],
+      "route": "/play/realms",
+      "actions": [
+        {"op": "click_testid", "testid": "realm-add-join-button"},
+        {"op": "click_testid", "testid": "closeModalTestId"}
+      ],
+      "route_after_each_action": ["/play/realms/realm-1", "/play/realms/realm-1"],
+      "expect": {"route": "/play/realms/realm-1", "absent_testids": ["realm-join-existing-button"]}
+    },
+    {
+      "id": "buy_realm",
+      "screen_id": "play",
+      "sources": ["realm_list", "realm_menu"],
+      "route": "/play/realms",
+      "note": "记录 hbui 发出的目标路径。版本分流取决于原生宿主。",
+      "actions": [
+        {"op": "click_testid", "testid": "realm-add-join-button"},
+        {"op": "click_testid", "testid": "realm-add-subscription-button"}
+      ],
+      "route_after_each_action": ["/play/realms/realm-1", "/realms-plan-picker"],
+      "expect": {"route": "/realms-plan-picker"}
+    },
+    {
+      "id": "join_realm",
+      "screen_id": "play",
+      "sources": ["realm_list", "realm_menu"],
+      "route": "/play/realms",
+      "actions": [
+        {"op": "click_testid", "testid": "realm-add-join-button"},
+        {"op": "click_testid", "testid": "realm-join-existing-button"}
+      ],
+      "route_after_each_action": ["/play/realms/realm-1", "/join-realms-server"],
+      "expect": {"route": "/join-realms-server"}
+    },
+    {
+      "id": "realm_help",
+      "screen_id": "play",
+      "sources": ["realm_list", "realm_menu"],
+      "route": "/play/realms",
+      "actions": [
+        {"op": "click_testid", "testid": "realm-add-join-button"},
+        {"op": "click_testid", "testid": "realm-learn-more-button"}
+      ],
+      "route_after_each_action": ["/play/realms/realm-1", "/realms-pdp"],
+      "expect": {"route": "/realms-pdp"}
+    },
+    {
+      "id": "realm_invites",
+      "screen_id": "play",
+      "sources": ["realm_list"],
+      "route": "/play/realms",
+      "actions": [{"op": "click_testid", "testid": "realm-invitations-button"}],
+      "expect": {"route": "/inbox/invites"}
+    },
+    {
+      "id": "hub_owned",
+      "screen_id": "play",
+      "sources": ["realm_hub"],
+      "route": "/play/realms",
+      "actions": [{"op": "click_testid", "testid": "realms-hub-entry-button"}],
+      "expect": {"route": "/realms/realm-1/hub"}
+    },
+    {
+      "id": "realm_joined",
+      "screen_id": "play",
+      "sources": ["realm_hub", "realm_select"],
+      "route": "/play/realms",
+      "actions": [
+        {"op": "click_testid", "testid": "realm-list-item-joined-realm"},
+        {"op": "click_testid", "testid": "realms-hub-entry-button"}
+      ],
+      "route_after_each_action": ["/play/realms/realm-2", "/realms/realm-2/hub"],
+      "expect": {"route": "/realms/realm-2/hub"}
+    },
+    {
+      "id": "realms_more",
+      "screen_id": "play",
+      "sources": ["realm_content"],
+      "route": "/play/realms",
+      "actions": [{"op": "click_text", "text": "了解更多"}],
+      "expect": {"route": "/realms/realm-1/hub?tab=Settings&item=Learn+More"}
+    },
+    {
+      "id": "realm_play",
+      "screen_id": "play",
+      "sources": ["realm_play", "realm_join"],
+      "route": "/play/realms",
+      "actions": [{"op": "click_testid", "testid": "play-realm-button"}],
+      "expect": {"route": "/online-play-warning/realm/realm-1"}
+    },
+    {
+      "id": "realm_play_joined",
+      "screen_id": "play",
+      "sources": ["realm_play", "realm_join"],
+      "route": "/play/realms",
+      "actions": [
+        {"op": "click_testid", "testid": "realm-list-item-joined-realm"},
+        {"op": "click_testid", "testid": "play-realm-button"}
+      ],
+      "route_after_each_action": ["/play/realms/realm-2", "/online-play-warning/realm/realm-2"],
+      "expect": {"route": "/online-play-warning/realm/realm-2"}
+    },
+    {
+      "id": "realm_closed",
+      "screen_id": "play",
+      "sources": ["network_gate", "realm_content", "realm_play", "realm_pdp"],
+      "route": "/play/realms/realm-1",
+      "fixture": "realm_closed",
+      "actions": [],
+      "expect": {"route": "/play/realms/realm-1", "text": ["重新开放"]}
+    },
+    {
+      "id": "realm_expired",
+      "screen_id": "play",
+      "sources": ["network_gate", "realm_content", "realm_play", "realm_pdp"],
+      "route": "/play/realms/realm-1",
+      "fixture": "realm_expired",
+      "actions": [],
+      "expect": {"route": "/play/realms/realm-1", "text": ["更新"]}
+    },
+    {
+      "id": "realm_full",
+      "screen_id": "play",
+      "sources": ["network_gate", "realm_content", "realm_play", "realm_pdp"],
+      "route": "/play/realms/realm-1",
+      "fixture": "realm_full",
+      "actions": [],
+      "expect": {"route": "/play/realms/realm-1", "text": ["游戏"], "testids": ["play-realm-button"]}
+    },
+    {
+      "id": "realm_loaderror",
+      "screen_id": "play",
+      "sources": ["network_gate", "realm_content", "realm_play", "realm_pdp"],
+      "route": "/play/realms",
+      "fixture": "realm_error",
+      "actions": [],
+      "expect": {"route": "/play/realms", "text": ["Realms 无法加载"]}
+    },
+    {
+      "id": "realm_unknown",
+      "screen_id": "play",
+      "sources": ["network_gate", "realm_content", "realm_play", "realm_pdp"],
+      "route": "/play/realms/missing",
+      "actions": [],
+      "expect": {"route": "/play/realms/missing", "text": ["Realm 无法加载"]}
+    },
+    {
+      "id": "realms_trial",
+      "screen_id": "play",
+      "sources": ["network_gate", "realm_content", "realm_play", "realm_pdp"],
+      "route": "/play/realms",
+      "fixture": "trial",
+      "actions": [],
+      "expect": {"route": "/play/realms", "text": ["解锁完整体验"]}
+    },
+    {
+      "id": "realm_offline",
+      "screen_id": "play",
+      "sources": ["network_gate", "realm_content", "realm_play", "realm_pdp"],
+      "route": "/play/realms",
+      "fixture": "offline",
+      "actions": [],
+      "expect": {"route": "/play/realms", "text": ["您处于离线状态"]}
+    },
+    {
+      "id": "realm_ban",
+      "screen_id": "play",
+      "sources": ["network_gate", "realm_content", "realm_play", "realm_pdp"],
+      "route": "/play/realms",
+      "fixture": "banned",
+      "actions": [],
+      "expect": {"route": "/play/realms", "text": ["您已被永久封禁"]}
+    },
+    {
+      "id": "no_realms",
+      "screen_id": "play",
+      "sources": ["network_gate", "realm_content", "realm_play", "realm_pdp"],
+      "route": "/play/realms",
+      "fixture": "no_realms",
+      "actions": [],
+      "expect": {"route": "/play/realms", "text": ["加入 Realm"]}
+    },
+    {
+      "id": "realm_no_inbox",
+      "screen_id": "play",
+      "sources": ["realm_list"],
+      "route": "/play/realms",
+      "fixture": "no_inbox",
+      "actions": [],
+      "expect": {"route": "/play/realms/realm-1", "absent_testids": ["realm-invitations-button"]}
+    },
+    {
+      "id": "server_offline",
+      "screen_id": "play",
+      "sources": ["network_gate", "server_auth", "server_layout"],
+      "route": "/play/servers",
+      "fixture": "offline",
+      "actions": [],
+      "expect": {"route": "/play/servers", "text": ["您处于离线状态"]}
+    },
+    {
+      "id": "server_trial",
+      "screen_id": "play",
+      "sources": ["network_gate", "server_auth", "server_layout"],
+      "route": "/play/servers",
+      "fixture": "trial",
+      "actions": [],
+      "expect": {"route": "/play/servers", "text": ["解锁完整体验"]}
+    },
+    {
+      "id": "server_unsigned",
+      "screen_id": "play",
+      "sources": ["network_gate", "server_auth", "server_layout"],
+      "route": "/play/servers",
+      "fixture": "signed_out",
+      "actions": [],
+      "expect": {"route": "/play/servers", "text": ["登录或注册"]}
+    },
+    {
+      "id": "flags_empty",
+      "screen_id": "play",
+      "sources": ["network_gate", "server_auth", "server_layout"],
+      "route": "/play/servers",
+      "fixture": "empty_layout",
+      "actions": [],
+      "expect": {"route": "/play/servers", "text": ["服务器无法加载"]}
+    },
+    {
+      "id": "server_card_unlinked",
+      "screen_id": "play",
+      "sources": ["server_card"],
+      "route": "/play/servers",
+      "actions": [{"op": "click_text", "text": "OP SMP"}],
+      "expect": {"route": "/play/servers", "text": ["OP SMP"]}
+    },
+    {
+      "id": "server_card_linked",
+      "screen_id": "play",
+      "sources": ["server_card", "server_details"],
+      "route": "/play/servers",
+      "fixture": "linked",
+      "note": "只验证参数和导航。ExampleLayout 没有详情内容。",
+      "actions": [{"op": "click_text", "text": "OP SMP"}],
+      "expect": {"route": "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout"}
+    },
+    {
+      "id": "server_hero",
+      "screen_id": "play",
+      "sources": ["join_server", "warning"],
+      "route": "/play/servers",
+      "actions": [{"op": "click_text", "text": "游戏", "index": 1}],
+      "expect": {"route": "/online-play-warning/third-party/00000000-0000-4000-8000-000000000001", "text": ["线上游戏未分级"]}
+    },
+    {
+      "id": "saved",
+      "screen_id": "play",
+      "sources": ["server_buttons", "saved"],
+      "route": "/play/servers",
+      "note": "默认详情未就绪，仅观测抵达路由。",
+      "actions": [{"op": "click_text", "text": "我的服务器"}],
+      "expect": {"route": "/play/servers/saved", "text": ["我的服务器"]}
+    },
+    {
+      "id": "saved_ready",
+      "screen_id": "play",
+      "sources": ["server_buttons", "saved", "saved_details"],
+      "route": "/play/servers",
+      "fixture": "loaded",
+      "actions": [{"op": "click_text", "text": "我的服务器"}],
+      "expect": {
+        "route": "/play/servers/saved",
+        "text": ["XX.XXX.XXX.XXX", "显示"],
+        "facet_call_once": ["vanilla.networkWorldDetails", "loadNetworkWorldDetails", "ext-1", 1]
+      }
+    },
+    {
+      "id": "saved_view",
+      "screen_id": "play",
+      "sources": ["saved_details"],
+      "route": "/play/servers",
+      "fixture": "loaded",
+      "actions": [{"op": "click_text", "text": "我的服务器"}, {"op": "click_text", "text": "显示"}],
+      "route_after_each_action": ["/play/servers/saved", "/play/servers/saved"],
+      "expect": {"route": "/play/servers/saved", "text": ["确定要显示你的服务器地址吗？"]}
+    },
+    {
+      "id": "saved_edit",
+      "screen_id": "play",
+      "sources": ["saved_details", "server_form"],
+      "route": "/play/servers",
+      "fixture": "loaded",
+      "actions": [{"op": "click_text", "text": "我的服务器"}, {"op": "click_text", "text": "编辑服务器"}],
+      "route_after_each_action": ["/play/servers/saved", "/play/servers/1/external/edit"],
+      "expect": {"route": "/play/servers/1/external/edit", "text": ["保存更改"]}
+    },
+    {
+      "id": "open_add_server",
+      "screen_id": "play",
+      "sources": ["server_buttons", "server_form"],
+      "route": "/play/servers",
+      "actions": [{"op": "click_text", "text": "添加服务器"}],
+      "expect": {"route": "/play/servers/add", "input_values": ["", "", "19132"]}
+    },
+    {
+      "id": "port_blur_65535",
+      "screen_id": "play_servers_add",
+      "sources": ["port"],
+      "route": "/play/servers/add",
+      "actions": [{"op": "fill", "input_index": 2, "value": "70000"}, {"op": "click_text", "text": "服务器名称"}],
+      "route_after_each_action": ["/play/servers/add", "/play/servers/add"],
+      "expect": {"route": "/play/servers/add", "input_values": ["", "", "65535"]}
+    },
+    {
+      "id": "port_blur_19132",
+      "screen_id": "play_servers_add",
+      "sources": ["port"],
+      "route": "/play/servers/add",
+      "actions": [
+        {"op": "fill", "input_index": 2, "value": "70000"},
+        {"op": "click_text", "text": "服务器名称"},
+        {"op": "fill", "input_index": 2, "value": ""},
+        {"op": "click_text", "text": "服务器名称"}
+      ],
+      "route_after_each_action": ["/play/servers/add", "/play/servers/add", "/play/servers/add", "/play/servers/add"],
+      "expect": {"route": "/play/servers/add", "input_values": ["", "", "19132"]}
+    },
+    {
+      "id": "port_blur_0",
+      "screen_id": "play_servers_add",
+      "sources": ["port"],
+      "route": "/play/servers/add",
+      "actions": [{"op": "fill", "input_index": 2, "value": "0"}, {"op": "click_text", "text": "服务器名称"}],
+      "route_after_each_action": ["/play/servers/add", "/play/servers/add"],
+      "expect": {"route": "/play/servers/add", "input_values": ["", "", "0"]}
+    },
+    {
+      "id": "server_seed",
+      "screen_id": "play_servers_add",
+      "sources": ["server_form"],
+      "route": "/play/servers/add",
+      "fixture": "draft",
+      "actions": [{"op": "click_testid", "testid": "navigation-bar-layout-back-button"}],
+      "expect": {"route": "/play/servers/add", "text": ["你确定吗？"], "no_facet_method": "addExternalServerWorld"}
+    },
+    {
+      "id": "server_seed_stay",
+      "screen_id": "play_servers_add",
+      "sources": ["server_form"],
+      "route": "/play/servers/add",
+      "fixture": "draft",
+      "actions": [
+        {"op": "click_testid", "testid": "navigation-bar-layout-back-button"},
+        {"op": "click_text", "text": "呆在这里"}
+      ],
+      "route_after_each_action": ["/play/servers/add", "/play/servers/add"],
+      "expect": {"route": "/play/servers/add", "no_facet_method": "addExternalServerWorld"}
+    },
+    {
+      "id": "server_seed_discard",
+      "screen_id": "play_servers_add",
+      "sources": ["server_form"],
+      "route": "/play/servers/add",
+      "fixture": "draft",
+      "actions": [
+        {"op": "click_testid", "testid": "navigation-bar-layout-back-button"},
+        {"op": "click_text", "text": "返回而不保存"}
+      ],
+      "route_after_each_action": ["/play/servers/add", "/play/all"],
+      "expect": {"route": "/play/all", "no_facet_method": "addExternalServerWorld"}
+    },
+    {
+      "id": "server_save",
+      "screen_id": "play_servers_edit",
+      "sources": ["server_form"],
+      "route": "/play/servers/1/external/edit",
+      "fixture": "loaded",
+      "note": "直接进入表单时 Harness 的返回栈由夹具提供。",
+      "actions": [{"op": "click_text", "text": "保存更改"}],
+      "expect": {
+        "route": "/play/all",
+        "facet_call_once": ["vanilla.externalServerWorldList", "editExternalServerWorld", 1, "Example", "example.invalid", 19132]
+      }
+    },
+    {
+      "id": "delete_confirm",
+      "screen_id": "play_servers_edit",
+      "sources": ["server_form"],
+      "route": "/play/servers/1/external/edit",
+      "fixture": "loaded",
+      "note": "直接进入表单时 Harness 的返回栈由夹具提供。",
+      "actions": [{"op": "click_text", "text": "删除服务器"}, {"op": "click_text", "text": "删除服务器", "index": 1}],
+      "route_after_each_action": ["/play/servers/1/external/edit", "/play/all"],
+      "expect": {
+        "route": "/play/all",
+        "facet_call_once": ["vanilla.externalServerWorldList", "removeExternalServerWorld", 1]
+      }
+    },
+    {
+      "id": "server_call",
+      "screen_id": "play_servers_add",
+      "sources": ["server_form"],
+      "route": "/play/servers/add",
+      "fixture": "draft",
+      "note": "直接进入表单时 Harness 的返回栈由夹具提供。",
+      "actions": [{"op": "click_text", "text": "添加服务器"}],
+      "expect": {
+        "route": "/play/all",
+        "facet_call_once": ["vanilla.externalServerWorldList", "addExternalServerWorld", "Test", "example.invalid", 2345]
+      }
+    },
+    {
+      "id": "server_connected",
+      "screen_id": "play_servers_add",
+      "sources": ["server_form"],
+      "route": "/play/servers/add",
+      "fixture": "added",
+      "note": "直接进入表单时 Harness 的返回栈由夹具提供。",
+      "actions": [{"op": "click_text", "text": "添加并开始"}],
+      "expect": {
+        "route": "/online-play-warning/external/42",
+        "facet_call_once": ["vanilla.externalServerWorldList", "addExternalServerWorld", "Test", "example.invalid", 2345]
+      }
+    },
+    {
+      "id": "server_delete",
+      "screen_id": "play_servers_edit",
+      "sources": ["server_form"],
+      "route": "/play/servers/1/external/edit",
+      "fixture": "loaded",
+      "actions": [{"op": "click_text", "text": "删除服务器"}],
+      "expect": {
+        "route": "/play/servers/1/external/edit",
+        "text": ["正在删除服务器"],
+        "no_facet_method": "removeExternalServerWorld"
+      }
+    },
+    {
+      "id": "server_no_manual",
+      "screen_id": "play",
+      "sources": ["server_buttons"],
+      "route": "/play/servers",
+      "fixture": "manual_off",
+      "actions": [],
+      "expect": {"route": "/play/servers", "absent_text": ["添加服务器", "我的服务器"]}
+    },
+    {
+      "id": "server_no_saved",
+      "screen_id": "play",
+      "sources": ["server_buttons"],
+      "route": "/play/servers",
+      "fixture": "no_saved",
+      "actions": [],
+      "expect": {"route": "/play/servers", "text": ["添加服务器"], "absent_text": ["我的服务器"]}
+    },
+    {
+      "id": "menu_retargets_xuid",
+      "screen_id": "play",
+      "sources": ["drawer_tab", "menu_dispatch"],
+      "route": "/play/all",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "closeModalTestId"},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 1},
+        {"op": "click_testid", "testid": "unblock-option"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_testids": ["modal-menu-group"],
+        "facet_call_once": ["vanilla.playerSocialManager", "block", "2535498765432101"]
+      }
+    },
+    {
+      "id": "return_to_joined_realm",
+      "screen_id": "play",
+      "sources": ["drawer", "realm_select", "modal"],
+      "route": "/play/realms",
+      "actions": [
+        {"op": "click_testid", "testid": "realm-list-item-joined-realm"},
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "closeModalTestId"},
+        {"op": "point", "x": 30, "y": 360}
+      ],
+      "route_after_each_action": [
+        "/play/realms/realm-2",
+        "/play/realms/realm-2?socialDrawerTab=people",
+        "/play/realms/realm-2?socialDrawerTab=people",
+        "/play/realms/realm-2?socialDrawerTab=people",
+        "/play/realms/realm-2"
+      ],
+      "expect": {"route": "/play/realms/realm-2", "absent_testids": ["modal-menu-group"]}
+    },
+    {
+      "id": "report_mutual_friend",
+      "screen_id": "play",
+      "sources": ["report", "menu_dispatch"],
+      "route": "/play/all",
+      "fixture": "mutual",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "report-option"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/player-report?gamertag=AlexCrafter&isFriend=true&xuid=2535498765432100"
+      ],
+      "expect": {"route": "/player-report?gamertag=AlexCrafter&isFriend=true&xuid=2535498765432100"}
+    },
+    {
+      "id": "report_player_touch",
+      "screen_id": "play",
+      "sources": ["report", "menu_dispatch"],
+      "route": "/play/all",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "report-option"}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people",
+        "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100"
+      ],
+      "expect": {"route": "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100"}
+    },
+    {
+      "id": "friends_create_first",
+      "screen_id": "play",
+      "sources": ["drawer_people"],
+      "route": "/play/all",
+      "fixture": "no_friends",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_text", "text": "搜索玩家"}
+      ],
+      "route_after_each_action": ["/play/all?socialDrawerTab=people", "/add-friend"],
+      "expect": {"route": "/add-friend"}
+    },
+    {
+      "id": "lan_already_acknowledged",
+      "screen_id": "play",
+      "sources": ["lan", "warning"],
+      "route": "/play/all",
+      "fixture": "accepted",
+      "actions": [{"op": "click_testid", "testid": "lan-world-card-0"}],
+      "expect": {"route": "/play/all", "facet_call_once": ["vanilla.networkWorldJoiner", "joinLanServer", "lan-1"]}
+    },
+    {
+      "id": "realms_empty_action",
+      "screen_id": "play",
+      "sources": ["realm_pdp"],
+      "route": "/play/realms",
+      "fixture": "no_realms",
+      "actions": [{"op": "click_testid", "testid": "pdp-header-join-realm-button"}],
+      "expect": {"route": "/join-realms-server"}
+    },
+    {
+      "id": "play_realm_joined_blocked",
+      "screen_id": "play",
+      "sources": ["realm_content", "realm_play"],
+      "route": "/play/realms/realm-2",
+      "fixture": "closed_joined",
+      "actions": [],
+      "expect": {"route": "/play/realms/realm-2", "disabled": "play-realm-button"}
+    },
+    {
+      "id": "clean_form_go_back",
+      "screen_id": "play",
+      "sources": ["server_buttons", "server_form"],
+      "route": "/play/servers",
+      "actions": [
+        {"op": "click_text", "text": "添加服务器"},
+        {"op": "click_testid", "testid": "navigation-bar-layout-back-button"}
+      ],
+      "route_after_each_action": ["/play/servers/add", "/play/servers"],
+      "expect": {"route": "/play/servers", "text": ["我的服务器"]}
+    },
+    {
+      "id": "saved_address_reveal",
+      "screen_id": "play",
+      "sources": ["saved_details"],
+      "route": "/play/servers",
+      "fixture": "loaded",
+      "actions": [
+        {"op": "click_text", "text": "我的服务器"},
+        {"op": "click_text", "text": "显示"},
+        {"op": "click_text", "text": "显示服务器地址"}
+      ],
+      "route_after_each_action": ["/play/servers/saved", "/play/servers/saved", "/play/servers/saved"],
+      "expect": {"route": "/play/servers/saved", "text": ["example.invalid"]}
+    },
+    {
+      "id": "saved_address_hide",
+      "screen_id": "play",
+      "sources": ["saved_details"],
+      "route": "/play/servers",
+      "fixture": "loaded",
+      "actions": [
+        {"op": "click_text", "text": "我的服务器"},
+        {"op": "click_text", "text": "显示"},
+        {"op": "click_text", "text": "显示服务器地址"},
+        {"op": "click_text", "text": "躲藏"}
+      ],
+      "route_after_each_action": ["/play/servers/saved", "/play/servers/saved", "/play/servers/saved", "/play/servers/saved"],
+      "expect": {"route": "/play/servers/saved", "text": ["XX.XXX.XXX.XXX"]}
+    },
+    {
+      "id": "mobile_friend_allow",
+      "screen_id": "play",
+      "sources": ["warning"],
+      "route": "/play/all",
+      "fixture": "cellular",
+      "actions": [
+        {"op": "click_testid", "testid": "friend-world-card-1"},
+        {"op": "click_text", "text": "继续"},
+        {"op": "click_text", "text": "使用数据玩（仅这一次）"}
+      ],
+      "route_after_each_action": [
+        "/online-play-warning/LAN/fw-1?isFriendWorld=true",
+        "/online-play-warning/LAN/fw-1?isFriendWorld=true",
+        "/play/all"
+      ],
+      "expect": {"route": "/play/all", "facet_call_once": ["vanilla.networkWorldJoiner", "joinFriendServer", "fw-1"]}
+    },
+    {
+      "id": "mobile_friend_settings",
+      "screen_id": "play",
+      "sources": ["warning"],
+      "route": "/play/all",
+      "fixture": "cellular",
+      "note": "Harness 观测到的原生设置目标。",
+      "actions": [
+        {"op": "click_testid", "testid": "friend-world-card-1"},
+        {"op": "click_text", "text": "继续"},
+        {"op": "click_text", "text": "更改设置"}
+      ],
+      "route_after_each_action": [
+        "/online-play-warning/LAN/fw-1?isFriendWorld=true",
+        "/online-play-warning/LAN/fw-1?isFriendWorld=true",
+        "/settings/general"
+      ],
+      "expect": {"route": "/settings/general", "no_facet_method": "joinFriendServer"}
+    },
+    {
+      "id": "play_render",
+      "screen_id": "render_distance_warning_modal",
+      "sources": ["distance"],
+      "route": "/render-distance-warning-modal",
+      "actions": [],
+      "expect": {"route": "/render-distance-warning-modal", "text": ["性能优化"]}
+    },
+    {
+      "id": "play_mobile",
+      "screen_id": "mobile_data_blocked_modal",
+      "sources": ["mobile"],
+      "route": "/mobile-data-blocked-modal/show-modal",
+      "actions": [],
+      "expect": {"route": "/mobile-data-blocked-modal/show-modal", "text": ["移动数据被阻止"]}
+    },
+    {
+      "id": "touch_world_route",
+      "screen_id": "play_touch_control_selection",
+      "sources": ["touch_world", "touch_choices"],
+      "route": "/play/touch-control-selection/world-1",
+      "actions": [],
+      "expect": {"route": "/play/touch-control-selection/world-1", "text": ["选择控制模式"]}
+    },
+    {
+      "id": "touch_picker",
+      "screen_id": "touch_control_selection",
+      "sources": ["shared_touch", "touch_choices"],
+      "route": "/touch-control-selection",
+      "actions": [],
+      "expect": {"route": "/touch-control-selection", "text": ["选择控制模式"]}
+    },
+    {
+      "id": "join_experience_valid",
+      "screen_id": "join_experience",
+      "sources": ["join_experience"],
+      "route": "/join-experience/00000000-0000-4000-8000-000000000001",
+      "actions": [],
+      "expect": {"route": "/online-play-warning/third-party/00000000-0000-4000-8000-000000000001", "text": ["线上游戏未分级"]}
+    },
+    {
+      "id": "join_experience_invalid",
+      "screen_id": "join_experience",
+      "sources": ["join_experience"],
+      "route": "/join-experience/not-an-id",
+      "actions": [],
+      "expect": {"route": "/join-experience/not-an-id", "text": ["请稍后再试。"]}
+    },
+    {
+      "id": "server_legacy_data",
+      "screen_id": "play",
+      "sources": ["server_tab", "server_legacy"],
+      "route": "/play/servers",
+      "fixture": "legacy_servers",
+      "note": "旧版要求两组体验列表为数组。当前样本验证首条推荐项的详情请求。",
+      "actions": [],
+      "expect": {
+        "route": "/play/servers",
+        "facet_call_once": ["vanilla.networkWorldDetails", "loadNetworkWorldDetails", "1", 0]
+      }
+    },
+    {
+      "id": "user_friends_legacy",
+      "screen_id": "play",
+      "sources": ["global_drawer", "friends"],
+      "route": "/play/all",
+      "fixture": "legacy_social",
+      "actions": [{"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"}],
+      "expect": {
+        "route": "/play/all",
+        "testids": ["friends-drawer-add-friends-button"],
+        "absent_testids": ["player-list-item-options-button"]
+      }
+    },
+    {
+      "id": "server_pdp",
+      "screen_id": "play_servers_experience_details",
+      "sources": ["server_details", "server_hero", "server_motd"],
+      "route": "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout",
+      "fixture": "pdp",
+      "actions": [],
+      "expect": {
+        "route": "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout",
+        "text": ["Example World", "Example Creator", "Message A"]
+      }
+    },
+    {
+      "id": "server_pdp_drawer",
+      "screen_id": "play_servers_experience_details",
+      "sources": ["server_details", "drawer", "drawer_tab", "menu_rules"],
+      "route": "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout",
+      "fixture": "pdp",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"}
+      ],
+      "route_after_each_action": [
+        "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout?socialDrawerTab=people",
+        "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [["add-friend"], ["party-invite"], ["mute-option", "unblock-option", "report-option"]]
+      }
+    },
+    {
+      "id": "server_pdp_go",
+      "screen_id": "play_servers_experience_details",
+      "sources": ["server_details", "join_server", "warning"],
+      "route": "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout",
+      "fixture": "pdp",
+      "actions": [{"op": "click_text", "text": "游戏", "index": 1}],
+      "expect": {
+        "route": "/online-play-warning/third-party/00000000-0000-4000-8000-000000000012",
+        "text": ["线上游戏未分级"],
+        "facet_call_once": ["vanilla.networkWorldDetails", "loadNetworkWorldDetails", "00000000-0000-4000-8000-000000000012", 0]
+      }
+    },
+    {
+      "id": "saved_direct_loaded",
+      "screen_id": "play_servers_saved",
+      "sources": ["saved", "saved_details"],
+      "route": "/play/servers/saved",
+      "fixture": "loaded",
+      "actions": [],
+      "expect": {
+        "route": "/play/servers/saved",
+        "text": ["XX.XXX.XXX.XXX"],
+        "facet_call_once": ["vanilla.networkWorldDetails", "loadNetworkWorldDetails", "ext-1", 1]
+      }
+    },
+    {
+      "id": "saved_mask_direct",
+      "screen_id": "play_servers_saved",
+      "sources": ["saved_details"],
+      "route": "/play/servers/saved",
+      "fixture": "loaded",
+      "actions": [{"op": "click_text", "text": "显示"}, {"op": "click_text", "text": "显示服务器地址"}],
+      "route_after_each_action": ["/play/servers/saved", "/play/servers/saved"],
+      "expect": {"route": "/play/servers/saved", "text": ["example.invalid"]}
+    },
+    {
+      "id": "warning_external",
+      "screen_id": "online_play_warning",
+      "sources": ["warning"],
+      "route": "/online-play-warning/external/42",
+      "actions": [],
+      "expect": {
+        "route": "/online-play-warning/external/42",
+        "text": ["注意：第三方线上游戏"],
+        "facet_call_once": ["vanilla.networkWorldDetails", "loadNetworkWorldDetails", "42", 1]
+      }
+    },
+    {
+      "id": "warning_realm",
+      "screen_id": "online_play_warning",
+      "sources": ["warning"],
+      "route": "/online-play-warning/realm/realm-1",
+      "actions": [],
+      "expect": {
+        "route": "/online-play-warning/realm/realm-1",
+        "text": ["线上游戏未分级"],
+        "facet_call_once": ["vanilla.networkWorldDetails", "loadNetworkWorldDetails", "realm-1", 2]
+      }
+    },
+    {
+      "id": "warning_direct",
+      "screen_id": "online_play_warning",
+      "sources": ["warning"],
+      "route": "/online-play-warning/LAN/lan-1",
+      "actions": [{"op": "click_text", "text": "返回"}],
+      "expect": {"route": "/main-menu", "no_facet_method": "joinLanServer"}
+    },
+    {
+      "id": "social_return_touch",
+      "screen_id": "play",
+      "sources": ["realm_select", "drawer", "modal"],
+      "route": "/play/realms",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_testid", "testid": "realm-list-item-joined-realm"},
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button"},
+        {"op": "click_testid", "testid": "closeModalTestId"},
+        {"op": "point", "x": 30, "y": 360}
+      ],
+      "route_after_each_action": [
+        "/play/realms/realm-2",
+        "/play/realms/realm-2?socialDrawerTab=people",
+        "/play/realms/realm-2?socialDrawerTab=people",
+        "/play/realms/realm-2?socialDrawerTab=people",
+        "/play/realms/realm-2"
+      ],
+      "expect": {"route": "/play/realms/realm-2", "absent_testids": ["modal-menu-group"]}
+    },
+    {
+      "id": "play_multistep_touch",
+      "screen_id": "play",
+      "sources": ["worlds", "lan", "warning"],
+      "route": "/play/all",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_testid", "testid": "all-worlds-layout-button"},
+        {"op": "click_testid", "testid": "friend-world-list-item-1"},
+        {"op": "click_text", "text": "返回"}
+      ],
+      "route_after_each_action": ["/play/all", "/online-play-warning/LAN/fw-1?isFriendWorld=true", "/play/all"],
+      "expect": {"route": "/play/all", "testids": ["friend-world-list-item-1"]}
+    },
+    {
+      "id": "world_empty_touch",
+      "screen_id": "play",
+      "sources": ["world_empty", "worlds"],
+      "route": "/play/all",
+      "input_method": 1,
+      "fixture": "empty",
+      "actions": [],
+      "expect": {"route": "/play/all", "text": ["世界 (0)"]}
+    },
+    {
+      "id": "world_from_realm_touch",
+      "screen_id": "play",
+      "sources": ["tab_bar"],
+      "route": "/play/realms",
+      "input_method": 1,
+      "actions": [{"op": "click_testid", "testid": "play-screen-tab-bar-all"}],
+      "expect": {"route": "/play/all", "testids": ["lan-world-card-0"]}
+    },
+    {
+      "id": "world_from_servers_touch",
+      "screen_id": "play",
+      "sources": ["tab_bar"],
+      "route": "/play/servers",
+      "input_method": 1,
+      "actions": [{"op": "click_testid", "testid": "play-screen-tab-bar-all"}],
+      "expect": {"route": "/play/all", "testids": ["lan-world-card-0"]}
+    },
+    {
+      "id": "play_server_touch",
+      "screen_id": "play",
+      "sources": ["server_buttons", "server_form"],
+      "route": "/play/servers",
+      "input_method": 1,
+      "actions": [
+        {"op": "click_text", "text": "添加服务器"},
+        {"op": "click_testid", "testid": "navigation-bar-layout-back-button"}
+      ],
+      "route_after_each_action": ["/play/servers/add", "/play/servers"],
+      "expect": {"route": "/play/servers", "text": ["我的服务器"]}
+    },
+    {
+      "id": "input_bridge",
+      "screen_id": "play_servers_add",
+      "sources": ["keyboard_event", "input_dispatch", "input_active", "server_form", "mapped_input"],
+      "route": "/play/servers/add",
+      "note": "输入框须保持激活。浏览器 fill 后补发官方监听的 core:keyboard:changed。",
+      "actions": [
+        {"op": "fill", "input_index": 0, "value": "Test"},
+        {
+          "op": "keyboard_changed",
+          "input_index": 0,
+          "payload": {"addedChars": "Test", "removedChars": "", "invalidChars": "", "index": 0}
+        },
+        {"op": "fill", "input_index": 1, "value": "example.invalid"},
+        {
+          "op": "keyboard_changed",
+          "input_index": 1,
+          "payload": {"addedChars": "example.invalid", "removedChars": "", "invalidChars": "", "index": 0}
+        },
+        {"op": "click_text", "text": "添加服务器"}
+      ],
+      "route_after_each_action": ["/play/servers/add", "/play/servers/add", "/play/servers/add", "/play/servers/add", "/play/all"],
+      "expect": {
+        "route": "/play/all",
+        "facet_call_once": ["vanilla.externalServerWorldList", "addExternalServerWorld", "Test", "example.invalid", 19132]
+      }
+    },
+    {
+      "id": "input_bridge_back",
+      "screen_id": "play_servers_add",
+      "sources": ["keyboard_event", "input_dispatch", "input_active", "server_form", "mapped_input"],
+      "route": "/play/servers/add",
+      "actions": [
+        {"op": "fill", "input_index": 0, "value": "Test"},
+        {
+          "op": "keyboard_changed",
+          "input_index": 0,
+          "payload": {"addedChars": "Test", "removedChars": "", "invalidChars": "", "index": 0}
+        },
+        {"op": "fill", "input_index": 1, "value": "example.invalid"},
+        {
+          "op": "keyboard_changed",
+          "input_index": 1,
+          "payload": {"addedChars": "example.invalid", "removedChars": "", "invalidChars": "", "index": 0}
+        },
+        {"op": "click_testid", "testid": "navigation-bar-layout-back-button"}
+      ],
+      "route_after_each_action": [
+        "/play/servers/add",
+        "/play/servers/add",
+        "/play/servers/add",
+        "/play/servers/add",
+        "/play/servers/add"
+      ],
+      "expect": {
+        "route": "/play/servers/add",
+        "text": ["你确定吗？", "返回而不保存", "呆在这里"],
+        "no_facet_method": "addExternalServerWorld"
+      }
+    }
+  ],
+  "open_items": [
+    {
+      "topic": "in_game_actions",
+      "evidence": "menu_rules / menu_dispatch",
+      "scope": "本批只收录局外操作。全仓复核补充了两种局内操作和一条权限异常，宿主实际执行结果待核对。",
+      "supplement": "web_scenarios.json",
+      "observations": ["137_world_peer_go", "137_game_friend_go"],
+      "diagnostic": "137_game_peer_go"
+    },
+    {
+      "topic": "new_assertions",
+      "evidence": "tools/verify_closed_loop.py::_is_in_scope_checkpoint_a_route",
+      "scope": "新增场景尚未注册为 Pyreact 门禁，需独立断言目标路由、参数、选中对象和 Facet 调用。"
+    },
+    {
+      "topic": "cache",
+      "evidence": "tools/extract_checkpoint_a_oracle.py::probe_controls_causal",
+      "scope": "Play 头部缓存只表示同名按钮，当前路由和目标效果须逐页取证。"
+    },
+    {
+      "topic": "server_input",
+      "evidence": "vanillaMenusExternalServerFormCommandGroup.setPendingServer",
+      "scope": "只用 DOM fill 时提交空串。输入框激活时补发 core:keyboard:changed 已证实可提交正确值并触发返回确认。现有执行器需支持该事件，宿主跨页草稿持久化仍待验证。"
+    },
+    {
+      "topic": "legacy_server",
+      "evidence": "mc-servers-tab-v2=false",
+      "scope": "默认夹具走旧版出现 null.length 异常。将 creatorExperiences 与 featuredExperiences 设为数组后消失，提供 ID 1 后收到对应的详情请求。旧版其他分支尚未覆盖。"
+    },
+    {
+      "topic": "platform",
+      "evidence": "protocol_schema.json",
+      "scope": "原生路由分流、真实联机、云同步、支付结果和设备特有权限分支仅追至宿主边界。"
+    }
+  ]
+}
