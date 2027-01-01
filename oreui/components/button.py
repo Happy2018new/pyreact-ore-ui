@@ -198,21 +198,24 @@ def OreButton(label="", onClick=None, role="secondary", style=None, **options):
     else:
         sound_id = "random.click"
     hover_sound = options.get("hoverSound", options.get("soundEffectHovered", None))
-    return NativeOrePressable(
-        skinPrefix=skin_prefix,
-        skins=options.get("skins", None),
-        disabled=disabled,
-        visualState=vstate,
-        pressOffset=press_offset,
-        sound=sound_id,
-        hoverSound=hover_sound,
-        onHoverChange=options.get("onHoverChange", None),
-        onPressIn=options.get("onPressIn", None),
-        onPressOut=options.get("onPressOut", None),
-        onClick=onClick,
-        style=merge_style(base_outer, user_outer),
-        children=pr.Panel(style=face_style, children=inner_items),
-    )
+    press_kwargs = {
+        "skinPrefix": skin_prefix,
+        "skins": options.get("skins", None),
+        "disabled": disabled,
+        "visualState": vstate,
+        "pressOffset": press_offset,
+        "sound": sound_id,
+        "hoverSound": hover_sound,
+        "onHoverChange": options.get("onHoverChange", None),
+        "onPressIn": options.get("onPressIn", None),
+        "onPressOut": options.get("onPressOut", None),
+        "onClick": onClick,
+        "style": merge_style(base_outer, user_outer),
+        "children": pr.Panel(style=face_style, children=inner_items),
+    }
+    if options.get("testId"):
+        press_kwargs["key"] = options["testId"]
+    return NativeOrePressable(**press_kwargs)
 
 
 @pr.Component
@@ -230,6 +233,7 @@ def SquareIconButton(icon=None, onClick=None, role="secondary", style=None, **op
         onClick=onClick,
         role=effective_role,
         skinPrefix=options.get("skinPrefix"),
+        testId=options.get("testId"),
         disabled=bool(options.get("disabled", False)),
         visualState=options.get("visualState", None),
         icon=icon,
@@ -268,16 +272,16 @@ def _header_icon_button(icon_name, on_click, style, options):
             {"default": "btn_header_default", "hover": "btn_header_hover", "pressed": "btn_header_pressed", "disabled": "btn_header_disabled"}
             if light else {"default": "btn_header_dark_default", "hover": "btn_header_dark_hover", "pressed": "btn_header_dark_pressed", "disabled": "btn_header_dark_disabled"}
         )
-    return NativeOrePressable(
-        skins=skins,
-        disabled=disabled,
-        visualState=options.get("visualState", None),
-        visualOutset=options.get("visualOutset", 0.0),
-        pressOffset=0.0,
-        sound="random.click",
-        onClick=on_click,
-        style=merge_style(pr.Style(width=size, height=size, flexShrink=0), style),
-        children=pr.Panel(
+    btn_kwargs = {
+        "skins": skins,
+        "disabled": disabled,
+        "visualState": options.get("visualState", None),
+        "visualOutset": options.get("visualOutset", 0.0),
+        "pressOffset": 0.0,
+        "sound": "random.click",
+        "onClick": on_click,
+        "style": merge_style(pr.Style(width=size, height=size, flexShrink=0), style),
+        "children": pr.Panel(
             style=pr.Style(
                 width="100%",
                 height="100%",
@@ -286,7 +290,10 @@ def _header_icon_button(icon_name, on_click, style, options):
             ),
             children=icon,
         ),
-    )
+    }
+    if options.get("testId"):
+        btn_kwargs["key"] = options["testId"]
+    return NativeOrePressable(**btn_kwargs)
 
 
 @pr.Component
@@ -307,15 +314,15 @@ def HeaderActionButton(label="社交 (2)", icon="Friends", onClick=None, style=N
     disabled = bool(options.get("disabled", False))
     ink = palette_color("text_muted" if disabled else "text_dark")
     show_divider = bool(options.get("showDivider", True))
-    btn = NativeOrePressable(
-        skinPrefix="btn_header",
-        disabled=disabled,
-        visualState=options.get("visualState", None),
-        pressOffset=0.0,
-        sound="random.click",
-        onClick=onClick,
-        style=merge_style(pr.Style(height=20.0, flexShrink=0), style),
-        children=pr.Panel(
+    btn_kwargs = {
+        "skinPrefix": "btn_header",
+        "disabled": disabled,
+        "visualState": options.get("visualState", None),
+        "pressOffset": 0.0,
+        "sound": "random.click",
+        "onClick": onClick,
+        "style": merge_style(pr.Style(height=20.0, flexShrink=0), style),
+        "children": pr.Panel(
             style=pr.Style(
                 height="100%",
                 paddingHorizontal=10.0,
@@ -330,7 +337,10 @@ def HeaderActionButton(label="社交 (2)", icon="Friends", onClick=None, style=N
                         style=_label_box(label, "button")),
             ],
         ),
-    )
+    }
+    if options.get("testId"):
+        btn_kwargs["key"] = options["testId"]
+    btn = NativeOrePressable(**btn_kwargs)
     if not show_divider:
         return btn
     return pr.Panel(

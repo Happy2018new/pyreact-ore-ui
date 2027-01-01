@@ -79,7 +79,10 @@ _ALLOWLISTED_TEXTS_BY_STATE = {
     "social_drawer_tab1_people": set(["在此查看更多玩家选项", "NoorArchitect"]),
     "ew_advanced_social_drawer": set(["在此查看更多玩家选项", "NoorArchitect"]),
     "ew_resource_packs_social_drawer": set(["在此查看更多玩家选项", "NoorArchitect"]),
+    "play_worlds_social_drawer": set(["在此查看更多玩家选项", "NoorArchitect"]),
+    "cnw_general_social_drawer": set(["在此查看更多玩家选项", "NoorArchitect"]),
     "social_drawer_friend_options_menu": set(["前往此处查看队伍。组队可让你和好友集结！"]),
+    "play_worlds_social_friend_menu": set(["前往此处查看队伍。组队可让你和好友集结！"]),
     "settings_kb_mouse_keybind_clicked": set(["> _ <", ">", "_", "<"]),
 }
 
@@ -103,11 +106,20 @@ _ALLOWLISTED_MASKS_BY_STATE = {
     "social_drawer_tab1_people": _SOCIAL_TAB1_MASKS,
     "ew_advanced_social_drawer": _SOCIAL_TAB1_MASKS,
     "ew_resource_packs_social_drawer": _SOCIAL_TAB1_MASKS,
+    "play_worlds_social_drawer": _SOCIAL_TAB1_MASKS,
+    "cnw_general_social_drawer": _SOCIAL_TAB1_MASKS,
     "social_drawer_friend_options_menu": [
         {
             "control_path": "allowlist/official_onboarding_party_coachmark",
             "renderer": "OnboardingCoachmark",
             "rect_phys": [886, 114, 366, 76],
+        },
+    ] + _SOCIAL_AVATAR_MASKS,
+    "play_worlds_social_friend_menu": [
+        {
+            "control_path": "allowlist/official_onboarding_party_coachmark",
+            "renderer": "OnboardingCoachmark",
+            "rect_phys": [884, 114, 300, 112],
         },
     ] + _SOCIAL_AVATAR_MASKS,
     # External non-OreUI legacy native JSON UI route (`/manifest-validation/...` -> `manifest_validation_screen.json`):
@@ -507,7 +519,12 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
     if group == "play":
         from oreui.screens.play import AddServerScreen, PlayScreen
         if sid == "play_servers_add" or "/servers/add" in route:
-            _mount_fresh_screen(hl, AddServerScreen(onBack=on_back))
+            def _to_play_all(_payload=None):
+                if callback_log is not None:
+                    callback_log.append("back")
+                hl.pyreact.navigator.replace(PlayScreen(initialTab="all", onBack=on_back))
+
+            _mount_fresh_screen(hl, AddServerScreen(onBack=_to_play_all, onAdd=_to_play_all))
             return
         ptab = "all"
         if "/realms" in route or sid.startswith("play_realms"):
@@ -520,12 +537,31 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
             hl,
             PlayScreen(initialTab=ptab, initialViewMode=init_view, initialRealmId=init_realm, onBack=on_back),
         )
+        if sid == "play_worlds_social_drawer":
+            _click_header_social_button(hl)
+        elif sid == "play_worlds_social_friend_menu":
+            _click_header_social_button(hl)
+            opts = _find_visible_buttons(hl, lambda n: "fr_opts_" in (n.get("path") or ""))
+            opts.sort(key=lambda n: _node_rect_logical(n)[1])
+            assert opts, "Could not find FriendRow trailing options button on Play"
+            _click_node(hl, opts[0], settle_frames=6)
+        elif sid == "play_worlds_exp_modal":
+            _click_text(hl, u"失落神殿", exact=False, min_x_logical=0.0)
+        elif sid == "play_realms_add_join_modal":
+            _click_text(hl, u"添加/加入 Realm", exact=False, min_x_logical=0.0)
         return
 
     if group == "create_new_world":
         from oreui.screens.create_new_world import CreateNewWorldScreen, SeedTemplatesScreen
+        from oreui.screens.play import PlayScreen
+
+        def _cnw_back():
+            if callback_log is not None:
+                callback_log.append("back")
+            hl.pyreact.navigator.replace(PlayScreen(initialTab="all", onBack=on_back))
+
         if sid == "cnw_seed_templates" or "/seed-templates" in route:
-            _mount_fresh_screen(hl, SeedTemplatesScreen(onBack=on_back))
+            _mount_fresh_screen(hl, SeedTemplatesScreen(onBack=_cnw_back))
             return
         ctab = "general"
         if "/advanced" in route or sid.startswith("cnw_advanced"):
@@ -540,12 +576,16 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
             ctab = "behavior_packs"
         elif "/experimental" in route or sid == "cnw_experimental":
             ctab = "experimental"
-        _mount_fresh_screen(hl, CreateNewWorldScreen(initialTab=ctab, onBack=on_back))
+        _mount_fresh_screen(hl, CreateNewWorldScreen(initialTab=ctab, onBack=_cnw_back))
         if sid in ("cnw_resource_packs", "cnw_behavior_packs"):
             _click_pack_tab(hl, 0)
         elif sid == "cnw_advanced_bottom":
             _scroll_right_pane(hl, 100.0)
             _park_mouse(hl)
+        elif sid == "cnw_general_social_drawer":
+            _click_header_social_button(hl)
+        elif sid == "cnw_experimental_confirm_modal":
+            _click_text(hl, u"村民交易平衡调整", exact=True, min_x_logical=200.0)
         return
 
     if group in ("edit_world", "edit_world_responsive", "social_drawer"):
@@ -1047,6 +1087,7 @@ def _collect_causal_text_sets(hl, tree=None):
 
 def _snapshot_causal_sig(hl, callback_log, sound_count, need_pixels=True, tree=None):
     """Structured structural + full-frame pixel + sound signature for Ch3A edge-target verification."""
+    from oreui.core._route import get_current_route
     texts_sig, vis_texts, mounted_counts = _collect_causal_text_sets(hl, tree=tree)
     pix_hash = None
     if need_pixels:
@@ -1058,6 +1099,7 @@ def _snapshot_causal_sig(hl, callback_log, sound_count, need_pixels=True, tree=N
         "cb_count": len(callback_log),
         "callbacks": list(callback_log),
         "sound_count": int(sound_count),
+        "route": get_current_route(),
         "texts_sig": texts_sig,
         "vis_texts": vis_texts,
         "mounted_counts": mounted_counts,
@@ -1154,9 +1196,41 @@ def _is_static_focus_wrapper(ctrl, scale):
     return False
 
 
-def _is_in_scope_checkpoint_a_route(route):
-    r = route or ""
-    return r.startswith("/edit-world/world-2/") or r.startswith("/oreui-settings/")
+def _build_in_scope_route_prefixes(pc_manifest):
+    """Derive dynamic in-scope route prefixes from active manifest + Checkpoint A base routes."""
+    prefixes = set(["/edit-world/world-2/", "/oreui-settings/"])
+    for n in (pc_manifest or {}).get("nodes") or ():
+        r = str(n.get("route_actual") or n.get("route") or "").strip()
+        if not r:
+            continue
+        base = r.split("?", 1)[0].strip()
+        if not base.startswith("/"):
+            continue
+        segs = [s for s in base.split("/") if s]
+        if segs:
+            prefixes.add("/" + segs[0] + "/")
+            prefixes.add("/" + segs[0])
+        if len(segs) >= 2:
+            prefixes.add("/" + segs[0] + "/" + segs[1])
+            prefixes.add("/" + segs[0] + "/" + segs[1] + "/")
+    return sorted(prefixes)
+
+
+def _is_in_scope_route(route, in_scope_prefixes=None):
+    r = str(route or "").strip()
+    if not r:
+        return False
+    if "?socialDrawerTab=" in r or "&socialDrawerTab=" in r:
+        return True
+    base = r.split("?", 1)[0].rstrip("/")
+    prefixes = in_scope_prefixes or ("/edit-world/world-2/", "/oreui-settings/")
+    for p in prefixes:
+        p_clean = str(p).rstrip("/")
+        if not p_clean:
+            continue
+        if base == p_clean or base.startswith(p_clean + "/"):
+            return True
+    return False
 
 
 def _is_already_selected_sidebar_tab(hl, cx, cy, kind, text, hit=None, tree_index=None):
@@ -1184,6 +1258,14 @@ def _is_already_selected_sidebar_tab(hl, cx, cy, kind, text, hit=None, tree_inde
         def_node = by_path.get(def_path) if by_path is not None else hl.node_by_path(def_path)
         if def_node is not None and "radio_on" in str(def_node.get("texture") or ""):
             return True
+        # Already-selected RealmListItem paints sibling `realm_row_sel_bg` visible=True
+        parent_of = tree_index[1] if tree_index is not None else None
+        p_path = parent_of.get(hit.get("path") or "") if parent_of is not None else None
+        if p_path and by_path is not None:
+            p_node = by_path.get(p_path)
+            for sib in (p_node.get("children") or ()) if isinstance(p_node, dict) else ():
+                if "realm_row_sel_bg__" in (sib.get("path") or "") and _is_effectively_visible(sib):
+                    return True
     if kind != "sidebar_tab":
         return False
     # Fallback: check if right pane top heading (y < 60, x > 200) already matches this exact sidebar tab label
@@ -1295,7 +1377,7 @@ _STATEFUL_VISUAL_KINDS = set([
 ])
 
 
-def _run_channel3_causal_probe(hl, node_meta, use_allowlist=True):
+def _run_channel3_causal_probe(hl, node_meta, use_allowlist=True, in_scope_prefixes=None):
     """Edge-target coherent causal probe for every live Official-mutating control, plus G7 Esc & wheel checks."""
     causal_rel = (node_meta.get("files") or {}).get("controls_causal_json")
     controls = _load_json(os.path.join(_OREUI_REPO, causal_rel)) if causal_rel else []
@@ -1441,11 +1523,19 @@ def _run_channel3_causal_probe(hl, node_meta, use_allowlist=True):
         )
         text_overlap = bool((py_added & off_new) or (py_removed & off_rem))
 
+        py_route_before = before.get("route") or ""
+        py_route_after = after.get("route") or ""
+        py_route_exact = bool(
+            py_route_after
+            and py_route_after != py_route_before
+            and off_route_after
+            and (py_route_after == off_route_after)
+        )
         fail_reason = None
         if off_route_changed:
-            if not (texts_changed or cb_changed):
+            if not (texts_changed or cb_changed or py_route_exact):
                 fail_reason = "route_change_no_target_mutation"
-            elif _is_in_scope_checkpoint_a_route(off_route_after) and (off_new or off_rem) and (not text_overlap):
+            elif _is_in_scope_route(off_route_after, in_scope_prefixes) and (off_new or off_rem) and (not text_overlap):
                 fail_reason = "route_target_text_mismatch"
         elif off_new or off_rem:
             is_single_locale_lang_radio = (
@@ -2508,7 +2598,7 @@ def _run_interactions(args, nodes, pc_nodes):
 
 def main():
     parser = argparse.ArgumentParser(description="Closed-Loop Checkpoint A Verifier (PC + Touch)")
-    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,geom,causal,anim,fsm,interactions,viewer or all")
+    parser.add_argument("--channels", default="all", help="Comma-separated: pixel,text,geom,causal,closure,anim,fsm,interactions,viewer or all")
     parser.add_argument("--interaction-match", default="", help="Restrict interactions to matching Web control attributes (regex)")
     parser.add_argument("--env", default="all", choices=["all", "pc", "touch"], help="Environment matrix: all (PC+Touch), pc, or touch")
     parser.add_argument("--states", default="", help="Optional comma-separated state_id substrings to run")
@@ -2526,7 +2616,7 @@ def main():
     parser.add_argument("--causal-states", default="", help="Optional comma-separated subset for causal probe (default: all selected states)")
     args = parser.parse_args()
 
-    defaults = {"pixel", "text", "geom", "causal", "anim", "fsm", "interactions"}
+    defaults = {"pixel", "text", "geom", "causal", "closure", "anim", "fsm", "interactions"}
     ch_set = defaults if args.channels == "all" else {c.strip() for c in args.channels.split(",") if c.strip()}
     if not ch_set or ch_set.difference(defaults, {"viewer"}):
         parser.error("Empty or unknown channel selection: %s" % args.channels)
@@ -2537,6 +2627,7 @@ def main():
     nodes = []
     pc_files_by_id = {}
     pc_manifest = _load_json(os.path.join(oracle_dir, "graph_manifest.json"))
+    in_scope_route_prefixes = _build_in_scope_route_prefixes(pc_manifest)
     for n in (pc_manifest.get("nodes") or []):
         pc_files_by_id[n["state_id"]] = dict(n.get("files") or {})
         if args.env in ("all", "pc"):
@@ -2580,6 +2671,7 @@ def main():
         "use_allowlist": use_allowlist,
         "states": {},
         "geom_audit": None,
+        "closure_audit": None,
         "animation_audit": None,
         "fsm_audit": None,
         "interaction_audit": None,
@@ -2632,6 +2724,7 @@ def main():
                             if has_causal_work:
                                 st_res["channel3_causal"] = _run_channel3_causal_probe(
                                     hl, n, use_allowlist=use_allowlist,
+                                    in_scope_prefixes=in_scope_route_prefixes,
                                 )
                     except Exception as exc:
                         import traceback
@@ -2683,6 +2776,14 @@ def main():
         _safe_print("=== Channel 2B (A4): Multi-Viewport Pure-Layout Geometric Conflict Gate (envs=%s) ===" % ",".join(geom_envs))
         geom_res = run_channel2b_geom_gate(envs=geom_envs)
         report["geom_audit"] = geom_res
+
+    if "closure" in ch_set:
+        _safe_print("=== Graph Closure Audit: Host Overlay-Edge Closure & Live 2-Hop Discovery ===")
+        from verify_graph_closure import run_graph_closure_audit
+        closure_envs = ("pc",) if args.env == "pc" else (("touch",) if args.env == "touch" else ("pc", "touch"))
+        report["closure_audit"] = run_graph_closure_audit(
+            oracle_dir=oracle_dir, envs=closure_envs, group_filter=args.group or None,
+        )
 
     if "anim" in ch_set:
         _safe_print("=== Channel 3B v2: Full-Trajectory 60Hz Equivalence Gate + Mojang Toast Oracle ===")
@@ -2738,6 +2839,7 @@ def main():
         "ch2_pass": sum(1 for x in c2_list if x["passed"]),
         "ch2_total": len(c2_list),
         "ch2b_geom_pass": bool(report["geom_audit"]["passed"]) if report["geom_audit"] else None,
+        "closure_pass": bool(report["closure_audit"]["passed"]) if report["closure_audit"] else None,
         "ch3_causal_pass": sum(1 for x in c3_list if x["passed"]),
         "ch3_causal_total": len(c3_list),
         "ch3_causal_probed_total": ch3_probed_total,
@@ -2760,7 +2862,7 @@ def main():
         and summary["ch2_pass"] == summary["ch2_total"]
         and summary["ch3_causal_pass"] == summary["ch3_causal_total"]
         and all(report[key]["passed"] for key in (
-            "geom_audit", "animation_audit", "fsm_audit", "interaction_audit", "viewer_stress",
+            "geom_audit", "closure_audit", "animation_audit", "fsm_audit", "interaction_audit", "viewer_stress",
         ) if report[key] is not None)
     )
     report_path = os.path.join(_to_unicode_path(args.out_dir), "report.json")
@@ -2798,6 +2900,14 @@ def main():
             ch3_hit_miss_total,
             ch3_skipped_total,
             json.dumps(ch3_skipped_by_reason, ensure_ascii=True),
+        ))
+    if report["closure_audit"] is not None:
+        ca = report["closure_audit"]
+        _safe_print("  Graph Closure Audit:          %s (unclosed_edges=%d, live_dead=%d, live_probed=%d)" % (
+            "PASS" if ca["passed"] else "FAIL",
+            len(ca.get("unclosed_edges") or ()),
+            int(ca.get("live_dead_total", 0)),
+            int(ca.get("live_probed_total", 0)),
         ))
     if report["animation_audit"] is not None:
         _safe_print("  Ch3B %s: %d / %d trajectories (ToastOracle=%s, Manifest=%s, Complement=%s)" % (

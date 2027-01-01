@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "description": "Living expansion scenarios discovered via AI source analysis, Graph Closure Audit, and manual bug reports (appended on top of the 510 web_scenarios.json + 176 play.json baseline).",
+  "scenarios": [
+    {
+      "id": "ext_play_worlds_social_friend_menu_pc",
+      "source": "manual_bug_2027-01-01",
+      "module_group": "play",
+      "page": "play",
+      "route": "/play/all",
+      "input": "pc",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 0}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [
+          ["add-friend"],
+          ["party-invite"],
+          ["mute-option", "unblock-option", "report-option"]
+        ]
+      }
+    },
+    {
+      "id": "ext_play_worlds_social_mutual_menu_pc",
+      "source": "source_analysis_2027-01-01",
+      "module_group": "play",
+      "page": "play",
+      "route": "/play/all",
+      "fixture": "mutual",
+      "input": "pc",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 0}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [
+          ["remove-from-favorites"],
+          ["party-invite"],
+          ["mute-option", "unblock-option", "report-option", "remove-friend"]
+        ]
+      }
+    },
+    {
+      "id": "ext_play_realms_social_friend_menu_pc",
+      "source": "graph_closure_audit",
+      "module_group": "play",
+      "page": "play",
+      "route": "/play/realms",
+      "input": "pc",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 0}
+      ],
+      "route_after_each_action": [
+        "/play/realms/realm-1?socialDrawerTab=people",
+        "/play/realms/realm-1?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/realms/realm-1?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [
+          ["add-friend"],
+          ["party-invite"],
+          ["mute-option", "unblock-option", "report-option"]
+        ]
+      }
+    },
+    {
+      "id": "ext_play_servers_social_friend_menu_pc",
+      "source": "graph_closure_audit",
+      "module_group": "play",
+      "page": "play",
+      "route": "/play/servers",
+      "input": "pc",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 0}
+      ],
+      "route_after_each_action": [
+        "/play/servers?socialDrawerTab=people",
+        "/play/servers?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/servers?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [
+          ["add-friend"],
+          ["party-invite"],
+          ["mute-option", "unblock-option", "report-option"]
+        ]
+      }
+    },
+    {
+      "id": "ext_play_worlds_social_friend_menu_touch",
+      "source": "manual_bug_2027-01-01",
+      "module_group": "play",
+      "page": "play",
+      "route": "/play/all",
+      "input": "touch",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 0}
+      ],
+      "route_after_each_action": [
+        "/play/all?socialDrawerTab=people",
+        "/play/all?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [
+          ["add-friend"],
+          ["party-invite"],
+          ["mute-option", "unblock-option", "report-option"]
+        ]
+      }
+    },
+    {
+      "id": "ext_play_social_retarget_xuid_and_layered_dismiss",
+      "source": "source_analysis_2027-01-01",
+      "module_group": "play",
+      "page": "play",
+      "route": "/play/all",
+      "input": "pc",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 0},
+        {"op": "click_point", "x": 100, "y": 360},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 1},
+        {"op": "click_testid", "testid": "unblock-option"}
+      ],
+      "expect": {
+        "route": "/play/all?socialDrawerTab=people",
+        "absent_text": ["NoorArchitect 的选项"],
+        "text": ["玩家", "AlexCrafter"],
+        "facet_call_once": ["vanilla.playerSocialManager", "block", "2535498765432101"]
+      }
+    },
+    {
+      "id": "ext_play_exp_world_modal_footer_buttons",
+      "source": "graph_closure_audit_2027-01-01",
+      "module_group": "play",
+      "page": "play",
+      "route": "/play/all",
+      "input": "pc",
+      "actions": [
+        {"op": "click_text", "text": "失落神殿 · 实验性剧本"}
+      ],
+      "expect": {
+        "route": "/play/all",
+        "text": ["是否加载实验世界？", "返回", "继续加载世界"]
+      }
+    },
+    {
+      "id": "ext_play_lan_world_modal_footer_buttons",
+      "source": "graph_closure_audit_2027-01-01",
+      "module_group": "play",
+      "page": "play",
+      "route": "/play/all",
+      "input": "pc",
+      "actions": [
+        {"op": "click_text", "text": "局域网 · 建筑联机世界"}
+      ],
+      "expect": {
+        "route": "/online-play-warning/LAN/lan-1",
+        "text": ["线上游戏未分级", "返回", "继续"]
+      }
+    },
+    {
+      "id": "ext_cnw_social_friend_menu_pc",
+      "source": "graph_closure_audit_2027-01-01",
+      "module_group": "create_world",
+      "page": "create_new_world",
+      "route": "/create-new-world/general",
+      "input": "pc",
+      "actions": [
+        {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"},
+        {"op": "click_testid", "testid": "player-list-item-options-button", "index": 0}
+      ],
+      "route_after_each_action": [
+        "/create-new-world/general?socialDrawerTab=people",
+        "/create-new-world/general?socialDrawerTab=people"
+      ],
+      "expect": {
+        "route": "/create-new-world/general?socialDrawerTab=people",
+        "title": "AlexCrafter 的选项",
+        "ordered_menu_groups": [
+          ["add-friend"],
+          ["party-invite"],
+          ["mute-option", "unblock-option", "report-option"]
+        ]
+      }
+    },
+    {
+      "id": "ext_ew_experimental_confirm_modal_pc",
+      "source": "graph_closure_audit_2027-01-01",
+      "module_group": "edit_world",
+      "page": "edit_world",
+      "route": "/edit-world/world-2/experimental",
+      "input": "pc",
+      "actions": [
+        {"op": "click_text", "text": "村民交易平衡调整"}
+      ],
+      "expect": {
+        "route": "/edit-world/world-2/experimental",
+        "text": ["你确定吗？", "取消并返回", "依然打开实验性游戏内容"]
+      }
+    },
+    {
+      "id": "ext_cnw_experimental_confirm_modal_pc",
+      "source": "graph_closure_audit_2027-01-01",
+      "module_group": "create_world",
+      "page": "create_new_world",
+      "route": "/create-new-world/experimental",
+      "input": "pc",
+      "actions": [
+        {"op": "click_text", "text": "村民交易平衡调整"}
+      ],
+      "expect": {
+        "route": "/create-new-world/experimental",
+        "text": ["你确定吗？", "取消并返回", "依然打开实验性游戏内容"]
+      }
+    },
+    {
+      "id": "ext_settings_ingame_creative_confirm_modal_pc",
+      "source": "graph_closure_audit_2027-01-01",
+      "module_group": "settings",
+      "page": "oreui_settings",
+      "route": "/oreui-settings/game",
+      "in_game": true,
+      "input": "pc",
+      "actions": [
+        {"op": "click_text", "text": "创造"}
+      ],
+      "expect": {
+        "route": "/oreui-settings/game",
+        "text": ["切换到创造模式？", "继续", "取消"]
+      }
+    }
+  ]
+}

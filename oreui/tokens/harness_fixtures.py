@@ -36,6 +36,9 @@ _RAW_SECTIONS = {
 }
 
 _DECODED_CACHE = {}
+_FIXTURE_OVERRIDES = {}
+_RUNTIME_CONTEXT = {}
+_HOST_CALL_LOG = []
 
 
 def _utf8_normalize(obj):
@@ -55,16 +58,89 @@ def _utf8_normalize(obj):
     return obj
 
 
+def _deep_copy_json(obj):
+    if isinstance(obj, dict):
+        return dict((k, _deep_copy_json(v)) for k, v in obj.items())
+    if isinstance(obj, list):
+        return [_deep_copy_json(x) for x in obj]
+    return obj
+
+
+def _deep_merge(base, patch):
+    if isinstance(base, dict) and isinstance(patch, dict):
+        out = _deep_copy_json(base)
+        for k, v in patch.items():
+            if k in out and isinstance(out[k], dict) and isinstance(v, dict):
+                out[k] = _deep_merge(out[k], v)
+            else:
+                out[k] = _deep_copy_json(v)
+        return out
+    return _deep_copy_json(patch)
+
+
+def set_fixture_overrides(section_overrides=None, runtime_context=None):
+    """Apply runtime fixture/context overrides (used by scenario harness & multi-branch tests)."""
+    _FIXTURE_OVERRIDES.clear()
+    _RUNTIME_CONTEXT.clear()
+    if section_overrides:
+        for k, v in section_overrides.items():
+            _FIXTURE_OVERRIDES[k] = _utf8_normalize(_deep_copy_json(v))
+    if runtime_context:
+        for k, v in runtime_context.items():
+            _RUNTIME_CONTEXT[k] = _utf8_normalize(_deep_copy_json(v))
+
+
+def reset_fixture_overrides():
+    """Clear all runtime fixture/context overrides back to official defaults."""
+    _FIXTURE_OVERRIDES.clear()
+    _RUNTIME_CONTEXT.clear()
+
+
+def get_runtime_context(key=None, default=None):
+    """Read runtime context flags (e.g. `isLoggedIn`, `isTrial`, `isOffline`, `isBanned`, `inGame`, `lowStorage`, `partiesEnabled`, `serversV2`)."""
+    if key is None:
+        return dict(_RUNTIME_CONTEXT)
+    return _RUNTIME_CONTEXT.get(key, default)
+
+
+def record_host_call(facet, method, *args):
+    """Record a host/facet method invocation with exact arguments for behavioral verification."""
+    norm_args = [_utf8_normalize(_deep_copy_json(a)) for a in args]
+    entry = [
+        _utf8_normalize(facet),
+        _utf8_normalize(method),
+    ] + norm_args
+    _HOST_CALL_LOG.append(entry)
+    return entry
+
+
+def get_host_calls():
+    """Return recorded host/facet calls since the last `clear_host_calls()`."""
+    return list(_HOST_CALL_LOG)
+
+
+def clear_host_calls():
+    """Clear recorded host/facet call log."""
+    del _HOST_CALL_LOG[:]
+
+
 def get_fixture(section_name, default=None):
-    """Return lazy-decoded fixture section (UTF-8 `str` in Py2, `str` in Py3)."""
+    """Return lazy-decoded fixture section (UTF-8 `str` in Py2, `str` in Py3), with optional runtime override."""
     if section_name in _DECODED_CACHE:
-        return _DECODED_CACHE[section_name]
-    raw = _RAW_SECTIONS.get(section_name)
-    if raw is None:
-        return default
-    parsed = _utf8_normalize(json.loads(raw))
-    _DECODED_CACHE[section_name] = parsed
-    return parsed
+        base = _DECODED_CACHE[section_name]
+    else:
+        raw = _RAW_SECTIONS.get(section_name)
+        if raw is None:
+            base = default
+        else:
+            base = _utf8_normalize(json.loads(raw))
+            _DECODED_CACHE[section_name] = base
+    if section_name in _FIXTURE_OVERRIDES:
+        ov = _FIXTURE_OVERRIDES[section_name]
+        if isinstance(base, dict) and isinstance(ov, dict):
+            return _deep_merge(base, ov)
+        return _deep_copy_json(ov)
+    return base
 
 
 def list_fixture_sections():

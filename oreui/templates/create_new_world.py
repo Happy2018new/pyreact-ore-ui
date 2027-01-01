@@ -31,6 +31,7 @@ from ..core import (
     is_touch_mode,
     palette_color,
     queue_snackbar,
+    set_current_route,
     snap_physical_px,
     use_input_mode,
     use_navigation_stack,
@@ -87,7 +88,7 @@ _CNW_ADV_TOGGLES = (
 )
 
 
-def _create_cnw_store(overlay_bus, social_bus, on_marketplace=None):
+def _create_cnw_store(overlay_bus, social_bus, on_marketplace=None, initial_seed=None):
     store = _EditWorldStore("world-1", overlay_bus, social_bus, on_marketplace=on_marketplace)
     cnw = get_fixture("create_new_world_zh") or {}
     wdata = cnw.get("worldData") or {}
@@ -100,7 +101,7 @@ def _create_cnw_store(overlay_bus, social_bus, on_marketplace=None):
     store.state["gameMode"] = int(gen.get("gameMode", 0))
     store.state["difficulty"] = int(gen.get("difficulty", 2))
     store.state["isHardcore"] = bool(gen.get("isHardcore", False))
-    store.state["worldSeed"] = coerce_utf8_bytes(adv.get("worldSeed", "-142857963"))
+    store.state["worldSeed"] = coerce_utf8_bytes(initial_seed if initial_seed is not None else adv.get("worldSeed", "-142857963"))
     store.state["adv"] = adv
     store.state["mp"] = mp
     store.state["cheats"] = ch
@@ -286,10 +287,25 @@ def _CnwAdvancedTab(store=None, vpW=480.0, onOpenTemplates=None, initialActive=F
 @pr.Component
 def SeedTemplatesTemplate(onBack=None, onSelect=None, **options):
     """Official Bedrock 1.26.71 `/create-new-world/seed-templates` 3-column template picker."""
+    applied_seed, set_applied_seed = pr.use_state(None)
     vp = use_viewport()
     vp_w = float(vp["safe_w"])
     data = get_fixture("seed_templates_zh") or {}
     templates = list(data.get("templates") or ())
+
+    def _sync_route():
+        if applied_seed is None:
+            set_current_route("/create-new-world/seed-templates", replace=True)
+        return None
+
+    pr.use_effect(_sync_route, (applied_seed,))
+
+    if applied_seed is not None:
+        return CreateNewWorldTemplate(
+            initialTab="advanced",
+            initialSeed=applied_seed,
+            onBack=partial(set_applied_seed, None),
+        )
 
     def _back():
         if callable(onBack):
@@ -301,7 +317,9 @@ def SeedTemplatesTemplate(onBack=None, onSelect=None, **options):
         if callable(onSelect):
             onSelect(tpl)
         else:
-            queue_snackbar("已应用种子模板: %s (%s)" % (coerce_utf8_bytes(tpl.get("title", "")), coerce_utf8_bytes(tpl.get("seedValue", ""))))
+            sv = coerce_utf8_bytes(tpl.get("seedValue", ""))
+            set_current_route("/create-new-world/advanced", replace=False)
+            set_applied_seed(sv)
 
     cols = 3 if vp_w >= 400.0 else 2
     content_w = max(180.0, vp_w - 20.0)
@@ -460,7 +478,23 @@ def _CnwPage(tabKey="general", store=None, vpW=480.0, onOpenTemplates=None, init
         return _PacksTab(store=store, kind="resource")
     if tabKey == "behavior_packs":
         return _PacksTab(store=store, kind="behavior")
+    if tabKey == "debug":
+        return pr.Panel(
+            style=pr.Style(width="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+            children=[
+                OreText(content="调试选项", variant="title", color=palette_color("white")),
+                OreText(content="创建世界开发调试配置已就绪。", variant="body", color=palette_color("secondary_grey")),
+            ],
+        )
     return _ExperimentalTab(store=store)
+
+
+def _cnw_tab_slug(tab_key):
+    if tab_key == "resource_packs":
+        return "resource-packs"
+    if tab_key == "behavior_packs":
+        return "behavior-packs"
+    return coerce_utf8_bytes(tab_key or "general")
 
 
 @pr.Component
@@ -475,7 +509,11 @@ def CreateNewWorldTemplate(initialTab="general", onBack=None, onCreate=None, onC
     main_shell_ref = pr.use_ref(None)
     store_ref = pr.use_ref(None)
     if store_ref.current is None:
-        store_ref.current = _create_cnw_store(overlay_bus, social_bus, on_marketplace=options.get("onMarketplace"))
+        store_ref.current = _create_cnw_store(
+            overlay_bus, social_bus,
+            on_marketplace=options.get("onMarketplace"),
+            initial_seed=options.get("initialSeed"),
+        )
         if is_page_cache_incremental_preload():
             st0 = store_ref.current.state
             if active_tab != "resource_packs" and st0["packTabs"].get("resource") is None:
@@ -485,6 +523,12 @@ def CreateNewWorldTemplate(initialTab="general", onBack=None, onCreate=None, onC
     store = store_ref.current
     vp = use_viewport()
 
+    def _sync_cnw_route():
+        set_current_route("/create-new-world/" + _cnw_tab_slug(active_tab), replace=True)
+        return None
+
+    pr.use_effect(_sync_cnw_route, (active_tab,))
+
     def _select_tab(tab_key):
         tab_key = _TAB_ALIASES.get(tab_key, tab_key)
         if tab_key in ("resource_packs", "behavior_packs") and tab_key != active_tab_ref.current:
@@ -492,6 +536,7 @@ def CreateNewWorldTemplate(initialTab="general", onBack=None, onCreate=None, onC
             active = store.state["activeRp"] if kind == "resource" else store.state["activeBp"]
             store.mutate(("packTabs", kind), "active" if active else "available")
         set_active_tab(tab_key)
+        set_current_route("/create-new-world/" + _cnw_tab_slug(tab_key), replace=True)
 
     def _handle_back():
         if _call_bus(overlay_bus, "close_subpage"):

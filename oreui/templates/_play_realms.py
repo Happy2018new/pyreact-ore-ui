@@ -1,32 +1,51 @@
 # -*- coding: utf-8 -*-
 # pylint: disable=unexpected-keyword-arg,E1123
-"""Official Bedrock 1.26.71 Play Realms Tab (`/play/realms`, Python 2.7)."""
+"""Official Bedrock 1.26.71 Play Realms Tab (`/play/realms[/:id]`, Python 2.7).
+
+Supports every official `/play/realms` state while preserving 100% Batch 1 default-fixture
+pixel parity:
+  - `offline`, `trial`, `banned`, `signed_out`/`no_account` (marketing + 6 FAQ `OreAccordion`s
+    firing `RealmsTabPDPScreen_FAQItemButton_OreUI`), `realm_error`, unknown ID (`/play/realms/missing`),
+    `no_realms` (`pdp-header-join-realm-button`), `no_inbox` (hiding `realm-invitations-button`);
+  - Owned/joined selection canonicalizing `/play/realms` -> `/play/realms/realm-1` and updating
+    route on switch (`realm-list-item-your-realm`, `realm-list-item-joined-realm`);
+  - `realm_expired` (`更新`), `realm_closed` (`重新开放`), `closed_joined` (disabled `play-realm-button`),
+    `realm_full` (owned playable), Add/Join 3-option modal, Hub & Learn More routes.
+"""
 
 from functools import partial
 
 from ..components import (
+    OreAccordion,
     OreButton,
     OreIcon,
     OreImage,
-    OreModal,
     OreScrollView,
     OreTag,
     OreText,
     RealmListItem,
 )
 from ..components.button import inline_label_width
+from ..components.inputs import build_modal_menu_header
 from ..core import (
+    NativeOrePressable,
     OreAssetImage,
     get_gui_scale,
     get_pyreact,
     palette_color,
     queue_snackbar,
+    resolve_semantic_color,
     rgba_to_color,
+    set_current_route,
     skin_image,
     snap_physical_px,
 )
 from ..core._page_cache import coerce_utf8_bytes
-from ..tokens.harness_fixtures import get_fixture
+from ..core._portal import pop_dropdown_dismiss, push_dropdown_dismiss
+from ..core._shield import OreTouchShield
+from ..core.metrics import get_screen_size
+from ..tokens.harness_fixtures import get_fixture, get_runtime_context, record_host_call
+from ..tokens.spacing import LAYERS
 
 pr = get_pyreact()
 
@@ -38,22 +57,24 @@ _BEVEL_TOP = (1.0, 1.0, 1.0, 0.10)
 _BEVEL_BOT = (0.0, 0.0, 0.0, 0.30)
 _DIV_BOT = (0.0, 0.0, 0.0, 0.40)
 
-_XUID_TO_NAME = {
-    "2535412345678901": "SteveBuilder",
-    "2535498765432100": "AlexCrafter",
-    "2535498765432101": "NoorArchitect",
-    "2535498765432102": "KaiExplorer",
-}
+_REALMS_FAQS = (
+    ("什么是 Minecraft Realms？", "Realms 是始终在线的私人服务器，方便你与受邀好友随时跨平台联机。"),
+    ("Realms Plus 包含什么？", "Realms Plus 支持最多 10 名好友同时在线，并附带精选市场内容目录。"),
+    ("好友需要订阅吗？", "不需要，只有 Realm 拥有者需要订阅，受邀好友可以免费加入游玩。"),
+    ("支持哪些平台联机？", "所有运行 Minecraft 基岩版的受支持主机、PC 和移动设备均可跨平台联机。"),
+    ("我可以上传自己的世界吗？", "可以，你可以将现有本地世界上传到 Realm 槽位并随时备份下载。"),
+    ("如何取消或管理订阅？", "你可以随时在购买平台账户的订阅设置中查看、续订或取消订阅。"),
+)
 
 
-def _load_realms():
+def _load_realms_state():
     data = get_fixture("realms_list_zh") or {}
+    load_state = int(data.get("state", 2))
     out = []
     for idx, entry in enumerate(data.get("realms") or ()):
         w = entry.get("world") or {}
         is_owner = bool(entry.get("isOwner", False))
         online_raw = list(w.get("onlinePlayers") or ())
-        # Official vanillaRealmsPlayerListQuery.onlinePlayerProfiles renders SteveBuilder & AlexCrafter
         avatars = ["SteveBuilder", "AlexCrafter"][:max(1, min(2, len(online_raw)))]
         out.append({
             "id": coerce_utf8_bytes(w.get("id", "realm-" + str(idx + 1))),
@@ -67,9 +88,19 @@ def _load_realms():
             "onlineCount": max(0, len(online_raw) - 1),
             "maxPlayers": int(w.get("maxPlayers", 10)),
             "avatars": avatars,
+            "expired": bool(w.get("expired", False)),
+            "closed": bool(w.get("closed", False)),
+            "full": bool(w.get("full", False)),
             "lastPlayedText": "5 分钟前" if is_owner else "30 分钟前",
         })
-    return out
+    return load_state, out
+
+
+def _has_realm_invites():
+    inbox = get_runtime_context("vanilla.inbox")
+    if isinstance(inbox, dict) and "categoryData" in inbox:
+        return bool(inbox.get("categoryData"))
+    return True
 
 
 def _count_badge(count):
@@ -117,35 +148,140 @@ def _crisp_plus_6x6(color):
     )
 
 
+def _build_realms_status_card(title, subtitle, cta_label=None, cta_testid=None, on_cta=None):
+    children = [
+        OreText(content=title, variant="title", color=palette_color("white"), align=pr.TextAlignment.center),
+    ]
+    if subtitle:
+        children.append(OreText(content=subtitle, variant="body", color=palette_color("secondary_grey"), align=pr.TextAlignment.center))
+    if cta_label:
+        children.append(
+            OreButton(
+                key=cta_testid or "realms_status_cta",
+                label=cta_label,
+                role="realms",
+                size="md",
+                onClick=on_cta,
+                style=pr.Style(marginTop=6.0, minWidth=120.0),
+            )
+        )
+    return pr.Panel(
+        key="realms_status_view",
+        style=pr.Style(
+            width="100%", flexGrow=1, flexShrink=1, padding=16.0,
+            flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.center,
+            justifyContent=pr.JustifyContent.center, gap=6.0,
+        ),
+        children=pr.Panel(
+            style=pr.Style(width=320.0, maxWidth="92%", padding=14.0, flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.center, gap=6.0),
+            children=[
+                pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+                pr.Image(color=palette_color("bg_surface"), style=pr.Style(position=pr.Position.absolute, left=1, top=1, right=1, bottom=1, zIndex=2)),
+                pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.center, gap=6.0, zIndex=3), children=children),
+            ],
+        ),
+    )
+
+
+def _on_faq_toggle(_is_open):
+    record_host_call("vanilla.telemetry", "fireEventButtonPressed", "RealmsTabPDPScreen_FAQItemButton_OreUI")
+
+
+def _build_realms_marketing_view(vp_w, show_join_btn=False):
+    content_w = min(520.0, max(260.0, float(vp_w) - 20.0))
+    faqs = [
+        OreAccordion(
+            key="realms_faq_%d" % idx,
+            headerTestId="accordion-pressable_%d" % idx,
+            contentTestId="accordion-content_%d" % idx,
+            title=q,
+            dark=True,
+            onToggle=_on_faq_toggle,
+            style=pr.Style(marginTop=2.0 if idx > 0 else 0.0),
+            children=pr.Panel(
+                style=pr.Style(width="100%", paddingHorizontal=10.0, paddingVertical=6.0),
+                children=OreText(content=a, variant="body", color=palette_color("secondary_grey")),
+            ),
+        )
+        for idx, (q, a) in enumerate(_REALMS_FAQS)
+    ]
+
+    header_actions = []
+    if show_join_btn:
+        header_actions.append(
+            OreButton(
+                key="pdp-header-join-realm-button",
+                testId="pdp-header-join-realm-button",
+                label="加入 Realm",
+                role="secondary",
+                size="md",
+                onClick=partial(set_current_route, "/join-realms-server", False),
+                style=pr.Style(width=120.0),
+            )
+        )
+    header_actions.append(
+        OreButton(
+            key="pdp-header-subscribe-button",
+            label="立即开始",
+            role="realms",
+            size="md",
+            onClick=partial(set_current_route, "/realms-plan-picker", False),
+            style=pr.Style(width=120.0),
+        )
+    )
+
+    inner = pr.Panel(
+        style=pr.Style(width=content_w, paddingVertical=10.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+        children=[
+            OreText(content="Realms", variant="header1", color=palette_color("white"), shadow=True),
+            OreText(content="创建你的私人常驻世界，与好友随时随地联机游玩。", variant="row_title", color=palette_color("secondary_grey")),
+            pr.Panel(style=pr.Style(flexDirection=pr.FlexDirection.row, gap=6.0, marginVertical=4.0), children=header_actions),
+            OreText(content="常见问题", variant="title", color=palette_color("white"), style=pr.Style(marginTop=6.0)),
+        ] + faqs,
+    )
+    return OreScrollView(
+        key="realms_marketing_sv",
+        alwaysShowScrollbar=False,
+        style=pr.Style(width="100%", flexGrow=1, flexShrink=1, flexBasis=0),
+        contentStyle=pr.Style(width="100%", alignItems=pr.AlignItems.center, paddingBottom=12.0),
+        children=inner,
+    )
+
+
 def _build_left_rail(realms, selected_id, on_select, on_invites, on_add_join, left_w):
     owned = [r for r in realms if r["isOwner"]]
     joined = [r for r in realms if not r["isOwner"]]
     row_w = max(80.0, float(left_w) - 10.0)
 
-    invite_btn = pr.Panel(
-        style=pr.Style(width="100%", paddingHorizontal=8.0, marginTop=8.0, flexShrink=0),
-        children=OreButton(
-            key="btn_realm_invites",
-            label="",
-            role="secondary",
-            size="md",
-            fullWidth=True,
-            onClick=on_invites or partial(queue_snackbar, "查看 1 条 Realm 邀请"),
-            style=pr.Style(height=24.0),
-            children=[
-                OreText(content="邀请", variant="button", color=palette_color("text_dark"), align=pr.TextAlignment.center, singleLine=True),
-                _count_badge(1),
-            ],
-        ),
-    )
+    items = []
+    if _has_realm_invites():
+        items.append(
+            pr.Panel(
+                style=pr.Style(width="100%", paddingHorizontal=8.0, marginTop=8.0, flexShrink=0),
+                children=OreButton(
+                    key="realm-invitations-button",
+                    testId="realm-invitations-button",
+                    label="",
+                    role="secondary",
+                    size="md",
+                    fullWidth=True,
+                    onClick=on_invites,
+                    style=pr.Style(height=24.0),
+                    children=[
+                        OreText(content="邀请", variant="button", color=palette_color("text_dark"), align=pr.TextAlignment.center, singleLine=True),
+                        _count_badge(1),
+                    ],
+                ),
+            )
+        )
 
-    items = [invite_btn]
     if owned:
         items.append(_section_header("你的 Realms (%d)" % len(owned)))
-        for r in owned:
+        for idx, r in enumerate(owned):
             items.append(
                 RealmListItem(
                     key="rl_" + r["id"],
+                    rowTestId="realm-list-item-your-realm" if idx == 0 else ("realm-list-item-your-realm_%d" % idx),
                     title=r["name"],
                     ownerName=r["ownerName"],
                     avatarSrc="profile-img://" + r["ownerName"],
@@ -159,10 +295,11 @@ def _build_left_rail(realms, selected_id, on_select, on_invites, on_add_join, le
     if joined:
         items.append(pr.Panel(style=pr.Style(height=4.0, flexShrink=0)))
         items.append(_section_header("已加入 Realms (%d)" % len(joined)))
-        for r in joined:
+        for idx, r in enumerate(joined):
             items.append(
                 RealmListItem(
                     key="rl_" + r["id"],
+                    rowTestId="realm-list-item-joined-realm" if idx == 0 else ("realm-list-item-joined-realm_%d" % idx),
                     title=r["name"],
                     ownerName=r["ownerName"],
                     avatarSrc="profile-img://" + r["ownerName"],
@@ -174,23 +311,25 @@ def _build_left_rail(realms, selected_id, on_select, on_invites, on_add_join, le
                 )
             )
 
-    add_btn = pr.Panel(
-        style=pr.Style(width="100%", paddingHorizontal=8.0, marginTop=4.0, marginBottom=8.0, flexShrink=0),
-        children=OreButton(
-            key="btn_realm_add_join",
-            label="",
-            role="secondary",
-            size="md",
-            fullWidth=True,
-            onClick=on_add_join or partial(queue_snackbar, "打开添加/加入 Realm"),
-            style=pr.Style(height=24.0),
-            children=[
-                _crisp_plus_6x6(palette_color("text_dark")),
-                OreText(content="添加/加入 Realm", variant="button", color=palette_color("text_dark"), singleLine=True),
-            ],
-        ),
+    items.append(
+        pr.Panel(
+            style=pr.Style(width="100%", paddingHorizontal=8.0, marginTop=4.0, marginBottom=8.0, flexShrink=0),
+            children=OreButton(
+                key="realm-add-join-button",
+                testId="realm-add-join-button",
+                label="",
+                role="secondary",
+                size="md",
+                fullWidth=True,
+                onClick=on_add_join,
+                style=pr.Style(height=24.0),
+                children=[
+                    _crisp_plus_6x6(palette_color("text_dark")),
+                    OreText(content="添加/加入 Realm", variant="button", color=palette_color("text_dark"), singleLine=True),
+                ],
+            ),
+        )
     )
-    items.append(add_btn)
 
     return pr.Panel(
         style=pr.Style(width=left_w, flexDirection=pr.FlexDirection.column, flexShrink=0),
@@ -222,10 +361,7 @@ def _build_detail_hero(realm, inner_w):
     avatars = [_mini_online_avatar(nm) for nm in realm["avatars"]]
 
     overlay_bar = pr.Panel(
-        style=pr.Style(
-            position=pr.Position.absolute, left=0.0, right=0.0, bottom=0.0, height=30.0,
-            zIndex=2,
-        ),
+        style=pr.Style(position=pr.Position.absolute, left=0.0, right=0.0, bottom=0.0, height=30.0, zIndex=2),
         children=[
             pr.Image(color=rgba_to_color((0.0, 0.0, 0.0, 0.70)), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
             pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, height=1.0, zIndex=2)),
@@ -245,10 +381,7 @@ def _build_detail_hero(realm, inner_w):
                             OreText(content=count_label, variant="row_title", color=rgba_to_color(_TEXT_DIMMER), singleLine=True),
                         ],
                     ),
-                    pr.Panel(
-                        style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=2.0),
-                        children=avatars,
-                    ),
+                    pr.Panel(style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=2.0), children=avatars),
                 ],
             ),
         ],
@@ -270,10 +403,7 @@ def _bevel_card(children, height=None):
             pr.Image(color=palette_color("bg_surface"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
             pr.Image(color=rgba_to_color(_BEVEL_TOP), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, height=1.0, zIndex=2)),
             pr.Image(color=rgba_to_color(_BEVEL_BOT), style=pr.Style(position=pr.Position.absolute, left=0, bottom=0, right=0, height=1.0, zIndex=2)),
-            pr.Panel(
-                style=pr.Style(width="100%", paddingHorizontal=12.0, paddingVertical=6.0, flexDirection=pr.FlexDirection.column, zIndex=3),
-                children=children,
-            ),
+            pr.Panel(style=pr.Style(width="100%", paddingHorizontal=12.0, paddingVertical=6.0, flexDirection=pr.FlexDirection.column, zIndex=3), children=children),
         ],
     )
 
@@ -284,16 +414,18 @@ def _build_detail_actions(realm, detail_inner_w, on_hub, on_play):
     hub_w = snap_physical_px((avail_w - 4.0) * 0.5 - 1e-4)
     play_w = max(48.0, avail_w - 4.0 - hub_w)
     half_px = 0.5 / get_gui_scale()
+
     hub_btn = pr.Panel(
         style=pr.Style(width=hub_w, height=24.0, flexShrink=0),
         children=[
             OreButton(
-                key="btn_realm_hub",
+                key="realms-hub-entry-button",
+                testId="realms-hub-entry-button",
                 label="",
                 role="secondary",
                 size="md",
                 fullWidth=True,
-                onClick=on_hub or partial(queue_snackbar, "打开 Realm Hub"),
+                onClick=partial(on_hub, realm["id"]),
                 style=pr.Style(height=24.0, gap=2.0),
                 children=[
                     OreIcon(name="RealmsStoriesUnread", size=12.0, color=palette_color("text_dark"), style=pr.Style(left=half_px)),
@@ -306,13 +438,31 @@ def _build_detail_actions(realm, detail_inner_w, on_hub, on_play):
             ),
         ],
     )
+
+    play_disabled = False
+    if realm["expired"]:
+        play_label = "更新"
+        play_cb = partial(set_current_route, "/realms-plan-picker", False)
+    elif realm["closed"] and realm["isOwner"]:
+        play_label = "重新开放"
+        play_cb = partial(queue_snackbar, "正在重新开放 Realm...")
+    elif realm["closed"] and (not realm["isOwner"]):
+        play_label = "游戏"
+        play_disabled = True
+        play_cb = None
+    else:
+        play_label = "游戏"
+        play_cb = partial(on_play, realm["id"])
+
     play_btn = OreButton(
-        key="btn_realm_play",
-        label="游戏",
+        key="play-realm-button",
+        testId="play-realm-button",
+        label=play_label,
         role="realms",
         size="lg",
-        shadow=True,
-        onClick=on_play or partial(queue_snackbar, "正在加入 Realm: " + realm["name"]),
+        shadow=(not play_disabled),
+        disabled=play_disabled,
+        onClick=play_cb,
         style=pr.Style(width=play_w, height=24.0),
     )
 
@@ -326,10 +476,7 @@ def _build_detail_actions(realm, detail_inner_w, on_hub, on_play):
                     OreTag(text=role_tag, role="realmsTint", compact=True, style=pr.Style(width=46.0 if realm["isOwner"] else 54.0)),
                 ],
             ),
-            pr.Panel(
-                style=pr.Style(width="100%", height=24.0, marginTop=6.0, flexDirection=pr.FlexDirection.row, gap=4.0),
-                children=[hub_btn, play_btn],
-            ),
+            pr.Panel(style=pr.Style(width="100%", height=24.0, marginTop=6.0, flexDirection=pr.FlexDirection.row, gap=4.0), children=[hub_btn, play_btn]),
         ],
         height=66.0,
     )
@@ -385,7 +532,7 @@ def _build_detail_about(realm, on_learn_more):
                 role="secondary",
                 size="md",
                 fullWidth=True,
-                onClick=on_learn_more or partial(queue_snackbar, "了解更多 Realms Plus 权益"),
+                onClick=partial(on_learn_more, realm["id"]),
                 style=pr.Style(height=24.0),
                 children=[
                     OreImage(textureId="hbui/icon-info-black", style=pr.Style(width=12.0, height=12.0, left=half_px, flexShrink=0)),
@@ -408,14 +555,192 @@ def _build_detail_about(realm, on_learn_more):
     )
 
 
+_REALM_ADD_JOIN_ITEMS = (
+    ("realm-add-subscription-button", "hbui/plus", "添加一项 Realms 订阅服务", "/realms-plan-picker"),
+    ("realm-join-existing-button", "hbui/enter-icon", "加入现有的 Realm", "/join-realms-server"),
+    ("realm-learn-more-button", "hbui/icon-info", "了解更多", "/realms-pdp"),
+)
+
+
+@pr.Component
+def RealmsAddJoinModal(open=False, onClose=None, onPickRoute=None):
+    """Official Bedrock 1.26.71 `Rae -> XU` Add/Join Realm dark ModalMenu (`选项`)."""
+    is_open = bool(open)
+
+    def _sync_esc():
+        if is_open and callable(onClose):
+            return partial(pop_dropdown_dismiss, push_dropdown_dismiss(onClose))
+        return None
+
+    pr.use_effect(_sync_esc, (is_open, onClose))
+    if not is_open:
+        return None
+
+    ctx = get_runtime_context() or {}
+    is_preview = bool(ctx.get("isPreview", False))
+    items = _REALM_ADD_JOIN_ITEMS[1:] if is_preview else _REALM_ADD_JOIN_ITEMS
+
+    def _pick(target_route):
+        if callable(onClose):
+            onClose()
+        if callable(onPickRoute):
+            onPickRoute(target_route)
+        else:
+            set_current_route(target_route, replace=False)
+
+    rows = []
+    for tid, icon_id, lbl, target_route in items:
+        rows.append(
+            NativeOrePressable(
+                key=tid,
+                skinPrefix="modal_option",
+                pressOffset=0.0,
+                sound="random.click",
+                onClick=partial(_pick, target_route),
+                style=pr.Style(width="100%", height=24.0, flexShrink=0),
+                children=pr.Panel(
+                    style=pr.Style(
+                        width="100%",
+                        height="100%",
+                        paddingHorizontal=9.0,
+                        paddingTop=1.0,
+                        flexDirection=pr.FlexDirection.row,
+                        alignItems=pr.AlignItems.center,
+                        gap=4.0,
+                    ),
+                    children=[
+                        OreImage(
+                            textureId=icon_id,
+                            style=pr.Style(width=12.0, height=12.0, flexShrink=0),
+                        ),
+                        OreText(
+                            content=lbl,
+                            variant="row_title",
+                            color=palette_color("white"),
+                            singleLine=True,
+                            style=pr.Style(flexGrow=1, flexShrink=1),
+                        ),
+                    ],
+                ),
+            )
+        )
+    rows.append(
+        pr.Image(
+            color=rgba_to_color((140.0 / 255.0, 141.0 / 255.0, 144.0 / 255.0, 1.0)),
+            style=pr.Style(width="100%", height=1.0, flexShrink=0),
+        )
+    )
+
+    sw, sh = get_screen_size()
+    width = min(238.0, sw)
+    height = min(28.0 + 24.0 * len(items), sh)
+    return pr.Panel(
+        key="play_realms_add_join_modal",
+        style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, width="100%", height="100%", zIndex=LAYERS["dropdown"]),
+        children=[
+            pr.Image(
+                color=resolve_semantic_color("neutral", "overlay"),
+                style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1),
+            ),
+            OreTouchShield(bounds=(0, 0, sw, sh), onPress=onClose, zIndex=2),
+            pr.Panel(
+                key="dd_modal",
+                style=pr.Style(position=pr.Position.absolute, left=(sw - width) * 0.5, top=(sh - height) * 0.5, width=width, height=height, zIndex=3),
+                children=[
+                    pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0)),
+                    pr.Panel(
+                        style=pr.Style(width="100%", height="100%", padding=1),
+                        children=[
+                            build_modal_menu_header("选项", onClose, closeTestId="closeModalTestId"),
+                            pr.Panel(style=pr.Style(height=1, flexShrink=0)),
+                            pr.Panel(style=pr.Style(width="100%", flexShrink=0), children=rows),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
 @pr.Component
 def PlayRealmsTab(vpW=630.0, initialRealmId=None, **options):
-    """Official Bedrock 1.26.71 `/play/realms` two-column Realms detail view."""
-    realms = pr.use_memo(_load_realms, ())
-    default_id = initialRealmId or (realms[0]["id"] if realms else "realm-1")
+    """Official Bedrock 1.26.71 `/play/realms` two-column Realms detail & status views."""
+    ctx = get_runtime_context() or {}
+    load_state, realms = _load_realms_state()
+    req_id = coerce_utf8_bytes(initialRealmId or "") or None
+    default_id = req_id or (realms[0]["id"] if realms else None)
     selected_id, set_selected_id = pr.use_state(default_id)
     add_modal_open, set_add_modal_open = pr.use_state(False)
-    selected = next((r for r in realms if r["id"] == selected_id), None) or (realms[0] if realms else None)
+
+    is_offline = (ctx.get("isOnline") is False)
+    is_trial = bool(ctx.get("isTrial", False))
+    is_banned = bool(ctx.get("isBanned", False))
+    is_signed_out = (ctx.get("isLoggedIn") is False)
+    has_load_error = (load_state == 3)
+    matched = next((r for r in realms if r["id"] == selected_id), None)
+    unknown_id = bool(req_id and (matched is None) and realms)
+    is_normal_ready = (not is_offline) and (not is_trial) and (not is_banned) and (not is_signed_out) and (not has_load_error) and (not unknown_id) and bool(realms)
+
+    def _sync_realm_route():
+        if is_normal_ready and matched is not None:
+            set_current_route("/play/realms/" + matched["id"], replace=True)
+        elif unknown_id:
+            set_current_route("/play/realms/" + req_id, replace=True)
+        else:
+            set_current_route("/play/realms", replace=True)
+        return None
+
+    pr.use_effect(_sync_realm_route, (is_normal_ready, matched["id"] if matched else None, unknown_id, req_id))
+
+    if is_offline:
+        return _build_realms_status_card("您处于离线状态", "连接网络以访问并游玩您的 Realms。")
+    if is_trial:
+        return _build_realms_status_card("解锁完整体验", "升级至 Minecraft 完整版以创建并加入 Realms。")
+    if is_banned:
+        return _build_realms_status_card("您已被永久封禁", "您的账户已被禁止访问线上多人游戏和 Realms。")
+    if is_signed_out:
+        return _build_realms_marketing_view(vpW, show_join_btn=False)
+    if has_load_error:
+        return _build_realms_status_card("Realms 无法加载", "无法连接到 Realms 服务，请稍后再试。")
+    if unknown_id:
+        return _build_realms_status_card("Realm 无法加载", "找不到指定的 Realm，它可能已被删除或您不再拥有访问权限。")
+    if not realms:
+        return _build_realms_marketing_view(vpW, show_join_btn=True)
+
+    selected = matched or realms[0]
+
+    def _select_realm(rid):
+        if rid != selected_id:
+            set_selected_id(rid)
+            set_current_route("/play/realms/" + rid, replace=True)
+
+    def _open_invites():
+        cb = options.get("onInvites")
+        if callable(cb):
+            cb()
+        else:
+            set_current_route("/inbox/invites", replace=False)
+
+    def _open_hub(rid):
+        cb = options.get("onRealmHub")
+        if callable(cb):
+            cb(rid)
+        else:
+            set_current_route("/realms/%s/hub" % rid, replace=False)
+
+    def _open_learn_more(rid):
+        cb = options.get("onLearnMore")
+        if callable(cb):
+            cb(rid)
+        else:
+            set_current_route("/realms/%s/hub?tab=Settings&item=Learn+More" % rid, replace=False)
+
+    def _play_realm(rid):
+        cb = options.get("onPlayRealm")
+        if callable(cb):
+            cb(rid)
+        else:
+            set_current_route("/online-play-warning/realm/" + rid, replace=False)
 
     content_w = min(610.0, max(300.0, float(vpW) - 20.0))
     raw_left_w = (content_w - 12.0) / 3.0
@@ -428,46 +753,29 @@ def PlayRealmsTab(vpW=630.0, initialRealmId=None, **options):
     col_gap = max(2.0, right_start - left_end)
 
     on_add_join = options.get("onAddJoin") or partial(set_add_modal_open, True)
-    left_rail = _build_left_rail(
-        realms, selected_id, set_selected_id,
-        options.get("onInvites"), on_add_join, left_w,
+    left_rail = _build_left_rail(realms, selected["id"], _select_realm, _open_invites, on_add_join, left_w)
+
+    detail_inner_w = max(120.0, right_w - 2.0)
+    detail_card = pr.Panel(
+        style=pr.Style(width=right_w, flexDirection=pr.FlexDirection.column, flexShrink=0),
+        children=[
+            pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+            pr.Panel(
+                style=pr.Style(width="100%", padding=1.0, flexDirection=pr.FlexDirection.column, zIndex=2),
+                children=[
+                    _build_detail_hero(selected, detail_inner_w),
+                    _build_detail_actions(selected, detail_inner_w, _open_hub, _play_realm),
+                    _build_detail_about(selected, _open_learn_more),
+                ],
+            ),
+        ],
     )
 
-    detail_card = None
-    if selected is not None:
-        detail_inner_w = max(120.0, right_w - 2.0)
-        detail_card = pr.Panel(
-            style=pr.Style(width=right_w, flexDirection=pr.FlexDirection.column, flexShrink=0),
-            children=[
-                pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
-                pr.Panel(
-                    style=pr.Style(width="100%", padding=1.0, flexDirection=pr.FlexDirection.column, zIndex=2),
-                    children=[
-                        _build_detail_hero(selected, detail_inner_w),
-                        _build_detail_actions(selected, detail_inner_w, options.get("onRealmHub"), options.get("onPlayRealm")),
-                        _build_detail_about(selected, options.get("onLearnMore")),
-                    ],
-                ),
-            ],
-        )
-
-    def _pick_add_option(msg):
-        set_add_modal_open(False)
-        queue_snackbar(msg)
-
-    add_modal = OreModal(
-        open=add_modal_open,
-        title="选项",
-        width=220.0,
-        onClose=partial(set_add_modal_open, False),
-        children=pr.Panel(
-            style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, gap=6.0),
-            children=[
-                OreButton(label="添加一项 Realms 订阅服务", role="secondary", size="md", fullWidth=True, onClick=partial(_pick_add_option, "打开 Realms 订阅服务")),
-                OreButton(label="加入现有的 Realm", role="secondary", size="md", fullWidth=True, onClick=partial(_pick_add_option, "请输入 Realm 邀请码")),
-            ],
-        ),
-    ) if add_modal_open else None
+    add_modal = (
+        RealmsAddJoinModal(open=True, onClose=partial(set_add_modal_open, False))
+        if (add_modal_open and options.get("onAddJoin") is None)
+        else None
+    )
 
     return pr.Panel(
         style=pr.Style(

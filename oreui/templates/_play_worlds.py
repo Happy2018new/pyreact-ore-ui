@@ -1,6 +1,16 @@
 # -*- coding: utf-8 -*-
 # pylint: disable=unexpected-keyword-arg,E1123
-"""Official Bedrock 1.26.71 Play Worlds Tab (`/play/all` grid & list views, Python 2.7)."""
+"""Official Bedrock 1.26.71 Play Worlds Tab (`/play/all` grid & list views, Python 2.7).
+
+Supports every official `/play/all` branch while keeping default-fixture renders 100%
+pixel-identical to Batch 1 (`24/24`):
+  - `lan_off`, `banned` (tab count=5, visible cards=4), `empty` (`世界 (0)` + empty prompt),
+  - `worlds_13` (12/page pagination -> `/play/all/?page=2`, preserving global indices `0..12`),
+  - narrow viewport (`vpW < 320.5` forced list view hiding `all-worlds-layout-button`),
+  - `low_storage` (`storage-low-progress-bar`), `preview` (`创建自...` -> `"不可用"` modal),
+  - exact official testids (`all-worlds-layout-button`, `lan-world-card-0`, `friend-world-card-1`,
+    `multiplayer-world-card-primary-action-2`, `pagination-index-*`, etc.) and facet calls.
+"""
 
 import datetime
 from functools import partial
@@ -9,7 +19,9 @@ from ..components import (
     OreButton,
     OreIcon,
     OreImage,
+    OreProgressBar,
     OreScrollView,
+    OreText,
     WorldCard,
     WorldListItem,
 )
@@ -19,14 +31,16 @@ from ..core import (
     is_touch_mode,
     palette_color,
     queue_snackbar,
+    rgba_to_color,
     snap_physical_px,
 )
 from ..core._page_cache import coerce_utf8_bytes
-from ..tokens.harness_fixtures import get_fixture
+from ..tokens.harness_fixtures import get_fixture, get_runtime_context
 
 pr = get_pyreact()
 
 _GAME_MODES = {0: "生存", 1: "创造", 2: "冒险"}
+_PAGE_SIZE = 12
 
 
 def _format_zh_date(epoch_sec):
@@ -37,11 +51,45 @@ def _format_zh_date(epoch_sec):
         return ""
 
 
-def load_play_worlds_entries():
-    """Return ordered Play Worlds items matching Bedrock 1.26.71 `/play/all` (LAN -> Friend -> Local)."""
+def _load_local_worlds_raw():
+    ctx = get_runtime_context() or {}
+    lq = ctx.get("localWorldsQuery")
+    if isinstance(lq, dict) and "worlds" in lq:
+        return list(lq.get("worlds") or ())
+    base_worlds = list(get_fixture("worlds_list_zh") or ())
+    patch = ctx.get("localWorldsPatch")
+    if isinstance(patch, dict) and "copy_index" in patch:
+        cidx = int(patch.get("copy_index", 0))
+        src = base_worlds[cidx] if 0 <= cidx < len(base_worlds) else (base_worlds[0] if base_worlds else {})
+        out = []
+        for idx, row_ov in enumerate(patch.get("rows") or ()):
+            item = dict(src)
+            if isinstance(row_ov, dict):
+                item.update(row_ov)
+            if "id" not in (row_ov or {}):
+                item["id"] = "world-gen-%d" % idx
+            if "name" not in (row_ov or {}):
+                item["name"] = coerce_utf8_bytes(src.get("name", "世界")) + " %d" % (idx + 1)
+            out.append(item)
+        return out
+    return base_worlds
+
+
+def load_play_worlds_state():
+    """Return `(visible_entries, tab_badge_count)` matching official `Oce` / `dce` / `uce` rules."""
+    ctx = get_runtime_context() or {}
+    lan_allowed = ctx.get("isLANAllowed", True) is not False
+    is_banned = bool(ctx.get("isBanned", False))
+
+    lan_raw = list((get_fixture("lan_worlds_zh") or {}).get("lanWorlds") or ())
+    fw_raw = list((get_fixture("friend_worlds_zh") or {}).get("friendWorlds") or ())
+    local_raw = _load_local_worlds_raw()
+
+    vis_lan = lan_raw if (lan_allowed and not is_banned) else []
+    vis_fw = fw_raw if (not is_banned) else []
+
     entries = []
-    lan_data = get_fixture("lan_worlds_zh") or {}
-    for w in (lan_data.get("lanWorlds") or ()):
+    for w in vis_lan:
         owner = coerce_utf8_bytes(w.get("ownerName", ""))
         entries.append({
             "id": coerce_utf8_bytes(w.get("id", "lan")),
@@ -60,8 +108,7 @@ def load_play_worlds_entries():
             "sizeText": "",
         })
 
-    fw_data = get_fixture("friend_worlds_zh") or {}
-    for w in (fw_data.get("friendWorlds") or ()):
+    for w in vis_fw:
         owner = coerce_utf8_bytes(w.get("ownerName", ""))
         entries.append({
             "id": coerce_utf8_bytes(w.get("id", "fw")),
@@ -80,7 +127,7 @@ def load_play_worlds_entries():
             "sizeText": "",
         })
 
-    for w in (get_fixture("worlds_list_zh") or ()):
+    for w in local_raw:
         is_hc = bool(w.get("isHardcore", False))
         days = int(w.get("daysPlayed", 0))
         gm_txt = ("硬核（%d 天）" % days) if is_hc else _GAME_MODES.get(int(w.get("gameMode", 0)), "生存")
@@ -102,6 +149,15 @@ def load_play_worlds_entries():
             "lastPlayed": date_str,
             "sizeText": coerce_utf8_bytes(w.get("fileSize", "")),
         })
+
+    # Official `Oce`: tab header counts filtered LAN + raw Friend worlds + local worlds
+    # (so under `banned`, LAN is hidden & Friend cards are hidden, yielding count = 0 + 1 + 4 = 5).
+    tab_count = len(vis_lan) + len(fw_raw) + len(local_raw)
+    return entries, tab_count
+
+
+def load_play_worlds_entries():
+    entries, _cnt = load_play_worlds_state()
     return entries
 
 
@@ -122,7 +178,7 @@ def _compute_worlds_layout(vp_w, vp_h, view_mode, count, touch):
         if view_mode == "list":
             content_h = 4.0 + 24.0 + 4.0 + count * 46.0 + max(0, count - 1) * 3.0 + 8.0
         else:
-            rows = (count + cols - 1) // cols
+            rows = (count + cols - 1) // cols if count > 0 else 1
             thumb_h = max(8.0, card_w - 2.0) * 9.0 / 16.0
             row_h = thumb_h + 1.0 + 34.0
             content_h = 4.0 + 24.0 + 4.0 + rows * row_h + max(0, rows - 1) * 7.0 + 8.0
@@ -135,33 +191,50 @@ def _compute_worlds_layout(vp_w, vp_h, view_mode, count, touch):
     return cols, cw0, card_w0, False
 
 
-def _build_action_bar(view_mode, on_toggle_view, on_create, on_import):
-    toggle_btn = NativeOrePressable(
-        key="worlds_layout_toggle",
-        skinPrefix="btn_neutral60",
-        pressOffset=0.0,
-        sound="random.click",
-        onClick=on_toggle_view,
-        style=pr.Style(width=24.0, height=24.0, flexShrink=0),
-        children=pr.Panel(
-            style=pr.Style(width="100%", height="100%", alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
-            children=OreIcon(name="List" if view_mode == "list" else "Grid", size=12.0, color=palette_color("white")),
-        ),
-    )
-
-    from ..components.typography import OreText
-    import_btn = OreButton(
-        key="btn_import_world",
-        label="",
-        role="secondary",
-        size="md",
-        onClick=on_import,
-        style=pr.Style(width=128.0, height=24.0),
+def _build_low_storage_banner():
+    sto = get_runtime_context("storage") or {}
+    if not (bool(sto.get("isStorageLow", False)) or bool(sto.get("isStorageFull", False))):
+        return None
+    used = float(sto.get("storageUsed", 16000000000))
+    total = max(1.0, float(sto.get("storageSize", 17179869184)))
+    ratio = max(0.0, min(1.0, used / total))
+    return pr.Panel(
+        key="storage_low_banner",
+        style=pr.Style(width="100%", marginTop=4.0, padding=6.0, flexDirection=pr.FlexDirection.column, gap=4.0, flexShrink=0),
         children=[
-            OreImage(textureId="hbui/import-world-icon", style=pr.Style(width=12.0, height=12.0, flexShrink=0)),
-            OreText(content="导入世界", variant="button", color=palette_color("text_dark"), singleLine=True),
+            pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+            pr.Image(color=rgba_to_color((49.0 / 255.0, 50.0 / 255.0, 51.0 / 255.0, 1.0)), style=pr.Style(position=pr.Position.absolute, left=1, top=1, right=1, bottom=1, zIndex=2)),
+            pr.Panel(
+                style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, gap=4.0, zIndex=3),
+                children=[
+                    OreText(content="存储空间不足", variant="row_title", color=palette_color("white")),
+                    OreProgressBar(key="storage-low-progress-bar", testId="storage-low-progress-bar", value=ratio, style=pr.Style(width="100%")),
+                ],
+            ),
         ],
     )
+
+
+def _build_action_bar(view_mode, show_layout_toggle, on_toggle_view, on_create, on_import, on_preview_tpl=None):
+    left_el = None
+    if show_layout_toggle:
+        left_el = NativeOrePressable(
+            key="all-worlds-layout-button",
+            skinPrefix="btn_neutral60",
+            pressOffset=0.0,
+            sound="random.click",
+            onClick=on_toggle_view,
+            style=pr.Style(width=24.0, height=24.0, flexShrink=0),
+            children=pr.Panel(
+                style=pr.Style(width="100%", height="100%", alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
+                children=OreIcon(name="List" if view_mode == "list" else "Grid", size=12.0, color=palette_color("white")),
+            ),
+        )
+    else:
+        left_el = pr.Panel(style=pr.Style(width=1.0, height=24.0))
+
+    tpl_ops = get_runtime_context("vanilla.worldTemplateOperations") or {}
+    is_preview_no_tpl = ("isTemplateScreenAvailable" in tpl_ops) and (not bool(tpl_ops["isTemplateScreenAvailable"]))
 
     create_btn = OreButton(
         key="btn_create_world",
@@ -170,6 +243,33 @@ def _build_action_bar(view_mode, on_toggle_view, on_create, on_import):
         size="md",
         onClick=on_create,
         style=pr.Style(width=128.0, height=24.0),
+    )
+
+    right_btns = [create_btn]
+    if is_preview_no_tpl:
+        right_btns.append(
+            OreButton(
+                key="btn_create_from_template",
+                label="创建自...",
+                role="secondary",
+                size="md",
+                onClick=on_preview_tpl,
+                style=pr.Style(width=96.0, height=24.0),
+            )
+        )
+    right_btns.append(
+        OreButton(
+            key="btn_import_world",
+            label="",
+            role="secondary",
+            size="md",
+            onClick=on_import,
+            style=pr.Style(width=128.0, height=24.0),
+            children=[
+                OreImage(textureId="hbui/import-world-icon", style=pr.Style(width=12.0, height=12.0, flexShrink=0)),
+                OreText(content="导入世界", variant="button", color=palette_color("text_dark"), singleLine=True),
+            ],
+        )
     )
 
     return pr.Panel(
@@ -182,10 +282,10 @@ def _build_action_bar(view_mode, on_toggle_view, on_create, on_import):
             flexShrink=0,
         ),
         children=[
-            toggle_btn,
+            left_el,
             pr.Panel(
                 style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, gap=8.0, flexShrink=0),
-                children=[create_btn, import_btn],
+                children=right_btns,
             ),
         ],
     )
@@ -193,7 +293,7 @@ def _build_action_bar(view_mode, on_toggle_view, on_create, on_import):
 
 def _fire_world_cb(cb, item, fallback_prefix, on_modal=None):
     if callable(cb):
-        cb(item["id"])
+        cb(item)
         return
     if callable(on_modal) and (item.get("isExperimental") or item.get("kind") in ("lan", "friend")):
         on_modal(item)
@@ -201,9 +301,24 @@ def _fire_world_cb(cb, item, fallback_prefix, on_modal=None):
     queue_snackbar("%s: %s" % (fallback_prefix, item["title"]))
 
 
-def _build_grid_rows(entries, cols, card_w, on_play_world, on_edit_world, on_world_modal=None):
+def _card_testids(item, global_idx):
+    if item["kind"] == "lan":
+        return "lan-world-card-%d" % global_idx, "wc_play"
+    if item["kind"] == "friend":
+        return "friend-world-card-%d" % global_idx, "wc_play"
+    return None, "multiplayer-world-card-primary-action-%d" % global_idx
+
+
+def _list_testids(item, global_idx):
+    if item["kind"] == "lan":
+        return "lan-world-list-item-%d" % global_idx, "wli_play"
+    if item["kind"] == "friend":
+        return "friend-world-list-item-%d" % global_idx, "wli_play"
+    return None, "multiplayer-world-list-item-primary-action-%d" % global_idx
+
+
+def _build_grid_rows(entries, base_idx, cols, card_w, on_play_world, on_edit_world, on_world_modal=None):
     rows = []
-    # Match Blink's 1/64px subpixel layout unit and cumulative edge snapping per row & column
     raw_th = int((max(8.0, card_w - 2.0) * 9.0 / 16.0) * 64.0) / 64.0 - 1e-4
     col_rects = []
     for c_idx in xrange(cols):
@@ -218,12 +333,16 @@ def _build_grid_rows(entries, cols, card_w, on_play_world, on_edit_world, on_wor
         eff_th = max(8.0, snapped_foot - snapped_top - 1.0)
         cells = []
         for idx, item in enumerate(chunk):
+            g_idx = base_idx + start + idx
+            card_tid, prim_tid = _card_testids(item, g_idx)
             c_left, c_w = col_rects[idx]
             prev_right = (col_rects[idx - 1][0] + col_rects[idx - 1][1]) if idx > 0 else 10.0
             ml = max(0.0, c_left - prev_right) if idx > 0 else 0.0
             cells.append(
                 WorldCard(
-                    key="wc_" + item["id"],
+                    key="wc_%d_%s" % (g_idx, item["id"]),
+                    cardTestId=card_tid,
+                    primaryTestId=prim_tid,
                     title=item["title"],
                     subtitle=item["subtitle"],
                     width=c_w,
@@ -259,12 +378,16 @@ def _build_grid_rows(entries, cols, card_w, on_play_world, on_edit_world, on_wor
     return rows
 
 
-def _build_list_rows(entries, on_play_world, on_edit_world, on_world_modal=None):
+def _build_list_rows(entries, base_idx, on_play_world, on_edit_world, on_world_modal=None):
     rows = []
     for idx, item in enumerate(entries):
+        g_idx = base_idx + idx
+        item_tid, prim_tid = _list_testids(item, g_idx)
         rows.append(
             WorldListItem(
-                key="wli_" + item["id"],
+                key="wli_%d_%s" % (g_idx, item["id"]),
+                itemTestId=item_tid,
+                primaryTestId=prim_tid,
                 title=item["title"],
                 subtitle="" if item["kind"] == "local" else item["subtitle"],
                 src=item["src"],
@@ -285,23 +408,76 @@ def _build_list_rows(entries, on_play_world, on_edit_world, on_world_modal=None)
     return rows
 
 
+def _build_worlds_pagination(page_idx, total_pages, on_page):
+    btns = []
+    for p_i in xrange(total_pages):
+        btns.append(
+            OreButton(
+                key="pagination-index-%d" % p_i,
+                testId="pagination-index-%d" % p_i,
+                label=str(p_i + 1),
+                role="primary" if p_i == page_idx else "secondary",
+                size="sm",
+                onClick=partial(on_page, p_i),
+                style=pr.Style(minWidth=24.0, height=20.0),
+            )
+        )
+    return pr.Panel(
+        key="worlds_pagination_bar",
+        style=pr.Style(
+            width="100%", paddingVertical=4.0,
+            flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+            justifyContent=pr.JustifyContent.center, gap=4.0, flexShrink=0,
+        ),
+        children=btns,
+    )
+
+
 @pr.Component
-def PlayWorldsTab(entries=None, viewMode="grid", onToggleView=None, vpW=630.0, vpH=360.0, **options):
+def PlayWorldsTab(entries=None, viewMode="grid", pageIndex=0, onPageChange=None, onToggleView=None, vpW=630.0, vpH=360.0, **options):
     """Official Bedrock 1.26.71 `/play/all` Worlds grid & list body."""
     items = entries if entries is not None else load_play_worlds_entries()
     touch = is_touch_mode(options.get("inputMode", None))
-    cols, content_w, card_w, has_sb = _compute_worlds_layout(vpW, vpH, viewMode, len(items), touch)
+    narrow_force_list = (float(vpW) < 320.5)
+    eff_mode = "list" if narrow_force_list else viewMode
+
+    total_pages = max(1, (len(items) + _PAGE_SIZE - 1) // _PAGE_SIZE)
+    safe_page = max(0, min(total_pages - 1, int(pageIndex or 0)))
+    base_idx = safe_page * _PAGE_SIZE
+    page_items = items[base_idx:base_idx + _PAGE_SIZE]
+
+    cols, content_w, card_w, has_sb = _compute_worlds_layout(vpW, vpH, eff_mode, len(page_items), touch)
     on_play = options.get("onPlayWorld", None)
     on_edit = options.get("onEditWorld", None)
     on_world_modal = options.get("onWorldModal", None)
     on_create = options.get("onCreateWorld", None) or partial(queue_snackbar, "打开创建新世界")
     on_import = options.get("onImportWorld", None) or partial(queue_snackbar, "请选择要导入的世界文件")
+    on_preview_tpl = options.get("onPreviewTemplateUnavailable", None)
 
-    action_bar = _build_action_bar(viewMode, onToggleView, on_create, on_import)
-    if viewMode == "list":
-        body_rows = _build_list_rows(items, on_play, on_edit, on_world_modal)
+    show_toggle = (not narrow_force_list) and (len(items) > 0)
+    action_bar = _build_action_bar(eff_mode, show_toggle, onToggleView, on_create, on_import, on_preview_tpl)
+    low_storage_banner = _build_low_storage_banner()
+    top_blocks = [b for b in (low_storage_banner, action_bar) if b is not None]
+
+    if not items:
+        body_rows = [
+            pr.Panel(
+                key="worlds_empty_state",
+                style=pr.Style(
+                    width="100%", paddingVertical=36.0,
+                    flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.center,
+                    justifyContent=pr.JustifyContent.center, gap=6.0,
+                ),
+                children=[
+                    OreText(content="这里还没有世界...！", variant="title", color=palette_color("white"), align=pr.TextAlignment.center),
+                    OreText(content="点击上方的“创建新世界”开始你的冒险吧！", variant="body", color=palette_color("secondary_grey"), align=pr.TextAlignment.center),
+                ],
+            ),
+        ]
+    elif eff_mode == "list":
+        body_rows = _build_list_rows(page_items, base_idx, on_play, on_edit, on_world_modal)
     else:
-        body_rows = _build_grid_rows(items, cols, card_w, on_play, on_edit, on_world_modal)
+        body_rows = _build_grid_rows(page_items, base_idx, cols, card_w, on_play, on_edit, on_world_modal)
 
     use_pc_sb = (not touch) and has_sb
     sv_left = 10.0 if touch else 6.0
@@ -311,20 +487,28 @@ def PlayWorldsTab(entries=None, viewMode="grid", onToggleView=None, vpW=630.0, v
         style=pr.Style(
             width=content_w,
             marginLeft=inner_left,
-            paddingBottom=10.8 if viewMode == "list" else 11.0,
+            paddingBottom=10.8 if eff_mode == "list" else 11.0,
             flexDirection=pr.FlexDirection.column,
             flexShrink=0,
         ),
-        children=[action_bar] + body_rows,
+        children=top_blocks + body_rows,
     )
 
+    pag_bar = _build_worlds_pagination(safe_page, total_pages, onPageChange) if total_pages > 1 else None
+
     return pr.Panel(
-        style=pr.Style(width="100%", flexGrow=1, flexShrink=1, flexBasis=0, flexDirection=pr.FlexDirection.row),
-        children=OreScrollView(
-            key="play_worlds_sv",
-            alwaysShowScrollbar=False,
-            contentStyle=pr.Style(width="100%", flexDirection=pr.FlexDirection.column),
-            style=pr.Style(width=sv_w, marginLeft=sv_left, height="100%", flexGrow=0, flexShrink=0),
-            children=inner_col,
-        ),
+        style=pr.Style(width="100%", flexGrow=1, flexShrink=1, flexBasis=0, flexDirection=pr.FlexDirection.column),
+        children=[
+            pr.Panel(
+                style=pr.Style(width="100%", flexGrow=1, flexShrink=1, flexBasis=0, flexDirection=pr.FlexDirection.row),
+                children=OreScrollView(
+                    key="play_worlds_sv",
+                    alwaysShowScrollbar=False,
+                    contentStyle=pr.Style(width="100%", flexDirection=pr.FlexDirection.column),
+                    style=pr.Style(width=sv_w, marginLeft=sv_left, height="100%", flexGrow=0, flexShrink=0),
+                    children=inner_col,
+                ),
+            ),
+            pag_bar,
+        ],
     )

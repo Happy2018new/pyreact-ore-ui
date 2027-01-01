@@ -167,7 +167,7 @@ def WorldListItem(title="", subtitle="", onClick=None, onEdit=None, style=None, 
         )
 
     primary = NativeOrePressable(
-        key="wli_play",
+        key=options.get("primaryTestId") or "wli_play",
         skinPrefix="pack_cell",
         disabled=disabled,
         pressOffset=0.0,
@@ -197,16 +197,19 @@ def WorldListItem(title="", subtitle="", onClick=None, onEdit=None, style=None, 
     if onEdit is not None:
         row_cells.append(_build_list_edit_btn(onEdit, disabled))
 
-    return pr.Panel(
-        style=merge_style(pr.Style(width="100%", height=46.0, flexShrink=0), style),
-        children=[
+    outer_kwargs = {
+        "style": merge_style(pr.Style(width="100%", height=46.0, flexShrink=0), style),
+        "children": [
             pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
             pr.Panel(
                 style=pr.Style(width="100%", height=46.0, padding=1.0, flexDirection=pr.FlexDirection.row, zIndex=2),
                 children=row_cells,
             ),
         ],
-    )
+    }
+    if options.get("itemTestId"):
+        outer_kwargs["key"] = options["itemTestId"]
+    return pr.Panel(**outer_kwargs)
 
 
 @pr.Component
@@ -448,7 +451,7 @@ def RealmListItem(title="", ownerName="", selected=False, onClick=None, style=No
     bg_layers = [
         pr.Image(ref=layer_refs[0], color=rgba_to_color(init_pal[0]), style=pr.Style(position=pr.Position.absolute, left=0, top=0.0, right=0, height=0.5, zIndex=1, visible=is_sel)),
         pr.Image(ref=layer_refs[1], color=rgba_to_color(init_pal[1]), style=pr.Style(position=pr.Position.absolute, left=0, top=0.5, right=0, height=0.5, zIndex=1, visible=is_sel)),
-        pr.Image(ref=layer_refs[2], color=rgba_to_color(init_pal[2]), style=pr.Style(position=pr.Position.absolute, left=0, top=1.0, right=0, bottom=1.0, zIndex=1, visible=is_sel)),
+        pr.Image(key="realm_row_sel_bg", ref=layer_refs[2], color=rgba_to_color(init_pal[2]), style=pr.Style(position=pr.Position.absolute, left=0, top=1.0, right=0, bottom=1.0, zIndex=1, visible=is_sel)),
         pr.Image(ref=layer_refs[3], color=rgba_to_color(init_pal[3]), style=pr.Style(position=pr.Position.absolute, left=0, bottom=0.5, right=0, height=0.5, zIndex=1, visible=is_sel)),
         pr.Image(ref=layer_refs[4], color=rgba_to_color(init_pal[4]), style=pr.Style(position=pr.Position.absolute, left=0, bottom=0.0, right=0, height=0.5, zIndex=1, visible=is_sel)),
     ]
@@ -474,7 +477,7 @@ def RealmListItem(title="", ownerName="", selected=False, onClick=None, style=No
         ],
     )
     row_btn = NativeOrePressable(
-        key="realm_row",
+        key=options.get("rowTestId") or "realm_row",
         skins=_TRANSPARENT_SKINS,
         pressOffset=0.0,
         sound=None if is_sel else "random.click",

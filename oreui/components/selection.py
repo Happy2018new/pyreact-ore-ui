@@ -355,15 +355,19 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
         (partial(_on_hc_switch_press_in, st_cur, refs) if hardcore else partial(_sync_switch_hover_press, st_cur, refs, 1, True))
         if active_inter else None
     )
-    return NativeOrePressable(
-        ref=refs["btn"], skinPrefix=prefix, disabled=is_dis, visualState=vstate, pressOffset=0.0,
-        sound=resolve_switch_sound(hardcore, is_on, options),
-        hoverSound=options.get("hoverSound", options.get("soundEffectHovered", None)),
-        onHoverChange=partial(_sync_switch_hover_press, st_cur, refs, 0) if active_inter else None,
-        onPressIn=on_press_in,
-        onPressOut=partial(_sync_switch_hover_press, st_cur, refs, 1, False) if active_inter else None,
-        onClick=partial(toggle_switch_cb, is_on, onChange),
-        style=merge_style(
+    sw_kwargs = {
+        "ref": refs["btn"],
+        "skinPrefix": prefix,
+        "disabled": is_dis,
+        "visualState": vstate,
+        "pressOffset": 0.0,
+        "sound": resolve_switch_sound(hardcore, is_on, options),
+        "hoverSound": options.get("hoverSound", options.get("soundEffectHovered", None)),
+        "onHoverChange": partial(_sync_switch_hover_press, st_cur, refs, 0) if active_inter else None,
+        "onPressIn": on_press_in,
+        "onPressOut": partial(_sync_switch_hover_press, st_cur, refs, 1, False) if active_inter else None,
+        "onClick": partial(toggle_switch_cb, is_on, onChange),
+        "style": merge_style(
             pr.Style(
                 width=LAYOUT["switch_width"], height=LAYOUT["switch_height"],
                 marginTop=LAYOUT["switch_track_height"] - LAYOUT["switch_height"],
@@ -371,8 +375,11 @@ def OreSwitch(checked=False, onChange=None, disabled=False, style=None, **option
             ),
             style,
         ),
-        children=anim_children,
-    )
+        "children": anim_children,
+    }
+    if options.get("testId"):
+        sw_kwargs["key"] = options["testId"]
+    return NativeOrePressable(**sw_kwargs)
 
 
 def _build_hardcore_pulse_edges(pulse_frac, pulse_refs, row_mode):

@@ -55,11 +55,12 @@ from ..core import (
     is_touch_mode,
     palette_color,
     queue_snackbar,
+    set_current_route,
     use_input_mode,
     use_navigation_stack,
     use_viewport,
 )
-from ..tokens.harness_fixtures import get_fixture
+from ..tokens.harness_fixtures import get_fixture, get_runtime_context
 from ..tokens.spacing import BREAKPOINTS, rem_to_px
 from ._worlds_edit_social import (
     _SIMDIST_COUNTS,
@@ -373,6 +374,8 @@ def _SidebarPreviewHeader(store=None, vpW=480.0, touch=False, onPlay=None):
                         style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, zIndex=2),
                     ),
                     SquareIconButton(
+                        key="edit-thumbnail-button",
+                        testId="edit-thumbnail-button",
                         icon="EditImage", role="neutral", size=22.0, iconSize=12.0, bottomLip=0.0,
                         skinPrefix="btn_flat_neutral",
                         onClick=store.open_thumb_modal,
@@ -1229,6 +1232,7 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
     ONLY the overlay (~25 fibers) instead of all 7 preloaded EditWorld tabs.
     """
     thumb_open, set_thumb_open = pr.use_state(False)
+    thumb_picker_open, set_thumb_picker_open = pr.use_state(False)
     del_open, set_del_open = pr.use_state(False)
     exp_confirm_fid, set_exp_confirm_fid = pr.use_state(None)
     simdist_open, set_simdist_open = pr.use_state(False)
@@ -1237,6 +1241,9 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
     social_mounted, inner_social_bus = _use_deferred_social_bus(socialBus)
 
     def _close_subpage():
+        if thumb_picker_open:
+            set_thumb_picker_open(False)
+            return True
         if tech_pack is not None:
             set_tech_pack(None)
             return True
@@ -1262,6 +1269,13 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
         if store is not None:
             store.mutate("preview", uri)
         set_thumb_open(False)
+        set_thumb_picker_open(False)
+
+    def _on_open_thumb_picker():
+        set_thumb_open(False)
+        wid = coerce_utf8_bytes(store.world_id) if store is not None else "world-2"
+        set_current_route("/edit-world-thumbnail/" + wid, replace=False)
+        set_thumb_picker_open(True)
 
     def _do_delete():
         set_del_open(False)
@@ -1275,6 +1289,10 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
             store.mutate(("exp", fid), True)
 
     def _render_subpage():
+        if thumb_picker_open:
+            from ._world_companions import EditWorldThumbnailTemplate
+            wid = coerce_utf8_bytes(store.world_id) if store is not None else "world-2"
+            return EditWorldThumbnailTemplate(worldId=wid, onBack=_close_subpage, onSelect=_on_pick_thumb)
         if tech_pack is not None:
             return _render_pack_tech_details(tech_pack, _close_subpage)
         if market_route is not None:
@@ -1284,7 +1302,7 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
     has_outer_modal = bool(thumb_open) or bool(del_open) or (exp_confirm_fid is not None) or bool(simdist_open)
     out = [
         OreSubpageSlideOverlay(
-            open=(tech_pack is not None) or (market_route is not None),
+            open=bool(thumb_picker_open) or (tech_pack is not None) or (market_route is not None),
             renderContent=_render_subpage,
             parentRef=mainShellRef,
             zIndex=550,
@@ -1311,7 +1329,7 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
     ]
     if thumb_open:
         prev_uri = store.state.get("preview", "id://world-2") if store is not None else "id://world-2"
-        out.append(_build_thumb_modal(prev_uri, partial(set_thumb_open, False), _on_pick_thumb))
+        out.append(_build_thumb_modal(prev_uri, partial(set_thumb_open, False), _on_pick_thumb, on_open_picker=_on_open_thumb_picker))
     if del_open:
         out.append(
             OreConfirmModal(
@@ -1351,7 +1369,40 @@ def _EditWorldPage(tabKey="general", store=None, vpW=480.0, initialActive=False)
         return _PacksTab(store=store, kind="resource")
     if tabKey == "behavior_packs":
         return _PacksTab(store=store, kind="behavior")
+    if tabKey == "debug":
+        return pr.Panel(
+            style=pr.Style(width="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+            children=[
+                OreText(content="调试选项", variant="title", color=palette_color("white")),
+                OreText(content="世界编辑器调试配置。", variant="body", color=palette_color("secondary_grey")),
+            ],
+        )
+    if tabKey == "dev-options":
+        dev_q = get_runtime_context("dev.realmsCommitQueriesFacet") or {}
+        sel = dev_q.get("selectedCommit") or {}
+        return pr.Panel(
+            style=pr.Style(width="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+            children=[
+                OreText(content="开发者选项", variant="title", color=palette_color("white")),
+                OreText(
+                    content="分支: %s (%s)" % (
+                        coerce_utf8_bytes(sel.get("branch", "main")),
+                        coerce_utf8_bytes(sel.get("reference", "sample")),
+                    ),
+                    variant="body",
+                    color=palette_color("secondary_grey"),
+                ),
+            ],
+        )
     return _ExperimentalTab(store=store)
+
+
+def _ew_tab_slug(tab_key):
+    if tab_key == "resource_packs":
+        return "resource-packs"
+    if tab_key == "behavior_packs":
+        return "behavior-packs"
+    return coerce_utf8_bytes(tab_key or "general")
 
 
 @pr.Component
@@ -1361,6 +1412,7 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     active_tab, set_active_tab = pr.use_state(init_tab)
     active_tab_ref = pr.use_ref(active_tab)
     active_tab_ref.current = active_tab
+    route_prefix = coerce_utf8_bytes(options.get("routePrefix") or ("/edit-world/" + coerce_utf8_bytes(worldId)))
     social_bus = pr.use_ref({})
     overlay_bus = pr.use_ref({})
     main_shell_ref = pr.use_ref(None)
@@ -1378,6 +1430,12 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     store.on_marketplace = on_marketplace
     vp = use_viewport()
 
+    def _sync_ew_route():
+        set_current_route("%s/%s" % (route_prefix, _ew_tab_slug(active_tab)), replace=True)
+        return None
+
+    pr.use_effect(_sync_ew_route, (route_prefix, active_tab))
+
     def _select_tab(tab_key):
         tab_key = _TAB_ALIASES.get(tab_key, tab_key)
         _call_bus(overlay_bus, "set_tech", None)
@@ -1386,6 +1444,7 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
             active = store.state["activeRp"] if kind == "resource" else store.state["activeBp"]
             store.mutate(("packTabs", kind), "active" if active else "available")
         set_active_tab(tab_key)
+        set_current_route("%s/%s" % (route_prefix, _ew_tab_slug(tab_key)), replace=True)
 
     def _handle_back():
         if _call_bus(overlay_bus, "close_subpage"):

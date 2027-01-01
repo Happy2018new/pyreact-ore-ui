@@ -2108,16 +2108,20 @@ def probe_controls_causal(
     for ctrl in discovered_controls:
         region = ctrl["region"]
         has_identity = bool(ctrl["testid"] or ctrl["text"])
+        # Route-scoped cache key: never reuse header/drawer/tab causal probes across
+        # different source routes (e.g. /play/realms or /play/servers must NEVER inherit
+        # /play/all's social drawer or tab navigation targets!).
         can_cache_chrome = (
             has_identity
+            and ctrl["kind"] not in ("drawer_trigger", "modal_trigger", "menu_trigger", "tab")
             and (
                 region == "header"
                 or (region == "sidebar" and ctrl["kind"] == "sidebar_tab" and spec.group != "play")
             )
         )
-        cache_key = (spec.group, region, ctrl["testid"], ctrl["text"])
+        cache_key = (spec.group, spec.route, int(spec.input_method), region, ctrl["testid"], ctrl["text"])
 
-        # Reuse cached causal probe ONLY for named repeated header / true sidebar_tab chrome
+        # Reuse cached causal probe ONLY for identical source route & named repeated chrome
         if (not spec.is_chrome_canonical) and can_cache_chrome and cache_key in chrome_cache:
             cached = dict(chrome_cache[cache_key])
             cached["bbox_logical"] = ctrl["bbox_logical"]

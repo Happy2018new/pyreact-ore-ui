@@ -1,0 +1,1274 @@
+{
+  "schema_version": 1,
+  "delivered_groups": [
+    "play",
+    "create_world",
+    "edit_world",
+    "settings"
+  ],
+  "description": "Source-backed behavioral assertions & explicit deferred registry for the living scenario baseline (510 web_scenarios + 176 play.json + extended_scenarios).",
+  "web_scenario_assertions": {
+    "17_default": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/seed-templates",
+      "required_texts": [
+        "种子模板",
+        "樱花山谷村庄",
+        "孤岛遗迹海岸"
+      ],
+      "source_backed": true
+    },
+    "18_default": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/general",
+      "required_texts": [
+        "创建新世界",
+        "社交 (2)",
+        "创造"
+      ],
+      "source_backed": true
+    },
+    "18_advanced": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/advanced",
+      "required_texts": [
+        "创建新世界",
+        "社交 (2)",
+        "创造"
+      ],
+      "source_backed": true
+    },
+    "18_multiplayer": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/multiplayer",
+      "required_texts": [
+        "创建新世界",
+        "社交 (2)",
+        "创造"
+      ],
+      "source_backed": true
+    },
+    "18_cheats": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/cheats",
+      "required_texts": [
+        "创建新世界",
+        "社交 (2)",
+        "创造"
+      ],
+      "source_backed": true
+    },
+    "18_resource-packs": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/resource-packs",
+      "required_texts": [
+        "创建新世界",
+        "社交 (2)",
+        "创造"
+      ],
+      "source_backed": true
+    },
+    "18_behavior-packs": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/behavior-packs",
+      "required_texts": [
+        "创建新世界",
+        "社交 (2)",
+        "创造"
+      ],
+      "source_backed": true
+    },
+    "18_experimental": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/experimental",
+      "required_texts": [
+        "创建新世界",
+        "社交 (2)",
+        "创造"
+      ],
+      "source_backed": true
+    },
+    "18_debug": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/debug",
+      "required_texts": [
+        "创建新世界",
+        "社交 (2)",
+        "创造"
+      ],
+      "source_backed": true
+    },
+    "19_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/touch-control-selection/world-1",
+      "required_texts": [
+        "控制模式",
+        "拖动摇杆进行移动。拖动其他任何位置四处浏览。轻触并按住方块可与它们进行互动。",
+        "选择控制模式"
+      ],
+      "source_backed": true
+    },
+    "28_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/online-play-warning/third-party/00000000-0000-4000-8000-000000000012",
+      "required_texts": [
+        "游戏",
+        "线上游戏未分级",
+        "返回"
+      ],
+      "source_backed": true
+    },
+    "29_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/servers/add",
+      "required_texts": [
+        "添加新服务器",
+        "服务器名称",
+        "示例服务器名称"
+      ],
+      "source_backed": true
+    },
+    "30_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/servers/saved",
+      "required_texts": [
+        "我的服务器",
+        "本地测试基岩服",
+        "XX.XXX.XXX.XXX"
+      ],
+      "source_backed": true,
+      "facet_call_once": [
+        "vanilla.networkWorldDetails",
+        "loadNetworkWorldDetails",
+        "ext-1",
+        1
+      ]
+    },
+    "31_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout",
+      "required_texts": [
+        "Example World",
+        "Example Creator",
+        "Message A"
+      ],
+      "source_backed": true
+    },
+    "32_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/servers/1/external/edit",
+      "required_texts": [
+        "编辑服务器",
+        "服务器名称",
+        "服务器地址",
+        "保存更改"
+      ],
+      "source_backed": true
+    },
+    "33_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/all",
+      "required_texts": [
+        "游戏",
+        "社交 (2)",
+        "世界 (6)"
+      ],
+      "source_backed": true
+    },
+    "33_realms": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/realms/realm-1",
+      "required_texts": [
+        "游戏",
+        "社交 (2)",
+        "世界 (6)"
+      ],
+      "source_backed": true
+    },
+    "33_servers": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/servers",
+      "required_texts": [
+        "游戏",
+        "社交 (2)",
+        "世界 (6)"
+      ],
+      "source_backed": true
+    },
+    "34_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/online-play-warning/LAN/lan-1",
+      "required_texts": [
+        "游戏",
+        "线上游戏未分级",
+        "返回"
+      ],
+      "source_backed": true
+    },
+    "45_default": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/start-from-template/marketplace-pass",
+      "required_texts": [
+        "创建自...",
+        "创建新世界",
+        "Marketplace Pass"
+      ],
+      "source_backed": true
+    },
+    "46_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/mobile-data-blocked-modal/show-modal",
+      "required_texts": [
+        "移动数据被阻止",
+        "您当前的设置仅允许通过 Wi-Fi 在线玩游戏。您仍然想使用移动数据吗？",
+        "使用移动数据可能会产生额外的数据费用。"
+      ],
+      "source_backed": true
+    },
+    "47_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/render-distance-warning-modal",
+      "required_texts": [
+        "性能优化",
+        "通过为您的设备优化渲染距离设置，您可以获得更好的性能。",
+        "使用这些推荐的设置可缩短您在游戏中的视野范围，确保游戏体验更流畅。"
+      ],
+      "source_backed": true
+    },
+    "48_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/touch-control-selection",
+      "required_texts": [
+        "控制模式",
+        "拖动摇杆进行移动。拖动其他任何位置四处浏览。轻触并按住方块可与它们进行互动。",
+        "选择控制模式"
+      ],
+      "source_backed": true
+    },
+    "86_default": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-realm-world/realm-1/general",
+      "required_texts": [
+        "编辑世界",
+        "游戏",
+        "通用"
+      ],
+      "source_backed": true
+    },
+    "86_advanced": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-realm-world/realm-1/advanced",
+      "required_texts": [
+        "编辑世界",
+        "游戏",
+        "通用"
+      ],
+      "source_backed": true
+    },
+    "86_multiplayer": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-realm-world/realm-1/multiplayer",
+      "required_texts": [
+        "编辑世界",
+        "游戏",
+        "通用"
+      ],
+      "source_backed": true
+    },
+    "86_cheats": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-realm-world/realm-1/cheats",
+      "required_texts": [
+        "编辑世界",
+        "游戏",
+        "通用"
+      ],
+      "source_backed": true
+    },
+    "86_resource-packs": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-realm-world/realm-1/resource-packs",
+      "required_texts": [
+        "编辑世界",
+        "游戏",
+        "通用"
+      ],
+      "source_backed": true
+    },
+    "86_behavior-packs": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-realm-world/realm-1/behavior-packs",
+      "required_texts": [
+        "编辑世界",
+        "游戏",
+        "通用"
+      ],
+      "source_backed": true
+    },
+    "86_experimental": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-realm-world/realm-1/experimental",
+      "required_texts": [
+        "编辑世界",
+        "游戏",
+        "通用"
+      ],
+      "source_backed": true
+    },
+    "87_default": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world/world-2/general",
+      "required_texts": [
+        "编辑世界",
+        "社交 (2)",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "87_advanced": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world/world-2/advanced",
+      "required_texts": [
+        "编辑世界",
+        "社交 (2)",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "87_multiplayer": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world/world-2/multiplayer",
+      "required_texts": [
+        "编辑世界",
+        "社交 (2)",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "87_cheats": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world/world-2/cheats",
+      "required_texts": [
+        "编辑世界",
+        "社交 (2)",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "87_resource-packs": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world/world-2/resource-packs",
+      "required_texts": [
+        "编辑世界",
+        "社交 (2)",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "87_behavior-packs": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world/world-2/behavior-packs",
+      "required_texts": [
+        "编辑世界",
+        "社交 (2)",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "87_experimental": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world/world-2/experimental",
+      "required_texts": [
+        "编辑世界",
+        "社交 (2)",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "87_debug": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world/world-2/debug",
+      "required_texts": [
+        "编辑世界",
+        "社交 (2)",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "88_default": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world-thumbnail/world-2",
+      "required_texts": [
+        "选择截图",
+        "显示所有 (4)",
+        "从新到旧"
+      ],
+      "source_backed": true
+    },
+    "89_default": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/export-world/world-2/regular",
+      "required_texts": [
+        "导出世界",
+        "导出设置",
+        "导出世界及其设置，例如游戏模式或难度。"
+      ],
+      "source_backed": true
+    },
+    "109_default": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/gamma",
+      "required_texts": [
+        "调整亮度",
+        "50%",
+        "使用滑块调整亮度，直到图像清晰可见。"
+      ],
+      "source_backed": true
+    },
+    "110_default": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/general",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "124_default": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/general",
+      "required_texts": [
+        "创建新世界",
+        "世界名称"
+      ],
+      "source_backed": true
+    },
+    "125_default": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/all",
+      "required_texts": [
+        "游戏",
+        "世界 (6)"
+      ],
+      "source_backed": true
+    },
+    "126_default": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/start-from-template/marketplace-pass",
+      "required_texts": [
+        "创建自...",
+        "创建新世界",
+        "Marketplace Pass"
+      ],
+      "source_backed": true
+    },
+    "129_default": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-realm-world/realm-1/general",
+      "required_texts": [
+        "编辑世界",
+        "通用"
+      ],
+      "source_backed": true
+    },
+    "130_default": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world/world-2/general",
+      "required_texts": [
+        "编辑世界",
+        "通用"
+      ],
+      "source_backed": true
+    },
+    "34_realm": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/online-play-warning/realm/realm-1",
+      "required_texts": [
+        "游戏",
+        "线上游戏未分级",
+        "返回"
+      ],
+      "source_backed": true
+    },
+    "34_third-party": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/online-play-warning/third-party/00000000-0000-4000-8000-000000000012",
+      "required_texts": [
+        "游戏",
+        "线上游戏未分级",
+        "返回"
+      ],
+      "source_backed": true
+    },
+    "34_external": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/online-play-warning/external/42",
+      "required_texts": [
+        "游戏",
+        "注意：第三方线上游戏",
+        "返回"
+      ],
+      "source_backed": true
+    },
+    "110_0accessibility": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/accessibility",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0keyboard-and-mouse": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/keyboard-and-mouse",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0controller": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/controller",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0touch": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/touch",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0party": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/party",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0video": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/video",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0audio": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/audio",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0global_resources": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/global_resources",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0language": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/language",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0storage": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/storage",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0account": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/account",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0view_subscriptions": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/view_subscriptions",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0creator": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/creator",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_0preview": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/preview",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制"
+      ],
+      "source_backed": true
+    },
+    "110_1game": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/game",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1multiplayer": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/multiplayer",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1level_texture_pack": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/level_texture_pack",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1addon": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/addon",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1accessibility": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/accessibility",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1keyboard-and-mouse": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/keyboard-and-mouse",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1controller": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/controller",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1touch": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/touch",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1party": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/party",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1general": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/general",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1video": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/video",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1audio": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/audio",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1global_resources": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/global_resources",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1language": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/language",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1storage": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/storage",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1account": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/account",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1view_subscriptions": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/view_subscriptions",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1creator": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/creator",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "110_1preview": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/preview",
+      "required_texts": [
+        "设置",
+        "世界",
+        "游戏"
+      ],
+      "source_backed": true
+    },
+    "89_template": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/export-world/world-2/template",
+      "required_texts": [
+        "导出设置",
+        "导出世界及其设置，例如游戏模式或难度。",
+        "清除玩家数据"
+      ],
+      "source_backed": true
+    },
+    "110_modal0": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/accessibility/modal/0",
+      "required_texts": [
+        "设置",
+        "可访问性"
+      ],
+      "source_backed": true
+    },
+    "110_modal1": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/accessibility/modal/1",
+      "required_texts": [
+        "设置",
+        "可访问性"
+      ],
+      "source_backed": true
+    },
+    "110_modal2": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/accessibility/modal/2",
+      "required_texts": [
+        "设置",
+        "可访问性"
+      ],
+      "source_backed": true
+    },
+    "45_data_featured_rating": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/start-from-template/featured-creators",
+      "required_texts": [
+        "创建自...",
+        "创建新世界",
+        "Marketplace Pass"
+      ],
+      "source_backed": true
+    },
+    "86_data_developer_build": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-realm-world/realm-1/dev-options",
+      "required_texts": [
+        "编辑世界",
+        "游戏",
+        "通用"
+      ],
+      "source_backed": true
+    },
+    "17_template": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/advanced",
+      "required_texts": [
+        "创建新世界",
+        "世界种子",
+        "169425801"
+      ],
+      "source_backed": true
+    },
+    "18_seed": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/advanced",
+      "required_texts": [
+        "创建新世界",
+        "世界种子",
+        "范本",
+        "隐形盔甲"
+      ],
+      "source_backed": true
+    },
+    "18_multiplayer_tab": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/multiplayer",
+      "required_texts": [
+        "多人游戏",
+        "玩家访问"
+      ],
+      "source_backed": true
+    },
+    "19_apply": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/all",
+      "required_texts": [
+        "游戏",
+        "世界 (6)"
+      ],
+      "source_backed": true,
+      "facet_call_once": [
+        "vanilla.worldStartup",
+        "startLocalWorld",
+        "world-1"
+      ]
+    },
+    "45_create": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/create-new-world/general",
+      "required_texts": [
+        "创建新世界",
+        "世界名称"
+      ],
+      "source_backed": true
+    },
+    "46_mobile": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/all",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "source_backed": true,
+      "facet_call_once": [
+        "vanilla.mobileData",
+        "setUseMobileDataOnce",
+        true
+      ]
+    },
+    "46_settings": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/mobile-data-blocked-modal/links/settings-page",
+      "required_texts": [
+        "移动数据被阻止",
+        "您当前的设置仅允许通过 Wi-Fi 在线玩游戏。您仍然想使用移动数据吗？",
+        "使用移动数据可能会产生额外的数据费用。"
+      ],
+      "source_backed": true,
+      "facet_call_once": [
+        "vanilla.telemetry",
+        "fireEventButtonPressed",
+        "MobileDataBlockedModal_Settings_Page_Link"
+      ]
+    },
+    "47_recommended": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "source_backed": true,
+      "facet_call_once": [
+        "vanilla.renderDistanceWarning",
+        "applyRecommendedRenderDistance"
+      ]
+    },
+    "47_current": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "source_backed": true,
+      "facet_call_once": [
+        "vanilla.renderDistanceWarning",
+        "keepCurrentRenderDistance"
+      ]
+    },
+    "48_apply": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "source_backed": true,
+      "facet_call_once": [
+        "coreOptionsCommandGroup",
+        "setTouchControlScheme",
+        "dpad"
+      ]
+    },
+    "86_game": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-realm-world/realm-1/advanced",
+      "required_texts": [
+        "编辑世界",
+        "世界种子"
+      ],
+      "source_backed": true
+    },
+    "87_thumbnail": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world/world-2/general",
+      "required_texts": [
+        "世界缩略图",
+        "更改缩略图",
+        "重置为默认值"
+      ],
+      "source_backed": true
+    },
+    "88_filter": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/edit-world-thumbnail/world-2",
+      "required_texts": [
+        "选择截图",
+        "筛选选项",
+        "已展示 (2)"
+      ],
+      "source_backed": true
+    },
+    "89_cancel": {
+      "status": "active",
+      "module_group": "edit_world",
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "source_backed": true,
+      "facet_call_once": [
+        "vanilla.worldOperations",
+        "clearExportWorldResult"
+      ]
+    },
+    "109_apply": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/video",
+      "required_texts": [
+        "设置",
+        "视频"
+      ],
+      "source_backed": true,
+      "facet_call_once": [
+        "coreOptionsCommandGroup",
+        "setFloatOption",
+        "GAMMA_STRENGTH",
+        0.5
+      ]
+    },
+    "110_tab": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/accessibility",
+      "required_texts": [
+        "可访问性",
+        "文字转语音输出"
+      ],
+      "source_backed": true
+    },
+    "110_switch": {
+      "status": "active",
+      "module_group": "settings",
+      "expected_route": "/oreui-settings/general",
+      "required_texts": [
+        "设置",
+        "通用"
+      ],
+      "source_backed": true,
+      "facet_call_once": [
+        "vanilla_menus_update_settings",
+        "updateBoolean",
+        "gen-show-autosave",
+        false
+      ]
+    },
+    "33_logged_out": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/realms",
+      "required_texts": [
+        "游戏",
+        "Realms",
+        "常见问题"
+      ],
+      "source_backed": true,
+      "testid_counts": {
+        "accordion-pressable": 6
+      }
+    },
+    "33_low_storage": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/all",
+      "required_texts": [
+        "游戏",
+        "世界 (6)"
+      ],
+      "source_backed": true,
+      "required_testids": [
+        "storage-low-progress-bar"
+      ]
+    },
+    "33_faq": {
+      "status": "active",
+      "module_group": "play",
+      "expected_route": "/play/realms",
+      "required_texts": [
+        "游戏",
+        "Realms"
+      ],
+      "source_backed": true,
+      "required_testids": [
+        "accordion-content"
+      ],
+      "facet_call_once": [
+        "vanilla.telemetry",
+        "fireEventButtonPressed",
+        "RealmsTabPDPScreen_FAQItemButton_OreUI"
+      ]
+    },
+    "45_data_owned": {
+      "status": "active",
+      "module_group": "create_world",
+      "expected_route": "/start-from-template/owned-by-me",
+      "required_texts": [
+        "创建自...",
+        "创建新世界",
+        "Marketplace Pass"
+      ],
+      "source_backed": true
+    }
+  },
+  "play_scenario_deferred": {},
+  "extended_scenario_deferred": {}
+}

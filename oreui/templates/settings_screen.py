@@ -42,6 +42,7 @@ from ..core import (
     get_notification_duration_preset,
     get_pyreact,
     queue_snackbar,
+    set_current_route,
     set_notification_duration_preset,
     use_navigation_stack,
 )
@@ -67,7 +68,7 @@ from ..core.metrics import (
 from ..core.theme import palette_color
 from ..core.pyreact_bridge import safe_use_event
 from ..tokens.assets_catalog import get_texture_path
-from ..tokens.harness_fixtures import get_fixture
+from ..tokens.harness_fixtures import get_fixture, record_host_call
 from ..tokens.icons import SETTINGS_TAB_ICONS
 from ..tokens.spacing import BREAKPOINTS
 from ..tokens.typography import OreFont
@@ -232,7 +233,7 @@ def _BooleanSettingRow(itemId, store):
         description=item.get("description") or None,
         disabled=disabled,
         onRowClick=partial(on_toggle, not checked) if not disabled else None,
-        control=OreSwitch(checked=checked, disabled=disabled, onChange=on_toggle),
+        control=OreSwitch(key="settings-switch-" + itemId, testId="settings-switch-" + itemId, checked=checked, disabled=disabled, onChange=on_toggle),
     )
 
 
@@ -676,7 +677,12 @@ def _build_gamma_backdrop_layers(vp, backdrop_texture):
     ]
 
 
-def _build_gamma_footer(set_gamma, on_back):
+def _build_gamma_footer(gamma_val, set_gamma, on_confirm):
+    def _do_confirm():
+        record_host_call("coreOptionsCommandGroup", "setFloatOption", "GAMMA_STRENGTH", round(float(gamma_val) / 100.0, 2))
+        if callable(on_confirm):
+            on_confirm()
+
     return pr.Panel(
         style=pr.Style(width="100%"),
         children=[
@@ -691,7 +697,7 @@ def _build_gamma_footer(set_gamma, on_back):
                 children=[
                     OreButton(label="重置", role="secondary", onClick=partial(set_gamma, 50),
                               style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
-                    OreButton(label="确认", role="primary", onClick=on_back,
+                    OreButton(key="gamma-settings-confirm-button", testId="gamma-settings-confirm-button", label="确认", role="primary", onClick=_do_confirm,
                               style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
                 ],
             ),
@@ -739,7 +745,7 @@ def _render_gamma_fullscreen(gamma_val, set_gamma, on_back, backdrop_texture):
                     ),
                     pr.Image(color=palette_color("border_dark"), style=pr.Style(width="100%", height=1.0)),
                     pr.Image(color=pr.Color(90.0 / 255.0, 91.0 / 255.0, 92.0 / 255.0), style=pr.Style(width="100%", height=1.0)),
-                    _build_gamma_footer(set_gamma, on_back),
+                    _build_gamma_footer(gamma_val, set_gamma, on_back),
                 ],
             ),
         ],
@@ -891,6 +897,8 @@ class _SettingsStore(object):
     def commit_val(self, bucket, item_id, next_val):
         if bucket == "strings":
             next_val = coerce_utf8_bytes(next_val)
+        elif bucket == "booleans":
+            record_host_call("vanilla_menus_update_settings", "updateBoolean", item_id, bool(next_val))
         self.data[bucket][item_id]["value"] = next_val
         self._notify(bucket, item_id)
         self._sync_side_effects(bucket, item_id, next_val)
@@ -978,6 +986,16 @@ class _SettingsStore(object):
             fn = (self.overlay_bus.current or {}).get("set_subpage")
             if callable(fn):
                 fn("gamma")
+        elif item_id == "world-rp-manage":
+            fn = (self.overlay_bus.current or {}).get("set_subpage")
+            if callable(fn):
+                set_current_route("/edit-world/world-1/resource-packs/active", replace=False)
+                fn("edit_world_rp")
+        elif item_id == "world-bp-manage":
+            fn = (self.overlay_bus.current or {}).get("set_subpage")
+            if callable(fn):
+                set_current_route("/edit-world/world-1/behavior-packs/active", replace=False)
+                fn("edit_world_bp")
         elif item_id in ("acc-reset-btn", "km-reset-btn", "ctrl-reset-btn", "touch-reset-btn"):
             tab = {"acc": "accessibility", "km": "keyboard-and-mouse",
                    "ctrl": "controller", "touch": "touch"}[item_id.split("-")[0]]
@@ -1016,14 +1034,9 @@ def _render_settings_overlays(pending_confirm, set_pending_confirm):
 
 
 @pr.Component
-def _SettingsOverlayHost(overlayBus=None, mainShellRef=None, backdropTexture=None):
-    """Isolated overlay host for Gamma subpage, confirmation modals & snackbars.
-
-    Decouples subpage/modal state transitions from `SettingsTemplate` so opening Gamma
-    or a confirmation dialog reconciles ONLY the overlay (~35 fibers) instead of all
-    15 preloaded Settings tabs.
-    """
-    subpage, set_subpage = pr.use_state(None)
+def _SettingsOverlayHost(overlayBus=None, mainShellRef=None, backdropTexture=None, initialSubpage=None, onGammaDone=None):
+    """Isolated overlay host for Gamma subpage, confirmation modals & snackbars."""
+    subpage, set_subpage = pr.use_state(initialSubpage)
     gamma_val, set_gamma_val = pr.use_state(50)
     pending_confirm, set_pending_confirm = pr.use_state(None)
 
@@ -1034,11 +1047,25 @@ def _SettingsOverlayHost(overlayBus=None, mainShellRef=None, backdropTexture=Non
             "has_subpage": lambda: subpage is not None,
         }
 
-    close_subpage = partial(set_subpage, None)
+    def _close_subpage():
+        was_gamma = (subpage == "gamma")
+        set_subpage(None)
+        if was_gamma and callable(onGammaDone):
+            onGammaDone()
+
+    def _render_subpage_content():
+        if subpage == "gamma":
+            return _render_gamma_fullscreen(gamma_val, set_gamma_val, _close_subpage, backdropTexture)
+        if subpage in ("edit_world_rp", "edit_world_bp"):
+            from .worlds_edit import EditWorldTemplate
+            ew_tab = "resource_packs" if subpage == "edit_world_rp" else "behavior_packs"
+            return EditWorldTemplate(worldId="world-1", initialTab=ew_tab, onBack=_close_subpage)
+        return None
+
     overlays = _render_settings_overlays(pending_confirm, set_pending_confirm)
     gamma_slide = OreSubpageSlideOverlay(
-        open=(subpage == "gamma"),
-        renderContent=partial(_render_gamma_fullscreen, gamma_val, set_gamma_val, close_subpage, backdropTexture),
+        open=(subpage in ("gamma", "edit_world_rp", "edit_world_bp")),
+        renderContent=_render_subpage_content,
         parentRef=mainShellRef,
         zIndex=550,
         keyPrefix="gamma_slide",
@@ -1054,6 +1081,8 @@ def _SettingsOverlayHost(overlayBus=None, mainShellRef=None, backdropTexture=Non
 def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
     """Official Bedrock 1.26.71 dual-mode `Settings` screen (`15` main / `19` in-game tabs)."""
     is_ingame = bool(inGame)
+    init_sub = options.get("initialSubpage", None)
+    init_modal_id = options.get("initialModalId", None)
     main_shell_ref = pr.use_ref(None)
     overlay_bus = pr.use_ref({})
     store_ref = pr.use_ref(None)
@@ -1077,6 +1106,10 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
         if callable(fn):
             fn(val)
 
+    def _on_gamma_done():
+        set_active_tab("video")
+        set_current_route("/oreui-settings/video", replace=True)
+
     def _handle_back():
         has_sub = (overlay_bus.current or {}).get("has_subpage")
         if store.capturing_kb is not None:
@@ -1090,6 +1123,18 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
         _set_subpage(None)
         store.set_capturing(None)
         set_active_tab(tid)
+        set_current_route("/oreui-settings/" + coerce_utf8_bytes(tid), replace=True)
+
+    def _sync_init_route():
+        if init_sub == "gamma":
+            set_current_route("/oreui-settings/gamma", replace=True)
+        elif init_modal_id is not None:
+            set_current_route("/oreui-settings/%s/modal/%s" % (coerce_utf8_bytes(active_tab), coerce_utf8_bytes(init_modal_id)), replace=True)
+        else:
+            set_current_route("/oreui-settings/" + coerce_utf8_bytes(active_tab), replace=True)
+        return None
+
+    pr.use_effect(_sync_init_route, ())
 
     use_navigation_stack(_handle_back)
     vp = use_viewport()
@@ -1129,6 +1174,8 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
                 overlayBus=overlay_bus,
                 mainShellRef=main_shell_ref,
                 backdropTexture=backdrop_tex,
+                initialSubpage=init_sub,
+                onGammaDone=_on_gamma_done,
             ),
         ],
     )

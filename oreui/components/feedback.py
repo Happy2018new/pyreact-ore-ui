@@ -298,11 +298,18 @@ def OreProgressBar(value=0.0, maxValue=1.0, role="primary", style=None, **option
             )
         )
 
-    return NineSlicePanel(
+    bar_el = NineSlicePanel(
         textureId=bg_tex,
         style=merge_style(pr.Style(width="100%", height=height, flexShrink=0), style),
         children=children,
     )
+    if options.get("testId"):
+        return pr.Panel(
+            key=options["testId"],
+            style=merge_style(pr.Style(width="100%", height=height, flexShrink=0), style),
+            children=NineSlicePanel(textureId=bg_tex, style=pr.Style(width="100%", height="100%"), children=children),
+        )
+    return bar_el
 
 
 @pr.Component

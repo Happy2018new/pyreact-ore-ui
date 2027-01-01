@@ -69,6 +69,43 @@ def build_batch1_pc_plan() -> List[oracle.StateSpec]:
             edge_label="viewport:4x_1920x1080",
         ),
         oracle.StateSpec(
+            state_id="play_worlds_social_drawer",
+            group="play",
+            route="/play/all",
+            description="Play Worlds -> Social Drawer (People tab)",
+            actions=[
+                {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button", "wait_ms": 320},
+                {"op": "park_mouse", "wait_ms": 80},
+            ],
+            parent_state="play_worlds_grid",
+            edge_label="click:vanilla-screen-layout-friends-button",
+        ),
+        oracle.StateSpec(
+            state_id="play_worlds_social_friend_menu",
+            group="play",
+            route="/play/all",
+            description="Play Worlds -> Social Drawer -> Friend Options modal (AlexCrafter 的选项)",
+            actions=[
+                {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button", "wait_ms": 320},
+                {"op": "click_testid", "testid": "player-list-item-options-button", "wait_ms": 320},
+                {"op": "park_mouse", "wait_ms": 80},
+            ],
+            parent_state="play_worlds_social_drawer",
+            edge_label="click:player-list-item-options-button",
+        ),
+        oracle.StateSpec(
+            state_id="play_worlds_exp_modal",
+            group="play",
+            route="/play/all",
+            description="Play Worlds -> Experimental World confirm modal (是否加载实验世界？)",
+            actions=[
+                {"op": "click_testid", "testid": "multiplayer-world-card-primary-action-5", "wait_ms": 320},
+                {"op": "park_mouse", "wait_ms": 80},
+            ],
+            parent_state="play_worlds_grid",
+            edge_label="click:multiplayer-world-card-primary-action-5",
+        ),
+        oracle.StateSpec(
             state_id="play_realms",
             group="play",
             route="/play/realms",
@@ -87,6 +124,18 @@ def build_batch1_pc_plan() -> List[oracle.StateSpec]:
             ],
             parent_state="play_realms",
             edge_label="click:realm-list-item-joined-realm",
+        ),
+        oracle.StateSpec(
+            state_id="play_realms_add_join_modal",
+            group="play",
+            route="/play/realms",
+            description="Play Realms -> Add/Join Realm modal (选项 添加一项 Realms 订阅服务 加入现有的 Realm)",
+            actions=[
+                {"op": "click_testid", "testid": "realm-add-join-button", "wait_ms": 320},
+                {"op": "park_mouse", "wait_ms": 80},
+            ],
+            parent_state="play_realms",
+            edge_label="click:realm-add-join-button",
         ),
         oracle.StateSpec(
             state_id="play_servers",
@@ -111,6 +160,18 @@ def build_batch1_pc_plan() -> List[oracle.StateSpec]:
             route="/create-new-world/general",
             description="CreateNewWorld General tab",
             is_chrome_canonical=True,
+        ),
+        oracle.StateSpec(
+            state_id="cnw_general_social_drawer",
+            group="create_new_world",
+            route="/create-new-world/general",
+            description="CreateNewWorld General -> Social Drawer (People tab)",
+            actions=[
+                {"op": "click_testid", "testid": "vanilla-screen-layout-friends-button", "wait_ms": 320},
+                {"op": "park_mouse", "wait_ms": 80},
+            ],
+            parent_state="cnw_general",
+            edge_label="click:vanilla-screen-layout-friends-button",
         ),
         oracle.StateSpec(
             state_id="cnw_advanced",
@@ -179,6 +240,18 @@ def build_batch1_pc_plan() -> List[oracle.StateSpec]:
             description="CreateNewWorld Experimental tab",
             parent_state="cnw_general",
             edge_label="sidebar:experimental",
+        ),
+        oracle.StateSpec(
+            state_id="cnw_experimental_confirm_modal",
+            group="create_new_world",
+            route="/create-new-world/experimental",
+            description="CreateNewWorld Experimental -> Confirm modal (你确定吗？ 取消并返回)",
+            actions=[
+                {"op": "click_text", "text": "村民交易平衡调整", "exact": True, "min_x": 200, "wait_ms": 320},
+                {"op": "park_mouse", "wait_ms": 80},
+            ],
+            parent_state="cnw_experimental",
+            edge_label="click:村民交易平衡调整",
         ),
         oracle.StateSpec(
             state_id="cnw_seed_templates",
@@ -363,15 +436,15 @@ def _extract_touch_batch(browser, touch_specs: List[oracle.StateSpec]) -> Dict[s
                 pass
 
 
-def run_extraction(skip_causal: bool = False, state_filter: Optional[set[str]] = None) -> Dict[str, Any]:
+def run_extraction(skip_causal: bool = False, state_filter: Optional[set[str]] = None, touch_only: bool = False) -> Dict[str, Any]:
     t0 = time.monotonic()
     OUT_ROOT.mkdir(parents=True, exist_ok=True)
-    if state_filter is None and STATES_DIR.exists():
+    if (not touch_only) and state_filter is None and STATES_DIR.exists():
         shutil.rmtree(STATES_DIR, ignore_errors=True)
     STATES_DIR.mkdir(parents=True, exist_ok=True)
 
-    plan = build_batch1_pc_plan()
-    if state_filter is not None:
+    plan = [] if touch_only else build_batch1_pc_plan()
+    if state_filter is not None and not touch_only:
         plan = [s for s in plan if s.state_id in state_filter]
 
     with oracle.EphemeralHarnessServer():
@@ -447,31 +520,33 @@ def run_extraction(skip_causal: bool = False, state_filter: Optional[set[str]] =
                         flush=True,
                     )
 
-                typo_specs = oracle.compile_typography_specs(per_state_texts)
-                typo_path = OUT_ROOT / "typography_specs.json"
-                typo_path.write_text(json.dumps(typo_specs, ensure_ascii=False, indent=2), encoding="utf-8")
+                manifest: Dict[str, Any] = {}
+                if not touch_only:
+                    typo_specs = oracle.compile_typography_specs(per_state_texts)
+                    typo_path = OUT_ROOT / "typography_specs.json"
+                    typo_path.write_text(json.dumps(typo_specs, ensure_ascii=False, indent=2), encoding="utf-8")
 
-                manifest = {
-                    "schema_version": "1.0",
-                    "bedrock_version": "1.26.71",
-                    "batch": "batch1_play_cnw",
-                    "primary_viewport": [1260, 720],
-                    "primary_gui_scale": 2,
-                    "primary_input_method": 2,
-                    "locale": "zh_CN",
-                    "elapsed_seconds": round(time.monotonic() - t0, 2),
-                    "stats": {
-                        "planned_states": len(plan),
-                        "unique_states_captured": len(nodes),
-                        "layout_parity_failures": layout_parity_failures,
-                        "total_text_leaves": typo_specs["total_text_leaves_analyzed"],
-                    },
-                    "nodes": nodes,
-                    "edges": edges,
-                }
-                mpath = OUT_ROOT / "graph_manifest.json"
-                mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-                print(f"[done] Wrote {mpath} ({len(nodes)} PC states)", flush=True)
+                    manifest = {
+                        "schema_version": "1.0",
+                        "bedrock_version": "1.26.71",
+                        "batch": "batch1_play_cnw",
+                        "primary_viewport": [1260, 720],
+                        "primary_gui_scale": 2,
+                        "primary_input_method": 2,
+                        "locale": "zh_CN",
+                        "elapsed_seconds": round(time.monotonic() - t0, 2),
+                        "stats": {
+                            "planned_states": len(plan),
+                            "unique_states_captured": len(nodes),
+                            "layout_parity_failures": layout_parity_failures,
+                            "total_text_leaves": typo_specs["total_text_leaves_analyzed"],
+                        },
+                        "nodes": nodes,
+                        "edges": edges,
+                    }
+                    mpath = OUT_ROOT / "graph_manifest.json"
+                    mpath.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                    print(f"[done] Wrote {mpath} ({len(nodes)} PC states)", flush=True)
 
                 touch_specs = build_batch1_touch_plan()
                 if state_filter is not None:
@@ -491,10 +566,11 @@ def run_extraction(skip_causal: bool = False, state_filter: Optional[set[str]] =
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-causal", action="store_true")
+    parser.add_argument("--touch-only", action="store_true")
     parser.add_argument("--states", default="")
     args = parser.parse_args()
     st_filter = {s.strip() for s in args.states.split(",") if s.strip()} if args.states else None
-    run_extraction(skip_causal=args.skip_causal, state_filter=st_filter)
+    run_extraction(skip_causal=args.skip_causal, state_filter=st_filter, touch_only=args.touch_only)
     return 0
 
 

@@ -16,7 +16,8 @@ from collections import OrderedDict
 from _png_util import crop_rgba, decode_png_rgba, find_complement_clusters
 from interaction_trace import expected_states, trace_target
 from verify_closed_loop import (
-    _ORACLE_DIR, _OREUI_REPO, _load_json, _setup_checkpoint_a_state, _write_json,
+    _ALLOWLISTED_MASKS_BY_STATE, _ORACLE_DIR, _OREUI_REPO, _load_json,
+    _setup_checkpoint_a_state, _write_json,
 )
 from verify_control_fsm import _render_no_text_zero_tick, _run_hover_pressed_manifest
 from verify_headless_oreui import OreUiHeadlessSession, _ensure_dirs, _to_unicode_path
@@ -53,6 +54,15 @@ def _compare(frame, row, prefix):
             width, height, actual_w, actual_h, ref_w, ref_h,
         ))
 
+    base_sid = row.get("screen_id") or ""
+    if base_sid.startswith("touch__"):
+        base_sid = base_sid[len("touch__"):]
+    allow_rects = [
+        m["rect_phys"]
+        for m in (_ALLOWLISTED_MASKS_BY_STATE.get(base_sid) or ())
+        if isinstance(m, dict) and len(m.get("rect_phys") or ()) == 4
+    ]
+
     count = width * height
     min_area = max(4, int(round(row["gui_scale"] ** 2)))
     mask = bytearray(count)
@@ -64,6 +74,16 @@ def _compare(frame, row, prefix):
             offset = pos * 4
             if a[offset:offset + 4] == b[offset:offset + 4]:
                 continue
+            if allow_rects:
+                gx = x + (pos % width)
+                gy = y + (pos // width)
+                masked = False
+                for rx, ry, rw, rh in allow_rects:
+                    if rx <= gx < rx + rw and ry <= gy < ry + rh:
+                        masked = True
+                        break
+                if masked:
+                    continue
             raw += 1
             # Red: above Ch4 RGB threshold. Yellow: finer RGBA differences.
             diff[offset] = 255

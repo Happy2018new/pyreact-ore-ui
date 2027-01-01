@@ -432,6 +432,7 @@ def OreAccordion(title="", children=None, style=None, **options):
         left_items.append(OreText(content="(%s)" % str(options["count"]), variant="row_title", color=palette_color("text_dim"), singleLine=True))
 
     header = NativeOrePressable(
+        key=options.get("headerTestId", "accordion-pressable"),
         skinPrefix="btn_dark" if dark else "btn_neutral", disabled=disabled, pressOffset=0.0 if dark else 2.0, sound="random.click",
         onClick=partial(_toggle_acc, is_open, set_internal_open, options.get("onChange", options.get("onToggle", None))),
         style=pr.Style(width="100%", height=hdr_h, flexShrink=0),
@@ -452,6 +453,7 @@ def OreAccordion(title="", children=None, style=None, **options):
             key="acc_body_anim",
             style=pr.Style(width="100%", height=clip_h, flexDirection=pr.FlexDirection.column, flexShrink=0),
             children=pr.Panel(
+                key=options.get("contentTestId", "accordion-content"),
                 ref=content_ref,
                 style=pr.Style(width="100%", paddingBottom=body_pb, flexDirection=pr.FlexDirection.column, flexShrink=0),
                 children=normalize_children_list(children),

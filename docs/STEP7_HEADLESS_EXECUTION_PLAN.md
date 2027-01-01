@@ -649,3 +649,54 @@ L1 日常按改动范围增量跑。上表的秒级耗时指已有样本的局�
   - `Ch5` 压测（宿主 i7-14650HX 处于 `2200 MHz` 功耗降频态，同 §15.2）：`steady_fps = 318.3 FPS (3.14ms <= 5.0ms)`、`g8a_parity = 3/3 PASS (0 mismatch px)`、`max_draw_calls = 28 <= 50`、`boot/interactive_http_tex_fetches = 0`、`ws_missing_textures = 0`、`browser_typing_burst = PASS`；跨页冷切 `81–135ms` 受宿主 2.2 GHz 降频制约，Batch 1 新增页面与 Checkpoint A 基线同级（零性能回退）；
   - 网易 3.11 后台无抢焦点实机抽检（`native_focus_guard.dll`, `background_safe=true`, `window_noactivate=true`, `foreground_unchanged=true`）：全部 7 个 Batch 1 界面逐页跨帧挂载并通过 `get_ui_tree` 核验（`play_worlds` 550 节点、`play_realms` 517 节点、`play_servers` 415 节点、`cnw_general` 481 节点、`cnw_advanced` 774 节点、`AddServerScreen` 102 节点、`SeedTemplatesScreen` 95 节点），`0 [UI][error]`、`0 Traceback`、`REMAINING_MC_PROCS = 0`。
 
+---
+
+## 17. 全仓三层准备后的闭环实施流程（Phase 0 → Phase 1 → Phase 2+）
+
+> **批准日期**：2027-01-01（在 Codex 完成全仓三层转写前资料收集 `v2@a2c3a74`——272 个基础组件、116 个共享模板、216 个最终 UI 条目、510 组通用网页样本 + 9 组异常样本 + Play 176 条专项场景——之后，确立本轮完整闭环流程与防漏守门规则）。
+
+### 17.1 每批固定执行的 6 步标准闭环
+1. **读规格并切分边界（先查后写）**：从 `docs/inventory/page_specs.json` 出发，沿 `ui_templates.json` → `component_sources.json` → `web_scenarios.json`（及专项 JSON 如 `play.json`）逐项核对条件 `fixtures`、多步 `steps` 终点与 `diagnostics` 异常样本；本批内目标必须真实实现，跨组目标/纯原生宿主服务显式登记原因与依赖组，严禁用占位提示充当已完成。
+2. **自底向上三层转写（Layer 1 → Layer 2 → Layer 3）**：先补齐基础组件变体/皮肤/状态，再落地状态自封闭的 UI 模板（消灭隐式回环协议与静默丢弃未知 key），最后组合最终 UI 并接入 Showcase / Live Viewer。
+3. **官方真值采集 + 源码级行为断言接入**：用含来源路由的缓存键采集官方 `:4173/harness/` 真值，并将本批对应场景全部接入通用场景回放器；**对 Codex 510 组通用样本中偏重观察记录的条目，必须结合源码补全精确行为断言**（路由参数、关键标题与文案集合、控件显隐/禁用态、菜单分组顺序、目标对象/XUID、状态回写与宿主调用实参），严禁“操作未报错”或“页面任意变了一下”即判通过。
+4. **全自动验证机独立裁决（含 Graph Closure Audit 与全量分母守门）**：
+   - `Ch1`（无字像素 8-连通域）+ `Ch2`（排印与几何）+ `Ch2B`（多视口几何）；
+   - `Ch3A`（因果死控件 + **动态全批次 in-scope 路由目标文案重合校验**）；
+   - `Codex interactions`（PC + Touch 视觉交互态 + Fiber 归属溯源）；
+   - `Ch3B` / `Ch4`（动效轨迹、零重排、音效、原子控件 FSM）；
+   - **Graph Closure Audit（状态图闭包检查，纳入 Phase 0）**：自动验证机独立扫描并发现各宿主下尚未登记的可达交互状态（特别是不同宿主挂载的抽屉、弹窗、分组菜单、下拉及其内部操作），对未闭合覆盖边和内部死控件直接标红报错；
+   - **活基线场景守门（Scenario Gate）**：以 `510`（`web_scenarios.json`）+ `176`（`play.json`）为初始基线，并持续吸收后续 AI 源码分析、Graph Closure Audit 独立发现及人工发现的 Bug 扩充至 `docs/inventory/extended_scenarios.json`。每次运行严格按 **四类分列统计**：**正式通过（`passed`）/ 显式挂起（`deferred` / `platform_only`，含原因与依赖组，依赖组交付后自动转红催缴）/ 失败（`failed`）/ 未接入（`unwired`）**；凡已交付分组出现 `unwired > 0` 或 `failed > 0`，命令直接返回非零且 `passed=false`。
+   - 工程与回归：`pytest` + Py2.7 `compileall` + `check_no_synthetic_oracles` + `minecraft_py review` + 已封版批次零回归 + `Ch5` 性能核验。
+5. **视觉抽审 + 按需集中网易 3.11 后台实机裁决**：用 `read_file` 核对 2-Up / Diff 图；涉及新原生绘制/焦点输入/触屏手势或跨帧挂载时，启动 `native_focus_guard.dll` 后台无抢焦点实例集中验证（`0 [UI][error]`、`0 Traceback`、`foreground_unchanged=true`、`REMAINING_MC_PROCS=0`）。
+6. **诚实汇报与本地留档**：所有通道严格按机器原始退出码与 `passed` 如实报告（任意通道 `passed=false` 必须标红，不得以单项指标覆盖总 verdict）；更新进度与四态场景账本，本地提交至 `v2`（绝不 `git push`）。
+
+### 17.2 分阶段实施路线（当前：执行 Phase 0 + Phase 1 后暂停审阅）
+
+| 阶段 | 核心交付范围 | 验收与暂停条件 | 状态 |
+|---|---|---|---|
+| **Phase 0** | 1. 单独提交 Codex 前置资料基线（`a2c3a74`）；<br>2. 修复 `extract_checkpoint_a_oracle.py` 缓存键缺来源路由；<br>3. 泛化 `verify_closed_loop.py` `Ch3A` 路由范围校验；<br>4. 落地 **Graph Closure Audit**（独立发现各宿主未闭合抽屉/弹窗/菜单及其内部操作）；<br>5. 落地 **通用场景回放器 + 活基线四态分母守门**（`510 + 176 + extended_scenarios.json`）。 | 基线独立留档；验证机补洞完成；Graph Closure Audit 与 Scenario Gate 可独立运行并准确输出四态账本。 | `done` |
+| **Phase 1** | 1. 社交抽屉（`_worlds_edit_social.py`）状态自封闭重构（内部持有 `friend_menu`，补全条件分组/换人 XUID 切换/外点分层关闭，消灭静默吞 key）；<br>2. 对照 `play.md` / `play.json` 补齐 Play 12 路由与 CreateNewWorld 缺失条件分支与交互行为；<br>3. 为已交付 4 组（`play` 26 + 专项 176、`create_world` 18、`edit_world` 25、`settings` 41，共 `110/510 + 176/176` + 扩充回归）结合源码补全精确行为断言并全部接入回放器；<br>4. 跑全通道验证机 + Graph Closure Audit + 网易 3.11 后台抽检。 | **联合架构审查暂停（WIP）**：代码实现、698 活基线（298/298）、Batch 1 `Ch1/Ch2/Ch3A/closure`、Ch4 `48/48` 与 legacy `133/133` 已通过；Checkpoint A 最终全量重跑（中断于触屏阶段）、Batch 1 `interactions` 单次全量复跑、`Ch5` 与网易 3.11 后台实机抽检尚未完成，暂停待审。 | `paused_wip` |
+| **Phase 2+** | 按三层依赖分批推进剩余 21 组（`400 / 510`）：Batch 2 核心菜单与壳 → Batch 3 社交与资料 → Batch 4 Realms 与商城 → Batch 5 Gameplay/容器/DDUI → Batch 6 Bedrock Editor。 | 每批复用 6 步闭环，同步解冻跨组挂起项，直至全仓 `510/510 + 176/176 + extended` 闭合。 | `pending` |
+
+### 17.3 暂停节点现状快照（2027-01-01 22:36，待联合架构审查）
+- **已验证通过（最新工作树）**：
+  - 活基线场景门禁（`tools/verify_scenarios.py`）：**`total=698 | passed=298 | deferred=0 | failed=0 | unwired=400`**（已交付 4 组 `298/298 PASS`：`web_510` `110/110`、`play_176` `176/176`、`extended` `12/12`）；
+  - Graph Closure Audit（`tools/verify_graph_closure.py`）：Batch 1 **`PASS`（Pass A `6 checked, 0 unclosed`，Pass B `16/16 cases, 102 probed, 0 dead`）**；Checkpoint A 冻结真值 Pass B `8/8 cases, 42 probed, 0 dead`，Pass A 独立检出 4 条未闭合确认弹窗边（已登记 3 条活基线回归至 `extended_scenarios.json`）；
+  - Batch 1 扩展 30 态（22 PC + 8 Touch，含 6 个新增覆盖态）：`Ch1 30/30 PASS`、`Ch2 30/30 PASS`、`Ch3A 30/30 PASS (281 probed, 0 fail)`、`Interactions Touch 206/206 PASS`、`Interactions PC` 初轮 `792/822`（仅 2 张社交抽屉屏 30 项缺 Canvas 头像/FTUE 遮罩）→ 补齐 `replay_interactions.py` 允许遮罩后 2 张社交抽屉屏复测 **`66/66 PASS`**；
+  - `Ch4` 多环境原子控件状态机（`tools/verify_control_fsm.py`）：**`48 / 48 PASS`（PC + Touch + Compact 4×）**；
+  - Checkpoint A `legacy interactions`（`tools/interaction_audit.py legacy`）：**`133 / 133 PASS`（102 PC + 10 Touch + 21 4×）**；
+  - 静态与单测：`pytest tests/ -q` **`47 passed`**、Py2.7 `compileall` `exit 0`、`check_no_synthetic_oracles.py PASS`（27 脚本 + 24 JSON）、`git diff --check` 干净、`minecraft_py review`（62 文件 0 Tier-1 缺陷，仅长度/参数数建议提示）。
+- **尚未完成（已按指令暂停，未继续执行）**：
+  1. Checkpoint A 全通道零回退完整重跑（`verify_closed_loop.py --oracle-dir .runtime\closed_loop_oracle --channels pixel,text,geom,causal,anim`）：已在最终代码上启动，53 项 PC 2× 与 3 项 4× 全部绿灯并推进至触屏阶段时按暂停指令终止，尚未生成完整单次汇总 `report.json`；
+  2. Batch 1 `Interactions` 在 `replay_interactions.py` 补齐允许遮罩后的单次全量 22 PC + 8 Touch 合并重跑；
+  3. `Ch5` 性能压测（`tools/verify_viewer_stress.py`）；
+  4. 网易 3.11 后台无抢焦点实机抽检（`native_focus_guard.dll` + Play 社交抽屉 `⋮` 实机验证）；
+  5. Phase 2+ 剩余 21 组（`400 / 510` 通用场景）开发与接入。
+- **保留的运行产物与报告（均位于 `.runtime/`，原样保留未清理）**：
+  - `.runtime/batch1_oracle/`（22 PC + 8 Touch 含路由缓存重采真值）
+  - `.runtime/batch1_report/`、`.runtime/batch1_report_social_int/`、`.runtime/batch1_closure_report.json`
+  - `.runtime/closed_loop_report_p1/channel4_fsm.json`（及中断前的历史报告）
+  - `.runtime/interaction_audit/legacy_{pc,touch,4x}_*`
+  - `.runtime/phase1_review_bp/`（`minecraft_py review` 离线副本）
+
+

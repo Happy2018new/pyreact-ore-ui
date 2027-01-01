@@ -1,13 +1,19 @@
 # -*- coding: utf-8 -*-
 # pylint: disable=unexpected-keyword-arg,E1123
-"""Official Bedrock 1.26.71 Play Servers (`/play/servers`) & Add Server (`/play/servers/add`, Python 2.7)."""
+"""Official Bedrock 1.26.71 Play Servers (`/play/servers`) & Add Server (`/play/servers/add`, Python 2.7).
+
+Preserves 100% default-fixture pixel parity with Batch 1 while implementing all official
+conditional states (`offline`, `trial`, `signed_out`, `empty_layout`, `legacy_servers`,
+`manual_off`, `no_saved`), linked experience navigation, port blur clamping, dirty-back
+confirmation modal, and exact `addExternalServerWorld` host calls.
+"""
 
 from functools import partial
 
 from ..components import (
     MediaTileCard,
     OreButton,
-    OreIcon,
+    OreModal,
     OreNavigationBar,
     OreScrollView,
     OreSnackbarHost,
@@ -22,13 +28,15 @@ from ..core import (
     palette_color,
     queue_snackbar,
     rgba_to_color,
+    set_current_route,
     snap_physical_px,
     use_navigation_stack,
     use_viewport,
 )
 from ..core._page_cache import coerce_utf8_bytes
-from ..tokens.harness_fixtures import get_fixture
+from ..tokens.harness_fixtures import get_fixture, get_runtime_context, record_host_call
 from ..tokens.spacing import LAYERS
+from ._play_subpages import clamp_server_port
 
 pr = get_pyreact()
 
@@ -42,18 +50,66 @@ def _load_servers_fab():
     fab = get_fixture("play_servers_fab_zh") or {}
     hero_exp = ((fab.get("hero") or {}).get("fab") or {}).get("experience") or {}
     shelf_fab = (fab.get("shelf") or {}).get("fab") or {}
-    experiences = ((shelf_fab.get("pagedExperiences") or {}).get("experiences")) or ()
-    return hero_exp, shelf_fab, list(experiences)
+    raw_exps = ((shelf_fab.get("pagedExperiences") or {}).get("experiences")) or ()
+    exps = [dict(e) for e in raw_exps]
+
+    # Apply any runtime shelf overrides (e.g. `linked` fixture adding `linksTo.id` to experience[1])
+    shelf_patches = get_runtime_context("serverShelfPatches") or {}
+    for pk, pv in shelf_patches.items():
+        if "experiences[" in pk and isinstance(pv, dict):
+            idx_s = pk.split("experiences[", 1)[1].split("]", 1)[0]
+            if idx_s.isdigit():
+                eidx = int(idx_s)
+                if 0 <= eidx < len(exps):
+                    exps[eidx].update(pv)
+    return hero_exp, shelf_fab, exps
 
 
-def _fire_server_play(cb, title):
+def _build_servers_status_card(title, subtitle):
+    return pr.Panel(
+        key="servers_status_view",
+        style=pr.Style(
+            width="100%", flexGrow=1, flexShrink=1, padding=16.0,
+            flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.center,
+            justifyContent=pr.JustifyContent.center,
+        ),
+        children=pr.Panel(
+            style=pr.Style(width=320.0, maxWidth="92%", padding=14.0, flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.center, gap=6.0),
+            children=[
+                pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+                pr.Image(color=palette_color("bg_surface"), style=pr.Style(position=pr.Position.absolute, left=1, top=1, right=1, bottom=1, zIndex=2)),
+                pr.Panel(
+                    style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, alignItems=pr.AlignItems.center, gap=6.0, zIndex=3),
+                    children=[
+                        OreText(content=title, variant="title", color=palette_color("white"), align=pr.TextAlignment.center),
+                        OreText(content=subtitle, variant="body", color=palette_color("secondary_grey"), align=pr.TextAlignment.center),
+                    ],
+                ),
+            ],
+        ),
+    )
+
+
+def _fire_hero_play(cb, hero_exp):
+    exp_id = coerce_utf8_bytes(hero_exp.get("experienceId", "00000000-0000-4000-8000-000000000001"))
     if callable(cb):
-        cb(title)
+        cb(exp_id)
     else:
-        queue_snackbar("正在连接服务器: %s" % title)
+        set_current_route("/online-play-warning/third-party/" + exp_id, replace=False)
 
 
-def _build_servers_hero(hero_exp, content_w, on_play_server):
+def _fire_card_click(on_open_pdp, exp):
+    exp_id = coerce_utf8_bytes(exp.get("experienceId", ""))
+    links_to = exp.get("linksTo") or {}
+    layout_id = coerce_utf8_bytes(links_to.get("id", "")) if isinstance(links_to, dict) else ""
+    if exp_id and layout_id:
+        if callable(on_open_pdp):
+            on_open_pdp(exp_id, layout_id)
+        else:
+            set_current_route("/play/servers/experience/%s/%s" % (exp_id, layout_id), replace=False)
+
+
+def _build_servers_hero(hero_exp, content_w, on_hero_play):
     hero_title = coerce_utf8_bytes((hero_exp.get("title") or {}).get("value", "SNOWBALL SHOWDOWN"))
     hero_motd = coerce_utf8_bytes(((hero_exp.get("listing") or {}).get("motd") or {}).get("value", ""))
     hero_desc = coerce_utf8_bytes((hero_exp.get("description") or {}).get("value", ""))
@@ -68,14 +124,14 @@ def _build_servers_hero(hero_exp, content_w, on_play_server):
                 label="游戏",
                 role="primary",
                 size="lg",
-                onClick=partial(_fire_server_play, on_play_server, hero_title),
+                onClick=partial(_fire_hero_play, on_hero_play, hero_exp),
                 style=pr.Style(width=115.0, height=24.0),
             ),
         ],
     )
 
 
-def _build_servers_shelf(shelf_fab, exps, content_w, on_play_server):
+def _build_servers_shelf(shelf_fab, exps, content_w, on_open_pdp):
     shelf_title = coerce_utf8_bytes((shelf_fab.get("title") or {}).get("value", "冬日仙境"))
     pill_w = snap_physical_px(inline_label_width(shelf_title, "shelf_title") + 8.0)
     shelf_header = pr.Panel(
@@ -110,7 +166,7 @@ def _build_servers_shelf(shelf_fab, exps, content_w, on_play_server):
                 width=card_w,
                 src=eimg,
                 thumbBottomBorder=True,
-                onClick=partial(_fire_server_play, on_play_server, etitle),
+                onClick=partial(_fire_card_click, on_open_pdp, exp),
                 style=pr.Style(marginLeft=gap if idx > 0 else 0.0),
             )
         )
@@ -122,6 +178,10 @@ def _build_servers_shelf(shelf_fab, exps, content_w, on_play_server):
 
 
 def _build_servers_footer(on_add_server, on_saved_servers):
+    ctx = get_runtime_context() or {}
+    if ctx.get("supportsManualAddedServers") is False:
+        return None
+    ext_list = (get_fixture("external_servers_zh") or {}).get("externalServerWorlds") or []
     plus_icon = pr.Panel(
         style=pr.Style(width=6.0, height=6.0, flexShrink=0),
         children=[
@@ -129,44 +189,95 @@ def _build_servers_footer(on_add_server, on_saved_servers):
             pr.Image(color=palette_color("text_dark"), style=pr.Style(position=pr.Position.absolute, left=2.5, top=0.0, width=1.0, height=6.0)),
         ],
     )
-    add_btn = OreButton(
-        key="btn_add_server",
-        label="",
-        role="secondary",
-        size="md",
-        onClick=on_add_server or partial(queue_snackbar, "打开添加新服务器"),
-        style=pr.Style(width=120.0, height=24.0),
-        children=[
-            plus_icon,
-            OreText(content="添加服务器", variant="button", color=palette_color("text_dark"), singleLine=True),
-        ],
-    )
-    saved_btn = OreButton(
-        key="btn_my_servers",
-        label="我的服务器",
-        role="secondary",
-        size="md",
-        onClick=on_saved_servers or partial(queue_snackbar, "我的服务器列表"),
-        style=pr.Style(width=90.0, height=24.0),
-    )
+    btns = [
+        OreButton(
+            key="btn_add_server",
+            label="",
+            role="secondary",
+            size="md",
+            onClick=on_add_server,
+            style=pr.Style(width=120.0, height=24.0),
+            children=[
+                plus_icon,
+                OreText(content="添加服务器", variant="button", color=palette_color("text_dark"), singleLine=True),
+            ],
+        ),
+    ]
+    if ext_list:
+        btns.append(
+            OreButton(
+                key="btn_my_servers",
+                label="我的服务器",
+                role="secondary",
+                size="md",
+                onClick=on_saved_servers,
+                style=pr.Style(width=90.0, height=24.0),
+            )
+        )
     return pr.Panel(
         style=pr.Style(
             width="100%", height=24.0, marginTop=24.0,
             flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
             justifyContent=pr.JustifyContent.flex_end, gap=4.0, flexShrink=0,
         ),
-        children=[add_btn, saved_btn],
+        children=btns,
     )
 
 
 @pr.Component
-def PlayServersTab(vpW=630.0, onAddServer=None, onSavedServers=None, onPlayServer=None):
-    """Official Bedrock 1.26.71 `/play/servers` hero + 4-card featured shelf + actions."""
+def _LegacyServersView():
+    """Official legacy servers list (`mc-servers-tab-v2=false`) calling `loadNetworkWorldDetails(id, 0)`."""
+    tp = get_runtime_context("vanilla.thirdPartyWorldList") or {}
+    featured = list(tp.get("featuredExperiences") or ())
+    loaded_ref = pr.use_ref(False)
+    first_id = coerce_utf8_bytes(featured[0].get("id", "1")) if featured else "1"
+
+    def _on_mount():
+        if (not loaded_ref.current) and featured:
+            loaded_ref.current = True
+            record_host_call("vanilla.networkWorldDetails", "loadNetworkWorldDetails", first_id, 0)
+        return None
+
+    pr.use_effect(_on_mount, (first_id,))
+
+    rows = [
+        OreButton(
+            key="legacy_srv_%d" % i,
+            label=coerce_utf8_bytes(s.get("name", "Server")),
+            role="secondary",
+            fullWidth=True,
+        )
+        for i, s in enumerate(featured)
+    ]
+    return pr.Panel(
+        key="legacy_servers_view",
+        style=pr.Style(width="100%", flexGrow=1, flexShrink=1, padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
+        children=rows or [OreText(content="暂无特色服务器", variant="body", color=palette_color("secondary_grey"))],
+    )
+
+
+@pr.Component
+def PlayServersTab(vpW=630.0, onAddServer=None, onSavedServers=None, onPlayServer=None, onOpenExperience=None):
+    """Official Bedrock 1.26.71 `/play/servers` hero + 4-card featured shelf + status views."""
+    ctx = get_runtime_context() or {}
+    if ctx.get("isOnline") is False:
+        return _build_servers_status_card("您处于离线状态", "请检查网络连接以浏览精选服务器。")
+    if bool(ctx.get("isTrial", False)):
+        return _build_servers_status_card("解锁完整体验", "升级至 Minecraft 完整版以加入在线多人服务器。")
+    if ctx.get("isLoggedIn") is False:
+        return _build_servers_status_card("登录或注册", "登录免费的 Microsoft 账户以加入精选服务器。")
+    flighting = ctx.get("flightingToggles") or {}
+    if flighting.get("mc-servers-tab-v2") is False:
+        return _LegacyServersView()
+    layout_q = ctx.get("vanilla.menus.layoutQuery")
+    if isinstance(layout_q, dict) and ("fabIds" in layout_q) and not (layout_q.get("fabIds")):
+        return _build_servers_status_card("服务器无法加载", "无法获取精选服务器布局，请稍后再试。")
+
     hero_exp, shelf_fab, exps = _load_servers_fab()
     content_w = min(516.0, max(260.0, float(vpW) - 20.0))
     left_pad = max(10.0, (float(vpW) - content_w) * 0.5)
     hero_block = _build_servers_hero(hero_exp, content_w, onPlayServer)
-    shelf_header, cards_row = _build_servers_shelf(shelf_fab, exps, content_w, onPlayServer)
+    shelf_header, cards_row = _build_servers_shelf(shelf_fab, exps, content_w, onOpenExperience)
     footer_actions = _build_servers_footer(onAddServer, onSavedServers)
     inner = pr.Panel(
         style=pr.Style(width=content_w, marginLeft=left_pad, paddingBottom=12.0, flexDirection=pr.FlexDirection.column, flexShrink=0),
@@ -201,32 +312,68 @@ def _form_bevel_row(children, height=50.0, pad_x=12.0, pad_y=6.0, inset_bg=0.0, 
             children=children,
         )
     )
-    return pr.Panel(
-        style=pr.Style(width="100%", height=height, flexShrink=0),
-        children=layers,
-    )
+    return pr.Panel(style=pr.Style(width="100%", height=height, flexShrink=0), children=layers)
 
 
 @pr.Component
 def AddServerFormTemplate(onBack=None, onAdd=None, onAddAndPlay=None, **options):
     """Official Bedrock 1.26.71 `/play/servers/add` centered Add External Server screen."""
-    name_val, set_name = pr.use_state("")
-    addr_val, set_addr = pr.use_state("")
-    port_val, set_port = pr.use_state("19132")
+    draft = get_runtime_context("vanilla.menus.externalServerForm") or {}
+    init_name = coerce_utf8_bytes(draft.get("name", ""))
+    init_addr = coerce_utf8_bytes(draft.get("address", ""))
+    init_port = coerce_utf8_bytes(str(draft.get("port", "19132")))
 
-    def _back():
+    name_val, set_name = pr.use_state(init_name)
+    addr_val, set_addr = pr.use_state(init_addr)
+    port_val, set_port = pr.use_state(init_port)
+    discard_open, set_discard_open = pr.use_state(False)
+
+    is_dirty = bool(name_val or addr_val or (port_val != "19132"))
+
+    def _sync_route():
+        set_current_route("/play/servers/add", replace=True)
+        return None
+
+    pr.use_effect(_sync_route, ())
+
+    def _leave_cleanly():
+        set_discard_open(False)
         if callable(onBack):
             onBack()
+        else:
+            set_current_route("/play/all", replace=True)
+
+    def _back():
+        if discard_open:
+            set_discard_open(False)
+            return
+        if is_dirty:
+            set_discard_open(True)
+            return
+        _leave_cleanly()
 
     use_navigation_stack(_back)
 
+    def _on_port_blur(val):
+        set_port(clamp_server_port(val))
+
     def _submit(and_play):
-        payload = {"name": name_val, "address": addr_val, "port": port_val}
+        n_str = coerce_utf8_bytes(name_val)
+        a_str = coerce_utf8_bytes(addr_val)
+        clamped_p = int(clamp_server_port(port_val))
+        record_host_call("vanilla.externalServerWorldList", "addExternalServerWorld", n_str, a_str, clamped_p)
+        ext_data = get_fixture("external_servers_zh") or {}
+        added_id = ext_data.get("addedServerId")
+        payload = {"name": n_str, "address": a_str, "port": clamped_p, "addedServerId": added_id}
+        if and_play and added_id:
+            set_current_route("/online-play-warning/external/%s" % coerce_utf8_bytes(added_id), replace=True)
+        else:
+            set_current_route("/play/all", replace=True)
         cb = onAddAndPlay if and_play else onAdd
         if callable(cb):
             cb(payload)
         else:
-            queue_snackbar(("正在添加并加入服务器: %s" if and_play else "已添加服务器: %s") % (name_val or addr_val or "新服务器"))
+            queue_snackbar(("正在添加并加入服务器: %s" if and_play else "已添加服务器: %s") % (n_str or a_str or "新服务器"))
 
     card_inner = [
         _form_bevel_row(
@@ -238,7 +385,7 @@ def AddServerFormTemplate(onBack=None, onAdd=None, onAddAndPlay=None, **options)
             height=50.0, pad_x=12.0, pad_y=6.0,
         ),
         _form_bevel_row(
-            OreTextField(label="端口", value=port_val, placeholder="19132", maxLength=5, onChange=set_port),
+            OreTextField(label="端口", value=port_val, placeholder="19132", maxLength=5, onChange=set_port, onBlur=_on_port_blur),
             height=50.0, pad_x=12.0, pad_y=6.0,
         ),
         _form_bevel_row(
@@ -263,6 +410,19 @@ def AddServerFormTemplate(onBack=None, onAdd=None, onAddAndPlay=None, **options)
             pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, right=0, top=0, bottom=0, width=1.0, zIndex=2)),
         ],
     )
+
+    discard_modal = OreModal(
+        open=True,
+        title="你确定吗？",
+        width=244.0,
+        onClose=partial(set_discard_open, False),
+        horizontalFooter=False,
+        footer=[
+            OreButton(label="呆在这里", role="primary", fullWidth=True, onClick=partial(set_discard_open, False)),
+            OreButton(label="返回而不保存", role="secondary", fullWidth=True, onClick=_leave_cleanly),
+        ],
+        children=OreText(content="你尚未保存此服务器的更改，确定要放弃更改吗？", variant="body", color=palette_color("white")),
+    ) if discard_open else None
 
     vp = use_viewport()
     bg_tex = options.get("backdropTexture", "hbui/background-main")
@@ -291,6 +451,7 @@ def AddServerFormTemplate(onBack=None, onAdd=None, onAddAndPlay=None, **options)
                     ),
                 ],
             ),
+            discard_modal,
             OreSnackbarHost(),
             OreToastHost(),
         ],

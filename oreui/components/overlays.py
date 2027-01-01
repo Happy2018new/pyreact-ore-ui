@@ -99,6 +99,8 @@ def _build_modal_header(title, role, on_close, hide_close, title_variant="row_ti
     right_el = []
     if not hide_close and callable(on_close):
         right_el.append(CloseButton(
+            key="closeModalTestId",
+            testId="closeModalTestId",
             onClick=on_close, light=is_light, size=20.0,
             style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0),
         ))

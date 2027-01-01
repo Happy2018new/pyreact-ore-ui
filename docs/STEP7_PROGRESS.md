@@ -177,3 +177,39 @@
 - **三层自底向上交付**：基于 `v2@a1ea55f` 干净基线按 `Layer 1 (play_cards.py / 皮肤 / OreSlider Cme 对齐 / HardcoreSwitch Touch 按压态) → Layer 2 (play_screen.py / _play_worlds.py / _play_realms.py / _play_servers.py / create_new_world.py) → Layer 3 (oreui/screens/{play,create_new_world}.py)` 完成 **Play**（世界网格/列表、Realms、服务器、添加服务器）与 **CreateNewWorld**（全 8 标签页与种子模板页），并接入 Showcase 与 Live Viewer 5 块新预览面板。
 - **官方 `:4173/harness/` 全门禁 100% PASS**：`Ch1` 像素 `24/24`（16 PC + 8 Touch，含 `play_worlds_grid_4x` Chromium 合成器下采样修复）、`Ch2` 排印 `24/24`、`Ch2B` 58 页多视口几何 `696/696 (0 violations)`、`Ch3A` 因果边 `24/24 (254 probed, 0 dead)`、Codex `interactions` 交互与归属溯源 **`914/914 PASS (708/708 PC + 206/206 Touch, 0 untraced, 0 errors)`**、10 屏全文字 2-Up 视觉核验 `10/10 PASS`。
 - **零回归与实机抽检**：Checkpoint A `75/75`、`Ch3B v2 29/29`、`legacy interactions 133/133`、`pytest 47/47`、`check_no_synthetic_oracles PASS`、Py2.7 `compileall` 0 错误、Ch5 `318.3 FPS` / `G8a 3/3` / `_CnwAdvancedTab` 渐进水合（`182ms → 107.8ms`）；网易 3.11 后台无抢焦点实机抽检 7/7 界面全部真实跨帧挂载通过 `get_ui_tree`（95–774 节点，`0 [UI][error]`，`0 Traceback`，`foreground_unchanged=true`，`REMAINING_MC_PROCS=0`）。详见 [STEP7_HEADLESS_EXECUTION_PLAN.md §16.3](STEP7_HEADLESS_EXECUTION_PLAN.md#163-batch-1play--createnewworld实测验收记录2027-01-01)。
+
+## 2027-01-01 22:36 Phase 0 + Phase 1 收尾暂停（待联合架构审查，WIP）
+
+> **当前状态**：已按用户要求暂停全部开发、修复与验收，保留 `.runtime/` 下全部现有验证报告与运行产物，准备进行 **PyreactMC、Ore UI 与自动验证机联合架构审查**。
+
+### 本轮已完成（Phase 0 全量 + Phase 1 代码与核心验收）
+- **Phase 0 验证机补洞与基础设施**：
+  - `tools/extract_checkpoint_a_oracle.py` 修复跨态因果缓存键漏来源路由与覆盖触发器误缓存；
+  - `tools/verify_closed_loop.py` 泛化 `Ch3A` 路由范围校验（动态基于清单前缀 + 路径段边界判定 + 域外路由精确等价核验），接入 `--channels closure`；
+  - 新增 `tools/verify_graph_closure.py`（Graph Closure Audit：Pass A 静态覆盖边闭包 + Pass B PC/Touch 实时二跳抽屉/弹窗探测）；
+  - 新增 `tools/verify_scenarios.py` + `docs/inventory/{scenario_assertions,extended_scenarios}.json`（活基线四态分母守门：`passed / deferred / failed / unwired` + `stale_deferred` 自动失败）与 `oreui/core/_route.py`、`oreui/tokens/harness_fixtures.py` 运行时上下文/宿主调用记录。
+- **Phase 1 业务实现与结构修复**：
+  - 自封闭重构社交抽屉（`_worlds_edit_social.py` + `_social_menu_logic.py` + `_social_modals.py`）：消灭外部 `mut("_friend_menu", ...)` 回环依赖，补齐 Bedrock 1.26.71 `_j` 16 项分组逻辑、People 分页/错误/离线/未登录/legacy 分支、官方蓝色新手引导气泡 `ftue_coachmark_bubble`（`zIndex = drawer + 15`）及外点分层关闭；
+  - 补齐 Play 全 12 路由与提示/子页/伴生页（`_play_prompts.py`、`_play_subpages.py`、`_world_companions.py`、`oreui/screens/router.py`），并将 `Play` 实验世界弹窗、`RealmsAddJoinModal`（官方 `XU` 深色 ModalMenu）、`EditWorld` 缩略图子页跳转与局内设置资源包/行为包跳转全部对齐官方真值；
+  - 为基础原子组件补齐 `testId=` 透传到原生原语 `key=`，不破坏既有 Checkpoint A 节点路径。
+- **最新代码已通过的机器验证**：
+  - 活基线场景门禁：`698` 总量 = **`298 passed | 0 deferred | 0 failed | 400 unwired`**（已交付 4 组 `298/298 PASS`：`web_510` 110/110、`play_176` 176/176、`extended` 12/12）；
+  - Graph Closure Audit（Batch 1 22 PC + 8 Touch）：**`PASS`（Pass A `6/6, 0 unclosed`；Pass B `16/16, 102 probed, 0 dead`）**；
+  - Batch 1 30 态扩展真值：`Ch1 30/30 PASS`、`Ch2 30/30 PASS`、`Ch3A 30/30 PASS (281 probed, 0 fail)`、`Interactions Touch 206/206 PASS`、PC 两张社交抽屉屏补齐遮罩后 `66/66 PASS`（原 792/822 仅差此 30 项允许遮罩）；
+  - `Ch4` 原子控件状态机：**`48 / 48 PASS`**（PC + Touch + Compact 4×，含视觉-命中盒 `0 mismatches`）；
+  - Checkpoint A `legacy interactions`：**`133 / 133 PASS`**；
+  - `pytest tests/ -q` **`47 passed`**、Py2.7 `compileall` 0 错误、`check_no_synthetic_oracles.py PASS`、`git diff --check` 干净、`minecraft_py review`（62 文件 0 Tier-1 缺陷）。
+
+### 已知问题、进行中与待办（WIP，尚未完成）
+1. **Checkpoint A 最终全量回归中断未完**：`verify_closed_loop.py --oracle-dir .runtime\closed_loop_oracle --channels pixel,text,geom,causal,anim` 在最终代码上已完成 53 项 PC 2× + 3 项 4× 全部绿灯（含新修复的 `ew_general_thumbnail_modal`），推进至触屏态时按暂停指令终止，尚未产出最终单次汇总 `report.json`；
+2. **Checkpoint A 冻结真值静态覆盖边（Pass A 已知发现）**：`.runtime/closed_loop_oracle` 冻结清单上 Graph Closure Pass A 检出 4 条未登记确认弹窗边（`ew_experimental` ×2、`settings_ingame_game` 创造/作弊 ×2；已为其中 3 条补录活基线回归并纳入 Pass B 实时探测，冻结清单本身未重采）；
+3. **Batch 1 `Interactions` 合并全量复跑**：`replay_interactions.py` 补齐 Ch1 同口径允许遮罩后仅对 2 张社交抽屉屏复测 `66/66 PASS`，尚未执行单次 22 PC + 8 Touch 合并全量复跑；
+4. **`Ch5` 压测与网易 3.11 后台实机抽检未执行**：尚未在最新代码上重跑 `verify_viewer_stress.py`（注：本机 2.2 GHz 降频限制需诚实核验）及 `native_focus_guard.dll` 后台实机（含 Play 社交抽屉 `⋮` 实机核验）；
+5. **Phase 2+ 剩余 21 组（`400 / 510` 场景）待定**：等待联合架构审查结论后再决定下一步推进方式。
+
+### 保留的运行产物与验证报告（原样保留于 `.runtime/`）
+- `.runtime/batch1_oracle/`、`.runtime/batch1_report/`、`.runtime/batch1_report_social_int/`、`.runtime/batch1_closure_report.json`
+- `.runtime/closed_loop_report_p1/channel4_fsm.json`
+- `.runtime/interaction_audit/legacy_{pc,touch,4x}_*`
+- `.runtime/phase1_review_bp/`
+

@@ -372,8 +372,9 @@ def WorldCard(title="", subtitle="", onClick=None, onEdit=None, style=None, **op
         )
 
     dimmer = rgba_to_color((208.0 / 255.0, 209.0 / 255.0, 212.0 / 255.0, 1.0))
+    primary_key = options.get("primaryTestId") or "wc_play"
     info_btn = NativeOrePressable(
-        key="wc_play", skinPrefix="pack_cell", disabled=disabled, pressOffset=0.0, sound="random.click", onClick=onClick,
+        key=primary_key, skinPrefix="pack_cell", disabled=disabled, pressOffset=0.0, sound="random.click", onClick=onClick,
         style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height=footer_inner_h),
         children=pr.Panel(
             style=pr.Style(width="100%", height="100%", paddingHorizontal=4.0, flexDirection=pr.FlexDirection.column, justifyContent=pr.JustifyContent.center),
@@ -402,7 +403,13 @@ def WorldCard(title="", subtitle="", onClick=None, onEdit=None, style=None, **op
             pr.Panel(style=pr.Style(width="100%", height=footer_inner_h + 2.0, padding=1.0, flexDirection=pr.FlexDirection.row, zIndex=2), children=bottom_items),
         ],
     )
-    return pr.Panel(style=merge_style(pr.Style(width=card_w, flexDirection=pr.FlexDirection.column, flexShrink=0), style), children=[thumb_frame, footer_row])
+    outer_kwargs = {
+        "style": merge_style(pr.Style(width=card_w, flexDirection=pr.FlexDirection.column, flexShrink=0), style),
+        "children": [thumb_frame, footer_row],
+    }
+    if options.get("cardTestId"):
+        outer_kwargs["key"] = options["cardTestId"]
+    return pr.Panel(**outer_kwargs)
 
 
 # =============================================================================

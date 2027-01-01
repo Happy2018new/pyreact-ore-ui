@@ -65,6 +65,7 @@ def _normalize_tab_item(item, idx):
         return {
             "key": key_val,
             "label": to_text_str(item.get("label", key_val)),
+            "testid": item.get("testid", None),
             "icon": item.get("icon", None),
             "iconSrc": item.get("iconSrc", None),
             "iconWidth": item.get("iconWidth", None),
@@ -157,6 +158,12 @@ def _build_single_tab(tab, is_active, idx, on_change, options):
     ink = palette_color("secondary_grey" if disabled else "white")
     ind_col = coerce_color(options.get("indicatorColor", None), palette_color("white"))
 
+    inner_kwargs = {
+        "style": pr.Style(width="100%", height=face_h, paddingHorizontal=6.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
+        "children": _build_tab_inner(tab, is_active, ink, ind_col, options),
+    }
+    if tab.get("testid"):
+        inner_kwargs["key"] = tab["testid"]
     return NativeOrePressable(
         key="tab_" + str(idx),
         skinPrefix="tab_selected" if is_active else "tab_unselected",
@@ -172,10 +179,7 @@ def _build_single_tab(tab, is_active, idx, on_change, options):
             justifyContent=pr.JustifyContent.flex_start,
             zIndex=2 if is_active else 1,
         ),
-        children=pr.Panel(
-            style=pr.Style(width="100%", height=face_h, paddingHorizontal=6.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
-            children=_build_tab_inner(tab, is_active, ink, ind_col, options),
-        ),
+        children=pr.Panel(**inner_kwargs),
     )
 
 
@@ -241,14 +245,22 @@ def OreTabBar(tabs=None, activeKey=None, onChange=None, style=None, **options):
 def _resolve_navbar_slots(on_back, right, is_light, options):
     left_slot = options.get("left", None)
     if left_slot is None and (on_back is not None or bool(options.get("showBack", False))):
-        left_slot = BackButton(onClick=on_back, light=is_light, disabled=bool(options.get("backDisabled", False)), size=20.0)
+        left_slot = BackButton(
+            key="navigation-bar-layout-back-button",
+            testId="navigation-bar-layout-back-button",
+            onClick=on_back, light=is_light, disabled=bool(options.get("backDisabled", False)), size=20.0,
+        )
     right_items = normalize_children_list(right)
     if options.get("socialLabel", None):
         right_items.append(
-            HeaderActionButton(label=options["socialLabel"], icon=options.get("socialIcon", "Friends"), onClick=options.get("onSocialClick", None))
+            HeaderActionButton(
+                key="vanilla-screen-layout-friends-button",
+                testId="vanilla-screen-layout-friends-button",
+                label=options["socialLabel"], icon=options.get("socialIcon", "Friends"), onClick=options.get("onSocialClick", None),
+            )
         )
     if options.get("onClose", None) is not None:
-        right_items.append(CloseButton(onClick=options["onClose"], light=is_light, size=20.0))
+        right_items.append(CloseButton(key="closeModalTestId", testId="closeModalTestId", onClick=options["onClose"], light=is_light, size=20.0))
     return normalize_children_list(left_slot), right_items
 
 

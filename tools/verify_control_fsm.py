@@ -3691,6 +3691,7 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
 
         # Collect visible enabled non-occluded interactive controls
         interactive = {}
+        higher_occluders = []
         for path, node in by_path.items():
             ntype = node.get("type") or ""
             if ntype not in ("button", "slider", "edit_box"):
@@ -3701,10 +3702,24 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
                 continue
             if scrim_layer is not None and layer_of.get(path, 0) < scrim_layer:
                 continue
-            if _is_transparent_backdrop_button(node, by_path):
-                continue
             gx, gy, gw, gh = _node_rect_logical(node)
             if gw < 4.0 or gh < 4.0:
+                continue
+            if _is_transparent_backdrop_button(node, by_path):
+                if (
+                    "shield_shard_" not in path
+                    and "dd_scrim" not in path
+                    and "ore_drag_sensor" not in path
+                    and "/bar_and_track/" not in path
+                    and "/scroll_box/" not in path
+                ):
+                    c_rect = _clip_rect((gx, gy, gw, gh), clip_of.get(path))
+                    if c_rect[2] >= 4.0 and c_rect[3] >= 4.0:
+                        higher_occluders.append((
+                            path,
+                            layer_of.get(path, 0),
+                            (c_rect[0], c_rect[1], c_rect[0] + c_rect[2], c_rect[1] + c_rect[3]),
+                        ))
                 continue
             interactive[path] = {
                 "path": path,
@@ -3751,6 +3766,11 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
                     ox0, oy0, ox1, oy1 = oinfo["b_vis"]
                     if ox0 <= px <= ox1 and oy0 <= py <= oy1:
                         return True
+            for op, olay, (ox0, oy0, ox1, oy1) in higher_occluders:
+                if op == cur_path:
+                    continue
+                if olay > cur_layer and ox0 <= px <= ox1 and oy0 <= py <= oy1:
+                    return True
             return False
 
         def _in_any_other_bvis(px, py, cur_path):

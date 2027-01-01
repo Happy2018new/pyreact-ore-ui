@@ -98,6 +98,13 @@ from ._preloader import (
     get_preload_skin_textures,
     reset_skin_preloader_cache,
 )
+from ._route import (
+    get_current_route,
+    get_route_history,
+    pop_route,
+    reset_route_tracker,
+    set_current_route,
+)
 from ._transitions import OreScreenTransition, OreSubpageSlideOverlay
 from ._portal import (
     OrePortal,
@@ -347,6 +354,11 @@ __all__ = [
     "use_snackbar_queue",
     "use_toast_queue",
     "use_local_snackbar_queue",
+    "get_current_route",
+    "get_route_history",
+    "pop_route",
+    "reset_route_tracker",
+    "set_current_route",
     "OreScreenTransition",
     "OreSubpageSlideOverlay",
     "subtract_rectangles",

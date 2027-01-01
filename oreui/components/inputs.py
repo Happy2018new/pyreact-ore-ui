@@ -311,7 +311,7 @@ def _build_dd_option_btn(idx, opt, is_sel, row_h, cfg):
     )
 
 
-def build_modal_menu_header(title, on_close):
+def build_modal_menu_header(title, on_close, closeTestId=None):
     """Shared TitleBar for dropdown menus and the cached simulation distance modal."""
     return pr.Panel(
         style=pr.Style(width="100%", height=24, flexShrink=0, justifyContent=pr.JustifyContent.center),
@@ -323,7 +323,7 @@ def build_modal_menu_header(title, on_close):
                     style=pr.Style(width="100%", paddingHorizontal=24)),
             # The native state skins sit at the button's own layer. BevelBox
             # paints its fill and bevel at header-relative layers 2 and 3.
-            CloseButton(light=False, size=20, onClick=on_close, style=pr.Style(
+            CloseButton(light=False, size=20, testId=closeTestId, onClick=on_close, style=pr.Style(
                 position=pr.Position.absolute, right=2, top=2, zIndex=4,
             )),
         ],
