@@ -396,6 +396,117 @@ def export_cover_variants(rp_root: Path, viewports=((1260, 720, 2), (1500, 840, 
                     <img src="{pe_url}">""")
                 save(page, "hbui/parties_empty", "parties_empty", pe_w, pe_h, origin=(pe_x, pe_y))
             page.close()
+
+        # Batch 1 Play & CreateNewWorld prefiltered CSS cover variants (raw source PNGs only).
+        # Rasterize inside a full-viewport <div> (matching Chromium's layout-box filter quality
+        # and sub-pixel phase, never a viewport-propagated <body>).
+        b1_page = browser.new_page(viewport=dict(width=1920, height=1080))
+        b1_page.set_content(f"""<style>*{{margin:0}}
+            body{{background:#1e1e1f url({background_url}) center/cover no-repeat}}
+            div{{background:rgba(0,0,0,.5);width:100%;height:100%}}</style><div></div>""")
+        save(b1_page, "hbui/background-main", "backdrop_dim", 1920, 1080)
+
+        def _cover_src(uri):
+            if uri in protocols["PROTOCOL_FALLBACKS"]:
+                return rp_root / (protocols["PROTOCOL_FALLBACKS"][uri][0] + ".png")
+            return root / (uri + ".png")
+
+        # (uri, slug, out_w, out_h, vp_w, vp_h, css_left, css_top, css_w, css_h, pixelated)
+        b1_div_specs = [
+            # Play Worlds 2x grid (144.5 x 81.28125 @ 2x -> 289 x 162.5625)
+            ("hbui/world-preview-default-fancy", "world_default", 289, 163, 1260, 720, 22.0, 170.0, 289.0, 162.5625, False),
+            ("id://world-1", "world_1", 289, 163, 1260, 720, 640.0, 170.0, 289.0, 162.5625, False),
+            ("id://world-2", "world_2", 289, 163, 1260, 720, 949.0, 170.0, 289.0, 162.5625, False),
+            ("id://world-3", "world_3", 289, 163, 1260, 720, 22.0, 416.5625, 289.0, 162.5625, False),
+            ("id://world-4", "world_4", 289, 163, 1260, 720, 331.0, 416.5625, 289.0, 162.5625, False),
+            # Play Worlds 4x grid (col0=573, col1=574, col2=573; height=322/323)
+            ("hbui/world-preview-default-fancy", "world_default", 573, 322, 1920, 1080, 44.0, 340.0, 573.333, 322.484, False),
+            ("hbui/world-preview-default-fancy", "world_default", 574, 323, 1920, 1080, 657.333, 340.0, 573.333, 322.484, False),
+            ("id://world-1", "world_1", 573, 322, 1920, 1080, 1270.667, 340.0, 573.333, 322.484, False),
+            ("id://world-2", "world_2", 573, 322, 1920, 1080, 44.0, 830.484, 573.333, 322.484, False),
+            ("id://world-3", "world_3", 574, 323, 1920, 1080, 657.333, 830.484, 573.333, 322.484, False),
+            ("id://world-4", "world_4", 573, 322, 1920, 1080, 1270.667, 830.484, 573.333, 322.484, False),
+            # Play Worlds 2x list (58 x 33 -> 116 x 66; hardcore 60 x 33.75 -> 120 x 68)
+            ("hbui/world-preview-default-fancy", "world_default", 116, 66, 1260, 720, 32.0, 181.375, 116.0, 65.25, False),
+            ("id://world-1", "world_1", 116, 66, 1260, 720, 32.0, 377.375, 116.0, 65.25, False),
+            ("id://world-2", "world_2", 116, 66, 1260, 720, 32.0, 475.375, 116.0, 65.25, False),
+            ("id://world-3", "world_3", 120, 68, 1260, 720, 30.0, 572.25, 120.0, 67.5, False),
+            ("id://world-4", "world_4", 116, 66, 1260, 720, 32.0, 671.375, 116.0, 65.25, False),
+            # Play Servers 2x featured cards (121 x 68.0625 @ 2x -> 242 x 136.125)
+            ("id://world-1", "world_1", 242, 136, 1260, 720, 116.0, 382.0, 242.0, 136.125, False),
+            ("id://world-2", "world_2", 242, 136, 1260, 720, 378.0, 382.0, 242.0, 136.125, False),
+            ("id://world-3", "world_3", 242, 136, 1260, 720, 640.0, 382.0, 242.0, 136.125, False),
+            ("id://world-4", "world_4", 242, 136, 1260, 720, 902.0, 382.0, 242.0, 136.125, False),
+            # Seed Templates 2x cards (col0=395, col1=394, col2=395 x 222)
+            ("id://seed-1", "seed_1", 395, 222, 1260, 720, 22.0, 66.0, 394.67, 222.0, False),
+            ("id://seed-2", "seed_2", 394, 222, 1260, 720, 432.67, 66.0, 394.66, 221.984, False),
+            ("id://seed-3", "seed_3", 395, 222, 1260, 720, 843.33, 66.0, 394.67, 222.0, False),
+            # Play Realms 2x hero & pixelated player avatars
+            ("hbui/realms_default_thumbnail_3840", "realms_thumb", 801, 240, 1260, 720, 428.667, 114.0, 801.333, 240.391, False),
+            ("profile-img://SteveBuilder", "avatar_steve", 48, 48, 1260, 720, 40.0, 240.0, 48.0, 48.0, True),
+            ("profile-img://SteveBuilder", "avatar_steve", 28, 28, 1260, 720, 1140.0, 310.0, 28.0, 28.0, True),
+            ("profile-img://AlexCrafter", "avatar_alex", 48, 48, 1260, 720, 40.0, 370.0, 48.0, 48.0, True),
+            ("profile-img://AlexCrafter", "avatar_alex", 28, 28, 1260, 720, 1176.0, 310.0, 28.0, 28.0, True),
+        ]
+        # Commit a real navigation document (`data:text/html`) and wait for Image.decode() + 2 rAFs
+        # per card so Chromium uses its real compositor downsampling pipeline instead of `about:blank`
+        # `set_content()`'s synchronous software fallback.
+        for uri, slug, out_w, out_h, vp_w, vp_h, lx, ty, css_w, css_h, pix in b1_div_specs:
+            src_p = _cover_src(uri)
+            if not src_p.exists():
+                continue
+            p_cur = browser.new_page(viewport=dict(width=vp_w, height=vp_h))
+            try:
+                src_url = data_url(src_p)
+                if pix:
+                    p_cur.set_content(
+                        f"""<!DOCTYPE html><style>*{{margin:0}}body{{background:#313233}}
+                        img{{position:absolute;left:{lx}px;top:{ty}px;width:{css_w}px;height:{css_h}px;image-rendering:pixelated;display:block}}</style>
+                        <img src="{src_url}">"""
+                    )
+                elif slug.startswith("seed_"):
+                    # Non-scrolling upscaled seed cards stay on Chromium's non-composited software filter
+                    p_cur.set_content(
+                        f"""<!DOCTYPE html><style>*{{margin:0}}body{{background:#313233}}
+                        div{{position:absolute;left:{lx}px;top:{ty}px;width:{css_w}px;height:{css_h}px;background:url({src_url}) center/cover no-repeat}}</style>
+                        <div></div>"""
+                    )
+                else:
+                    p_cur.goto("data:text/html,<!DOCTYPE html><div id='d'></div>")
+                    p_cur.evaluate(
+                        """async ([u, lx, ty, w, h]) => {
+                            document.documentElement.style.margin = '0';
+                            document.body.style.cssText = 'margin:0;background:#313233';
+                            const d = document.getElementById('d');
+                            d.style.cssText = `position:absolute;left:${lx}px;top:${ty}px;width:${w}px;height:${h}px;background:url("${u}") 50% 50%/cover no-repeat`;
+                            const im = new Image();
+                            im.src = u;
+                            await im.decode();
+                            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                        }""",
+                        [src_url, lx, ty, css_w, css_h],
+                    )
+                save(p_cur, uri, slug, out_w, out_h, origin=(int(round(lx)), int(round(ty))))
+            finally:
+                p_cur.close()
+            if out_w in (573, 574) and out_h in (322, 323):
+                other_h = 323 if out_h == 322 else 322
+                variants[(uri, out_w, other_h)] = variants[(uri, out_w, out_h)]
+
+        # Play Servers Snowball Showdown hero with official CSS experienceBackgroundMask over #2b2c2e
+        hero_p = _cover_src("id://server-snowball-hero")
+        mask_p = root / "hbui/experiencebackgroundmask.png"
+        if hero_p.exists() and mask_p.exists():
+            h_url = data_url(hero_p)
+            m_url = data_url(mask_p)
+            b1_page.set_viewport_size(dict(width=1260, height=709))
+            b1_page.set_content(
+                f"""<!DOCTYPE html><style>*{{margin:0}}body{{width:1260px;height:709px;background:#2b2c2e;overflow:hidden}}
+                img{{display:block;width:1260px;height:708.75px;object-fit:cover;-webkit-mask-image:url({m_url});-webkit-mask-size:100% 100%;mask-image:url({m_url});mask-size:100% 100%}}</style>
+                <img src="{h_url}">"""
+            )
+            save(b1_page, "id://server-snowball-hero", "server_snowball_hero", 1260, 709)
+        b1_page.close()
         browser.close()
     manifest = REPO_ROOT / "oreui/tokens/cover_variants.py"
     lines = ["# -*- coding: utf-8 -*-", "# Generated by tools/build_resource_pack.py", "COVER_VARIANTS = {"]

@@ -331,11 +331,18 @@ EXTRACT_TEXT_NODES_JS = r"""(guiScale) => {
         const primaryFamily = (css.fontFamily || '').split(',')[0].trim().replace(/^["']|["']$/g, '');
         const ellipsis = css.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth;
 
-        // Check whether top center point is occluded by a higher modal/drawer layer
+        // Check whether top center point is occluded by a higher modal/drawer layer.
+        // Ignore transparent empty <input>/<textarea> sitting over its sibling placeholder div.
         const cx = Math.min(clip[2] - 1, Math.max(clip[0] + 1, u.x + u.w * 0.5));
         const cy = Math.min(clip[3] - 1, Math.max(clip[1] + 1, u.y + u.h * 0.5));
         const topEl = document.elementFromPoint(cx, cy);
-        const occluded = Boolean(topEl && topEl !== el && !el.contains(topEl) && !topEl.contains(el));
+        const topTransparentInput = Boolean(
+            topEl && (topEl.tagName === 'INPUT' || topEl.tagName === 'TEXTAREA') &&
+            !topEl.value && getComputedStyle(topEl).backgroundColor === 'rgba(0, 0, 0, 0)'
+        );
+        const occluded = Boolean(
+            topEl && topEl !== el && !el.contains(topEl) && !topEl.contains(el) && !topTransparentInput
+        );
 
         out.push({
             text,
@@ -2100,10 +2107,18 @@ def probe_controls_causal(
 
     for ctrl in discovered_controls:
         region = ctrl["region"]
+        has_identity = bool(ctrl["testid"] or ctrl["text"])
+        can_cache_chrome = (
+            has_identity
+            and (
+                region == "header"
+                or (region == "sidebar" and ctrl["kind"] == "sidebar_tab" and spec.group != "play")
+            )
+        )
         cache_key = (spec.group, region, ctrl["testid"], ctrl["text"])
 
-        # Reuse cached causal probe for identical repeated sidebar/header chrome on sibling tabs
-        if (not spec.is_chrome_canonical) and region in ("sidebar", "header") and cache_key in chrome_cache:
+        # Reuse cached causal probe ONLY for named repeated header / true sidebar_tab chrome
+        if (not spec.is_chrome_canonical) and can_cache_chrome and cache_key in chrome_cache:
             cached = dict(chrome_cache[cache_key])
             cached["bbox_logical"] = ctrl["bbox_logical"]
             cached["bbox_px"] = ctrl["bbox_px"]

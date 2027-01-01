@@ -85,8 +85,8 @@ def _describe_ancestry(hl, fiber, trace):
     trace["owners"] = []
     while fiber is not None:
         render = getattr(fiber.comp_type, "_render", None)
-        if render and render.__module__.startswith("oreui.templates."):
-            # A template can use a primitive directly inside a shared page layout.
+        if render and (render.__module__.startswith("oreui.templates.") or render.__module__.startswith("oreui.screens.")):
+            # A template or final screen can use a primitive directly inside a shared page layout.
             if not trace["components"]:
                 trace["components"].append(trace.get("native_component", trace["primitive"]))
             trace["templates"].append(render.__name__)

@@ -604,25 +604,48 @@ L1 日常按改动范围增量跑。上表的秒级耗时指已有样本的局�
 
 ---
 
-## 16. 自底向上全量实施计划（Phase 0 → Phase 4，Checkpoint A 至终版交付）
+## 16. 自底向上分批真值闭环实施计划（方式 A：Checkpoint A 之后逐批通过官方 Harness 全量门禁）
 
-> **批准日期**：2026-12-31（用户明确授权一次性自底向上推进至全量交付，取消暂停点 1/2，允许并行子智能体，基础设施冻结不再扩写新框架，阶段进度实时落盘本文档与 `STEP7_PROGRESS.md`）。
+> **批准日期**：2026-12-31（用户明确选择「方式 A」：回退未经官方 Web 逐像素验收的批量骨架，从 Checkpoint A 干净基线 `a1ea55f` 出发，严格遵守 GPT/Codex 合并后的 `STEP7_DEVELOPMENT_WORKFLOW.md` 三层自底向上架构与**每批实时官方 `:4173/harness/` 逐像素闭环验收**，不以 `OfflineRenderSession.mount()` 替代官方 DOM/CSS 源码分析与逐像素门禁）。
 
-### 16.1 三层自底向上架构与目录映射
-1. **第一层（底座 — 基础组件，272/272 T1）**：`oreui/core/` + `oreui/tokens/` + `oreui/components/`（按模块拆分 `gameplay/`、`ddui/`、`editor/`，严禁单文件堆积；`t1_registry.py` 全量覆盖 272 项，明确排除的手柄/Focus 原语标记为 `excluded_by_scope` 不虚报）。
-2. **第二层（上层建筑 — 可复用 UI 模板）**：`oreui/templates/`（提炼 ~20 套数据/插槽驱动的可复用模板，覆盖 Menus 通用/业务、Gameplay 容器/交易/DDUI、Editor 工作区；保留 `SettingsTemplate` / `EditWorldTemplate` 向后兼容导出）。
-3. **第三层（金字塔顶端 — 最终 UI，216/216 T2）**：`oreui/screens/` + `oreui/screens/t2_registry.py`（基于一、二层按官方 6 套入口路由装配全部 188 实装页 + 5 变体 + 14 重定向 + 4 别名 + 5 空桩登记）。
+### 16.1 三层自底向上架构与铁律
+1. **第一层（基础组件 — Layer 1）**：`oreui/core/` + `oreui/tokens/` + `oreui/components/`，仅从真实官方 `D:\Program\Minecraft\data\gui\dist\hbui\` JS/CSS 与实时 `:4173/harness/` DOM 抽取精确尺寸、色板、皮肤、交互态与布局公式；不靠清单摘要凭空编造。
+2. **第二层（UI 模板 — Layer 2）**：`oreui/templates/`，按官方真实页面骨架提炼可复用模板（保留 `SettingsTemplate` / `EditWorldTemplate` 零回退）。
+3. **第三层（最终 UI — Layer 3）**：`oreui/screens/`（及路由壳），按官方路由/数据装配最终界面；在 `tools/interaction_trace.py` 补全 `oreui.screens.` 归属解析。
+4. **每批强制闭环门禁（缺一不得进入下一批）**：
+   - 实时官方 `:4173/harness/` 抽取真值（`official_full.png` / `official_base.png` / `text_nodes.json` / `controls_causal.json` + Touch 变体）；
+   - `Ch1` 无字 8-连通域像素门禁 `0` 越界簇（`area >= max(4, scale^2)`）；
+   - `Ch2` 5 项文字排印与几何断言 `100% PASS`；
+   - `Ch2B` 多视口几何防冲突（PC + Touch）`100% PASS`；
+   - `Ch3A` 因果死控件探测 `0 DEAD_CONTROL`；
+   - Codex `interactions`（`interaction_audit.py verify` PC + Touch + Fiber 归属溯源）`100% PASS`；
+   - 人工/AI 通过 `read_file` 肉眼审阅官方 Web vs Rust 无头 vs 4× Diff 三联图；
+   - Checkpoint A（`Settings` + `EditWorld` 75/75 + `legacy 133/133`）零回退 + 后台网易 3.11 实机抽检（`0 [UI][error]`, `0 Traceback`）。
 
-### 16.2 阶段清单与实时状态追踪
+### 16.2 分批推进清单（当前：**Batch 1 — Play & CreateNewWorld 已完成验收**）
 
-| 阶段 | 内容与产出 | 验收标准 | 状态 |
+| 批次 | 范围（Layer 1 → Layer 2 → Layer 3） | 验收标准 | 状态 |
 |---|---|---|---|
-| **Phase 0** | Checkpoint A 正式封版（修 `replay_interactions.py` Touch 收尾、无干扰复跑 `Ch5`、更新进度文档与本地提交） | `Ch5` 稳态 `318.4 FPS / g8a 3/3 PASS`、`STEP7_PROGRESS.md` 更新 | `done` |
-| **Phase 1.1** | Menus 基础组件补齐（106/106 T1：清通用占位、补齐 40+ 专用组件与 11 套语义色板全变体皮肤/状态） | Menus 全组件展板 L1 PASS + 0 机审告警 | `in_progress` |
-| **Phase 1.2** | Gameplay 基础组件（`gameplay_react` 36 + `gameplay_solid` 42 = 78 项 + 57 容器主题皮肤/槽位/Tooltip/拆分/配方书） | `oreui/components/gameplay_pkg/` 78/78 挂载与 L1 PASS | `in_progress` |
-| **Phase 1.3** | DDUI 数据驱动基础组件（34 项 + 41 默认令牌 + 表单/容器/Solid DDUI 原语） | `oreui/components/ddui_pkg/` 34/34 挂载与 L1 PASS | `in_progress` |
-| **Phase 1.4** | Bedrock Editor 基础组件（54 项 + 4 主题 52 色板 + 30 种 `editorUI:*` 属性项/停靠/工具栏/时间轴/小地图） | `oreui/components/editor_pkg/` 54/54 + **Checkpoint B 272/272 全绿 + 后台实机抽检** | `in_progress` |
-| **Phase 2** | 第二层 UI 模板层（~20 套共享模板：Menus 通用/业务、Gameplay 容器/交易/DDUI、Editor 工作区） | 模板边界组合测试（空态/长文/大数据/裁剪/多视口 `Ch2B`）PASS | `pending` |
-| **Phase 3** | 第三层最终 UI 装配（216/216 T2：3.1 核心菜单 44 + 3.2 扩展菜单 59 + 3.3 Realms 40 + 3.4 局内 31 + 3.5 Editor 37） | 全部 216 项挂载/路由/交互 L1 PASS + 分域后台实机抽检 | `pending` |
-| **Phase 4** | 全局终验与封版（272+216 覆盖率、全库 `minecraft_py review` 含拆 `boards.py`、50 轮防泄漏压测、最终实机与文档） | 全门禁 100% PASS，本地归档不 push | `pending` |
+| **Phase 0** | Checkpoint A 正式封版（`Settings` + `EditWorld` 75/75、`Ch5 318.4 FPS`、回退清干净至 `a1ea55f`、`pytest 47/47`） | 基线干净可复现 | `done` |
+| **Batch 1** | **Play (`/play/*` 世界网格/列表、Realms、服务器、添加服务器) + CreateNewWorld (`/create-new-world/*` 全 8 标签页与种子模板页)** 所需的 Layer 1 基础组件、Layer 2 模板与 Layer 3 最终 UI | 官方 `:4173/harness/` `Ch1 24/24 + Ch2 24/24 + Ch2B 696/696 + Ch3A 24/24 + interactions 914/914(PC+Touch)` 全绿 + 10/10 2-Up 视觉核验 + Live Viewer 预览 + 后台网易 3.11 7/7 实机抽检 | `done` |
+| **Batch 2+** | 其余核心菜单、Realms、社交/Profile、Gameplay、DDUI、Bedrock Editor（按批逐一复用本闭环流程） | 每批交付前必过官方 Harness 逐像素与交互门禁 | `pending` |
+
+### 16.3 Batch 1（Play + CreateNewWorld）实测验收记录（2027-01-01）
+
+- **三层自底向上交付清单**：
+  - **Layer 1（基础组件与皮肤）**：新增 `oreui/components/play_cards.py`（`WorldListItem`、`MediaTileCard`、`RealmListItem` 6 态零重排斜切面板）、扩展 `oreui/components/lists_social.py`（`WorldCard` 1:1 网格封面与硬件级边沿对齐）、`oreui/components/feedback.py` / `navigation.py` / `selection.py`（`HardcoreSwitch` 触屏按压皮肤 `hardcore_switch_*_pressed_touch`）、`oreui/core/_slider.py`（对齐官方 Bedrock 1.26.71 `Cme` PC 轨道按住静止 + 松手 300ms 弹簧 + `dx>=0.5px` 即时拖拽）、`tools/build_skin.py`（`media_tile_footer_pressed(_touch)` 与 `hardcore_switch_*_pressed_touch`）及 `tools/build_resource_pack.py`（修复 Chromium `data:` 导航合成器下采样以匹配实景 `world_default_573x322.png`）。
+  - **Layer 2（可复用页面模板）**：新增 `oreui/templates/play_screen.py`、`_play_worlds.py`（含网格/列表切换与触屏滚动条精确偏移）、`_play_realms.py`（邀请与中心角标随按钮按压同步下沉 `2.0px`）、`_play_servers.py`、`oreui/templates/create_new_world.py`（含 `_CnwAdvancedTab` 渐进水合优化，首帧切页耗时 `182.0ms → 107.8ms` WS / `203.4ms → 107.2ms` 浏览器）。
+  - **Layer 3（最终 UI 与预览接入）**：新增 `oreui/screens/{__init__,play,create_new_world}.py`（`PlayScreen`、`AddServerScreen`、`CreateNewWorldScreen`、`SeedTemplatesScreen`），并接入 `examples/showcase_addon/behavior_pack/oreui_showcase/boards.py` 与 `tools/headless_live_viewer.py` 新增 5 块面板（`play_worlds`、`play_realms`、`play_servers`、`cnw_general`、`cnw_advanced`）。
+- **官方 `:4173/harness/` 全通道验收数据**：
+  - `Ch1` 像素门禁：`24 / 24 PASS`（16 PC + 8 Touch，含 `play_worlds_grid_4x` 与渐进水合后复测 `cnw_advanced` 3/3，0 非白名单 8-连通簇 `>= scale^2`）；
+  - `Ch2` 排印与几何：`24 / 24 PASS`；
+  - `Ch2B` 多视口几何防冲突（Checkpoint A 45 页 + Batch 1 13 页 = 58 页 × 6 视口 × PC/Touch）：`696 / 696 PASS (0 violations, 0 errors)`；
+  - `Ch3A` 因果死控件探测：`24 / 24 PASS (probed=254, fail=0, hit_miss=0, skipped=29)`；
+  - Codex `interactions`（`interaction_audit.py verify`，PC + Touch + Fiber 归属溯源）：**`914 / 914 PASS (100.00%)`**（PC `708/708` [16 屏 236 控件] + Touch `206/206` [8 屏 103 控件]，`0 fail`, `0 untraced`, `0 errors`）；
+  - 人工/AI 视觉 2-Up 审阅：`10 / 10 PASS`（`play_worlds_grid`、`play_worlds_grid_4x`、`play_worlds_list`、`play_realms`、`play_realms_joined`、`play_servers`、`play_servers_add`、`cnw_general`、`cnw_advanced`、`cnw_seed_templates` 全文字双图核对零裁切/零重叠/零错位）。
+- **零回归与工程质量门禁**：
+  - Checkpoint A 回归：`Ch1/Ch2/Ch3A 75/75 PASS (901 probed, 0 fail)`、`Ch3B v2 29/29 PASS`（`Masks 12/12`, `Conv 9/9`, `RoiAudit 21/21`, `ToastOracle PASS`）、`legacy interactions 133/133 PASS (102 PC + 10 Touch + 21 4x)`；
+  - 离线测试与静态门禁：`pytest tests/ -q` `47 passed`、`check_no_synthetic_oracles.py PASS`（25 脚本 + 24 JSON 干净）、Py2.7 `compileall` 0 错误、`minecraft_py review` 全部新增 `screens/` 与 `templates/` 0 warning（0 Tier-1 缺陷）；
+  - `Ch5` 压测（宿主 i7-14650HX 处于 `2200 MHz` 功耗降频态，同 §15.2）：`steady_fps = 318.3 FPS (3.14ms <= 5.0ms)`、`g8a_parity = 3/3 PASS (0 mismatch px)`、`max_draw_calls = 28 <= 50`、`boot/interactive_http_tex_fetches = 0`、`ws_missing_textures = 0`、`browser_typing_burst = PASS`；跨页冷切 `81–135ms` 受宿主 2.2 GHz 降频制约，Batch 1 新增页面与 Checkpoint A 基线同级（零性能回退）；
+  - 网易 3.11 后台无抢焦点实机抽检（`native_focus_guard.dll`, `background_safe=true`, `window_noactivate=true`, `foreground_unchanged=true`）：全部 7 个 Batch 1 界面逐页跨帧挂载并通过 `get_ui_tree` 核验（`play_worlds` 550 节点、`play_realms` 517 节点、`play_servers` 415 节点、`cnw_general` 481 节点、`cnw_advanced` 774 节点、`AddServerScreen` 102 节点、`SeedTemplatesScreen` 95 节点），`0 [UI][error]`、`0 Traceback`、`REMAINING_MC_PROCS = 0`。
 

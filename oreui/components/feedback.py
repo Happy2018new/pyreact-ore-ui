@@ -50,6 +50,41 @@ _TAG_ROLE_STYLES = {
         "text": (1.0, 1.0, 1.0, 1.0),
         "border": (0.1176, 0.1176, 0.1216, 1.0),
     },
+    "neutral80": {
+        "bg": (49.0 / 255.0, 50.0 / 255.0, 51.0 / 255.0, 1.0),
+        "text": (1.0, 1.0, 1.0, 1.0),
+        "border": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+    },
+    "neutral100": {
+        "bg": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+        "text": (1.0, 1.0, 1.0, 1.0),
+        "border": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+    },
+    "informativeTint": {
+        "bg": (140.0 / 255.0, 179.0 / 255.0, 255.0 / 255.0, 1.0),
+        "text": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+        "border": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+    },
+    "successTint": {
+        "bg": (160.0 / 255.0, 224.0 / 255.0, 129.0 / 255.0, 1.0),
+        "text": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+        "border": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+    },
+    "destructiveTint": {
+        "bg": (255.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0, 1.0),
+        "text": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+        "border": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+    },
+    "noticeTint": {
+        "bg": (255.0 / 255.0, 232.0 / 255.0, 102.0 / 255.0, 1.0),
+        "text": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+        "border": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+    },
+    "realmsTint": {
+        "bg": (172.0 / 255.0, 144.0 / 255.0, 243.0 / 255.0, 1.0),
+        "text": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+        "border": (30.0 / 255.0, 30.0 / 255.0, 31.0 / 255.0, 1.0),
+    },
 }
 
 _BANNER_ROLES = {
@@ -140,11 +175,42 @@ def OreTag(text="", role="neutral", style=None, **options):
         items.append(OreIcon(name=icon, size=8.0, color=text_col))
     items.append(OreText(content=tag_text, variant="button", color=text_col, singleLine=True))
 
+    compact = bool(options.get("compact", False))
+    if compact and (not icon) and (not bordered):
+        from .button import inline_label_width
+        from ..core.metrics import snap_physical_px
+        tag_w = snap_physical_px(inline_label_width(tag_text, "button") + 4.0)
+        return pr.Panel(
+            style=merge_style(
+                pr.Style(
+                    width=tag_w,
+                    height=10.0,
+                    alignSelf=pr.AlignSelf.flex_start,
+                    flexShrink=0,
+                ),
+                style,
+            ),
+            children=[
+                pr.Image(color=bg_col, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+                pr.Panel(
+                    style=pr.Style(
+                        width="100%", height="100%",
+                        paddingHorizontal=2.0,
+                        flexDirection=pr.FlexDirection.row,
+                        alignItems=pr.AlignItems.center,
+                        justifyContent=pr.JustifyContent.center,
+                        zIndex=2,
+                    ),
+                    children=items,
+                ),
+            ],
+        )
+
     tag_style = merge_style(
         pr.Style(
-            height=13.0,
+            height=10.0 if compact else 13.0,
             alignSelf=pr.AlignSelf.flex_start,
-            paddingHorizontal=4.0,
+            paddingHorizontal=2.0 if compact else 4.0,
             flexDirection=pr.FlexDirection.row,
             alignItems=pr.AlignItems.center,
             justifyContent=pr.JustifyContent.center,

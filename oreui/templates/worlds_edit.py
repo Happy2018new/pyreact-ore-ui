@@ -741,13 +741,14 @@ def _MultiplayerTab(store=None, vpW=480.0):
 
 
 @pr.Component
-def _CheatsTab(store=None, vpW=480.0):
+def _CheatsTab(store=None, vpW=480.0, daylightOptions=None):
     _use_store_tick(store, "tab_cheats")
     ch = store.state["cheats"]
     mut = store.mut
     enabled = bool(ch.get("cheatsEnabled", False))
     daylight = int(ch.get("daylightCycle", 0))
     hints = {0: "游戏内以正常时间流逝，从白天到晚上", 1: "游戏内时间锁定为中午", 2: "游戏内时间锁定为当前时间"}
+    dl_opts = daylightOptions if daylightOptions is not None else [("普通", 0), ("终为白日", 1), ("锁定时间", 2)]
     rows = [
         OreOptionPanel(
             title="无敌模式",
@@ -763,7 +764,7 @@ def _CheatsTab(store=None, vpW=480.0):
             children=_world_choice(
                 vpW,
                 "日照时长",
-                [("普通", 0), ("终为白日", 1), ("锁定时间", 2)],
+                dl_opts,
                 daylight,
                 partial(_set_nested, mut, "cheats", "daylightCycle"),
                 disabled=not enabled,

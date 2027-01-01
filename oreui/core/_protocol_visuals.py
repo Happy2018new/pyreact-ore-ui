@@ -148,7 +148,10 @@ def OreAssetImage(src, width=None, height=None, fit="fill", color=None, style=No
     if fit in ("cover", "fill") and smooth and isinstance(width, (int, float)) and isinstance(height, (int, float)):
         filtered = cover_texture(src, width, height)
         if filtered:
-            return OreImage(src=filtered, width=width, height=height, color=color, style=style)
+            scale = float(get_gui_scale())
+            snap_w = float(int(round(width * scale))) / scale
+            snap_h = float(int(round(height * scale))) / scale
+            return OreImage(src=filtered, width=snap_w, height=snap_h, color=color, style=style)
     if is_protocol_uri(src):
         fb = resolve_protocol_fallback(src)
         if fb is not None:

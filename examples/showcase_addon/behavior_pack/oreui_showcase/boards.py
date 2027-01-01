@@ -681,6 +681,14 @@ def build_board(board_id, props=None):
     if board_id == "t1_5state_matrix":
         from .t1_matrix_board import T1FiveStateMatrixBoard
         return T1FiveStateMatrixBoard()
+    if board_id in ("play_worlds", "play_realms", "play_servers"):
+        from oreui.screens.play import PlayScreen
+        tab_map = {"play_worlds": "all", "play_realms": "realms", "play_servers": "servers"}
+        return PlayScreen(initialTab=props.get("initialTab", tab_map[board_id]))
+    if board_id in ("cnw_general", "cnw_advanced"):
+        from oreui.screens.create_new_world import CreateNewWorldScreen
+        tab_map = {"cnw_general": "general", "cnw_advanced": "advanced"}
+        return CreateNewWorldScreen(initialTab=props.get("initialTab", tab_map[board_id]))
     if board_id in ("edit_world_adv", "edit_world_gen", "edit_world_packs"):
         from oreui.templates.worlds_edit import EditWorldTemplate
         tab_map = {"edit_world_adv": "advanced", "edit_world_gen": "general", "edit_world_packs": "resource_packs"}

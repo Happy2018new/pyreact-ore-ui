@@ -146,7 +146,13 @@ def _apply_hc_row_default_skin(st_cur, refs):
     if def_ctrl is None:
         return
     hp = refs["hp"].current
-    if hp[3] and (not hp[1]):
+    if is_touch_mode():
+        if hp[3] and (not hp[1]):
+            apply_skin_to_image_control(def_ctrl, "%s_pressed_touch" % st_cur["rest_prefix"])
+            mark_native_dirty()
+            return
+        target = "default"
+    elif hp[3] and (not hp[1]):
         target = "pressed"
     elif hp[2] and (not hp[0]):
         target = "hover"

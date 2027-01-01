@@ -144,6 +144,16 @@ TYPOGRAPHY = {
         "rem": 1.6,
         "font_family": OreFont.ten,
     },
+    "shelf_title": {
+        "font_size": 10.0,
+        "line_padding": 1.0,
+        "line_height": 12.0,
+        "letter_spacing": 0.2,
+        "bold": False,
+        "shadow": False,
+        "rem": 2.0,
+        "font_family": OreFont.pixel,
+    },
     "row_title": {
         "font_size": 8.0,
         "line_padding": 1.0,

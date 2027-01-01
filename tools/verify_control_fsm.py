@@ -820,14 +820,16 @@ def _fsm_sliders(hl, mode="pc"):
         assert min(traj_a) < 0.15 - 0.005, "%s track-click missing spring overshoot: min=%.4f" % (mode, min(traj_a))
         assert abs(traj_a[-1] - 0.15) <= 0.02, "%s track-click did not settle to 0.15: %.4f" % (mode, traj_a[-1])
         assert (max(post_a) - min(post_a)) <= 0.005, "%s post-release phantom rebound: %r" % (mode, post_a)
-        max_commit_lt = 1 if is_touch else 0
+        max_commit_lt = 1
         assert commit_layouts <= max_commit_lt, "%s track-click commit frame triggered %d layout_tree calls (max %d)" % (
             mode, commit_layouts, max_commit_lt
         )
         assert a_layouts == 0, "%s track-click animation frames triggered %d layout_tree calls" % (mode, a_layouts)
         assert_visual_native_parity(hl, "fsm3_%s_A" % mode)
 
-        # Scenario B: Track Click + 150ms Hold + Release (0.15 -> 0.85): advances during hold, ZERO rewind on release!
+        # Scenario B: Track Click + 150ms Hold + Release (0.15 -> 0.85):
+        # Official Cme PC track click stays stationary during hold and springs cleanly on mouseup;
+        # Touch track hold commits after 45ms and continues without rewind on release.
         x85, y85 = _px(0.85)
         hl.session.move_mouse(x85, y85)
         hl.session.mouse_down(x85, y85, button=0)
@@ -836,7 +838,10 @@ def _fsm_sliders(hl, mode="pc"):
             hl.step_frames(1)
             hold_traj.append(_slider_vis_norm(hl, c_path))
         v_before_up = hold_traj[-1]
-        assert v_before_up > 0.50, "%s 150ms hold did not advance visual thumb: %r" % (mode, hold_traj)
+        if is_touch:
+            assert v_before_up > 0.50, "%s 150ms hold did not advance visual thumb: %r" % (mode, hold_traj)
+        else:
+            assert abs(v_before_up - 0.15) <= 0.02, "%s 150ms track hold moved prematurely before mouse_up: %r" % (mode, hold_traj)
         hl.session.mouse_up(x85, y85, button=0)
         hl.step_frames(1)
         v_after_up = _slider_vis_norm(hl, c_path)

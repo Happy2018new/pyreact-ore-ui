@@ -118,8 +118,20 @@ _DISCOVER = r"""() => {
         for (let p = el.parentElement; p; p = p.parentElement) {
             if (p.dataset.testid) ancestor_testids.push(p.dataset.testid);
         }
+        const hasInteractiveSurface = tokens.some(
+            t => (t[4] === 'interactive' && t[3] !== 'outline') || t[4] === 'select'
+        );
+        const geo = geometry(el);
+        const isStaticFocusWrapper = (
+            tag === 'div' && !role && !testid && !hasInteractiveSurface
+            && !el.hasAttribute('onclick') && !el.closest('button,a,input,textarea,select')
+        );
+        if (geo.interactive && isStaticFocusWrapper) {
+            geo.interactive = false;
+            geo.blocked_reason = 'static_focus_wrapper';
+        }
         return {
-            ...geometry(el), testid, kind, tag, role, ancestor_testids, owned_targets,
+            ...geo, testid, kind, tag, role, ancestor_testids, owned_targets,
             native_bridge:!!el.closest('#oreui-native-jsonui-bridge-overlay'),
             focusable_id:el.dataset.focusableId || '', cursor:cs.cursor,
             text:(el.innerText || el.value || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0,120),
@@ -140,6 +152,16 @@ _DISCOVER = r"""() => {
 def _replay(page, spec, node, *, wait_networkidle):
     oracle.replay_spec_on_page(page, spec, wait_networkidle=wait_networkidle)
     masks.park_mouse(page, spec.viewport)
+    # Finish finite mount-time CSS one-shot animations (e.g. 500ms icon highlight glint)
+    # so default/hover snapshots match settled official_base.png deterministically.
+    page.evaluate("""() => {
+        for (const a of document.getAnimations()) {
+            try {
+                const it = a.effect && a.effect.getTiming && a.effect.getTiming().iterations;
+                if (it !== Infinity) a.finish();
+            } catch (e) {}
+        }
+    }""")
     glyph_styles = page.locator("#ore-audit-no-glyphs").count()
     if glyph_styles != 1:
         raise RuntimeError("Missing official Web glyph suppression")
@@ -211,6 +233,19 @@ def _capture(page, row, target):
     colors = {}
 
     def snapshot(state):
+        page.evaluate("""() => {
+            for (const a of document.getAnimations()) {
+                try {
+                    const it = a.effect && a.effect.getTiming && a.effect.getTiming().iterations;
+                    if (it !== Infinity) {
+                        a.finish();
+                    } else {
+                        a.pause();
+                        a.currentTime = 0;
+                    }
+                } catch (e) {}
+            }
+        }""")
         path = target / f"{state}.png"
         colors[state] = masks._probe_text_color_at_point(page, (x, y))
         page.screenshot(path=str(path), clip=clip)

@@ -42,6 +42,11 @@ from verify_headless_oreui import OreUiHeadlessSession, _parse_res, _to_unicode_
 
 
 BOARDS = [
+    ("play_worlds", u"游戏 · 世界 (Play)"),
+    ("play_realms", u"游戏 · Realms"),
+    ("play_servers", u"游戏 · 服务器"),
+    ("cnw_general", u"创建新世界 · 通用"),
+    ("cnw_advanced", u"创建新世界 · 高级"),
     ("settings_acc", u"设置 · 主菜单 (可访问性 / 15页)"),
     ("settings_video", u"设置 · 视频"),
     ("settings_touch", u"设置 · 轻触"),

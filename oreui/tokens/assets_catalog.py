@@ -19,6 +19,8 @@ TEXTURES = {
     'settings-profile-edge-30': ('textures/pyreact_ore/cover/settings_profile_right_edge_1x30', 1, 30),
     'hbui/local-save-settings-white': ('textures/pyreact_ore/hbui/local-save-settings-white', 12, 9),
     'hbui/external-link-settings-white': ('textures/pyreact_ore/hbui/external-link-settings-white', 12, 12),
+    'hbui/ui_menu_realmstab': ('textures/pyreact_ore/hbui/ui_menu_realmstab', 24, 24),
+    'hbui/icon-info-black': ('textures/pyreact_ore/hbui/icon-info-black', 20, 20),
     'editor/align-vertical-bottom': ('textures/pyreact_ore/editor/align-vertical-bottom', 24, 24),
     'editor/align-vertical-center': ('textures/pyreact_ore/editor/align-vertical-center', 24, 24),
     'editor/align-vertical-top': ('textures/pyreact_ore/editor/align-vertical-top', 24, 24),

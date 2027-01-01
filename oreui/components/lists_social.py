@@ -29,6 +29,8 @@ from ..core._motion import (
     use_presence_transition,
 )
 from ..core._protocol_visuals import OreAssetImage, is_protocol_uri
+from ..core._skins import skin_image
+from ..core.metrics import snap_physical_px
 from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import has_texture, palette_color, rgba_to_color
 from ..tokens.spacing import LAYOUT
@@ -96,8 +98,10 @@ def _render_media_box(media_spec, box_size, grayscale=False):
     src, texture_id, fallback_tid = media_spec
     width, height = box_size
     if src and is_protocol_uri(src):
-        return OreAssetImage(src=src, width=width, height=height, fit="cover")
+        return OreAssetImage(src=src, width=width, height=height, fit="cover", smooth=True)
     tid = None if src else _resolve_verified_tex(texture_id, fallback_tid)
+    if (not grayscale) and (src or tid):
+        return OreAssetImage(src=src or tid, width=width, height=height, fit="cover", smooth=True)
     return OreImage(
         src=src,
         textureId=tid,
@@ -270,59 +274,112 @@ def PlayerAvatar(textureId=None, size=None, status=None, style=None, **options):
 # =============================================================================
 
 def _build_world_thumb_frame(card_w, thumb_h, disabled, is_hardcore, options):
+    inner_w = max(8.0, card_w - 2.0)
+    raw_th = inner_w * 9.0 / 16.0
     thumb_layers = [
-        _render_media_box((options.get("src", None), options.get("textureId", None), _DEFAULT_WORLD_THUMB), (card_w - 2.0, thumb_h), grayscale=disabled),
+        _render_media_box(
+            (options.get("src", None), options.get("textureId", None), _DEFAULT_WORLD_THUMB),
+            (inner_w, raw_th),
+            grayscale=disabled,
+        ),
     ]
     if is_hardcore:
         dead = bool(options.get("playerHasDied", False))
         thumb_layers.append(
             OreImage(
                 textureId="hbui/hardcore-heart-dead" if dead else "hbui/hardcore-heart",
-                style=pr.Style(position=pr.Position.absolute, top=3.0, right=3.0, width=10.0, height=10.0, zIndex=3),
+                style=pr.Style(position=pr.Position.absolute, top=4.0, right=4.0, width=10.0, height=10.0, zIndex=3),
             )
         )
     if options.get("statusBadge", None):
         thumb_layers.append(
             pr.Panel(
                 style=pr.Style(position=pr.Position.absolute, top=0.0, left=0.0, zIndex=3),
-                children=OreTag(text=options["statusBadge"], role=options.get("statusRole", "informative"), bordered=True),
+                children=[
+                    pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+                    pr.Panel(
+                        style=pr.Style(marginBottom=1.0, marginRight=1.0, zIndex=2),
+                        children=OreTag(text=options["statusBadge"], role=options.get("statusRole", "informativeTint"), compact=True),
+                    ),
+                ],
             )
         )
-    if options.get("gameMode", None):
+    gm = options.get("gameMode", None)
+    if gm:
+        gm_style = None
+        raw_x = options.get("rawThumbLeft", None)
+        if raw_x is not None:
+            from .button import inline_label_width
+            raw_tw = inline_label_width(gm, "button") + 4.0
+            gm_w = max(8.0, snap_physical_px(float(raw_x) + raw_tw) - snap_physical_px(float(raw_x)))
+            gm_style = pr.Style(width=gm_w)
+        tag_items = [OreTag(text=gm, role="destructiveTint" if is_hardcore else "neutral80", compact=True, style=gm_style)]
+        if options.get("isExperimental", False):
+            tag_items.append(pr.Image(color=palette_color("border_dark"), style=pr.Style(width=1.0, height=10.0, flexShrink=0)))
+            tag_items.append(OreTag(text="实验", role="noticeTint", compact=True))
+        inset = 2.0 if is_hardcore else 0.0
         thumb_layers.append(
             pr.Panel(
-                style=pr.Style(position=pr.Position.absolute, bottom=0.0, left=0.0, zIndex=3),
-                children=OreTag(text=options["gameMode"], role="destructive" if is_hardcore else "neutral"),
+                style=pr.Style(
+                    position=pr.Position.absolute, bottom=inset, left=inset,
+                    flexDirection=pr.FlexDirection.row, zIndex=3,
+                ),
+                children=[
+                    pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+                    pr.Panel(style=pr.Style(marginTop=1.0, marginRight=1.0, flexDirection=pr.FlexDirection.row, zIndex=2), children=tag_items),
+                ],
             )
         )
-    border_col = palette_color("destructive_red" if is_hardcore else "border_dark")
+    frame_children = [
+        pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+        NativeOreClipPanel(
+            style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, width=inner_w, height=thumb_h, zIndex=2),
+            children=thumb_layers,
+        ),
+    ]
+    if is_hardcore:
+        frame_children.append(
+            skin_image(
+                "hardcore_world_border",
+                style=pr.Style(position=pr.Position.absolute, left=0, top=0, width=card_w, height=thumb_h + 2.0, zIndex=4),
+            )
+        )
     return pr.Panel(
-        style=pr.Style(width="100%", height=thumb_h + 2.0, padding=1.0, flexShrink=0),
-        children=[
-            pr.Image(color=border_col, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
-            NativeOreClipPanel(style=pr.Style(width="100%", height=thumb_h, zIndex=2), children=thumb_layers),
-        ],
+        style=pr.Style(width=card_w, height=thumb_h + 1.0, flexShrink=0),
+        children=frame_children,
     )
 
 
 @pr.Component
 def WorldCard(title="", subtitle="", onClick=None, onEdit=None, style=None, **options):
-    """Official Bedrock `/play/all` WorldCard with clipped 16:9 art & shared-border Edit button."""
+    """Official Bedrock 1.26.71 `/play/all` WorldCard with 16:9 art, hardcore frame & pack_cell footer."""
     disabled = bool(options.get("disabled", False))
-    card_w = float(options.get("width", 101.0))
-    thumb_h = float(options.get("thumbnailHeight", round(card_w * 9.0 / 16.0, 1)))
-    footer_h = float(options.get("footerHeight", 32.0))
+    card_w = float(options.get("width", 146.5))
+    inner_w = max(8.0, card_w - 2.0)
+    thumb_h = float(options.get("thumbnailHeight", snap_physical_px(inner_w * 9.0 / 16.0)))
+    footer_inner_h = float(options.get("footerHeight", 32.0))
     meta_text = subtitle or _join_meta((options.get("lastPlayed", ""), options.get("sizeText", "")))
     thumb_frame = _build_world_thumb_frame(card_w, thumb_h, disabled, bool(options.get("isHardcore", False)), options)
+    if onClick is not None and not disabled:
+        thumb_frame = NativeOrePressable(
+            key="wc_thumb",
+            skins={"default": "transparent", "hover": "transparent", "pressed": "transparent", "disabled": "transparent"},
+            pressOffset=0.0,
+            sound="random.click",
+            onClick=onClick,
+            style=pr.Style(width=card_w, height=thumb_h + 1.0, flexShrink=0),
+            children=thumb_frame,
+        )
 
+    dimmer = rgba_to_color((208.0 / 255.0, 209.0 / 255.0, 212.0 / 255.0, 1.0))
     info_btn = NativeOrePressable(
-        key="wc_play", skinPrefix="btn_neutral", disabled=disabled, pressOffset=2.0, sound="random.click", onClick=onClick,
-        style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height=footer_h),
+        key="wc_play", skinPrefix="pack_cell", disabled=disabled, pressOffset=0.0, sound="random.click", onClick=onClick,
+        style=pr.Style(flexGrow=1, flexShrink=1, flexBasis=0, height=footer_inner_h),
         children=pr.Panel(
-            style=pr.Style(width="100%", height="100%", paddingHorizontal=6.0, paddingBottom=2.0, flexDirection=pr.FlexDirection.column, justifyContent=pr.JustifyContent.center, gap=1.0),
+            style=pr.Style(width="100%", height="100%", paddingHorizontal=4.0, flexDirection=pr.FlexDirection.column, justifyContent=pr.JustifyContent.center),
             children=[
                 OreEllipsisText(content=title, variant="row_title", color=palette_color("white")),
-                OreCaption(content=meta_text, ellipsis=True) if meta_text else None,
+                OreEllipsisText(content=meta_text, variant="row_title", color=dimmer) if meta_text else None,
             ],
         ),
     )
@@ -330,17 +387,20 @@ def WorldCard(title="", subtitle="", onClick=None, onEdit=None, style=None, **op
     if onEdit is not None:
         bottom_items.append(
             NativeOrePressable(
-                key="wc_edit", skinPrefix="btn_neutral", disabled=disabled, pressOffset=2.0, sound="random.click", onClick=onEdit,
-                style=pr.Style(width=footer_h, height=footer_h, marginLeft=-1.0, flexShrink=0),
+                key="wc_edit", skinPrefix="pack_cell", disabled=disabled, pressOffset=0.0, sound="random.click", onClick=onEdit,
+                style=pr.Style(width=footer_inner_h, height=footer_inner_h, flexShrink=0),
                 children=pr.Panel(
-                    style=pr.Style(width="100%", height="100%", paddingBottom=2.0, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
-                    children=OreIcon(name="editIcon", size=12.0, color=palette_color("white")),
+                    style=pr.Style(width="100%", height="100%", alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center),
+                    children=OreIcon(name="Edit", size=12.0, color=palette_color("white")),
                 ),
             )
         )
-    footer_row = NativeOreJoinedRow(
-        style=pr.Style(width="100%", height=footer_h, marginTop=-1.0, flexDirection=pr.FlexDirection.row, flexShrink=0),
-        children=bottom_items,
+    footer_row = pr.Panel(
+        style=pr.Style(width="100%", height=footer_inner_h + 2.0, flexShrink=0),
+        children=[
+            pr.Image(color=palette_color("border_dark"), style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
+            pr.Panel(style=pr.Style(width="100%", height=footer_inner_h + 2.0, padding=1.0, flexDirection=pr.FlexDirection.row, zIndex=2), children=bottom_items),
+        ],
     )
     return pr.Panel(style=merge_style(pr.Style(width=card_w, flexDirection=pr.FlexDirection.column, flexShrink=0), style), children=[thumb_frame, footer_row])
 

@@ -199,11 +199,12 @@ def _draw_thumb_16x16(
     draw = ImageDraw.Draw(canvas)
     disabled = state == "disabled"
     pressed = state == "pressed"
+    pressed_touch = state == "pressed_touch"
     hovered = state == "hover"
-    sink = pressed and sink_on_press
+    sink = (pressed or pressed_touch) and sink_on_press
 
     border_rgb = (88, 88, 90) if disabled else (30, 30, 31)
-    fill_rgb = (177, 178, 181) if (hovered or pressed or disabled) else (208, 209, 212)
+    fill_rgb = (177, 178, 181) if (hovered or pressed or pressed_touch or disabled) else (208, 209, 212)
     lip_rgb = (140, 141, 144) if disabled else (88, 88, 90)
     spec_t = (255, 255, 255, 0.0 if disabled else (0.8 if (hovered or pressed) else 0.6))
     spec_b = (255, 255, 255, 0.0 if disabled else (0.6 if (hovered or pressed) else 0.4))
@@ -678,6 +679,10 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
             for checked, suffix in ((True, "on"), (False, "off")):
                 skin = _make_switch_30x16(checked, st, hardcore=True, scale=scale)
                 _save_skin(f"hardcore_switch_{suffix}_{scale}x_{st}", skin, slices=None)
+    for scale in (2, 3, 4):
+        for checked, suffix in ((True, "on"), (False, "off")):
+            skin_t = _make_switch_30x16(checked, "pressed_touch", hardcore=True, scale=scale)
+            _save_skin(f"hardcore_switch_{suffix}_{scale}x_pressed_touch", skin_t, slices=None)
     # Track-only switch skins used solely during 250ms active thumb transition (zero static regression)
     _save_skin("switch_track_default", _make_switch_30x16(True, "default", hardcore=False, include_thumb=False), slices=None)
     _save_skin("hardcore_switch_track_default", _make_switch_30x16(True, "default", hardcore=True, include_thumb=False), slices=None)
@@ -995,6 +1000,80 @@ def generate_all_skins() -> Dict[str, Dict[str, object]]:
     ep = Image.new("RGBA", (12, 12), (30, 30, 31, 255))
     ImageDraw.Draw(ep).rectangle((1, 1, 10, 10), fill=(49, 50, 51, 255))
     _save_skin("editor_panel_dark", ep, slices=(2, 2, 2, 2))
+
+    # Batch 1 Play & CreateNewWorld exact skins (verified against live :4173/harness/ DOM & atlas)
+    # 1) vanilla-neutral60 flat bevelled button (all-worlds-layout-button 24x24: 1px #1e1e1f border + 1px bevel, no lip)
+    for st_name, fill_c, brd_c in (
+        ("default", (88, 88, 90), (30, 30, 31, 255)),
+        ("hover", (72, 73, 74), (30, 30, 31, 255)),
+        ("pressed", (49, 50, 51), (30, 30, 31, 255)),
+        ("disabled", (72, 73, 74), (140, 141, 144, 255)),
+    ):
+        im = Image.new("RGBA", (16, 16), brd_c)
+        d = ImageDraw.Draw(im)
+        d.rectangle((1, 1, 14, 14), fill=(*fill_c, 255))
+        hi = _blend_over(fill_c, (255, 255, 255), 0.10)
+        sh = _blend_over(fill_c, (0, 0, 0), 0.30)
+        cor = _premul_over(hi, (0, 0, 0, 0.30))
+        d.line((1, 1, 14, 1), fill=hi)
+        d.line((1, 1, 1, 14), fill=hi)
+        d.line((1, 14, 14, 14), fill=sh)
+        d.line((14, 1, 14, 14), fill=sh)
+        d.point((14, 1), fill=cor)
+        d.point((1, 14), fill=cor)
+        _save_skin(f"btn_neutral60_{st_name}", im, slices=(2, 2, 2, 2))
+
+    # 2) Play Realms translucent left panel (vanilla-neutralAlpha60: 1px #000 border + rgba(0,0,0,0.6) fill)
+    rp_im = Image.new("RGBA", (16, 16), (0, 0, 0, 255))
+    ImageDraw.Draw(rp_im).rectangle((1, 1, 14, 14), fill=(0, 0, 0, 153))
+    _save_skin("realm_panel_alpha60", rp_im, slices=(2, 2, 2, 2))
+
+    # 3) Play Realms left list item (vanilla-neutralAlpha60 interactive rows, 9-slice safe)
+    _save_skin("realm_list_item_default", Image.new("RGBA", (16, 16), (0, 0, 0, 0)), slices=(2, 2, 2, 2))
+    for st_name, fill_c, top_a, bot_a in (
+        ("selected", (72, 73, 74), 0.40, 0.10),
+        ("hover", (72, 73, 74), 0.40, 0.10),
+        ("pressed", (36, 36, 37), 0.80, 0.10),
+    ):
+        rim = Image.new("RGBA", (16, 16), (*fill_c, 255))
+        rd = ImageDraw.Draw(rim)
+        rd.line((0, 0, 15, 0), fill=_blend_over(fill_c, (0, 0, 0), top_a))
+        rd.line((0, 15, 15, 15), fill=_blend_over(fill_c, (255, 255, 255), bot_a))
+        _save_skin(f"realm_list_item_{st_name}", rim, slices=(2, 2, 2, 2))
+
+    # 4) Official Hardcore World Card 36x11 9-slice border (`slices=(6,6,3,3)`)
+    hc_src = RP_ROOT / "textures" / "pyreact_ore" / "hbui" / "hardcore-mode-border.png"
+    if hc_src.is_file():
+        hc_im = Image.open(hc_src).convert("RGBA")
+        _save_skin("hardcore_world_border", hc_im, slices=(6, 6, 3, 3))
+
+    # 5) MediaTileCard footer skins (SeedTemplates & PlayServers cards: 1px #1e1e1f top border + fill + 2px #313233 lip)
+    for st_name, fill_c, lip_c in (
+        ("default", (72, 73, 74), (49, 50, 51)),
+        ("hover", (88, 88, 90), (49, 50, 51)),
+        ("pressed", (88, 88, 90), (88, 88, 90)),
+        ("pressed_touch", (72, 73, 74), (72, 73, 74)),
+        ("disabled", (72, 73, 74), (49, 50, 51)),
+    ):
+        cim = Image.new("RGBA", (16, 16), (*fill_c, 255))
+        cd = ImageDraw.Draw(cim)
+        cd.line((0, 0, 15, 0), fill=(30, 30, 31, 255))
+        cd.rectangle((0, 14, 15, 15), fill=(*lip_c, 255))
+        _save_skin(f"media_tile_footer_{st_name}", cim, slices=(2, 2, 2, 3))
+
+    # 6) Play Servers Snowball Showdown hero backdrop (official experienceBackgroundMask over #2b2c2e)
+    hero_src = RP_ROOT / "textures" / "pyreact_ore" / "protocol_fallbacks" / "id_server_snowball_hero_c53af732.png"
+    mask_src = RP_ROOT / "textures" / "pyreact_ore" / "hbui" / "experiencebackgroundmask.png"
+    if hero_src.is_file() and mask_src.is_file():
+        h_im = Image.open(hero_src).convert("RGBA").resize((630, 354), Image.BILINEAR)
+        m_im = Image.open(mask_src).convert("RGBA").resize((630, 354), Image.BILINEAR)
+        bg_im = Image.new("RGBA", (630, 354), (43, 44, 46, 255))
+        h_arr = np.asarray(h_im, dtype=np.float32)
+        m_a = (np.asarray(m_im, dtype=np.float32)[:, :, 3:4]) / 255.0
+        b_arr = np.asarray(bg_im, dtype=np.float32)
+        comp = np.clip(np.round(h_arr[:, :, :3] * m_a + b_arr[:, :, :3] * (1.0 - m_a)), 0, 255).astype(np.uint8)
+        out_rgba = np.concatenate([comp, np.full((354, 630, 1), 255, dtype=np.uint8)], axis=2)
+        _save_skin("server_snowball_hero_masked", Image.fromarray(out_rgba, mode="RGBA"), slices=None)
 
     generate_modal_menu_skins()
     return dict(SKIN_SLICES_MANIFEST)

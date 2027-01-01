@@ -504,6 +504,50 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
     on_back = (lambda: callback_log.append("back")) if callback_log is not None else (lambda: None)
     on_play = (lambda: callback_log.append("play")) if callback_log is not None else None
 
+    if group == "play":
+        from oreui.screens.play import AddServerScreen, PlayScreen
+        if sid == "play_servers_add" or "/servers/add" in route:
+            _mount_fresh_screen(hl, AddServerScreen(onBack=on_back))
+            return
+        ptab = "all"
+        if "/realms" in route or sid.startswith("play_realms"):
+            ptab = "realms"
+        elif "/servers" in route or sid.startswith("play_servers"):
+            ptab = "servers"
+        init_realm = "realm-2" if sid == "play_realms_joined" else None
+        init_view = "list" if sid == "play_worlds_list" else "grid"
+        _mount_fresh_screen(
+            hl,
+            PlayScreen(initialTab=ptab, initialViewMode=init_view, initialRealmId=init_realm, onBack=on_back),
+        )
+        return
+
+    if group == "create_new_world":
+        from oreui.screens.create_new_world import CreateNewWorldScreen, SeedTemplatesScreen
+        if sid == "cnw_seed_templates" or "/seed-templates" in route:
+            _mount_fresh_screen(hl, SeedTemplatesScreen(onBack=on_back))
+            return
+        ctab = "general"
+        if "/advanced" in route or sid.startswith("cnw_advanced"):
+            ctab = "advanced"
+        elif "/multiplayer" in route or sid == "cnw_multiplayer":
+            ctab = "multiplayer"
+        elif "/cheats" in route or sid == "cnw_cheats":
+            ctab = "cheats"
+        elif "/resource-packs" in route or sid == "cnw_resource_packs":
+            ctab = "resource_packs"
+        elif "/behavior-packs" in route or sid == "cnw_behavior_packs":
+            ctab = "behavior_packs"
+        elif "/experimental" in route or sid == "cnw_experimental":
+            ctab = "experimental"
+        _mount_fresh_screen(hl, CreateNewWorldScreen(initialTab=ctab, onBack=on_back))
+        if sid in ("cnw_resource_packs", "cnw_behavior_packs"):
+            _click_pack_tab(hl, 0)
+        elif sid == "cnw_advanced_bottom":
+            _scroll_right_pane(hl, 100.0)
+            _park_mouse(hl)
+        return
+
     if group in ("edit_world", "edit_world_responsive", "social_drawer"):
         # Infer EditWorld initial tab from route
         tab = "general"
@@ -1819,6 +1863,20 @@ _CH2B_OVERLAY_PAGES = (
     "settings_reset_modal",
 )
 
+_CH2B_PLAY_PAGES = (
+    "worlds_grid",
+    "worlds_list",
+    "realms",
+    "servers",
+    "servers_add",
+)
+
+_CH2B_CNW_PAGES = (
+    "general", "advanced", "multiplayer", "cheats",
+    "resource_packs", "behavior_packs", "experimental",
+    "seed_templates",
+)
+
 
 def _geom_layer_band(layer):
     lv = int(layer)
@@ -2238,6 +2296,29 @@ def _mount_ch2b_page(hl, page_kind, page_arg):
             _mount_fresh_screen(hl, SettingsTemplate(initialCategory="accessibility", inGame=False), settle_frames=4)
             _scroll_right_pane(hl, 100.0, min_width=min_sv_w)
             _click_text(hl, "重置为默认", exact=True, min_x_logical=min_x_right, settle_frames=4)
+        return
+    if page_kind == "play":
+        from oreui.screens.play import PlayScreen
+        from oreui.templates._play_servers import AddServerFormTemplate
+        if page_arg == "servers_add":
+            _mount_fresh_screen(hl, AddServerFormTemplate(), settle_frames=4)
+        elif page_arg == "worlds_list":
+            _mount_fresh_screen(hl, PlayScreen(initialTab="all", initialViewMode="list"), settle_frames=4)
+        elif page_arg == "realms":
+            _mount_fresh_screen(hl, PlayScreen(initialTab="realms"), settle_frames=4)
+        elif page_arg == "servers":
+            _mount_fresh_screen(hl, PlayScreen(initialTab="servers"), settle_frames=4)
+        else:
+            _mount_fresh_screen(hl, PlayScreen(initialTab="all", initialViewMode="grid"), settle_frames=4)
+        return
+    if page_kind == "cnw":
+        from oreui.screens.create_new_world import CreateNewWorldScreen
+        from oreui.templates.create_new_world import SeedTemplatesTemplate
+        if page_arg == "seed_templates":
+            _mount_fresh_screen(hl, SeedTemplatesTemplate(), settle_frames=4)
+        else:
+            _mount_fresh_screen(hl, CreateNewWorldScreen(initialTab=page_arg), settle_frames=4)
+        return
 
 
 def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS, envs=("pc", "touch")):
@@ -2251,6 +2332,10 @@ def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS, envs=("pc", "touch")):
         pages.append(("edit_world", tab, "edit_world__%s" % tab))
     for ov in _CH2B_OVERLAY_PAGES:
         pages.append(("overlay", ov, "overlay__%s" % ov))
+    for pp in _CH2B_PLAY_PAGES:
+        pages.append(("play", pp, "play__%s" % pp))
+    for cp in _CH2B_CNW_PAGES:
+        pages.append(("cnw", cp, "cnw__%s" % cp))
 
     t0 = time.time()
     all_violations = []
@@ -2361,7 +2446,7 @@ def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS, envs=("pc", "touch")):
 # Main Orchestrator
 # ---------------------------------------------------------------------------
 
-def _interaction_mode(mode, screens, directory, pattern):
+def _interaction_mode(mode, screens, directory, pattern, oracle_dir=None):
     """Run the Python 3 oracle outside the active PyreactMC process."""
     output = os.path.join(directory, mode)
     report_path = os.path.join(output, "report.json")
@@ -2369,6 +2454,7 @@ def _interaction_mode(mode, screens, directory, pattern):
         _PYTHON3, "-B", "-X", "utf8",
         os.path.join(_OREUI_REPO, "tools", "interaction_audit.py"), "verify",
         "--mode", mode, "--out", output, "--py27", _to_unicode_path(sys.executable),
+        "--oracle-dir", _to_unicode_path(oracle_dir or _ORACLE_DIR),
         "--screen", "^(?:%s)$" % "|".join(re.escape(s) for s in screens),
     ]
     if pattern:
@@ -2409,7 +2495,7 @@ def _run_interactions(args, nodes, pc_nodes):
                 runs[mode] = {"passed": False, "error": "No matching graph states"}
             continue
         try:
-            runs[mode] = _interaction_mode(mode, screens, directory, args.interaction_match)
+            runs[mode] = _interaction_mode(mode, screens, directory, args.interaction_match, oracle_dir=args.oracle_dir)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             runs[mode] = {"passed": False, "error": repr(exc)}
     return {
@@ -2427,6 +2513,7 @@ def main():
     parser.add_argument("--env", default="all", choices=["all", "pc", "touch"], help="Environment matrix: all (PC+Touch), pc, or touch")
     parser.add_argument("--states", default="", help="Optional comma-separated state_id substrings to run")
     parser.add_argument("--group", default="", help="Optional group filter (edit_world, social_drawer, settings_main, settings_ingame, edit_world_responsive)")
+    parser.add_argument("--oracle-dir", default=_ORACLE_DIR, help="Oracle manifest directory (default: .runtime/closed_loop_oracle)")
     parser.add_argument("--out-dir", default=_DEFAULT_OUT_DIR)
     parser.add_argument("--pixel-threshold", type=int, default=10)
     parser.add_argument(
@@ -2446,9 +2533,10 @@ def main():
     use_allowlist = not args.no_allowlist
     _ensure_dirs(args.out_dir)
 
+    oracle_dir = _to_unicode_path(args.oracle_dir)
     nodes = []
     pc_files_by_id = {}
-    pc_manifest = _load_json(os.path.join(_ORACLE_DIR, "graph_manifest.json"))
+    pc_manifest = _load_json(os.path.join(oracle_dir, "graph_manifest.json"))
     for n in (pc_manifest.get("nodes") or []):
         pc_files_by_id[n["state_id"]] = dict(n.get("files") or {})
         if args.env in ("all", "pc"):
@@ -2457,7 +2545,7 @@ def main():
             nc.setdefault("env", "PC")
             nodes.append(nc)
     if args.env in ("all", "touch"):
-        touch_manifest_path = os.path.join(_ORACLE_DIR, "touch", "manifest.json")
+        touch_manifest_path = os.path.join(oracle_dir, "touch", "manifest.json")
         if os.path.isfile(_to_unicode_path(touch_manifest_path)):
             tmanifest = _load_json(touch_manifest_path)
             for n in (tmanifest.get("nodes") or []):

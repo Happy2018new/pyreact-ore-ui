@@ -87,6 +87,28 @@ def _compare(frame, row, prefix):
     )
 
 
+def _render_no_text_no_caret(hl):
+    """Render textless frame for headless-Chromium ROI comparison (Chromium hides OS-focus caret)."""
+    top = hl.session.context.get_top_screen()
+    hidden_carets = []
+    for n in hl.all_nodes():
+        p = n.get("path") or ""
+        if p.endswith("/centering_panel/clipper_panel/caret") and n.get("visible", True):
+            ctrl_c = top.GetBaseUIControl(p)
+            if ctrl_c is not None:
+                ctrl_c.SetVisible(False, False)
+                hidden_carets.append(p)
+    try:
+        return _render_no_text_zero_tick(hl)
+    finally:
+        if hidden_carets:
+            for p in hidden_carets:
+                ctrl_c = top.GetBaseUIControl(p)
+                if ctrl_c is not None:
+                    ctrl_c.SetVisible(True, False)
+            top.UpdateScreen(False)
+
+
 def _capture(hl, state, px, py):
     # Match the official Ch4 parked pointer and keep the button held through
     # rendering. Move away before release so subsequent probes start clean.
@@ -100,7 +122,7 @@ def _capture(hl, state, px, py):
         hl.session.mouse_down(px, py, button=0)
         try:
             hl.step_frames(1)
-            return _render_no_text_zero_tick(hl)
+            return _render_no_text_no_caret(hl)
         finally:
             if hl.touch_mode:
                 # Release off-target without dragging across TouchScrollView,
@@ -113,7 +135,7 @@ def _capture(hl, state, px, py):
             hl.step_frames(1)
     else:
         raise ValueError("Unsupported pointer state for input method: %s" % state)
-    return _render_no_text_zero_tick(hl)
+    return _render_no_text_no_caret(hl)
 
 
 def _mount(hl, ctrl, graph):
@@ -220,8 +242,9 @@ def _mark_error(rows, exc):
             row.update(status="error", reason=repr(exc))
 
 
-def run(manifest_path, output_path, legacy=False, trace_only=False):
+def run(manifest_path, output_path, legacy=False, trace_only=False, oracle_dir=None):
     manifest = _load_json(manifest_path)
+    oracle_root = _to_unicode_path(oracle_dir) if oracle_dir else _ORACLE_DIR
     groups = OrderedDict()
     results = []
     for index, ctrl in enumerate(manifest["controls"]):
@@ -250,14 +273,14 @@ def run(manifest_path, output_path, legacy=False, trace_only=False):
     if groups and not legacy:
         if not trace_only:
             _ensure_dirs(image_dir)
-        data = _load_json(os.path.join(_ORACLE_DIR, "graph_manifest.json"))
+        data = _load_json(os.path.join(oracle_root, "graph_manifest.json"))
         graph = {node["state_id"]: node for node in data["nodes"]}
 
     # PyreactMC module state is global. Never nest sessions across viewports.
     for (width, height, scale, method), batch in groups.items():
         res = {"phys_width": width, "phys_height": height, "gui_scale": scale}
         try:
-            with OreUiHeadlessSession(res=res, touch_mode=(method == 1)) as hl:
+            with OreUiHeadlessSession(res=res, touch_mode=(method == 1), oracle_bg=bool(legacy)) as hl:
                 if hl.gui_scale != scale:
                     raise ValueError("Headless GUI scale does not match manifest")
                 if legacy:
@@ -285,13 +308,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--oracle-dir", default=_ORACLE_DIR)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--legacy", action="store_true", help="Delegate to the Ch4 hover/pressed verifier")
     mode.add_argument("--trace-only", action="store_true", help="Resolve the live inventory without pressing controls")
     args = parser.parse_args()
     try:
         return run(os.path.abspath(_to_unicode_path(args.manifest)),
-                   os.path.abspath(_to_unicode_path(args.output)), args.legacy, args.trace_only)
+                   os.path.abspath(_to_unicode_path(args.output)), args.legacy, args.trace_only,
+                   oracle_dir=args.oracle_dir)
     except Exception as exc:
         sys.stderr.write("Replay failed: %r\n" % exc)
         return 2

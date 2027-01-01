@@ -542,7 +542,10 @@ def _ore_slider_touch_down(screen, args):
         _start_touch_hold_timer(screen, path, rec, touch_x, gx, gw)
         return
 
-    _commit_track_click(screen, path, rec, touch_x, gx, gw)
+    # Official Bedrock 1.26.71 Cme Slider: PC track click commits on mouseup (stationary
+    # during hold) unless the pointer moves >= 0.5px to enter continuous drag.
+    rec["drag_mode"] = "pc_track_pending"
+    rec["pending_track_x"] = touch_x
 
 
 def _apply_slider_drag_move(screen, path, rec, touch_x, touch_y):
@@ -626,7 +629,7 @@ def _finish_sensor_drag(screen, args, is_cancel):
                 rec["drag_last_x"] = fx
                 rec["drag_last_y"] = fy
                 _apply_slider_drag_move(screen, path, rec, fx, fy)
-    was_pending_touch = (rec.get("drag_mode") == "touch_track_pending")
+    was_pending_track = rec.get("drag_mode") in ("touch_track_pending", "pc_track_pending")
     pending_x = rec.pop("pending_track_x", None)
     _stop_touch_hold_timer(screen, rec)
     rec["dragging"] = False
@@ -635,7 +638,7 @@ def _finish_sensor_drag(screen, args, is_cancel):
     if is_cancel or is_touch_mode():
         rec["hovered"] = False
 
-    if was_pending_touch:
+    if was_pending_track:
         if is_cancel or pending_x is None:
             _sync_slider_hover_visual(screen, path, rec)
             screen._commit_native_dirty = True

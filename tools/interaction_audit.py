@@ -345,28 +345,32 @@ def query(args):
 
 def replay(args, output, source, destination, *flags):
     cmd = [str(args.py27), "-B", str(REPO_ROOT / "tools" / "replay_interactions.py"),
-           "--manifest", str(output / source), "--output", str(output / destination), *flags]
+           "--manifest", str(output / source), "--output", str(output / destination),
+           "--oracle-dir", str(args.oracle_dir), *flags]
     proc = subprocess.run(cmd, cwd=REPO_ROOT)
     if proc.returncode not in (0, 1) or not (output / destination).is_file():
         raise RuntimeError(f"Replay failed with exit code {proc.returncode}")
 
 
-def graph_nodes(mode, screen):
-    nodes = read(ORACLE / "graph_manifest.json")["nodes"]
+def graph_nodes(mode, screen, oracle_dir=ORACLE):
+    nodes = read(oracle_dir / "graph_manifest.json")["nodes"]
     if mode == "touch":
         # Reuse native touch signatures wherever available. Explicitly selected
         # PC-only states can also be explored using touch input.
-        touch = {n["state_id"]: n for n in read(ORACLE / "touch" / "manifest.json")["nodes"]}
+        tpath = oracle_dir / "touch" / "manifest.json"
+        touch = {n["state_id"]: n for n in read(tpath)["nodes"]} if tpath.is_file() else {}
         nodes = [touch.get(n["state_id"], n) for n in nodes if screen or n["state_id"] in touch]
     return [n for n in nodes if not screen or screen.search(n["state_id"])]
 
 
 def collect(args, output):
     errors = []
-    path = ORACLE / MANIFESTS[args.mode] / "manifest.json"
+    oracle_dir = args.oracle_dir
+    path = oracle_dir / MANIFESTS[args.mode] / "manifest.json"
     legacy = read(path) if path.is_file() else {"controls": []}
     stats = legacy.get("stats", {})
-    if not path.is_file() or stats.get("controls_count", len(legacy["controls"])) != len(legacy["controls"]):
+    need_legacy = (args.command == "legacy") or (oracle_dir.resolve() == ORACLE.resolve())
+    if need_legacy and (not path.is_file() or stats.get("controls_count", len(legacy["controls"])) != len(legacy["controls"])):
         errors.append({"screen_id": args.mode, "error": f"Missing or incomplete manifest: {path}"})
     for row in legacy["controls"]:
         for field in ("input_method", "gui_scale", "viewport"):
@@ -377,7 +381,7 @@ def collect(args, output):
             row["requested"] = ((not args.screen or args.screen.search(row["screen_id"]))
                                 and matches(row, args.match))
     else:
-        nodes = graph_nodes(args.mode, args.screen)
+        nodes = graph_nodes(args.mode, args.screen, oracle_dir=oracle_dir)
         if not nodes:
             raise ValueError("No matching graph states")
         capture = args.command == "verify"
@@ -464,6 +468,7 @@ def main():
             cmd.add_argument("--match", type=regex, help="Regex on control attributes, or recorded trace in query")
         if name in ("inventory", "verify", "legacy"):
             cmd.add_argument("--py27", type=Path, default=Path("D:/Program/Python27/python.exe"))
+            cmd.add_argument("--oracle-dir", type=Path, default=ORACLE)
         if name == "query":
             cmd.add_argument("--status", help="Require a specific state outcome, e.g. fail")
             cmd.add_argument("--json", action="store_true")

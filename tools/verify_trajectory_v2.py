@@ -2571,7 +2571,7 @@ def run_channel3b_trajectory_v2():
                 "layout_tree_calls": sl0_lt,
             })
 
-            # --- 3. OreSlider_PC_TrackClick_150msHold (Zero rewind across 150ms hold + strict trajectory + ROI audit!) ---
+            # --- 3. OreSlider_PC_TrackClick_150msHold (Official Cme: stationary during hold, 300ms spring on mouseup!) ---
             ref_sl150 = _load_traj("OreSlider_PC_TrackClick_150msHold")
             hl.push_element(SettingsTemplate(initialCategory="audio", inGame=False), settle_frames=38)
             sl = sorted(hl.find_nodes(lambda n: n.get("type") == "slider" and _is_effectively_visible(n)), key=lambda n: _node_rect_logical(n)[1])[0]
@@ -2582,33 +2582,34 @@ def run_channel3b_trajectory_v2():
             hl.session.move_mouse(tx24, ty24)
             hl.session.mouse_down(tx24, ty24, button=0)
             v_d150 = _slider_vis_pct(hl, sl_path)
+            hold150 = [v_d150]
+            for _ in range(9):  # 150ms hold: official Cme remains stationary at 100%
+                hl.step_frames(1)
+                hold150.append(_slider_vis_pct(hl, sl_path))
+            v_before_up = hold150[-1]
+            hl.session.mouse_up(tx24, ty24, button=0)
+            hl.session.move_mouse(630.0, 2.0)
             hl.step_frames(1)  # flush React onChange label commit
             lt_cnt[0] = 0
-            pyr150 = [v_d150, _slider_vis_pct(hl, sl_path)]
+            pyr150 = [v_before_up, _slider_vis_pct(hl, sl_path)]
             sl150_frames_ms[round(1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
-            for fi in range(8):  # complete 150ms hold (9 frames total)
+            for fi in range(len(ref_curve0) - 2):
                 hl.step_frames(1)
                 pyr150.append(_slider_vis_pct(hl, sl_path))
                 sl150_frames_ms[round((fi + 2) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
-            v_before_up = pyr150[-1]
-            hl.session.mouse_up(tx24, ty24, button=0)
-            hl.session.move_mouse(630.0, 2.0)
-            for fi in range(18):
-                hl.step_frames(1)
-                pyr150.append(_slider_vis_pct(hl, sl_path))
-                if fi < 12:
-                    sl150_frames_ms[round((fi + 10) * 1000.0 / 60.0, 1)] = _render_no_text_rgba(hl)
-            v_after_up = pyr150[10]
+            v_after_up = pyr150[1]
             sl150_lt = lt_cnt[0]
+            for _ in range(4):
+                hl.step_frames(1)
             sl150_frames_ms[300.0] = _render_no_text_rgba(hl)
             sl150_eval = _eval_strict_trajectory(
-                pyr150, ref_curve0_settled, max_shift=1,
+                pyr150 + [pyr150[-1], pyr150[-1]], ref_curve0_settled, max_shift=1,
                 eps_endpoint_px=1.5, eps_shape_linf=0.04, eps_dur_frames=2,
                 allow_abs_offset=False,
             )
             kf150_cmp = _compare_roi_keyframes_against_ref(ref_sl150, sl150_frames_ms, max_mae=6.0)
             _rec_roi_audit("OreSlider_PC_TrackClick_150msHold", kf150_cmp)
-            no_rew150 = (v_after_up <= v_before_up + 1.5)  # Moving down 100->24; never rewinds upward toward 100!
+            no_rew150 = (abs(v_before_up - v_d150) <= 1.5 and v_after_up <= v_before_up + 1.5)
             ok150 = (no_rew150 and sl150_eval["passed"] and sl150_lt == 0 and kf150_cmp["passed"])
             _rec("OreSlider_PC_TrackClick_150msHold", "OreSlider_PC_TrackClick", ok150, {
                 "linf_pct": sl150_eval["abs_linf"], "shape_linf": sl150_eval["shape_linf"],

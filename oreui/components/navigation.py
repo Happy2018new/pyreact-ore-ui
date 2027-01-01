@@ -70,6 +70,7 @@ def _normalize_tab_item(item, idx):
             "iconWidth": item.get("iconWidth", None),
             "iconHeight": item.get("iconHeight", None),
             "iconOffsetLeft": item.get("iconOffsetLeft", 0.0),
+            "highlightIcon": bool(item.get("highlightIcon", False)),
             "count": item.get("count", item.get("badgeCount", None)),
             "disabled": bool(item.get("disabled", False)),
         }
@@ -91,7 +92,18 @@ def _build_tab_inner(tab, is_active, ink, ind_col, options):
         ih = tab.get("iconHeight")
         ioff = float(tab.get("iconOffsetLeft") or 0.0)
         off_style = pr.Style(marginLeft=ioff) if ioff else None
-        if tab["iconSrc"] and (iw is not None or ih is not None):
+        if tab.get("highlightIcon") or options.get("highlightIcons"):
+            sz = float(options.get("iconSize", 12.0))
+            label_row.append(
+                OreHighlightIcon(
+                    name=tab["icon"],
+                    src=tab["iconSrc"],
+                    size=sz,
+                    selected=is_active,
+                    style=off_style,
+                )
+            )
+        elif tab["iconSrc"] and (iw is not None or ih is not None):
             sz = float(options.get("iconSize", 10.0))
             base_icon_style = pr.Style(
                 width=float(iw or sz),
@@ -103,13 +115,21 @@ def _build_tab_inner(tab, is_active, ink, ind_col, options):
         else:
             label_row.append(OreIcon(name=tab["icon"], src=tab["iconSrc"], size=float(options.get("iconSize", 10.0)), color=ink, style=off_style))
     if tab["label"]:
-        label_row.append(OreText(content=tab["label"], variant="button", color=ink, align=pr.TextAlignment.center, singleLine=True))
+        lbl_style = None
+        if tab.get("highlightIcon") or options.get("highlightIcons"):
+            from .button import inline_label_width
+            lbl_style = pr.Style(width=inline_label_width(tab["label"], "button"))
+        label_row.append(OreText(content=tab["label"], variant="button", color=ink, align=pr.TextAlignment.center, singleLine=True, style=lbl_style))
     if tab["count"] is not None:
         label_row.append(OreBadge(count=tab["count"], role=options.get("badgeRole", "primary")))
 
+    row_shift = None
     inner_children = [
         pr.Panel(
-            style=pr.Style(flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center, justifyContent=pr.JustifyContent.center, gap=4.0),
+            style=pr.Style(
+                flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
+                justifyContent=pr.JustifyContent.center, gap=4.0, left=row_shift,
+            ),
             children=label_row,
         ),
         pr.Panel(
@@ -169,6 +189,7 @@ def OreTabBar(tabs=None, activeKey=None, onChange=None, style=None, **options):
 
     joined = NativeOreJoinedRow(
         seamRemainder=options.get("seamRemainder", 0.0),
+        snapCenter=bool(options.get("highlightIcons", False)),
         style=pr.Style(
             flexGrow=1,
             flexShrink=1,
