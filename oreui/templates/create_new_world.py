@@ -30,8 +30,6 @@ from ..core import (
     get_pyreact,
     is_touch_mode,
     palette_color,
-    queue_snackbar,
-    set_current_route,
     snap_physical_px,
     use_input_mode,
     use_navigation_stack,
@@ -39,7 +37,7 @@ from ..core import (
 )
 from ..core._page_cache import coerce_utf8_bytes, is_page_cache_incremental_preload, wrap_cached_row
 from ..core.metrics import get_viewport_size
-from ..tokens.harness_fixtures import get_fixture
+from ..template_services import resolve_template_services
 from ..tokens.spacing import LAYERS
 from ._worlds_edit_social import _EditWorldSocialHost, _KeepMountedSimDistModal
 from .worlds_edit import (
@@ -88,29 +86,45 @@ _CNW_ADV_TOGGLES = (
 )
 
 
-def _create_cnw_store(overlay_bus, social_bus, on_marketplace=None, initial_seed=None):
-    store = _EditWorldStore("world-1", overlay_bus, social_bus, on_marketplace=on_marketplace)
-    cnw = get_fixture("create_new_world_zh") or {}
+def _create_cnw_store(overlay_bus, social_bus, on_marketplace=None, initial_seed=None,
+                      initial_data=None, services=None):
+    services = resolve_template_services(services)
+    store = _EditWorldStore("new-world", overlay_bus, social_bus,
+                            on_marketplace=on_marketplace,
+                            services=services)
+    cnw = initial_data if initial_data is not None else services.fixture("create_new_world_zh", {})
+    cnw = cnw or {}
     wdata = cnw.get("worldData") or {}
     gen = wdata.get("general") or {}
     adv = dict(wdata.get("advanced") or {})
     mp = dict(wdata.get("multiplayer") or {})
     ch = dict(wdata.get("cheats") or {})
-    store.state["worldName"] = coerce_utf8_bytes(gen.get("worldName", "翡翠山谷 · 生存冒险"))
-    store.state["preview"] = coerce_utf8_bytes(cnw.get("worldPreviewImagePath", "id://cnw-preview"))
+    store.state["worldName"] = coerce_utf8_bytes(gen.get("worldName", "新世界"))
+    store.state["preview"] = coerce_utf8_bytes(cnw.get("worldPreviewImagePath", ""))
     store.state["gameMode"] = int(gen.get("gameMode", 0))
     store.state["difficulty"] = int(gen.get("difficulty", 2))
     store.state["isHardcore"] = bool(gen.get("isHardcore", False))
-    store.state["worldSeed"] = coerce_utf8_bytes(initial_seed if initial_seed is not None else adv.get("worldSeed", "-142857963"))
+    store.state["worldSeed"] = coerce_utf8_bytes(initial_seed if initial_seed is not None else adv.get("worldSeed", ""))
     store.state["adv"] = adv
     store.state["mp"] = mp
     store.state["cheats"] = ch
-    store.state["exp"] = dict((b["id"], bool(b.get("isEnabled", False))) for b in (wdata.get("betaFeatures") or ()))
+    beta_features = wdata.get("betaFeatures") or ()
+    store.state["betaFeatures"] = beta_features
+    store.state["exp"] = dict((b["id"], bool(b.get("isEnabled", False))) for b in beta_features)
+    packs = cnw.get("resourcePacks")
+    if packs is None and initial_data is None and services.is_showcase:
+        packs = services.fixture("resource_packs_zh", {}) or {}
+    if packs:
+        store.state["resourcePacks"] = packs
+        store.state["activeRp"] = [p["id"] for p in (packs.get("activeTexturePacks") or ())]
+        store.state["activeBp"] = [p["id"] for p in (packs.get("activeBehaviorPacks") or ())]
     return store
 
 
 @pr.Component
-def _CnwSidebarHeader(store=None, vpW=480.0, touch=False, onCreate=None, onCreateRealm=None):
+def _CnwSidebarHeader(store=None, vpW=480.0, touch=False, onCreate=None,
+                      onCreateRealm=None, services=None):
+    services = resolve_template_services(services)
     preview_src = _use_store_value(store, "preview", lambda: store.state.get("preview", "id://cnw-preview"))
     mp_on = _use_store_value(store, ("mp", "multiplayerGame"), lambda: bool((store.state.get("mp") or {}).get("multiplayerGame", True)))
     thumb_w, thumb_h, units, _rem = _compute_sidebar_thumb_metrics(vpW, touch)
@@ -119,13 +133,13 @@ def _CnwSidebarHeader(store=None, vpW=480.0, touch=False, onCreate=None, onCreat
         if callable(onCreate):
             onCreate(dict(store.state))
         else:
-            queue_snackbar("正在创建世界: " + coerce_utf8_bytes(store.state.get("worldName", "")))
+            services.notify("正在创建世界: " + coerce_utf8_bytes(store.state.get("worldName", "")))
 
     def _do_realm():
         if callable(onCreateRealm):
             onCreateRealm(dict(store.state))
         else:
-            queue_snackbar("正在准备在 Realms 上创建...")
+            services.notify("正在准备在 Realms 上创建...")
 
     return pr.Panel(
         style=pr.Style(width="100%", paddingHorizontal=8.0, paddingTop=8.0, flexDirection=pr.FlexDirection.column, flexShrink=0),
@@ -285,17 +299,21 @@ def _CnwAdvancedTab(store=None, vpW=480.0, onOpenTemplates=None, initialActive=F
 
 
 @pr.Component
-def SeedTemplatesTemplate(onBack=None, onSelect=None, **options):
+def SeedTemplatesTemplate(onBack=None, onSelect=None, templates=None,
+                          services=None, **options):
     """Official Bedrock 1.26.71 `/create-new-world/seed-templates` 3-column template picker."""
     applied_seed, set_applied_seed = pr.use_state(None)
     vp = use_viewport()
     vp_w = float(vp["safe_w"])
-    data = get_fixture("seed_templates_zh") or {}
-    templates = list(data.get("templates") or ())
+    services = resolve_template_services(services)
+    if templates is None:
+        data = services.fixture("seed_templates_zh", {}) or {}
+        templates = data.get("templates") or ()
+    templates = list(templates)
 
     def _sync_route():
         if applied_seed is None:
-            set_current_route("/create-new-world/seed-templates", replace=True)
+            services.navigate("/create-new-world/seed-templates", replace=True)
         return None
 
     pr.use_effect(_sync_route, (applied_seed,))
@@ -305,6 +323,7 @@ def SeedTemplatesTemplate(onBack=None, onSelect=None, **options):
             initialTab="advanced",
             initialSeed=applied_seed,
             onBack=partial(set_applied_seed, None),
+            services=services,
         )
 
     def _back():
@@ -318,7 +337,7 @@ def SeedTemplatesTemplate(onBack=None, onSelect=None, **options):
             onSelect(tpl)
         else:
             sv = coerce_utf8_bytes(tpl.get("seedValue", ""))
-            set_current_route("/create-new-world/advanced", replace=False)
+            services.navigate("/create-new-world/advanced", replace=False)
             set_applied_seed(sv)
 
     cols = 3 if vp_w >= 400.0 else 2
@@ -390,7 +409,9 @@ def SeedTemplatesTemplate(onBack=None, onSelect=None, **options):
 
 
 @pr.Component
-def _CnwOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, store=None):
+def _CnwOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, store=None,
+                    services=None, seedTemplates=None, socialData=None,
+                    runtimeState=None):
     exp_confirm_fid, set_exp_confirm_fid = pr.use_state(None)
     simdist_open, set_simdist_open = pr.use_state(False)
     seed_open, set_seed_open = pr.use_state(False)
@@ -435,7 +456,10 @@ def _CnwOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, store=No
 
     def _render_subpage():
         if seed_open:
-            return SeedTemplatesTemplate(onBack=partial(set_seed_open, False), onSelect=_on_pick_seed)
+            return SeedTemplatesTemplate(onBack=partial(set_seed_open, False),
+                                         onSelect=_on_pick_seed,
+                                         templates=seedTemplates,
+                                         services=services)
         if tech_pack is not None:
             return _render_pack_tech_details(tech_pack, _close_subpage)
         if market_route is not None:
@@ -451,7 +475,12 @@ def _CnwOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, store=No
             zIndex=550,
             keyPrefix="cnw_subpage_slide",
         ),
-        _EditWorldSocialHost(key="cnw_social", socialBus=inner_social_bus, hasOuterModal=has_outer_modal, mut=store.mut if store else None) if social_mounted else None,
+        _EditWorldSocialHost(key="cnw_social", socialBus=inner_social_bus,
+                             hasOuterModal=has_outer_modal,
+                             mut=store.mut if store else None,
+                             socialData=socialData,
+                             runtimeState=runtimeState,
+                             services=services) if social_mounted else None,
         _KeepMountedSimDistModal(key="cnw_simdist", open=simdist_open, store=store, onClose=close_simdist) if (social_mounted or simdist_open) else None,
         _build_exp_confirm_modal(_do_confirm_exp, partial(set_exp_confirm_fid, None)) if exp_confirm_fid is not None else None,
         OreSnackbarHost(),
@@ -498,8 +527,11 @@ def _cnw_tab_slug(tab_key):
 
 
 @pr.Component
-def CreateNewWorldTemplate(initialTab="general", onBack=None, onCreate=None, onCreateRealm=None, **options):
+def CreateNewWorldTemplate(initialTab="general", onBack=None, onCreate=None,
+                           onCreateRealm=None, initialData=None,
+                           seedTemplates=None, services=None, **options):
     """Official Bedrock 1.26.71 `CreateNewWorld` full-screen template (`7` tabs + Seed Templates)."""
+    services = resolve_template_services(services)
     init_tab = _TAB_ALIASES.get(initialTab, initialTab or "general")
     active_tab, set_active_tab = pr.use_state(init_tab)
     active_tab_ref = pr.use_ref(active_tab)
@@ -513,6 +545,8 @@ def CreateNewWorldTemplate(initialTab="general", onBack=None, onCreate=None, onC
             overlay_bus, social_bus,
             on_marketplace=options.get("onMarketplace"),
             initial_seed=options.get("initialSeed"),
+            initial_data=initialData,
+            services=services,
         )
         if is_page_cache_incremental_preload():
             st0 = store_ref.current.state
@@ -524,7 +558,7 @@ def CreateNewWorldTemplate(initialTab="general", onBack=None, onCreate=None, onC
     vp = use_viewport()
 
     def _sync_cnw_route():
-        set_current_route("/create-new-world/" + _cnw_tab_slug(active_tab), replace=True)
+        services.navigate("/create-new-world/" + _cnw_tab_slug(active_tab), replace=True)
         return None
 
     pr.use_effect(_sync_cnw_route, (active_tab,))
@@ -536,7 +570,7 @@ def CreateNewWorldTemplate(initialTab="general", onBack=None, onCreate=None, onC
             active = store.state["activeRp"] if kind == "resource" else store.state["activeBp"]
             store.mutate(("packTabs", kind), "active" if active else "available")
         set_active_tab(tab_key)
-        set_current_route("/create-new-world/" + _cnw_tab_slug(tab_key), replace=True)
+        services.navigate("/create-new-world/" + _cnw_tab_slug(tab_key), replace=True)
 
     def _handle_back():
         if _call_bus(overlay_bus, "close_subpage"):
@@ -560,8 +594,10 @@ def CreateNewWorldTemplate(initialTab="general", onBack=None, onCreate=None, onC
         (store, vp_w, open_templates, init_tab),
     )
     preview = pr.use_memo(
-        lambda: _CnwSidebarHeader(store=store, vpW=vp_w, touch=touch, onCreate=onCreate, onCreateRealm=onCreateRealm),
-        (store, vp_w, touch, onCreate, onCreateRealm),
+        lambda: _CnwSidebarHeader(store=store, vpW=vp_w, touch=touch,
+                                  onCreate=onCreate, onCreateRealm=onCreateRealm,
+                                  services=services),
+        (store, vp_w, touch, onCreate, onCreateRealm, services),
     )
 
     return pr.Panel(
@@ -589,6 +625,9 @@ def CreateNewWorldTemplate(initialTab="general", onBack=None, onCreate=None, onC
                     backdropTexture=options.get("backdropTexture", "hbui/background-main"),
                 ),
             ),
-            _CnwOverlayHost(key="cnw_overlay_host", overlayBus=overlay_bus, socialBus=social_bus, mainShellRef=main_shell_ref, store=store),
+            _CnwOverlayHost(key="cnw_overlay_host", overlayBus=overlay_bus, socialBus=social_bus, mainShellRef=main_shell_ref, store=store,
+                            services=services, seedTemplates=seedTemplates,
+                            socialData=options.get("socialData"),
+                            runtimeState=options.get("socialRuntimeState")),
         ],
     )

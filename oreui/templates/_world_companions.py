@@ -29,13 +29,11 @@ from ..components.containers import _split_background
 from ..core import (
     get_pyreact,
     palette_color,
-    queue_snackbar,
-    set_current_route,
     use_navigation_stack,
     use_viewport,
 )
 from ..core._page_cache import coerce_utf8_bytes
-from ..tokens.harness_fixtures import get_runtime_context, record_host_call
+from ..template_services import resolve_template_services
 from ._play_prompts import _build_main_menu_stub
 from .create_new_world import CreateNewWorldTemplate
 from .worlds_edit import EditWorldTemplate
@@ -48,54 +46,79 @@ _TEMPLATE_TABS = (
     {"key": "owned-by-me", "label": "我拥有的"},
 )
 
-_SCREENSHOT_ITEMS = (
-    ("shot-1", "翡翠山谷主城", "id://world-1", True),
-    ("shot-2", "红石机械工坊", "id://world-2", True),
-    ("shot-3", "下界要塞通道", "id://world-3", False),
-    ("shot-4", "失落神殿入口", "id://world-4", False),
-)
-
-
 @pr.Component
-def StartFromTemplateTemplate(initialTab="marketplace-pass", onBack=None, onCreateNew=None, **options):
+def StartFromTemplateTemplate(initialTab="marketplace-pass", onBack=None,
+                              onCreateNew=None, templates=None,
+                              services=None, runtimeState=None, **options):
     """Official Bedrock 1.26.71 `/start-from-template/:tab` Create-from-Template selector."""
+    services = resolve_template_services(services)
     active_tab, set_active_tab = pr.use_state(initialTab or "marketplace-pass")
     open_cnw, set_open_cnw = pr.use_state(False)
     vp = use_viewport()
 
     def _sync_route():
         if not open_cnw:
-            set_current_route("/start-from-template/" + coerce_utf8_bytes(active_tab), replace=True)
+            services.navigate("/start-from-template/" + coerce_utf8_bytes(active_tab), replace=True)
         return None
 
     pr.use_effect(_sync_route, (active_tab, open_cnw))
 
     if open_cnw:
-        return CreateNewWorldTemplate(initialTab="general", onBack=partial(set_open_cnw, False))
+        return CreateNewWorldTemplate(initialTab="general",
+                                      onBack=partial(set_open_cnw, False),
+                                      services=services)
 
-    def _on_create():
+    def _on_create(template=None):
         if callable(onCreateNew):
-            onCreateNew()
+            onCreateNew(template)
+        elif template is not None:
+            services.notify("创建模板世界需要调用方提供 onCreateNew(template)。")
         else:
-            set_current_route("/create-new-world/general", replace=False)
+            services.navigate("/create-new-world/general", replace=False)
             set_open_cnw(True)
 
-    feat_ctx = get_runtime_context("vanilla.featuredWorldTemplateList") or {}
-    owned_ctx = get_runtime_context("vanilla.ownedWorldTemplateList") or {}
-    tpl_cards = [
-        ("樱花村庄模板", "Sample creator" if feat_ctx else "Minecraft", "id://world-1"),
-        ("Sample world" if owned_ctx else "天空岛屿生存", "Sample author" if owned_ctx else "Mojang", "id://world-2"),
-        ("红石解谜实验室", "Galaxite", "id://world-3"),
-    ]
+    ctx = runtimeState if runtimeState is not None else services.context()
+    ctx = ctx or {}
+    feat_ctx = ctx.get("vanilla.featuredWorldTemplateList") or {}
+    owned_ctx = ctx.get("vanilla.ownedWorldTemplateList") or {}
+    tpl_cards = templates
+    if tpl_cards is None:
+        tpl_cards = []
+        for item in (feat_ctx.get("featuredWorldTemplates") or ()):
+            if isinstance(item, dict):
+                tpl_cards.append({
+                    "title": item.get("title") or item.get("name", ""),
+                    "creator": item.get("creatorName", ""),
+                    "image": item.get("imageUrl") or item.get("thumbnailPath", ""),
+                })
+            else:
+                tpl_cards.append((item, "", ""))
+        for item in (owned_ctx.get("ownedTemplateWorldList") or ()):
+            if isinstance(item, dict):
+                tpl_cards.append({
+                    "title": item.get("title") or item.get("name", ""),
+                    "creator": item.get("creatorName", ""),
+                    "image": item.get("imageUrl") or item.get("thumbnailPath", ""),
+                })
+            else:
+                tpl_cards.append((item, "", ""))
+    normalized_cards = []
+    for item in tpl_cards:
+        if isinstance(item, dict):
+            normalized_cards.append((item.get("title", ""),
+                                     item.get("creator", ""),
+                                     item.get("image", item.get("src", ""))))
+        else:
+            normalized_cards.append(item)
     card_els = [
         MediaTileCard(
             key="sft_card_%d" % i,
             title=tname,
             width=120.0,
             src=tsrc,
-            onClick=_on_create,
+            onClick=partial(_on_create, item),
         )
-        for i, (tname, _creator, tsrc) in enumerate(tpl_cards)
+        for i, (tname, _creator, tsrc) in enumerate(normalized_cards)
     ]
 
     sidebar_hdr = pr.Panel(
@@ -132,12 +155,16 @@ def StartFromTemplateTemplate(initialTab="marketplace-pass", onBack=None, onCrea
 
 
 @pr.Component
-def EditRealmWorldTemplate(realmId="realm-1", initialTab="general", onBack=None, **options):
+def EditRealmWorldTemplate(realmId=None, initialTab="general", onBack=None, **options):
     """Official Bedrock 1.26.71 `/edit-realm-world/<id>/<tab>` reusing `EditWorldTemplate`."""
-    rid = coerce_utf8_bytes(realmId or "realm-1")
+    services = resolve_template_services(options.get("services"))
+    resolved_realm_id = realmId or services.context("selectedRealmId")
+    if not resolved_realm_id and services.is_showcase:
+        resolved_realm_id = "realm-1"
+    rid = coerce_utf8_bytes(resolved_realm_id or "")
     tab = coerce_utf8_bytes(initialTab or "general")
     return EditWorldTemplate(
-        worldId="world-2",
+        worldId=options.get("worldId") or resolved_realm_id,
         initialTab=tab,
         routePrefix="/edit-realm-world/" + rid,
         isRealmEdit=True,
@@ -147,31 +174,68 @@ def EditRealmWorldTemplate(realmId="realm-1", initialTab="general", onBack=None,
 
 
 @pr.Component
-def EditWorldThumbnailTemplate(worldId="world-2", onBack=None, **options):
+def EditWorldThumbnailTemplate(worldId=None, onBack=None, screenshots=None,
+                               onSelect=None, onSort=None, sortOrder="newest",
+                               services=None, **options):
     """Official Bedrock 1.26.71 `/edit-world-thumbnail/<id>` screenshot gallery & filter."""
-    wid = coerce_utf8_bytes(worldId or "world-2")
+    services = resolve_template_services(services)
+    resolved_world_id = worldId or services.context("selectedWorldId")
+    if not resolved_world_id and services.is_showcase:
+        resolved_world_id = "world-2"
+    wid = coerce_utf8_bytes(resolved_world_id or "")
     filter_open, set_filter_open = pr.use_state(False)
     filter_mode, set_filter_mode = pr.use_state("all")
+    current_sort = sortOrder or "newest"
     vp = use_viewport()
 
     def _sync_route():
-        set_current_route("/edit-world-thumbnail/" + wid, replace=True)
+        services.navigate("/edit-world-thumbnail/" + wid, replace=True)
         return None
 
     pr.use_effect(_sync_route, (wid,))
     use_navigation_stack(onBack)
 
-    shown_items = [it for it in _SCREENSHOT_ITEMS if (filter_mode == "all") or it[3]]
+    screenshot_items = screenshots
+    if screenshot_items is None:
+        screenshot_items = services.fixture("thumbnail_screenshots", []) or []
+    normalized_items = []
+    for index, item in enumerate(screenshot_items):
+        if isinstance(item, dict):
+            normalized_items.append((
+                item.get("id", "thumbnail-%d" % index),
+                item.get("title") or item.get("name", ""),
+                item.get("src") or item.get("image") or item.get("thumbnail", ""),
+                bool(item.get("featured", item.get("isFeatured", False))),
+            ))
+        else:
+            normalized_items.append(item)
+    shown_items = [it for it in normalized_items if (filter_mode == "all") or it[3]]
+
+    def _select_screenshot(src, title):
+        if callable(onSelect):
+            onSelect(src)
+        else:
+            services.notify("未选择“%s”：需要调用方提供 onSelect(src)。" % title)
+
+    def _request_sort():
+        next_sort = "oldest" if current_sort == "newest" else "newest"
+        if callable(onSort):
+            onSort(next_sort)
+        else:
+            services.notify("排序未执行：需要调用方提供 onSort(order) 来更新截图列表。")
+
     cards = [
         MediaTileCard(
             key="thumb_shot_" + sid,
             title=stitle,
             width=128.0,
             src=ssrc,
-            onClick=partial(queue_snackbar, "已选择缩略图: " + stitle),
+            onClick=partial(_select_screenshot, ssrc, stitle),
         )
         for sid, stitle, ssrc, _feat in shown_items
     ]
+    all_count = len(normalized_items)
+    featured_count = len([it for it in normalized_items if it[3]])
 
     filter_modal = pr.Panel(
         key="thumb_filter_popover",
@@ -186,8 +250,8 @@ def EditWorldThumbnailTemplate(worldId="world-2", onBack=None, **options):
                 style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column, gap=4.0, zIndex=3),
                 children=[
                     OreText(content="筛选选项", variant="row_title", color=palette_color("white")),
-                    OreButton(label="显示所有 (4)", role="primary" if filter_mode == "all" else "secondary", fullWidth=True, onClick=lambda: (set_filter_mode("all"), set_filter_open(False))),
-                    OreButton(label="已展示 (2)", role="primary" if filter_mode == "featured" else "secondary", fullWidth=True, onClick=lambda: (set_filter_mode("featured"), set_filter_open(False))),
+                    OreButton(label="显示所有 (%d)" % all_count, role="primary" if filter_mode == "all" else "secondary", fullWidth=True, onClick=lambda: (set_filter_mode("all"), set_filter_open(False))),
+                    OreButton(label="已展示 (%d)" % featured_count, role="primary" if filter_mode == "featured" else "secondary", fullWidth=True, onClick=lambda: (set_filter_mode("featured"), set_filter_open(False))),
                 ],
             ),
         ],
@@ -207,16 +271,16 @@ def EditWorldThumbnailTemplate(worldId="world-2", onBack=None, **options):
                             OreButton(
                                 key="filter-dropdown-button",
                                 testId="filter-dropdown-button",
-                                label="显示所有 (4)" if filter_mode == "all" else "已展示 (2)",
+                                label="显示所有 (%d)" % all_count if filter_mode == "all" else "已展示 (%d)" % featured_count,
                                 role="secondary",
                                 onClick=partial(set_filter_open, True),
                                 style=pr.Style(width=120.0),
                             ),
                             OreButton(
                                 key="sort_dropdown_btn",
-                                label="从新到旧",
+                                label="从新到旧" if current_sort == "newest" else "从旧到新",
                                 role="secondary",
-                                onClick=partial(queue_snackbar, "按时间排序: 从新到旧"),
+                                onClick=_request_sort,
                                 style=pr.Style(width=100.0),
                             ),
                         ],
@@ -238,9 +302,14 @@ def EditWorldThumbnailTemplate(worldId="world-2", onBack=None, **options):
 
 
 @pr.Component
-def ExportWorldTemplate(worldId="world-2", mode="regular", onBack=None, **options):
+def ExportWorldTemplate(worldId=None, mode="regular", onBack=None, **options):
     """Official Bedrock 1.26.71 `/export-world/<id>/{regular,template}` export settings screen."""
-    wid = coerce_utf8_bytes(worldId or "world-2")
+    services = resolve_template_services(options.get("services"))
+    on_export = options.get("onExport")
+    resolved_world_id = worldId or services.context("selectedWorldId")
+    if not resolved_world_id and services.is_showcase:
+        resolved_world_id = "world-2"
+    wid = coerce_utf8_bytes(resolved_world_id or "")
     exp_mode = "template" if mode == "template" else "regular"
     clear_players, set_clear_players = pr.use_state(True)
     exited, set_exited = pr.use_state(False)
@@ -248,15 +317,33 @@ def ExportWorldTemplate(worldId="world-2", mode="regular", onBack=None, **option
 
     def _sync_route():
         if not exited:
-            set_current_route("/export-world/%s/%s" % (wid, exp_mode), replace=True)
+            services.navigate("/export-world/%s/%s" % (wid, exp_mode), replace=True)
         return None
 
     pr.use_effect(_sync_route, (wid, exp_mode, exited))
 
     def _on_cancel():
-        record_host_call("vanilla.worldOperations", "clearExportWorldResult")
-        set_current_route("/main-menu", replace=True)
-        set_exited(True)
+        if services.handles("vanilla.worldOperations", "clearExportWorldResult"):
+            services.call("vanilla.worldOperations", "clearExportWorldResult")
+        if callable(onBack):
+            onBack()
+            set_exited(True)
+        elif services.navigate("/main-menu", replace=True):
+            set_exited(True)
+        else:
+            services.notify("关闭导出页面需要调用方提供 onBack 或导航处理器。")
+
+    def _on_export():
+        export_options = {}
+        if exp_mode == "template":
+            export_options["clearPlayerData"] = bool(clear_players)
+        if callable(on_export):
+            on_export(wid, exp_mode, export_options)
+            return
+        if services.handles("oreui.exportWorld", "run"):
+            services.call("oreui.exportWorld", "run", wid, exp_mode, export_options)
+            return
+        services.notify("导出世界需要调用方提供 onExport(worldId, mode, options) 或 oreui.exportWorld.run。")
 
     if exited:
         return _build_main_menu_stub()
@@ -278,7 +365,7 @@ def ExportWorldTemplate(worldId="world-2", mode="regular", onBack=None, **option
             style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=6.0, marginTop=8.0),
             children=[
                 OreButton(label="取消", role="secondary", onClick=_on_cancel, style=pr.Style(flexGrow=1, flexBasis=0)),
-                OreButton(label="导出", role="primary", onClick=partial(queue_snackbar, "正在导出世界..."), style=pr.Style(flexGrow=1, flexBasis=0)),
+                OreButton(label="导出", role="primary", onClick=_on_export, style=pr.Style(flexGrow=1, flexBasis=0)),
             ],
         )
     )

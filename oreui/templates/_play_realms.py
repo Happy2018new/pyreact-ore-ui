@@ -33,10 +33,8 @@ from ..core import (
     get_gui_scale,
     get_pyreact,
     palette_color,
-    queue_snackbar,
     resolve_semantic_color,
     rgba_to_color,
-    set_current_route,
     skin_image,
     snap_physical_px,
 )
@@ -44,7 +42,7 @@ from ..core._page_cache import coerce_utf8_bytes
 from ..core._portal import pop_dropdown_dismiss, push_dropdown_dismiss
 from ..core._shield import OreTouchShield
 from ..core.metrics import get_screen_size
-from ..tokens.harness_fixtures import get_fixture, get_runtime_context, record_host_call
+from ..template_services import resolve_template_services
 from ..tokens.spacing import LAYERS
 
 pr = get_pyreact()
@@ -67,23 +65,43 @@ _REALMS_FAQS = (
 )
 
 
-def _load_realms_state():
-    data = get_fixture("realms_list_zh") or {}
+def _load_realms_state(services=None, realms_data=None):
+    services = resolve_template_services(services)
+    data = realms_data if realms_data is not None else services.fixture("realms_list_zh", {})
+    data = data or {}
     load_state = int(data.get("state", 2))
     out = []
     for idx, entry in enumerate(data.get("realms") or ()):
         w = entry.get("world") or {}
         is_owner = bool(entry.get("isOwner", False))
+        realm_id = coerce_utf8_bytes(w.get("id", ""))
+        if not realm_id:
+            if services.is_showcase:
+                realm_id = "realm-" + str(idx + 1)
+            else:
+                raise ValueError("Realms data entries require a non-empty world.id")
         online_raw = list(w.get("onlinePlayers") or ())
-        avatars = ["SteveBuilder", "AlexCrafter"][:max(1, min(2, len(online_raw)))]
+        avatars = []
+        for player in online_raw:
+            if isinstance(player, dict):
+                name = player.get("gamertag", player.get("name", ""))
+            else:
+                name = player
+            name = coerce_utf8_bytes(name or "")
+            if name:
+                avatars.append(name)
+        if services.is_showcase and not avatars and online_raw:
+            avatars = ["SteveBuilder"]
         out.append({
-            "id": coerce_utf8_bytes(w.get("id", "realm-" + str(idx + 1))),
+            "id": realm_id,
             "isOwner": is_owner,
             "unreadCount": int(entry.get("unreadStoryCount", 0)),
             "name": coerce_utf8_bytes(w.get("realmName", w.get("name", ""))),
             "slotName": coerce_utf8_bytes(w.get("slotName", "")),
             "description": coerce_utf8_bytes(w.get("description", "")),
-            "ownerName": coerce_utf8_bytes(w.get("ownerName", "SteveBuilder")),
+            "ownerName": coerce_utf8_bytes(w.get(
+                "ownerName", "SteveBuilder" if services.is_showcase else ""
+            )),
             "gameMode": _GAME_MODES.get(int(w.get("gameMode", 0)), "生存"),
             "onlineCount": max(0, len(online_raw) - 1),
             "maxPlayers": int(w.get("maxPlayers", 10)),
@@ -91,16 +109,52 @@ def _load_realms_state():
             "expired": bool(w.get("expired", False)),
             "closed": bool(w.get("closed", False)),
             "full": bool(w.get("full", False)),
-            "lastPlayedText": "5 分钟前" if is_owner else "30 分钟前",
+            "lastPlayedText": (
+                "5 分钟前" if is_owner else "30 分钟前"
+            ) if services.is_showcase else coerce_utf8_bytes(w.get("lastPlayedText", "")),
         })
     return load_state, out
 
 
-def _has_realm_invites():
-    inbox = get_runtime_context("vanilla.inbox")
+def _normalize_realm_records(realms):
+    normalized = []
+    seen_ids = set()
+    for realm in realms:
+        if not isinstance(realm, dict):
+            raise TypeError("PlayRealmsTab realm records must be dictionaries")
+        record = dict(realm)
+        realm_id = coerce_utf8_bytes(record.get("id", ""))
+        if not realm_id:
+            raise ValueError("PlayRealmsTab realm records require non-empty ids")
+        if realm_id in seen_ids:
+            raise ValueError("PlayRealmsTab realm ids must be unique")
+        seen_ids.add(realm_id)
+        record["id"] = realm_id
+        record.setdefault("isOwner", False)
+        record.setdefault("unreadCount", 0)
+        record.setdefault("name", "")
+        record.setdefault("slotName", record.get("name", ""))
+        record.setdefault("description", "")
+        record.setdefault("ownerName", "")
+        record.setdefault("gameMode", "生存")
+        record.setdefault("onlineCount", 0)
+        record.setdefault("maxPlayers", 10)
+        record.setdefault("avatars", [])
+        record.setdefault("expired", False)
+        record.setdefault("closed", False)
+        record.setdefault("full", False)
+        record.setdefault("lastPlayedText", "")
+        record["avatars"] = list(record.get("avatars") or ())
+        normalized.append(record)
+    return normalized
+
+
+def _has_realm_invites(services=None, invite_data=None):
+    services = resolve_template_services(services)
+    inbox = invite_data if invite_data is not None else services.context("vanilla.inbox")
     if isinstance(inbox, dict) and "categoryData" in inbox:
         return bool(inbox.get("categoryData"))
-    return True
+    return bool(services.is_showcase)
 
 
 def _count_badge(count):
@@ -183,11 +237,15 @@ def _build_realms_status_card(title, subtitle, cta_label=None, cta_testid=None, 
     )
 
 
-def _on_faq_toggle(_is_open):
-    record_host_call("vanilla.telemetry", "fireEventButtonPressed", "RealmsTabPDPScreen_FAQItemButton_OreUI")
+def _on_faq_toggle(_is_open, services=None):
+    services = resolve_template_services(services)
+    services.call("vanilla.telemetry", "fireEventButtonPressed",
+                  "RealmsTabPDPScreen_FAQItemButton_OreUI")
 
 
-def _build_realms_marketing_view(vp_w, show_join_btn=False):
+def _build_realms_marketing_view(vp_w, show_join_btn=False, services=None,
+                                on_join=None, on_subscribe=None):
+    services = resolve_template_services(services)
     content_w = min(520.0, max(260.0, float(vp_w) - 20.0))
     faqs = [
         OreAccordion(
@@ -196,7 +254,7 @@ def _build_realms_marketing_view(vp_w, show_join_btn=False):
             contentTestId="accordion-content_%d" % idx,
             title=q,
             dark=True,
-            onToggle=_on_faq_toggle,
+            onToggle=partial(_on_faq_toggle, services=services),
             style=pr.Style(marginTop=2.0 if idx > 0 else 0.0),
             children=pr.Panel(
                 style=pr.Style(width="100%", paddingHorizontal=10.0, paddingVertical=6.0),
@@ -215,7 +273,10 @@ def _build_realms_marketing_view(vp_w, show_join_btn=False):
                 label="加入 Realm",
                 role="secondary",
                 size="md",
-                onClick=partial(set_current_route, "/join-realms-server", False),
+                disabled=(not callable(on_join) and
+                          not services.handles("oreui.navigation", "navigate")),
+                onClick=(on_join if callable(on_join) else
+                         partial(services.navigate, "/join-realms-server", False)),
                 style=pr.Style(width=120.0),
             )
         )
@@ -225,7 +286,10 @@ def _build_realms_marketing_view(vp_w, show_join_btn=False):
             label="立即开始",
             role="realms",
             size="md",
-            onClick=partial(set_current_route, "/realms-plan-picker", False),
+            disabled=(not callable(on_subscribe) and
+                      not services.handles("oreui.navigation", "navigate")),
+            onClick=(on_subscribe if callable(on_subscribe) else
+                     partial(services.navigate, "/realms-plan-picker", False)),
             style=pr.Style(width=120.0),
         )
     )
@@ -248,13 +312,14 @@ def _build_realms_marketing_view(vp_w, show_join_btn=False):
     )
 
 
-def _build_left_rail(realms, selected_id, on_select, on_invites, on_add_join, left_w):
+def _build_left_rail(realms, selected_id, on_select, on_invites,
+                     on_add_join, left_w, services=None, invite_data=None):
     owned = [r for r in realms if r["isOwner"]]
     joined = [r for r in realms if not r["isOwner"]]
     row_w = max(80.0, float(left_w) - 10.0)
 
     items = []
-    if _has_realm_invites():
+    if _has_realm_invites(services=services, invite_data=invite_data):
         items.append(
             pr.Panel(
                 style=pr.Style(width="100%", paddingHorizontal=8.0, marginTop=8.0, flexShrink=0),
@@ -265,6 +330,9 @@ def _build_left_rail(realms, selected_id, on_select, on_invites, on_add_join, le
                     role="secondary",
                     size="md",
                     fullWidth=True,
+                    disabled=(not callable(on_invites) and
+                              not resolve_template_services(services).handles(
+                                  "oreui.navigation", "navigate")),
                     onClick=on_invites,
                     style=pr.Style(height=24.0),
                     children=[
@@ -284,7 +352,8 @@ def _build_left_rail(realms, selected_id, on_select, on_invites, on_add_join, le
                     rowTestId="realm-list-item-your-realm" if idx == 0 else ("realm-list-item-your-realm_%d" % idx),
                     title=r["name"],
                     ownerName=r["ownerName"],
-                    avatarSrc="profile-img://" + r["ownerName"],
+                    avatarSrc=("profile-img://" + r["ownerName"]
+                               if r["ownerName"] else ""),
                     fallbackAvatar="steve",
                     selected=(r["id"] == selected_id),
                     hasUnread=(r["unreadCount"] > 0),
@@ -302,7 +371,8 @@ def _build_left_rail(realms, selected_id, on_select, on_invites, on_add_join, le
                     rowTestId="realm-list-item-joined-realm" if idx == 0 else ("realm-list-item-joined-realm_%d" % idx),
                     title=r["name"],
                     ownerName=r["ownerName"],
-                    avatarSrc="profile-img://" + r["ownerName"],
+                    avatarSrc=("profile-img://" + r["ownerName"]
+                               if r["ownerName"] else ""),
                     fallbackAvatar="alex",
                     selected=(r["id"] == selected_id),
                     hasUnread=(r["unreadCount"] > 0),
@@ -321,6 +391,9 @@ def _build_left_rail(realms, selected_id, on_select, on_invites, on_add_join, le
                 role="secondary",
                 size="md",
                 fullWidth=True,
+                disabled=(not callable(on_add_join) and
+                          not resolve_template_services(services).handles(
+                              "oreui.navigation", "navigate")),
                 onClick=on_add_join,
                 style=pr.Style(height=24.0),
                 children=[
@@ -356,7 +429,9 @@ def _mini_online_avatar(name):
 
 def _build_detail_hero(realm, inner_w):
     hero_h = snap_physical_px(inner_w * 0.30)
-    status_label = "在线" if realm["isOwner"] else ("%s 的 Realm" % realm["ownerName"])
+    status_label = "在线" if realm["isOwner"] else (
+        ("%s 的 Realm" % realm["ownerName"]) if realm["ownerName"] else "已加入 Realm"
+    )
     count_label = "%d/%d" % (realm["onlineCount"], realm["maxPlayers"])
     avatars = [_mini_online_avatar(nm) for nm in realm["avatars"]]
 
@@ -408,7 +483,10 @@ def _bevel_card(children, height=None):
     )
 
 
-def _build_detail_actions(realm, detail_inner_w, on_hub, on_play):
+def _build_detail_actions(realm, detail_inner_w, on_hub, on_play,
+                          services=None, can_hub=False, can_play=False,
+                          on_reopen=None, on_renew=None):
+    services = resolve_template_services(services)
     role_tag = "您的 Realm" if realm["isOwner"] else "已加入 Realm"
     avail_w = float(detail_inner_w) - 24.0
     hub_w = snap_physical_px((avail_w - 4.0) * 0.5 - 1e-4)
@@ -425,6 +503,7 @@ def _build_detail_actions(realm, detail_inner_w, on_hub, on_play):
                 role="secondary",
                 size="md",
                 fullWidth=True,
+                disabled=not can_hub,
                 onClick=partial(on_hub, realm["id"]),
                 style=pr.Style(height=24.0, gap=2.0),
                 children=[
@@ -442,10 +521,14 @@ def _build_detail_actions(realm, detail_inner_w, on_hub, on_play):
     play_disabled = False
     if realm["expired"]:
         play_label = "更新"
-        play_cb = partial(set_current_route, "/realms-plan-picker", False)
+        play_cb = (partial(on_renew, realm["id"]) if callable(on_renew) else
+                   partial(services.navigate, "/realms-plan-picker", False))
+        play_disabled = (not callable(on_renew) and
+                         not services.handles("oreui.navigation", "navigate"))
     elif realm["closed"] and realm["isOwner"]:
         play_label = "重新开放"
-        play_cb = partial(queue_snackbar, "正在重新开放 Realm...")
+        play_cb = partial(on_reopen, realm["id"]) if callable(on_reopen) else None
+        play_disabled = not callable(on_reopen)
     elif realm["closed"] and (not realm["isOwner"]):
         play_label = "游戏"
         play_disabled = True
@@ -453,6 +536,7 @@ def _build_detail_actions(realm, detail_inner_w, on_hub, on_play):
     else:
         play_label = "游戏"
         play_cb = partial(on_play, realm["id"])
+        play_disabled = not can_play
 
     play_btn = OreButton(
         key="play-realm-button",
@@ -496,7 +580,7 @@ def _about_row(text, color, margin_top=0.0):
     )
 
 
-def _build_detail_about(realm, on_learn_more):
+def _build_detail_about(realm, on_learn_more, can_learn_more=True):
     folder_hdr = pr.Panel(
         style=pr.Style(width="100%", height=14.0, flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.flex_end, flexShrink=0),
         children=[
@@ -532,6 +616,7 @@ def _build_detail_about(realm, on_learn_more):
                 role="secondary",
                 size="md",
                 fullWidth=True,
+                disabled=not can_learn_more,
                 onClick=partial(on_learn_more, realm["id"]),
                 style=pr.Style(height=24.0),
                 children=[
@@ -548,10 +633,14 @@ def _build_detail_about(realm, on_learn_more):
         [
             folder_hdr,
             _about_row(realm["description"], palette_color("white"), margin_top=0.0),
-            _about_row("上次游戏时间：" + realm["lastPlayedText"], rgba_to_color(_TEXT_DIMMER), margin_top=-1.0),
+            (_about_row("上次游戏时间：" + realm["lastPlayedText"],
+                        rgba_to_color(_TEXT_DIMMER), margin_top=-1.0)
+             if realm["lastPlayedText"] else None),
             learn_more,
         ],
-        height=102.0 if realm["isOwner"] else 72.0,
+        height=(102.0 if realm["isOwner"] and realm["lastPlayedText"] else
+                78.0 if realm["isOwner"] else
+                72.0 if realm["lastPlayedText"] else 48.0),
     )
 
 
@@ -563,7 +652,8 @@ _REALM_ADD_JOIN_ITEMS = (
 
 
 @pr.Component
-def RealmsAddJoinModal(open=False, onClose=None, onPickRoute=None):
+def RealmsAddJoinModal(open=False, onClose=None, onPickRoute=None,
+                       runtimeState=None, services=None):
     """Official Bedrock 1.26.71 `Rae -> XU` Add/Join Realm dark ModalMenu (`选项`)."""
     is_open = bool(open)
 
@@ -576,17 +666,20 @@ def RealmsAddJoinModal(open=False, onClose=None, onPickRoute=None):
     if not is_open:
         return None
 
-    ctx = get_runtime_context() or {}
+    services = resolve_template_services(services)
+    ctx = runtimeState if runtimeState is not None else services.context()
+    ctx = ctx or {}
     is_preview = bool(ctx.get("isPreview", False))
     items = _REALM_ADD_JOIN_ITEMS[1:] if is_preview else _REALM_ADD_JOIN_ITEMS
 
     def _pick(target_route):
+        if callable(onPickRoute):
+            if onPickRoute(target_route) is False:
+                return
+        elif not services.navigate(target_route):
+            return
         if callable(onClose):
             onClose()
-        if callable(onPickRoute):
-            onPickRoute(target_route)
-        else:
-            set_current_route(target_route, replace=False)
 
     rows = []
     for tid, icon_id, lbl, target_route in items:
@@ -596,6 +689,8 @@ def RealmsAddJoinModal(open=False, onClose=None, onPickRoute=None):
                 skinPrefix="modal_option",
                 pressOffset=0.0,
                 sound="random.click",
+                disabled=(not callable(onPickRoute) and
+                          not services.handles("oreui.navigation", "navigate")),
                 onClick=partial(_pick, target_route),
                 style=pr.Style(width="100%", height=24.0, flexShrink=0),
                 children=pr.Panel(
@@ -663,10 +758,23 @@ def RealmsAddJoinModal(open=False, onClose=None, onPickRoute=None):
 
 
 @pr.Component
-def PlayRealmsTab(vpW=630.0, initialRealmId=None, **options):
+def PlayRealmsTab(vpW=630.0, initialRealmId=None, realms=None,
+                  loadState=None, inviteData=None, runtimeState=None,
+                  services=None, **options):
     """Official Bedrock 1.26.71 `/play/realms` two-column Realms detail & status views."""
-    ctx = get_runtime_context() or {}
-    load_state, realms = _load_realms_state()
+    services = resolve_template_services(services)
+    ctx = runtimeState if runtimeState is not None else services.context()
+    ctx = ctx or {}
+    if realms is None:
+        loaded_state, loaded_realms = _load_realms_state(
+            services=services, realms_data=options.get("realmsData"))
+    else:
+        loaded_state = int(loadState if loadState is not None else
+                           ctx.get("realmsLoadState", 2))
+        loaded_realms = []
+    load_state = loaded_state if loadState is None else int(loadState)
+    realms = loaded_realms if realms is None else list(realms)
+    realms = _normalize_realm_records(realms)
     req_id = coerce_utf8_bytes(initialRealmId or "") or None
     default_id = req_id or (realms[0]["id"] if realms else None)
     selected_id, set_selected_id = pr.use_state(default_id)
@@ -683,11 +791,11 @@ def PlayRealmsTab(vpW=630.0, initialRealmId=None, **options):
 
     def _sync_realm_route():
         if is_normal_ready and matched is not None:
-            set_current_route("/play/realms/" + matched["id"], replace=True)
+            services.navigate("/play/realms/" + matched["id"], replace=True)
         elif unknown_id:
-            set_current_route("/play/realms/" + req_id, replace=True)
+            services.navigate("/play/realms/" + req_id, replace=True)
         else:
-            set_current_route("/play/realms", replace=True)
+            services.navigate("/play/realms", replace=True)
         return None
 
     pr.use_effect(_sync_realm_route, (is_normal_ready, matched["id"] if matched else None, unknown_id, req_id))
@@ -699,48 +807,53 @@ def PlayRealmsTab(vpW=630.0, initialRealmId=None, **options):
     if is_banned:
         return _build_realms_status_card("您已被永久封禁", "您的账户已被禁止访问线上多人游戏和 Realms。")
     if is_signed_out:
-        return _build_realms_marketing_view(vpW, show_join_btn=False)
+        return _build_realms_marketing_view(vpW, show_join_btn=False,
+                                            services=services,
+                                            on_subscribe=options.get("onSubscribe"))
     if has_load_error:
         return _build_realms_status_card("Realms 无法加载", "无法连接到 Realms 服务，请稍后再试。")
     if unknown_id:
         return _build_realms_status_card("Realm 无法加载", "找不到指定的 Realm，它可能已被删除或您不再拥有访问权限。")
     if not realms:
-        return _build_realms_marketing_view(vpW, show_join_btn=True)
+        return _build_realms_marketing_view(vpW, show_join_btn=True,
+                                            services=services,
+                                            on_join=options.get("onJoinRealm"),
+                                            on_subscribe=options.get("onSubscribe"))
 
     selected = matched or realms[0]
 
     def _select_realm(rid):
         if rid != selected_id:
             set_selected_id(rid)
-            set_current_route("/play/realms/" + rid, replace=True)
+            services.navigate("/play/realms/" + rid, replace=True)
 
     def _open_invites():
         cb = options.get("onInvites")
         if callable(cb):
             cb()
         else:
-            set_current_route("/inbox/invites", replace=False)
+            services.navigate("/inbox/invites", replace=False)
 
     def _open_hub(rid):
         cb = options.get("onRealmHub")
         if callable(cb):
             cb(rid)
         else:
-            set_current_route("/realms/%s/hub" % rid, replace=False)
+            services.navigate("/realms/%s/hub" % rid, replace=False)
 
     def _open_learn_more(rid):
         cb = options.get("onLearnMore")
         if callable(cb):
             cb(rid)
         else:
-            set_current_route("/realms/%s/hub?tab=Settings&item=Learn+More" % rid, replace=False)
+            services.navigate("/realms/%s/hub?tab=Settings&item=Learn+More" % rid, replace=False)
 
     def _play_realm(rid):
         cb = options.get("onPlayRealm")
         if callable(cb):
             cb(rid)
         else:
-            set_current_route("/online-play-warning/realm/" + rid, replace=False)
+            services.navigate("/online-play-warning/realm/" + rid, replace=False)
 
     content_w = min(610.0, max(300.0, float(vpW) - 20.0))
     raw_left_w = (content_w - 12.0) / 3.0
@@ -753,7 +866,13 @@ def PlayRealmsTab(vpW=630.0, initialRealmId=None, **options):
     col_gap = max(2.0, right_start - left_end)
 
     on_add_join = options.get("onAddJoin") or partial(set_add_modal_open, True)
-    left_rail = _build_left_rail(realms, selected["id"], _select_realm, _open_invites, on_add_join, left_w)
+    invite_action = _open_invites if (
+        callable(options.get("onInvites")) or
+        services.handles("oreui.navigation", "navigate")
+    ) else None
+    left_rail = _build_left_rail(realms, selected["id"], _select_realm,
+                                 invite_action, on_add_join, left_w,
+                                 services=services, invite_data=inviteData)
 
     detail_inner_w = max(120.0, right_w - 2.0)
     detail_card = pr.Panel(
@@ -764,15 +883,31 @@ def PlayRealmsTab(vpW=630.0, initialRealmId=None, **options):
                 style=pr.Style(width="100%", padding=1.0, flexDirection=pr.FlexDirection.column, zIndex=2),
                 children=[
                     _build_detail_hero(selected, detail_inner_w),
-                    _build_detail_actions(selected, detail_inner_w, _open_hub, _play_realm),
-                    _build_detail_about(selected, _open_learn_more),
+                    _build_detail_actions(
+                        selected, detail_inner_w, _open_hub, _play_realm,
+                        services=services,
+                        can_hub=(callable(options.get("onRealmHub")) or
+                                 services.handles("oreui.navigation", "navigate")),
+                        can_play=(callable(options.get("onPlayRealm")) or
+                                  services.handles("oreui.navigation", "navigate")),
+                        on_reopen=options.get("onReopenRealm"),
+                        on_renew=options.get("onRenewRealm"),
+                    ),
+                    _build_detail_about(
+                        selected, _open_learn_more,
+                        can_learn_more=(callable(options.get("onLearnMore")) or
+                                        services.handles("oreui.navigation", "navigate")),
+                    ),
                 ],
             ),
         ],
     )
 
     add_modal = (
-        RealmsAddJoinModal(open=True, onClose=partial(set_add_modal_open, False))
+        RealmsAddJoinModal(open=True, onClose=partial(set_add_modal_open, False),
+                           runtimeState=ctx,
+                           onPickRoute=options.get("onPickRoute"),
+                           services=services)
         if (add_modal_open and options.get("onAddJoin") is None)
         else None
     )

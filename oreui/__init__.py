@@ -5,6 +5,7 @@
 """
 
 from .core import configure_pyreact, get_pyreact
+from .template_services import TemplateServices
 from . import tokens
 from . import core
 
@@ -14,6 +15,7 @@ __all__ = [
     "__version__",
     "configure_pyreact",
     "get_pyreact",
+    "TemplateServices",
     "tokens",
     "core",
 ]

@@ -29,13 +29,11 @@ from ..components.containers import _split_background
 from ..core import (
     get_pyreact,
     palette_color,
-    queue_snackbar,
-    set_current_route,
     use_navigation_stack,
     use_viewport,
 )
 from ..core._page_cache import coerce_utf8_bytes
-from ..tokens.harness_fixtures import get_runtime_context, record_host_call
+from ..template_services import resolve_template_services
 
 pr = get_pyreact()
 
@@ -48,8 +46,10 @@ _TOUCH_MODES = (
 )
 
 
-def _is_cellular_blocked():
-    ctx = get_runtime_context() or {}
+def _is_cellular_blocked(services=None, runtime_state=None):
+    services = resolve_template_services(services)
+    ctx = runtime_state if runtime_state is not None else services.context()
+    ctx = ctx or {}
     if ctx.get("isCellular"):
         return True
     raw = ctx.get("raw_fixture") or {}
@@ -57,19 +57,24 @@ def _is_cellular_blocked():
     return bool(net.get("onlyCellularAvailable", False))
 
 
-def _dispatch_join_target(kind, target_id, is_friend_world):
+def _dispatch_join_target(kind, target_id, is_friend_world, services=None):
+    services = resolve_template_services(services)
     tid = coerce_utf8_bytes(target_id or "")
     if kind == "LAN":
         if is_friend_world:
-            record_host_call("vanilla.networkWorldJoiner", "joinFriendServer", tid)
+            facet, method = "vanilla.networkWorldJoiner", "joinFriendServer"
         else:
-            record_host_call("vanilla.networkWorldJoiner", "joinLanServer", tid)
+            facet, method = "vanilla.networkWorldJoiner", "joinLanServer"
     elif kind == "realm":
-        record_host_call("vanilla.networkWorldJoiner", "joinRealm", tid)
+        facet, method = "vanilla.networkWorldJoiner", "joinRealm"
     elif kind == "external":
-        record_host_call("vanilla.networkWorldJoiner", "joinExternalServer", tid)
+        facet, method = "vanilla.networkWorldJoiner", "joinExternalServer"
     else:
-        record_host_call("vanilla.networkWorldJoiner", "joinThirdPartyServer", tid)
+        facet, method = "vanilla.networkWorldJoiner", "joinThirdPartyServer"
+    if not services.handles(facet, method):
+        return False
+    services.call(facet, method, tid)
+    return True
 
 
 def _build_main_menu_stub():
@@ -107,8 +112,12 @@ def _build_main_menu_stub():
 
 
 @pr.Component
-def OnlinePlayWarningTemplate(kind="LAN", targetId="", isFriendWorld=False, returnRoute="/main-menu", onBack=None, onComplete=None, **options):
+def OnlinePlayWarningTemplate(kind="LAN", targetId="", isFriendWorld=False,
+                              returnRoute="/main-menu", onBack=None,
+                              onComplete=None, services=None,
+                              runtimeState=None, **options):
     """Official Bedrock 1.26.71 `TAe` `/online-play-warning/<kind>/<id>` warning & cellular gate."""
+    services = resolve_template_services(services)
     mobile_blocked, set_mobile_blocked = pr.use_state(False)
     exited_to_menu, set_exited_to_menu = pr.use_state(False)
     loaded_ref = pr.use_ref(False)
@@ -121,13 +130,13 @@ def OnlinePlayWarningTemplate(kind="LAN", targetId="", isFriendWorld=False, retu
     route_str = "/online-play-warning/%s/%s%s" % (k, tid, "?isFriendWorld=true" if is_fw else "")
 
     def _on_mount():
-        set_current_route(route_str, replace=True)
+        services.navigate(route_str, replace=True)
         if not loaded_ref.current:
             loaded_ref.current = True
             if k == "external" and tid:
-                record_host_call("vanilla.networkWorldDetails", "loadNetworkWorldDetails", tid, 1)
+                services.call("vanilla.networkWorldDetails", "loadNetworkWorldDetails", tid, 1)
             elif k == "realm" and tid:
-                record_host_call("vanilla.networkWorldDetails", "loadNetworkWorldDetails", tid, 2)
+                services.call("vanilla.networkWorldDetails", "loadNetworkWorldDetails", tid, 2)
         return None
 
     pr.use_effect(_on_mount, (k, tid, is_fw))
@@ -136,23 +145,26 @@ def OnlinePlayWarningTemplate(kind="LAN", targetId="", isFriendWorld=False, retu
         if callable(onBack):
             onBack()
         else:
-            set_current_route(ret_r, replace=True)
+            services.navigate(ret_r, replace=True)
             set_exited_to_menu(True)
 
     use_navigation_stack(_go_back)
 
     def _finish_join():
-        _dispatch_join_target(k, tid, is_fw)
+        if not _dispatch_join_target(k, tid, is_fw, services=services):
+            return
         if callable(onComplete):
             onComplete(tid)
         elif callable(onBack):
             onBack()
         else:
-            set_current_route(ret_r, replace=True)
+            services.navigate(ret_r, replace=True)
             set_exited_to_menu(True)
 
     def _on_proceed():
-        needs_cellular_check = _is_cellular_blocked() and (not (k == "LAN" and (not is_fw)))
+        needs_cellular_check = _is_cellular_blocked(
+            services=services, runtime_state=runtimeState
+        ) and (not (k == "LAN" and (not is_fw)))
         if needs_cellular_check:
             set_mobile_blocked(True)
             return
@@ -164,8 +176,8 @@ def OnlinePlayWarningTemplate(kind="LAN", targetId="", isFriendWorld=False, retu
 
     def _on_mobile_settings():
         set_mobile_blocked(False)
-        set_current_route("/settings/general", replace=False)
-        queue_snackbar("打开通用设置")
+        services.navigate("/settings/general", replace=False)
+        services.notify("打开通用设置")
 
     if exited_to_menu:
         return _build_main_menu_stub()
@@ -228,8 +240,9 @@ def OnlinePlayWarningTemplate(kind="LAN", targetId="", isFriendWorld=False, retu
 
 
 @pr.Component
-def JoinExperienceTemplate(experienceId="", onBack=None, **options):
+def JoinExperienceTemplate(experienceId="", onBack=None, services=None, **options):
     """Official Bedrock 1.26.71 `/join-experience/<experienceId>` UUID gate."""
+    services = resolve_template_services(services)
     eid = coerce_utf8_bytes(experienceId or "")
     if _UUID_RE.match(eid):
         return OnlinePlayWarningTemplate(
@@ -242,7 +255,7 @@ def JoinExperienceTemplate(experienceId="", onBack=None, **options):
     vp = use_viewport()
 
     def _sync():
-        set_current_route("/join-experience/" + eid, replace=True)
+        services.navigate("/join-experience/" + eid, replace=True)
         return None
 
     pr.use_effect(_sync, (eid,))
@@ -263,19 +276,22 @@ def JoinExperienceTemplate(experienceId="", onBack=None, **options):
 
 
 @pr.Component
-def MobileDataBlockedTemplate(onBack=None, **options):
+def MobileDataBlockedTemplate(onBack=None, services=None, **options):
     """Official Bedrock 1.26.71 `/mobile-data-blocked-modal/show-modal` standalone prompt."""
+    services = resolve_template_services(services)
     exited, set_exited = pr.use_state(False)
     vp = use_viewport()
 
     def _use_once():
-        record_host_call("vanilla.mobileData", "setUseMobileDataOnce", True)
-        set_current_route("/play/all", replace=True)
+        if services.handles("vanilla.mobileData", "setUseMobileDataOnce"):
+            services.call("vanilla.mobileData", "setUseMobileDataOnce", True)
+        services.navigate("/play/all", replace=True)
         set_exited(True)
 
     def _open_settings():
-        record_host_call("vanilla.telemetry", "fireEventButtonPressed", "MobileDataBlockedModal_Settings_Page_Link")
-        set_current_route("/mobile-data-blocked-modal/links/settings-page", replace=False)
+        services.call("vanilla.telemetry", "fireEventButtonPressed",
+                      "MobileDataBlockedModal_Settings_Page_Link")
+        services.navigate("/mobile-data-blocked-modal/links/settings-page", replace=False)
 
     if exited:
         return _build_main_menu_stub()
@@ -307,19 +323,22 @@ def MobileDataBlockedTemplate(onBack=None, **options):
 
 
 @pr.Component
-def RenderDistanceWarningTemplate(onBack=None, **options):
+def RenderDistanceWarningTemplate(onBack=None, services=None, **options):
     """Official Bedrock 1.26.71 `/render-distance-warning-modal` prompt."""
+    services = resolve_template_services(services)
     exited, set_exited = pr.use_state(False)
     vp = use_viewport()
 
     def _apply_rec():
-        record_host_call("vanilla.renderDistanceWarning", "applyRecommendedRenderDistance")
-        set_current_route("/main-menu", replace=True)
+        if services.handles("vanilla.renderDistanceWarning", "applyRecommendedRenderDistance"):
+            services.call("vanilla.renderDistanceWarning", "applyRecommendedRenderDistance")
+        services.navigate("/main-menu", replace=True)
         set_exited(True)
 
     def _keep_cur():
-        record_host_call("vanilla.renderDistanceWarning", "keepCurrentRenderDistance")
-        set_current_route("/main-menu", replace=True)
+        if services.handles("vanilla.renderDistanceWarning", "keepCurrentRenderDistance"):
+            services.call("vanilla.renderDistanceWarning", "keepCurrentRenderDistance")
+        services.navigate("/main-menu", replace=True)
         set_exited(True)
 
     if exited:
@@ -352,28 +371,31 @@ def RenderDistanceWarningTemplate(onBack=None, **options):
 
 
 @pr.Component
-def TouchControlSelectionTemplate(worldId=None, onBack=None, **options):
+def TouchControlSelectionTemplate(worldId=None, onBack=None, services=None, **options):
     """Official Bedrock 1.26.71 `/touch-control-selection` & `/play/touch-control-selection/<id>`."""
-    selected, set_selected = pr.use_state("joystick")
+    services = resolve_template_services(services)
+    selected, set_selected = pr.use_state(options.get("initialMode", "joystick"))
     done_mode, set_done_mode = pr.use_state(None)
     vp = use_viewport()
     wid = coerce_utf8_bytes(worldId or "")
 
     def _apply():
         if wid:
-            record_host_call("vanilla.worldStartup", "startLocalWorld", wid)
-            set_current_route("/play/all", replace=True)
+            if services.handles("vanilla.worldStartup", "startLocalWorld"):
+                services.call("vanilla.worldStartup", "startLocalWorld", wid)
+            services.navigate("/play/all", replace=True)
             set_done_mode("play")
         else:
-            record_host_call("coreOptionsCommandGroup", "setTouchControlScheme", selected)
-            set_current_route("/main-menu", replace=True)
+            if services.handles("coreOptionsCommandGroup", "setTouchControlScheme"):
+                services.call("coreOptionsCommandGroup", "setTouchControlScheme", selected)
+            services.navigate("/main-menu", replace=True)
             set_done_mode("menu")
 
     if done_mode == "menu":
         return _build_main_menu_stub()
     if done_mode == "play":
         from .play_screen import PlayTemplate
-        return PlayTemplate(initialTab="all")
+        return PlayTemplate(initialTab="all", services=services)
 
     cur_desc = next((d for k, _l, d in _TOUCH_MODES if k == selected), _TOUCH_MODES[0][2])
     mode_rows = [

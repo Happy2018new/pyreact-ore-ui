@@ -52,8 +52,16 @@ def test_strict_py27_ast_and_no_unicode_literals():
                 f"Forbidden unicode_literals in component/core file: {py_file}"
             )
         tree = ast.parse(src, filename=str(py_file), feature_version=(3, 4))
+        valid_call_starargs = set()
+        for parent in ast.walk(tree):
+            if isinstance(parent, ast.Call):
+                starred = [i for i, a in enumerate(parent.args) if isinstance(a, ast.Starred)]
+                if len(starred) == 1 and starred[0] == len(parent.args) - 1:
+                    valid_call_starargs.add(parent.args[starred[0]])
         for node in ast.walk(tree):
             cname = type(node).__name__
+            if cname == "Starred" and node in valid_call_starargs:
+                continue
             assert cname not in forbidden, f"Py3-only {cname} in {py_file}:{getattr(node, 'lineno', '?')}"
             if isinstance(node, ast.FunctionDef):
                 assert node.returns is None, f"Return annotation in {py_file}:{node.lineno}"

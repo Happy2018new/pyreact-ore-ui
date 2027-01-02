@@ -29,14 +29,12 @@ from ..core import (
     OreAssetImage,
     get_pyreact,
     palette_color,
-    queue_snackbar,
     rgba_to_color,
-    set_current_route,
     use_navigation_stack,
     use_viewport,
 )
 from ..core._page_cache import coerce_utf8_bytes
-from ..tokens.harness_fixtures import get_fixture, get_runtime_context, record_host_call
+from ..template_services import resolve_template_services
 from ..tokens.spacing import LAYERS
 from ._play_prompts import OnlinePlayWarningTemplate
 from ._worlds_edit_social import _EditWorldSocialHost
@@ -77,37 +75,58 @@ def _bevel_row(children, height=50.0, pad_x=12.0, pad_y=6.0):
 
 
 @pr.Component
-def ServerExperienceDetailsTemplate(experienceId="", layoutId="ExampleLayout", onBack=None, **options):
+def ServerExperienceDetailsTemplate(experienceId="", layoutId=None,
+                                    onBack=None, experienceData=None,
+                                    runtimeState=None, services=None, onPlay=None,
+                                    **options):
     """Official Bedrock 1.26.71 `/play/servers/experience/<expId>/<layoutId>` PDP page."""
+    services = resolve_template_services(services)
     warning_open, set_warning_open = pr.use_state(False)
     social_bus = pr.use_ref({})
     social_mounted, inner_social_bus = _use_deferred_social_bus(social_bus)
     vp = use_viewport()
 
-    eid = coerce_utf8_bytes(experienceId or "00000000-0000-4000-8000-000000000012")
-    lid = coerce_utf8_bytes(layoutId or "ExampleLayout")
+    id_fallback = ("00000000-0000-4000-8000-000000000012"
+                   if services.is_showcase else "")
+    eid = coerce_utf8_bytes(experienceId or id_fallback)
+    lid_fallback = "ExampleLayout" if services.is_showcase else ""
+    lid = coerce_utf8_bytes(layoutId or lid_fallback)
     pdp_route = "/play/servers/experience/%s/%s" % (eid, lid)
 
     def _sync_route():
         if not warning_open:
-            set_current_route(pdp_route, replace=True)
+            services.navigate(pdp_route, replace=True)
         return None
 
     pr.use_effect(_sync_route, (pdp_route, warning_open))
 
-    fab_q = get_runtime_context("vanilla.menus.fabQuery") or {}
-    pdp = ((fab_q.get("fab") or {}).get("experiencePdp")) or {}
-    title = coerce_utf8_bytes((pdp.get("title") or {}).get("value", "Example World"))
-    creator = coerce_utf8_bytes(pdp.get("creatorName", "Example Creator"))
-    desc = coerce_utf8_bytes((pdp.get("description") or {}).get("value", "Sample description"))
-    motds = pdp.get("motds") or [{"value": "Message A"}]
-    motd_txt = coerce_utf8_bytes((motds[0] or {}).get("value", "Message A")) if motds else ""
-    bg_url = coerce_utf8_bytes((pdp.get("backgroundImage") or {}).get("url", "id://world-1"))
+    if experienceData is None:
+        fab_q = runtimeState if runtimeState is not None else services.context("vanilla.menus.fabQuery", {})
+        pdp = ((fab_q or {}).get("fab") or {}).get("experiencePdp") or {}
+    else:
+        pdp = experienceData or {}
+    title = coerce_utf8_bytes((pdp.get("title") or {}).get(
+        "value", "Example World" if services.is_showcase else ""
+    ))
+    creator = coerce_utf8_bytes(pdp.get(
+        "creatorName", "Example Creator" if services.is_showcase else ""
+    ))
+    desc = coerce_utf8_bytes((pdp.get("description") or {}).get(
+        "value", "Sample description" if services.is_showcase else ""
+    ))
+    motds = pdp.get("motds") or []
+    if not motds and services.is_showcase:
+        motds = [{"value": "Message A"}]
+    motd_txt = coerce_utf8_bytes((motds[0] or {}).get("value", "")) if motds else ""
+    image_fallback = "id://world-1" if getattr(services, "is_showcase", False) else ""
+    bg_url = coerce_utf8_bytes(
+        (pdp.get("backgroundImage") or {}).get("url", image_fallback)
+    )
 
     def _handle_back():
         if warning_open:
             set_warning_open(False)
-            set_current_route(pdp_route, replace=True)
+            services.navigate(pdp_route, replace=True)
         elif callable(onBack):
             onBack()
 
@@ -115,7 +134,16 @@ def ServerExperienceDetailsTemplate(experienceId="", layoutId="ExampleLayout", o
     open_social = pr.use_callback(partial(_call_bus, social_bus, "set_open", True), ())
 
     def _on_play():
-        record_host_call("vanilla.networkWorldDetails", "loadNetworkWorldDetails", eid, 0)
+        if not eid:
+            return
+        if callable(onPlay):
+            if onPlay(eid) is False:
+                return
+        elif (not services.handles("vanilla.networkWorldDetails",
+                                   "loadNetworkWorldDetails") or
+              services.call("vanilla.networkWorldDetails",
+                            "loadNetworkWorldDetails", eid, 0) is False):
+            return
         set_warning_open(True)
 
     if warning_open:
@@ -124,6 +152,7 @@ def ServerExperienceDetailsTemplate(experienceId="", layoutId="ExampleLayout", o
             targetId=eid,
             returnRoute=pdp_route,
             onBack=_handle_back,
+            services=services,
         )
 
     hero_w = min(516.0, max(260.0, float(vp["safe_w"]) - 20.0))
@@ -157,6 +186,11 @@ def ServerExperienceDetailsTemplate(experienceId="", layoutId="ExampleLayout", o
                                     label="游戏",
                                     role="primary",
                                     size="lg",
+                                    disabled=(not eid or
+                                              (not callable(onPlay) and
+                                               not services.handles(
+                                                   "vanilla.networkWorldDetails",
+                                                   "loadNetworkWorldDetails"))),
                                     onClick=_on_play,
                                     style=pr.Style(width=120.0, height=24.0, marginTop=4.0),
                                 ),
@@ -165,7 +199,8 @@ def ServerExperienceDetailsTemplate(experienceId="", layoutId="ExampleLayout", o
                     ),
                 ],
             ),
-            _EditWorldSocialHost(key="pdp_social_host", socialBus=inner_social_bus, hasOuterModal=False) if social_mounted else None,
+            _EditWorldSocialHost(key="pdp_social_host", socialBus=inner_social_bus,
+                                 hasOuterModal=False, services=services) if social_mounted else None,
             OreSnackbarHost(),
             OreToastHost(),
         ],
@@ -176,43 +211,77 @@ def _server_id(server):
     return coerce_utf8_bytes(server.get("id"))
 
 
-def _preview_servers():
-    return (get_fixture("external_servers_zh") or {}).get("externalServerWorlds") or []
+def _preview_servers(services=None, servers_data=None):
+    services = resolve_template_services(services)
+    data = servers_data if servers_data is not None else services.fixture("external_servers_zh", {})
+    return (data or {}).get("externalServerWorlds") or []
 
 
 def _server_details(server):
-    return server.get("details") or server
+    details = server.get("details")
+    if not details:
+        return server
+    details = dict(details)
+    if not details.get("id"):
+        details["id"] = server.get("id")
+    return details
 
 
-def _preview_save(server):
+def _preview_save(server, services=None):
     sid = _server_id(server)
-    record_host_call("vanilla.externalServerWorldList", "editExternalServerWorld",
-                     int(sid) if sid.isdigit() else sid, server["name"], server["address"], server["port"])
+    services = resolve_template_services(services)
+    if not sid:
+        return False
+    return services.call("vanilla.externalServerWorldList", "editExternalServerWorld",
+                         int(sid) if sid.isdigit() else sid, server["name"],
+                         server["address"], server["port"])
 
 
-def _preview_delete(server_id):
+def _preview_delete(server_id, services=None):
     sid = coerce_utf8_bytes(server_id)
-    record_host_call("vanilla.externalServerWorldList", "removeExternalServerWorld",
-                     int(sid) if sid.isdigit() else sid)
+    services = resolve_template_services(services)
+    if not sid:
+        return False
+    return services.call("vanilla.externalServerWorldList", "removeExternalServerWorld",
+                         int(sid) if sid.isdigit() else sid)
 
 
 @pr.Component
-def EditServerFormTemplate(serverId=None, onBack=None, onDone=None, server=None, **options):
+def EditServerFormTemplate(serverId=None, onBack=None, onDone=None, server=None,
+                           servers=None, services=None, **options):
     """Edit one bound record. Switching ids remounts the draft, including its confirmation dialog."""
+    services = resolve_template_services(services)
     if server is None:
-        sid = coerce_utf8_bytes(serverId if serverId is not None else "1")
-        server = next((_server_details(s) for s in _preview_servers()
-                       if _server_id(_server_details(s)) == sid), {"id": sid})
-        options["onSave"] = options.get("onSave") or _preview_save
-        options["onDelete"] = options.get("onDelete") or _preview_delete
+        records = _preview_servers(services, servers)
+        sid = coerce_utf8_bytes(serverId) if serverId is not None else ""
+        if sid:
+            server = next((_server_details(s) for s in records
+                           if _server_id(_server_details(s)) == sid), None)
+        elif records:
+            server = _server_details(records[0])
+        if server is None:
+            raise ValueError("EditServerFormTemplate requires a server record or matching serverId")
+    if not isinstance(server, dict):
+        raise TypeError("EditServerFormTemplate server must be a dictionary")
     sid = _server_id(server)
+    if not sid:
+        raise ValueError("EditServerFormTemplate server requires a non-empty id")
     if not sid or (serverId is not None and sid != coerce_utf8_bytes(serverId)):
         raise ValueError("EditServerFormTemplate requires a matching server id")
-    return _ServerEditor(key=sid, server=server, onBack=onBack, onDone=onDone, **options)
+    if not callable(options.get("onSave")) and services.handles(
+            "vanilla.externalServerWorldList", "editExternalServerWorld"):
+        options["onSave"] = partial(_preview_save, services=services)
+    if not callable(options.get("onDelete")) and services.handles(
+            "vanilla.externalServerWorldList", "removeExternalServerWorld"):
+        options["onDelete"] = partial(_preview_delete, services=services)
+    return _ServerEditor(key=sid, server=server, onBack=onBack, onDone=onDone,
+                         services=services, **options)
 
 
 @pr.Component
-def _ServerEditor(server, onBack=None, onDone=None, onSave=None, onDelete=None, **options):
+def _ServerEditor(server, onBack=None, onDone=None, onSave=None, onDelete=None,
+                  services=None, **options):
+    services = resolve_template_services(services)
     sid = _server_id(server)
     init_name = coerce_utf8_bytes(server.get("name", ""))
     init_addr = coerce_utf8_bytes(server.get("address", ""))
@@ -225,7 +294,7 @@ def _ServerEditor(server, onBack=None, onDone=None, onSave=None, onDelete=None, 
     vp = use_viewport()
 
     def _sync_route():
-        set_current_route("/play/servers/%s/external/edit" % sid, replace=True)
+        services.navigate("/play/servers/%s/external/edit" % sid, replace=True)
         return None
 
     pr.use_effect(_sync_route, (sid,))
@@ -244,25 +313,37 @@ def _ServerEditor(server, onBack=None, onDone=None, onSave=None, onDelete=None, 
         n_str = coerce_utf8_bytes(name_val)
         a_str = coerce_utf8_bytes(addr_val)
         p_int = int(clamp_server_port(port_val))
-        if not callable(onSave) or onSave(dict(server, name=n_str, address=a_str, port=p_int)) is False:
+        if not callable(onSave):
+            return
+        if onSave(dict(server, name=n_str, address=a_str, port=p_int)) is False:
             return
         if callable(onDone):
             onDone()
         else:
-            queue_snackbar("已保存服务器更改")
+            services.notify("已保存服务器更改")
 
     def _on_confirm_delete():
-        set_del_modal_open(False)
-        if not callable(onDelete) or onDelete(server["id"]) is False:
+        if not callable(onDelete):
             return
+        if onDelete(sid) is False:
+            return
+        set_del_modal_open(False)
         if callable(onDone):
             onDone()
         else:
-            queue_snackbar("已删除服务器")
+            services.notify("已删除服务器")
 
     card_inner = [
-        _bevel_row(OreTextField(label="服务器名称", value=name_val, placeholder="示例服务器名称", onChange=set_name), height=50.0),
-        _bevel_row(OreTextField(label="服务器地址", value=addr_val, placeholder="IP (1.0.0.1) 或 URL", onChange=set_addr), height=50.0),
+        _bevel_row(OreTextField(
+            label="服务器名称", value=name_val,
+            placeholder=("示例服务器名称" if services.is_showcase else "服务器名称"),
+            onChange=set_name,
+        ), height=50.0),
+        _bevel_row(OreTextField(
+            label="服务器地址", value=addr_val,
+            placeholder=("IP (1.0.0.1) 或 URL" if services.is_showcase else "IP 地址或域名"),
+            onChange=set_addr,
+        ), height=50.0),
         _bevel_row(OreTextField(label="端口", value=port_val, placeholder="19132", maxLength=5, onChange=set_port, onBlur=_on_port_blur), height=50.0),
         _bevel_row(
             pr.Panel(
@@ -326,13 +407,23 @@ def _ServerEditor(server, onBack=None, onDone=None, onSave=None, onDelete=None, 
 
 
 @pr.Component
-def SavedServersTemplate(onBack=None, onEditServer=None, servers=None, onLoadServer=None, **options):
+def SavedServersTemplate(onBack=None, onEditServer=None, servers=None,
+                         onLoadServer=None, services=None, **options):
     """Official Bedrock 1.26.71 `/play/servers/saved` external servers manager."""
-    preview = servers is None
-    if preview:
-        servers = _preview_servers()
-        options["onSaveServer"] = options.get("onSaveServer") or _preview_save
-        options["onDeleteServer"] = options.get("onDeleteServer") or _preview_delete
+    services = resolve_template_services(services)
+    if servers is None:
+        servers = _preview_servers(services)
+    servers = list(servers or ())
+    seen_ids = set()
+    for record in servers:
+        if not isinstance(record, dict):
+            raise TypeError("SavedServersTemplate server records must be dictionaries")
+        record_id = _server_id(record)
+        if not record_id:
+            raise ValueError("SavedServersTemplate server records require non-empty ids")
+        if record_id in seen_ids:
+            raise ValueError("SavedServersTemplate server ids must be unique")
+        seen_ids.add(record_id)
     selected, set_selected = pr.use_state(None)
     reveal_for, set_reveal_for = pr.use_state(None)
     revealed_for, set_revealed_for = pr.use_state(None)
@@ -348,18 +439,22 @@ def SavedServersTemplate(onBack=None, onEditServer=None, servers=None, onLoadSer
 
     def _sync_route():
         if not editing:
-            set_current_route("/play/servers/saved", replace=True)
+            services.navigate("/play/servers/saved", replace=True)
 
     def _load_selected():
+        if active_id:
+            if callable(onLoadServer):
+                if onLoadServer(active_id) is False:
+                    return
+            elif services.handles("vanilla.networkWorldDetails", "loadNetworkWorldDetails"):
+                if services.call("vanilla.networkWorldDetails",
+                                 "loadNetworkWorldDetails", active_id, 1) is False:
+                    return
         set_reveal_for(None)
         set_revealed_for(None)
         set_editing(False)
         if active_id:
             set_selected(active_id)
-            if callable(onLoadServer):
-                onLoadServer(active["id"])
-            elif preview:
-                record_host_call("vanilla.networkWorldDetails", "loadNetworkWorldDetails", active_id, 1)
 
     pr.use_effect(_sync_route, (editing,))
     pr.use_effect(_load_selected, (active_id,))
@@ -375,7 +470,9 @@ def SavedServersTemplate(onBack=None, onEditServer=None, servers=None, onLoadSer
     if editing and active_id == selected and detail_id:
         finish_edit = partial(set_editing, False)
         return EditServerFormTemplate(server=details, onBack=finish_edit, onDone=finish_edit,
-                                      onSave=options.get("onSaveServer"), onDelete=options.get("onDeleteServer"))
+                                      onSave=options.get("onSaveServer"),
+                                      onDelete=options.get("onDeleteServer"),
+                                      services=services)
 
     disp_name = coerce_utf8_bytes(details.get("name") or active.get("name"))
     raw_addr = coerce_utf8_bytes(details.get("address"))

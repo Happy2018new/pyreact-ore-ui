@@ -8,85 +8,46 @@ merging/filtering/pagination (15/page), and exact host facet call dispatching so
 """
 
 from ..core._page_cache import coerce_utf8_bytes
-from ..tokens.harness_fixtures import get_fixture, get_runtime_context, record_host_call
+from ..template_services import resolve_template_services
 
-_DEFAULT_XBL_FRIENDS = (
-    {
-        "xuid": "2535498765432100",
-        "gamerTag": "AlexCrafter",
-        "gamertag": "AlexCrafter",
-        "favoriteStatus": 1,
-        "presence": 1,
-        "partyPresence": 0,
-        "presenceMessage": "正在玩 翡翠山谷生存",
-        "isCurrentlyPlaying": True,
-        "isFriend": True,
-        "isBlocked": False,
-        "isMuted": False,
-        "relation": 0,
-        "playingOnServerId": "",
-        "playingOnRealmId": "",
-    },
-    {
-        "xuid": "2535498765432101",
-        "gamerTag": "NoorArchitect",
-        "gamertag": "NoorArchitect",
-        "favoriteStatus": 2,
-        "presence": 1,
-        "partyPresence": 0,
-        "presenceMessage": "正在建造红石城堡",
-        "isCurrentlyPlaying": True,
-        "isFriend": True,
-        "isBlocked": False,
-        "isMuted": False,
-        "relation": 0,
-        "playingOnServerId": "",
-        "playingOnRealmId": "",
-    },
-    {
-        "xuid": "2535498765432102",
-        "gamerTag": "KaiExplorer",
-        "gamertag": "KaiExplorer",
-        "favoriteStatus": 2,
-        "presence": 3,
-        "partyPresence": 0,
-        "presenceMessage": "离线",
-        "isCurrentlyPlaying": False,
-        "isFriend": True,
-        "isBlocked": False,
-        "isMuted": False,
-        "relation": 0,
-        "playingOnServerId": "",
-        "playingOnRealmId": "",
-    },
-)
-
-_DEFAULT_SELF_PROFILE = {
-    "xuid": "2535412345678901",
-    "gamerTag": "SteveBuilder",
-    "gamertag": "SteveBuilder",
-    "presence": 1,
-    "presenceMessage": "正在游玩 Minecraft",
-    "isCurrentlyPlaying": True,
-    "isFriend": False,
-}
+def _showcase_social_profiles(services):
+    """Read the showcase-only social records from the shared fixture catalog."""
+    defaults = services.fixture("social_people_defaults", {}) or {}
+    if defaults:
+        return defaults.get("selfProfile", {}), defaults.get("friends", [])
+    data = services.fixture("friends_social_zh", {}) or {}
+    profile_data = data.get("playerProfile") or {}
+    rows = profile_data.get("playerProfiles") or ()
+    records = []
+    for row in rows:
+        record = (row or {}).get("data")
+        if isinstance(record, dict):
+            records.append(dict(record))
+    if not records:
+        return {}, []
+    return records[0], records[1:]
 
 
-def is_legacy_social_drawer():
+def is_legacy_social_drawer(services=None, runtime_state=None):
     """Official `_De`: switches to legacy friends drawer when `vanilla.parties` flag is False."""
-    flags = get_runtime_context("featureFlags") or {}
+    services = resolve_template_services(services)
+    ctx = runtime_state if runtime_state is not None else services.context()
+    flags = (ctx or {}).get("featureFlags") or {}
     if "vanilla.parties" in flags:
         return not bool(flags["vanilla.parties"])
     return False
 
 
-def get_default_social_tab(in_game=False):
+def get_default_social_tab(in_game=False, services=None, runtime_state=None):
     """Official `h$`: default to `party` when already in a party with members, else `people`."""
-    party_q = get_runtime_context("vanilla.currentParty.dataQuery") or {}
-    members_q = get_runtime_context("vanilla.currentParty.membersQuery") or {}
+    services = resolve_template_services(services)
+    ctx = runtime_state if runtime_state is not None else services.context()
+    ctx = ctx or {}
+    party_q = ctx.get("vanilla.currentParty.dataQuery") or {}
+    members_q = ctx.get("vanilla.currentParty.membersQuery") or {}
     if bool(party_q.get("isInParty", False)) and bool(members_q.get("members")):
         return "party"
-    if in_game and get_runtime_context("enableWorldPlayersTab", False):
+    if in_game and ctx.get("enableWorldPlayersTab", False):
         return "world"
     return "people"
 
@@ -117,13 +78,20 @@ def _normalize_friend_entry(raw_f, idx):
     return f
 
 
-def load_social_people_state():
+def load_social_people_state(services=None, social_data=None, runtime_state=None):
     """Return official `KH` People state: self profile, status (`ready|signed_out|loading|error|empty`), online & offline lists."""
-    ctx = get_runtime_context() or {}
+    services = resolve_template_services(services)
+    ctx = runtime_state if runtime_state is not None else services.context()
+    ctx = ctx or {}
+    if social_data is not None:
+        ctx = dict(ctx)
+        ctx["friendsListOverride"] = social_data
+    showcase_self, showcase_friends = _showcase_social_profiles(services)
+    self_profile = ctx.get("selfProfile") or ctx.get("currentPlayer") or showcase_self
     if ctx.get("isLoggedIn") is False:
         return {
             "status": "signed_out",
-            "self_profile": dict(_DEFAULT_SELF_PROFILE),
+            "self_profile": dict(self_profile),
             "online": [],
             "offline": [],
             "all_friends": [],
@@ -134,13 +102,15 @@ def load_social_people_state():
         xbl_state = int(fl_ov.get("xblLoadingState", 2))
         plat_state = int(fl_ov.get("platformLoadingState", 2))
         if xbl_state == 1 or plat_state == 1:
-            return {"status": "loading", "self_profile": dict(_DEFAULT_SELF_PROFILE), "online": [], "offline": [], "all_friends": []}
+            return {"status": "loading", "self_profile": dict(self_profile), "online": [], "offline": [], "all_friends": []}
         if xbl_state == 3 or plat_state == 3:
-            return {"status": "error", "self_profile": dict(_DEFAULT_SELF_PROFILE), "online": [], "offline": [], "all_friends": []}
+            return {"status": "error", "self_profile": dict(self_profile), "online": [], "offline": [], "all_friends": []}
         raw_xbl = fl_ov.get("xblFriends")
         raw_plat = fl_ov.get("platformFriends") or []
         if isinstance(raw_xbl, dict) and "copy_index" in raw_xbl:
-            base_src = _DEFAULT_XBL_FRIENDS[int(raw_xbl.get("copy_index", 0))]
+            copy_index = int(raw_xbl.get("copy_index", 0))
+            base_src = (showcase_friends[copy_index]
+                        if 0 <= copy_index < len(showcase_friends) else {})
             raw_list = []
             for r_i, row_patch in enumerate(raw_xbl.get("rows") or ()):
                 item = dict(base_src)
@@ -159,7 +129,7 @@ def load_social_people_state():
         else:
             raw_list = list(raw_xbl or ()) + list(raw_plat or ())
     else:
-        raw_list = [dict(x) for x in _DEFAULT_XBL_FRIENDS]
+        raw_list = [dict(x) for x in showcase_friends]
 
     patches = ctx.get("friendPatches") or {}
     for p_idx, p_vals in patches.items():
@@ -170,7 +140,7 @@ def load_social_people_state():
     if not friends:
         return {
             "status": "empty",
-            "self_profile": dict(_DEFAULT_SELF_PROFILE),
+            "self_profile": dict(self_profile),
             "online": [],
             "offline": [],
             "all_friends": [],
@@ -180,16 +150,19 @@ def load_social_people_state():
     offline = [f for f in friends if not f["isCurrentlyPlaying"]]
     return {
         "status": "ready",
-        "self_profile": dict(_DEFAULT_SELF_PROFILE),
+        "self_profile": dict(self_profile),
         "online": online,
         "offline": offline,
         "all_friends": online + offline,
     }
 
 
-def compute_friend_menu_groups(player, in_game=False):
+def compute_friend_menu_groups(player, in_game=False, services=None,
+                               runtime_state=None):
     """Exact official `_j` 16-option friend menu grouping for `player`."""
-    ctx = get_runtime_context() or {}
+    services = resolve_template_services(services)
+    ctx = runtime_state if runtime_state is not None else services.context()
+    ctx = ctx or {}
     is_logged_in = (ctx.get("isLoggedIn") is not False)
     xuid = coerce_utf8_bytes(player.get("xuid", ""))
     account = is_logged_in and bool(xuid)
@@ -206,7 +179,9 @@ def compute_friend_menu_groups(player, in_game=False):
     leader_xuid = coerce_utf8_bytes(members_q.get("leaderXuid", ""))
     members = list(members_q.get("members") or ())
     max_members = int(members_q.get("maxMemberCount", 8))
-    self_xuid = _DEFAULT_SELF_PROFILE["xuid"]
+    showcase_self, _showcase_friends = _showcase_social_profiles(services)
+    self_profile = ctx.get("selfProfile") or ctx.get("currentPlayer") or showcase_self
+    self_xuid = coerce_utf8_bytes((self_profile or {}).get("xuid", ""))
     is_leader = in_party and (leader_xuid == self_xuid)
     is_member = any(coerce_utf8_bytes((m or {}).get("xuid", "")) == xuid for m in members) if xuid else False
     party_full = in_party and (len(members) >= max_members)
@@ -279,58 +254,84 @@ def compute_friend_menu_groups(player, in_game=False):
     return [grp for grp in (g1, g2, g3) if grp]
 
 
-def dispatch_friend_menu_action(player, item):
+def dispatch_friend_menu_action(player, item, services=None):
     """Execute official host facet call for `item` on `player`; return `(action_kind, payload)`."""
+    services = resolve_template_services(services)
     xuid = coerce_utf8_bytes(player.get("xuid", ""))
     gtag = coerce_utf8_bytes(player.get("gamertag") or player.get("gamerTag") or "Player")
     rel = int(player.get("relation", 0))
     act = item["action"]
 
+    def _call(facet, method, *args):
+        if not services.handles(facet, method):
+            return False
+        services.call(facet, method, *args)
+        return True
+
     if act == "addFriend":
-        record_host_call("vanilla.playerSocialManager", "addFriend", xuid, 8)
-        return ("close_toast", "添加好友: " + gtag)
+        return (("close_toast", "添加好友: " + gtag)
+                if _call("vanilla.playerSocialManager", "addFriend", xuid, 8)
+                else ("noop", None))
     if act == "favorite":
-        record_host_call("vanilla.playerSocialManager", "favorite", xuid)
-        return ("close_toast", "添加至收藏夹: " + gtag)
+        return (("close_toast", "添加至收藏夹: " + gtag)
+                if _call("vanilla.playerSocialManager", "favorite", xuid)
+                else ("noop", None))
     if act == "unfavorite":
-        record_host_call("vanilla.playerSocialManager", "unfavorite", xuid)
-        return ("close_toast", "从收藏夹中移除: " + gtag)
+        return (("close_toast", "从收藏夹中移除: " + gtag)
+                if _call("vanilla.playerSocialManager", "unfavorite", xuid)
+                else ("noop", None))
     if act == "removeFriend":
-        record_host_call("vanilla.playerSocialManager", "removeFriend", xuid)
-        return ("close_toast", "移除好友: " + gtag)
+        return (("close_toast", "移除好友: " + gtag)
+                if _call("vanilla.playerSocialManager", "removeFriend", xuid)
+                else ("noop", None))
     if act == "mute":
-        record_host_call("vanilla.playerSocialManager", "mute", xuid)
-        return ("close_toast", "静音: " + gtag)
+        return (("close_toast", "静音: " + gtag)
+                if _call("vanilla.playerSocialManager", "mute", xuid)
+                else ("noop", None))
     if act == "unmute":
-        record_host_call("vanilla.playerSocialManager", "unmute", xuid)
-        return ("close_toast", "取消静音: " + gtag)
+        return (("close_toast", "取消静音: " + gtag)
+                if _call("vanilla.playerSocialManager", "unmute", xuid)
+                else ("noop", None))
     if act == "block":
-        record_host_call("vanilla.playerSocialManager", "block", xuid)
-        return ("close_toast", "拉黑: " + gtag)
+        return (("close_toast", "拉黑: " + gtag)
+                if _call("vanilla.playerSocialManager", "block", xuid)
+                else ("noop", None))
     if act == "unblock":
-        record_host_call("vanilla.playerSocialManager", "unblock", xuid)
-        return ("close_toast", "解除屏蔽: " + gtag)
+        return (("close_toast", "解除屏蔽: " + gtag)
+                if _call("vanilla.playerSocialManager", "unblock", xuid)
+                else ("noop", None))
     if act == "sendInvite":
         if item.get("disabled"):
             return ("noop", None)
-        record_host_call("vanilla.partyCommands", "sendInvite", xuid)
-        return ("close_toast", "邀请加入派对: " + gtag)
+        return (("close_toast", "邀请加入派对: " + gtag)
+                if _call("vanilla.partyCommands", "sendInvite", xuid)
+                else ("noop", None))
     if act == "setLeader":
-        record_host_call("vanilla.partyCommands", "setLeader", xuid)
-        return ("close_toast", "晋升为队长: " + gtag)
+        return (("close_toast", "晋升为队长: " + gtag)
+                if _call("vanilla.partyCommands", "setLeader", xuid)
+                else ("noop", None))
     if act == "joinParty":
-        record_host_call("vanilla.partyCommands", "joinParty", item.get("partyId", ""))
-        return ("close_toast", "加入派对: " + gtag)
+        return (("close_toast", "加入派对: " + gtag)
+                if _call("vanilla.partyCommands", "joinParty", item.get("partyId", ""))
+                else ("noop", None))
     if act == "joinGame":
         if item.get("serverId"):
-            record_host_call("vanilla.networkWorldJoiner", "joinFriendServer", item["serverId"])
+            handled = _call("vanilla.networkWorldJoiner", "joinFriendServer", item["serverId"])
         elif item.get("realmId"):
-            record_host_call("vanilla.networkWorldJoiner", "joinRealm", item["realmId"])
-        return ("close_toast", "加入游戏: " + gtag)
+            handled = _call("vanilla.networkWorldJoiner", "joinRealm", item["realmId"])
+        else:
+            handled = False
+        return (("close_toast", "加入游戏: " + gtag) if handled else ("noop", None))
     if act == "removeMemberPrompt":
         return ("confirm_remove", player)
     if act == "report":
-        is_fr_str = "true" if rel == 1 else "false"
-        route = "/player-report?gamertag=%s&isFriend=%s&xuid=%s" % (gtag, is_fr_str, xuid)
-        return ("open_report", {"route": route, "player": player})
+        if services.is_showcase:
+            is_fr_str = "true" if rel == 1 else "false"
+            route = "/player-report?gamertag=%s&isFriend=%s&xuid=%s" % (
+                gtag, is_fr_str, xuid)
+            return ("open_report", {"route": route, "player": player})
+        if services.handles("oreui.social", "reportPlayer"):
+            services.call("oreui.social", "reportPlayer", player)
+            return ("noop", None)
+        return ("noop", None)
     return ("close_toast", item.get("label", ""))

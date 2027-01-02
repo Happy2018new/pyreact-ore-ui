@@ -26,15 +26,13 @@ from ..core import (
     OreSubpageSlideOverlay,
     get_pyreact,
     palette_color,
-    queue_snackbar,
     rgba_to_color,
-    set_current_route,
     use_input_mode,
     use_navigation_stack,
     use_viewport,
 )
 from ..core._page_cache import coerce_utf8_bytes
-from ..tokens.harness_fixtures import get_runtime_context, record_host_call
+from ..template_services import resolve_template_services
 from ..tokens.spacing import LAYERS
 from ._play_prompts import OnlinePlayWarningTemplate
 from ._play_realms import PlayRealmsTab, RealmsAddJoinModal
@@ -164,9 +162,19 @@ def _render_play_tab_body(active_tab, ctx):
             vpW=ctx["vp_w"],
             initialRealmId=options.get("initialRealmId"),
             onPlayRealm=options.get("onPlayRealm") or ctx["on_play_realm"],
+            onSubscribe=options.get("onSubscribe"),
+            onJoinRealm=options.get("onJoinRealm"),
+            onReopenRealm=options.get("onReopenRealm"),
+            onRenewRealm=options.get("onRenewRealm"),
             onRealmHub=options.get("onRealmHub"),
             onInvites=options.get("onRealmInvites"),
             onAddJoin=options.get("onAddJoinRealm") or ctx.get("on_add_join_realm"),
+            realms=options.get("realms"),
+            loadState=options.get("realmsLoadState"),
+            inviteData=options.get("realmInviteData"),
+            runtimeState=options.get("runtimeState"),
+            realmsData=options.get("realmsData"),
+            services=ctx["services"],
         )
     if active_tab == "servers":
         return PlayServersTab(
@@ -175,7 +183,10 @@ def _render_play_tab_body(active_tab, ctx):
             onAddServer=options.get("onAddServer") or ctx["open_add_server"],
             onSavedServers=options.get("onSavedServers") or ctx["open_saved_servers"],
             onPlayServer=options.get("onPlayServer") or ctx["on_play_third_party"],
-            onOpenExperience=ctx["open_experience_pdp"],
+            onOpenExperience=options.get("onOpenExperience") or ctx["open_experience_pdp"],
+            fabData=options.get("serverFabData"),
+            runtimeState=options.get("runtimeState"),
+            services=ctx["services"],
         )
     return PlayWorldsTab(
         entries=ctx["world_entries"],
@@ -191,6 +202,7 @@ def _render_play_tab_body(active_tab, ctx):
         onCreateWorld=options.get("onCreateWorld") or ctx["on_create_world"],
         onImportWorld=options.get("onImportWorld") or ctx["on_import_world"],
         onPreviewTemplateUnavailable=ctx["on_preview_unavailable"],
+        services=ctx["services"],
     )
 
 
@@ -234,8 +246,10 @@ def _play_tab_route(tab_key, worlds_page=0):
 
 
 @pr.Component
-def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=None, **options):
+def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None,
+                 worlds=None, services=None, **options):
     """Bind caller-owned worlds and saved servers, or use the showcase data by default."""
+    services = resolve_template_services(services)
     init_tab = _TAB_ALIASES.get(initialTab, "all")
     active_tab, set_active_tab = pr.use_state(init_tab)
     view_mode, set_view_mode = pr.use_state(initialViewMode or "grid")
@@ -249,14 +263,15 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
     social_mounted, inner_social_bus = _use_deferred_social_bus(social_bus)
 
     world_entries, world_tab_count = load_play_worlds_state(
-        worlds, options.get("lanWorlds"), options.get("friendWorlds"))
+        worlds, options.get("lanWorlds"), options.get("friendWorlds"),
+        services=services, state=options.get("runtimeState"))
     tabs = _build_play_tabs(world_tab_count)
     vp = use_viewport()
     in_mode = use_input_mode()
 
     def _sync_base_route():
         if subpage is None and active_tab != "realms":
-            set_current_route(_play_tab_route(active_tab, worlds_page), replace=True)
+            services.navigate(_play_tab_route(active_tab, worlds_page), replace=True)
         return None
 
     pr.use_effect(_sync_base_route, (active_tab, worlds_page, subpage))
@@ -264,16 +279,16 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
     def _switch_tab(next_tab):
         set_active_tab(next_tab)
         if next_tab != "realms":
-            set_current_route(_play_tab_route(next_tab, worlds_page), replace=True)
+            services.navigate(_play_tab_route(next_tab, worlds_page), replace=True)
 
     def _change_worlds_page(p_idx):
         set_worlds_page(int(p_idx))
-        set_current_route(_play_tab_route("all", p_idx), replace=True)
+        services.navigate(_play_tab_route("all", p_idx), replace=True)
 
     def _close_subpage():
         set_subpage(None)
         if active_tab != "realms":
-            set_current_route(_play_tab_route(active_tab, worlds_page), replace=True)
+            services.navigate(_play_tab_route(active_tab, worlds_page), replace=True)
 
     def _handle_back():
         if realms_add_open:
@@ -292,13 +307,15 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
         kind = item.get("kind")
         wid = coerce_utf8_bytes(item.get("id", ""))
         if kind in ("lan", "friend"):
-            notif = get_runtime_context("vanilla.notificationOptions") or {}
+            notif = services.context("vanilla.notificationOptions", {}) or {}
             if bool(notif.get("doNotShowMultiplayerOnlineSafetyWarning", False)):
                 if kind == "lan":
-                    record_host_call("vanilla.networkWorldJoiner", "joinLanServer", wid)
+                    facet, method = "vanilla.networkWorldJoiner", "joinLanServer"
                 else:
-                    record_host_call("vanilla.networkWorldJoiner", "joinFriendServer", wid)
-                queue_snackbar("正在加入世界: " + item["title"])
+                    facet, method = "vanilla.networkWorldJoiner", "joinFriendServer"
+                if services.handles(facet, method):
+                    services.call(facet, method, wid)
+                    services.notify("正在加入世界: " + item["title"])
                 return
             set_subpage({
                 "kind": "warning",
@@ -311,15 +328,20 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
         if item.get("isExperimental"):
             set_world_modal(item)
             return
-        record_host_call("vanilla.worldStartup", "startLocalWorld", wid)
-        queue_snackbar("正在进入世界: " + item["title"])
+        facet, method = "vanilla.worldStartup", "startLocalWorld"
+        if services.handles(facet, method):
+            services.call(facet, method, wid)
+            services.notify("正在进入世界: " + item["title"])
 
     def _confirm_world_modal():
         item = world_modal
         set_world_modal(None)
         if item is not None and item.get("kind") != "preview_unavailable":
-            record_host_call("vanilla.worldStartup", "startLocalWorld", coerce_utf8_bytes(item.get("id", "")))
-            queue_snackbar("正在进入世界: " + item["title"])
+            facet, method = "vanilla.worldStartup", "startLocalWorld"
+            if services.handles(facet, method):
+                services.call(facet, method,
+                              coerce_utf8_bytes(item.get("id", "")))
+                services.notify("正在进入世界: " + item["title"])
 
     def _on_edit_world(item):
         wid = coerce_utf8_bytes(item["id"] if isinstance(item, dict) else item)
@@ -328,22 +350,24 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
                      "world": record, "item": item})
 
     def _on_create_world():
-        ctx = get_runtime_context() or {}
+        ctx = services.context() or {}
         tpl_ops = ctx.get("vanilla.worldTemplateOperations") or {}
         tpl_avail = tpl_ops.get("isTemplateScreenAvailable", True) is not False
         if bool(ctx.get("isTrial", False)) or (not tpl_avail):
-            set_current_route("/create-new-world/general", replace=False)
+            services.navigate("/create-new-world/general", replace=False)
             set_subpage({"kind": "create_world"})
         elif ctx.get("isOnline") is False:
-            set_current_route("/start-from-template/owned-by-me", replace=False)
+            services.navigate("/start-from-template/owned-by-me", replace=False)
             set_subpage({"kind": "start_from_template", "tab": "owned-by-me"})
         else:
-            set_current_route("/start-from-template/marketplace-pass", replace=False)
+            services.navigate("/start-from-template/marketplace-pass", replace=False)
             set_subpage({"kind": "start_from_template", "tab": "marketplace-pass"})
 
     def _on_import_world():
-        record_host_call("vanilla.worldTransfer", "importWorld.run")
-        queue_snackbar("请选择要导入的世界文件")
+        facet, method = "vanilla.worldTransfer", "importWorld.run"
+        if services.handles(facet, method):
+            services.call(facet, method)
+            services.notify("请选择要导入的世界文件")
 
     def _on_play_realm(rid):
         set_subpage({
@@ -365,6 +389,7 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
 
     tab_body = _render_play_tab_body(active_tab, {
         "options": options,
+        "services": services,
         "vp_w": float(vp["safe_w"]),
         "vp_h": float(vp["safe_h"]),
         "world_entries": world_entries,
@@ -391,7 +416,8 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
     def _submit_server(and_play, payload):
         # The owner performs the write and returns the id, or False to keep the draft.
         submit = options.get("onSubmitServer")
-        added_id = submit(payload, and_play) if callable(submit) else preview_add_server(payload)
+        added_id = (submit(payload, and_play) if callable(submit)
+                    else preview_add_server(payload, services=services))
         if added_id is False:
             return
         if and_play and added_id is not None and added_id != "":
@@ -407,28 +433,39 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
         sk = subpage.get("kind")
         if sk == "add_server":
             custom = options.get("servers") is not None or options.get("serverDraft") is not None
-            writable = not custom or callable(options.get("onSubmitServer"))
+            writable = (callable(options.get("onSubmitServer")) or
+                        services.handles("vanilla.externalServerWorldList",
+                                         "addExternalServerWorld"))
             draft = (options.get("serverDraft") or {}) if custom else None
             return AddServerFormTemplate(
                 onBack=_close_subpage, draft=draft,
                 onAdd=partial(_submit_server, False) if writable else None,
-                onAddAndPlay=partial(_submit_server, True) if writable else None)
+                onAddAndPlay=partial(_submit_server, True) if writable else None,
+                runtimeState=options.get("serverDraft"),
+                services=services)
         if sk == "saved_servers":
             return SavedServersTemplate(
                 onBack=_close_subpage,
                 servers=options.get("servers"), onLoadServer=options.get("onLoadServer"),
                 onEditServer=options.get("onEditServer"), onSaveServer=options.get("onSaveServer"),
                 onDeleteServer=options.get("onDeleteServer"),
+                services=services,
             )
         if sk == "edit_server":
             return EditServerFormTemplate(serverId=subpage["server_id"], server=subpage.get("server"),
                                           onBack=_close_subpage, onDone=_close_subpage,
-                                          onSave=options.get("onSaveServer"), onDelete=options.get("onDeleteServer"))
+                                          onSave=options.get("onSaveServer"),
+                                          onDelete=options.get("onDeleteServer"),
+                                          services=services)
         if sk == "server_pdp":
             return ServerExperienceDetailsTemplate(
                 experienceId=subpage.get("exp_id", ""),
                 layoutId=subpage.get("layout_id", "ExampleLayout"),
                 onBack=_close_subpage,
+                experienceData=options.get("experienceData"),
+                onPlay=options.get("onPlayServer"),
+                runtimeState=options.get("runtimeState"),
+                services=services,
             )
         if sk == "warning":
             return OnlinePlayWarningTemplate(
@@ -438,6 +475,8 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
                 returnRoute=subpage.get("return_route", "/play/all"),
                 onBack=_close_subpage,
                 onComplete=lambda _tid: _close_subpage(),
+                runtimeState=options.get("runtimeState"),
+                services=services,
             )
         if sk == "edit_world":
             play = options.get("onPlayWorld")
@@ -445,11 +484,23 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
                 key=subpage["world_id"], worldId=subpage["world_id"], world=subpage.get("world"),
                 onPlay=partial(play, subpage["item"]) if callable(play) else None,
                 initialTab="general", onBack=_close_subpage, onWorldChange=options.get("onWorldChange"),
-                onDuplicateWorld=options.get("onDuplicateWorld"), onDeleteWorld=options.get("onDeleteWorld"))
+                onDuplicateWorld=options.get("onDuplicateWorld"),
+                onDeleteWorld=options.get("onDeleteWorld"), services=services)
         if sk == "create_world":
-            return CreateNewWorldTemplate(initialTab="general", onBack=_close_subpage)
+            return CreateNewWorldTemplate(initialTab="general", onBack=_close_subpage,
+                                          onCreate=options.get("onCreate"),
+                                          onCreateRealm=options.get("onCreateRealm"),
+                                          onMarketplace=options.get("onMarketplace"),
+                                          initialData=options.get("initialData"),
+                                          seedTemplates=options.get("seedTemplates"),
+                                          services=services)
         if sk == "start_from_template":
-            return StartFromTemplateTemplate(initialTab=subpage.get("tab", "marketplace-pass"), onBack=_close_subpage)
+            return StartFromTemplateTemplate(initialTab=subpage.get("tab", "marketplace-pass"),
+                                             onBack=_close_subpage,
+                                             onCreateNew=options.get("onCreateNewFromTemplate"),
+                                             templates=options.get("startFromTemplates"),
+                                             runtimeState=options.get("runtimeState"),
+                                             services=services)
         return None
 
     has_overlay_open = bool(social_open or subpage_open or (world_modal is not None) or realms_add_open)
@@ -469,7 +520,13 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
     )
     modal_el = _build_world_modal(world_modal, partial(set_world_modal, None), _confirm_world_modal)
     realms_add_el = (
-        RealmsAddJoinModal(open=True, onClose=partial(set_realms_add_open, False))
+        RealmsAddJoinModal(
+            open=True,
+            onClose=partial(set_realms_add_open, False),
+            onPickRoute=options.get("onPickRealmRoute"),
+            runtimeState=options.get("runtimeState"),
+            services=services,
+        )
         if realms_add_open
         else None
     )
@@ -486,6 +543,9 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=N
                 key="play_social_host", socialBus=inner_social_bus,
                 hasOuterModal=(subpage_open or world_modal is not None or realms_add_open),
                 onOpenChange=set_social_open,
+                socialData=options.get("socialData"),
+                runtimeState=options.get("socialRuntimeState", options.get("runtimeState")),
+                services=services,
             ) if social_mounted else None,
             modal_el,
             realms_add_el,

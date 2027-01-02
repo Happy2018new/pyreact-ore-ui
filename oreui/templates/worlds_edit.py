@@ -54,13 +54,11 @@ from ..core import (
     get_pyreact,
     is_touch_mode,
     palette_color,
-    queue_snackbar,
-    set_current_route,
     use_input_mode,
     use_navigation_stack,
     use_viewport,
 )
-from ..tokens.harness_fixtures import get_fixture, get_runtime_context
+from ..template_services import resolve_template_services
 from ..tokens.spacing import BREAKPOINTS, rem_to_px
 from ._worlds_edit_social import (
     _SIMDIST_COUNTS,
@@ -138,14 +136,15 @@ def _call_bus(bus_ref, fn_key, arg=_BUS_NO_ARG):
     return fn(arg)
 
 
-def _load_initial_world_state(world_id, world=None):
+def _load_initial_world_state(world_id, world=None, services=None):
+    services = resolve_template_services(services)
     if world is None:
-        worlds = get_fixture("worlds_list_zh") or []
+        worlds = services.fixture("worlds_list_zh", []) or []
         world = next((w for w in worlds if coerce_utf8_bytes(w.get("id")) == world_id), None)
         if world is not None:
             world = dict(world)
-            world.setdefault("worldData", (get_fixture("world_editor_zh") or {}).get("worldData"))
-            world.setdefault("resourcePacks", get_fixture("resource_packs_zh"))
+            world.setdefault("worldData", (services.fixture("world_editor_zh", {}) or {}).get("worldData"))
+            world.setdefault("resourcePacks", services.fixture("resource_packs_zh"))
     w_meta = world or {}
     packs = w_meta.get("resourcePacks") or {}
     w_data = w_meta.get("worldData") or {}
@@ -181,14 +180,17 @@ def _set_nested(mut, group_name, field_key, val):
 class _EditWorldStore(object):
     """Per-screen mutable store isolating EditWorld field updates to the affected leaf row."""
 
-    def __init__(self, world_id, overlay_bus, social_bus, on_marketplace=None, world=None):
+    def __init__(self, world_id, overlay_bus, social_bus, on_marketplace=None,
+                 world=None, services=None):
+        services = resolve_template_services(services)
         self.world_id = world_id
         self.source_id = world.get("id", world_id) if world is not None else world_id
-        self.preview_mode = world is None
+        self.preview_mode = world is None and services.is_showcase
         self.overlay_bus = overlay_bus
         self.social_bus = social_bus
         self.on_marketplace = on_marketplace
-        self.state = _load_initial_world_state(world_id, world)
+        self.services = resolve_template_services(services)
+        self.state = _load_initial_world_state(world_id, world, services=services)
         self.on_change = None
         self.on_delete = None
         self.on_duplicate = None
@@ -239,8 +241,37 @@ class _EditWorldStore(object):
     def duplicate_world(self):
         if callable(self.on_duplicate):
             return self.on_duplicate(self.source_id)
-        wname = coerce_utf8_bytes(self.state.get("worldName", ""))
-        queue_snackbar('"%s" 已复制' % wname)
+        if self.services.handles("oreui.worlds", "duplicate"):
+            res = self.services.call("oreui.worlds", "duplicate", self.source_id)
+            if self.services.is_showcase and res is not False:
+                wname = coerce_utf8_bytes(self.state.get("worldName", ""))
+                self.services.notify('"%s" 已复制' % wname)
+            return res
+        return False
+
+    def run_host_action(self, method, *args):
+        if not self.services.handles("oreui.worlds", method):
+            return False
+        res = self.services.call("oreui.worlds", method, self.source_id, *args)
+        if self.services.is_showcase and res is not False:
+            wname = coerce_utf8_bytes(self.state.get("worldName", ""))
+            if method == "delete":
+                self.services.notify('"%s" 已删除' % wname)
+            elif method == "export":
+                self.services.notify("世界导出成功")
+            elif method == "startLocalWorld":
+                self.services.notify("正在启动世界: " + wname)
+            elif method == "startRealm":
+                self.services.notify("正在连接 Realms...")
+        return res
+
+    def copy_text(self, value):
+        if not self.services.handles("oreui.clipboard", "copy"):
+            return False
+        res = self.services.call("oreui.clipboard", "copy", value)
+        if res is not False:
+            self.services.notify("已复制到剪贴板")
+        return True
 
     def _mutate_pack_list(self, op_key, val):
         if op_key == "_toggle_pack":
@@ -256,7 +287,7 @@ class _EditWorldStore(object):
                 msg = "%s 已激活" % pack_name
             self.state[list_key] = cur
             self._notify("tab_packs_" + kind)
-            queue_snackbar(msg)
+            self.services.notify(msg)
             return
         kind, pid, target = val
         list_key = "activeBp" if kind == "behavior" else "activeRp"
@@ -268,11 +299,11 @@ class _EditWorldStore(object):
             self.state[list_key] = cur
             self._notify("tab_packs_" + kind)
             wname = coerce_utf8_bytes(self.state.get("worldName", ""))
-            queue_snackbar('"%s" 已保存' % wname)
+            self.services.notify('"%s" 已保存' % wname)
 
     def mutate(self, key_or_tuple, val):
         if key_or_tuple == "_toast":
-            queue_snackbar(coerce_utf8_bytes(val))
+            self.services.notify(coerce_utf8_bytes(val))
             return
         if key_or_tuple == "_confirm_del":
             _call_bus(self.overlay_bus, "set_del", bool(val))
@@ -325,7 +356,7 @@ class _EditWorldStore(object):
         if key_or_tuple == "sharedPacks":
             self._notify("tab_packs_resource")
             if (not prev_shared) and bool(val):
-                queue_snackbar("全局包已停用")
+                self.services.notify("全局包已停用")
         else:
             self._notify(key_or_tuple)
 
@@ -378,7 +409,7 @@ def _SidebarPreviewHeader(store=None, vpW=480.0, touch=False, onPlay=None):
         if callable(onPlay):
             onPlay()
         else:
-            store.mutate("_toast", "正在启动世界: " + coerce_utf8_bytes(store.state.get("worldName", "")))
+            store.run_host_action("startLocalWorld")
 
     return pr.Panel(
         style=pr.Style(width="100%", paddingHorizontal=8.0, paddingTop=8.0, flexDirection=pr.FlexDirection.column, flexShrink=0),
@@ -409,9 +440,10 @@ def _SidebarPreviewHeader(store=None, vpW=480.0, touch=False, onPlay=None):
             pr.Panel(style=pr.Style(height=2.0)),
             OreButton(
                 label="在 Realms 上开始游戏", role="realms", size="md", fullWidth=True,
-                disabled=(not mp_on),
+                disabled=((not mp_on) or
+                          not store.services.handles("oreui.worlds", "startRealm")),
                 skinPrefix="btn_settings" if (not mp_on) else None,
-                onClick=partial(store.mut, "_toast", "正在连接 Realms..."),
+                onClick=partial(store.run_host_action, "startRealm"),
                 style=pr.Style(top=1.0 / units),
             ),
         ],
@@ -498,14 +530,24 @@ def _GeneralTab(store=None, vpW=480.0):
                                 style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=4.0),
                                 children=[
                                     OreButton(label="复制世界", role="secondary", onClick=store.duplicate_world,
-                                              disabled=not (store.preview_mode or callable(store.on_duplicate)),
+                                              disabled=not (
+                                                  store.preview_mode or callable(store.on_duplicate) or
+                                                  store.services.handles("oreui.worlds", "duplicate")
+                                              ),
                                               style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
                                     OreButton(label="删除世界", role="destructive", onClick=partial(mut, "_confirm_del", True),
-                                              disabled=not (store.preview_mode or callable(store.on_delete)),
+                                              disabled=not (
+                                                  store.preview_mode or callable(store.on_delete) or
+                                                  store.services.handles("oreui.worlds", "delete")
+                                              ),
                                               style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
                                 ],
                             ),
-                            OreButton(label="导出世界", role="secondary", fullWidth=True, onClick=partial(mut, "_toast", "世界导出成功")),
+                            OreButton(
+                                label="导出世界", role="secondary", fullWidth=True,
+                                disabled=not store.services.handles("oreui.worlds", "export"),
+                                onClick=partial(store.run_host_action, "export"),
+                            ),
                         ],
                     ),
                 ),
@@ -680,7 +722,7 @@ def _AdvancedTab(store=None, vpW=480.0, initialActive=False):
                     buttonWidth=80.0,
                     gap=4.0,
                     helperText="为魔法般创造您的世界的算法提供指引",
-                    onButtonClick=partial(store.mut, "_toast", "已复制到剪贴板"),
+                    onButtonClick=partial(store.copy_text, seed_str),
                 ),
             ),
         ),
@@ -1248,7 +1290,9 @@ def _build_exp_confirm_modal(on_confirm, on_cancel):
 
 
 @pr.Component
-def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, store=None):
+def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None,
+                          store=None, services=None, socialData=None,
+                          socialRuntimeState=None):
     """Isolated overlay host for Delete/Experimental/Thumbnail modals, Tech Details/Marketplace subpages & Snackbar.
 
     Decouples overlay state from `EditWorldTemplate` so opening modals or subpages reconciles
@@ -1296,8 +1340,8 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
 
     def _on_open_thumb_picker():
         set_thumb_open(False)
-        wid = coerce_utf8_bytes(store.world_id) if store is not None else "world-2"
-        set_current_route("/edit-world-thumbnail/" + wid, replace=False)
+        wid = coerce_utf8_bytes(store.world_id) if store is not None else ""
+        services.navigate("/edit-world-thumbnail/" + wid, replace=False)
         set_thumb_picker_open(True)
 
     def _do_delete():
@@ -1305,8 +1349,8 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
         if store is not None and callable(store.on_delete):
             store.on_delete(store.source_id)
             return
-        wname = coerce_utf8_bytes(store.state.get("worldName", "")) if store is not None else ""
-        queue_snackbar('"%s" 已删除' % wname)
+        if store is not None:
+            store.run_host_action("delete")
 
     def _do_confirm_exp():
         fid = exp_confirm_fid
@@ -1317,7 +1361,7 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
     def _render_subpage():
         if thumb_picker_open:
             from ._world_companions import EditWorldThumbnailTemplate
-            wid = coerce_utf8_bytes(store.world_id) if store is not None else "world-2"
+            wid = coerce_utf8_bytes(store.world_id) if store is not None else ""
             return EditWorldThumbnailTemplate(worldId=wid, onBack=_close_subpage, onSelect=_on_pick_thumb)
         if tech_pack is not None:
             return _render_pack_tech_details(tech_pack, _close_subpage)
@@ -1340,6 +1384,9 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
                 socialBus=inner_social_bus,
                 hasOuterModal=has_outer_modal,
                 mut=store.mut if store is not None else None,
+                socialData=socialData,
+                runtimeState=socialRuntimeState,
+                services=services,
             )
             if social_mounted else None
         ),
@@ -1354,7 +1401,7 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
         ),
     ]
     if thumb_open:
-        prev_uri = store.state.get("preview", "id://world-2") if store is not None else "id://world-2"
+        prev_uri = store.state.get("preview", "hbui/world-preview-default-fancy") if store is not None else ""
         out.append(_build_thumb_modal(prev_uri, partial(set_thumb_open, False), _on_pick_thumb, on_open_picker=_on_open_thumb_picker))
     if del_open:
         out.append(
@@ -1382,7 +1429,8 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
 
 
 @pr.Component
-def _EditWorldPage(tabKey="general", store=None, vpW=480.0, initialActive=False):
+def _EditWorldPage(tabKey="general", store=None, vpW=480.0,
+                   initialActive=False, services=None):
     if tabKey == "general":
         return _GeneralTab(store=store, vpW=vpW)
     if tabKey == "advanced":
@@ -1404,7 +1452,8 @@ def _EditWorldPage(tabKey="general", store=None, vpW=480.0, initialActive=False)
             ],
         )
     if tabKey == "dev-options":
-        dev_q = get_runtime_context("dev.realmsCommitQueriesFacet") or {}
+        services = resolve_template_services(services)
+        dev_q = services.context("dev.realmsCommitQueriesFacet", {}) or {}
         sel = dev_q.get("selectedCommit") or {}
         return pr.Panel(
             style=pr.Style(width="100%", padding=12.0, flexDirection=pr.FlexDirection.column, gap=6.0),
@@ -1432,20 +1481,30 @@ def _ew_tab_slug(tab_key):
 
 
 @pr.Component
-def EditWorldTemplate(worldId=None, initialTab="advanced", onBack=None, onPlay=None, world=None, **options):
+def EditWorldTemplate(worldId=None, initialTab="advanced", onBack=None,
+                      onPlay=None, world=None, services=None, **options):
     """Official Bedrock 1.26.71 `EditWorld` full-screen template (`7` tabs + Pack Tech Details)."""
     if world is not None:
         selected = coerce_utf8_bytes(world.get("id", worldId))
         if not selected or (worldId is not None and selected != coerce_utf8_bytes(worldId)):
             raise ValueError("EditWorldTemplate requires a matching world id")
         worldId = selected
-    worldId = coerce_utf8_bytes(worldId if worldId is not None else "world-2")
+    services = resolve_template_services(services)
+    if worldId is None:
+        worldId = services.context("selectedWorldId")
+    if worldId is None and services.is_showcase:
+        worldId = "world-2"
+    if worldId is None:
+        raise ValueError("EditWorldTemplate requires worldId or a world record")
+    worldId = coerce_utf8_bytes(worldId)
     return _WorldEditor(key=worldId, worldId=worldId, initialTab=initialTab,
-                        onBack=onBack, onPlay=onPlay, world=world, **options)
+                        onBack=onBack, onPlay=onPlay, world=world,
+                        services=services, **options)
 
 
 @pr.Component
 def _WorldEditor(worldId, initialTab, onBack, onPlay, world, **options):
+    services = resolve_template_services(options.get("services"))
     init_tab = _TAB_ALIASES.get(initialTab, initialTab or "advanced")
     active_tab, set_active_tab = pr.use_state(init_tab)
     active_tab_ref = pr.use_ref(active_tab)
@@ -1457,7 +1516,9 @@ def _WorldEditor(worldId, initialTab, onBack, onPlay, world, **options):
     store_ref = pr.use_ref(None)
     on_marketplace = options.get("onMarketplace")
     if store_ref.current is None:
-        store_ref.current = _EditWorldStore(worldId, overlay_bus, social_bus, on_marketplace=on_marketplace, world=world)
+        store_ref.current = _EditWorldStore(worldId, overlay_bus, social_bus,
+                                           on_marketplace=on_marketplace,
+                                           world=world, services=services)
         if is_page_cache_incremental_preload():
             st0 = store_ref.current.state
             if active_tab != "resource_packs" and st0["packTabs"].get("resource") is None:
@@ -1472,7 +1533,7 @@ def _WorldEditor(worldId, initialTab, onBack, onPlay, world, **options):
     vp = use_viewport()
 
     def _sync_ew_route():
-        set_current_route("%s/%s" % (route_prefix, _ew_tab_slug(active_tab)), replace=True)
+        services.navigate("%s/%s" % (route_prefix, _ew_tab_slug(active_tab)), replace=True)
         return None
 
     pr.use_effect(_sync_ew_route, (route_prefix, active_tab))
@@ -1485,7 +1546,7 @@ def _WorldEditor(worldId, initialTab, onBack, onPlay, world, **options):
             active = store.state["activeRp"] if kind == "resource" else store.state["activeBp"]
             store.mutate(("packTabs", kind), "active" if active else "available")
         set_active_tab(tab_key)
-        set_current_route("%s/%s" % (route_prefix, _ew_tab_slug(tab_key)), replace=True)
+        services.navigate("%s/%s" % (route_prefix, _ew_tab_slug(tab_key)), replace=True)
 
     def _handle_back():
         if _call_bus(overlay_bus, "close_subpage"):
@@ -1504,8 +1565,9 @@ def _WorldEditor(worldId, initialTab, onBack, onPlay, world, **options):
     sidebar_items = pr.use_memo(lambda: list(_EDIT_WORLD_TABS), ())
     preload_keys = pr.use_memo(lambda: [t["key"] for t in _EDIT_WORLD_TABS], ())
     render_page = pr.use_callback(
-        lambda tk: _EditWorldPage(tabKey=tk, store=store, vpW=vp_w, initialActive=(tk == init_tab)),
-        (store, vp_w, init_tab),
+        lambda tk: _EditWorldPage(tabKey=tk, store=store, vpW=vp_w,
+                                  initialActive=(tk == init_tab), services=services),
+        (store, vp_w, init_tab, services),
     )
     preview = pr.use_memo(
         lambda: _SidebarPreviewHeader(store=store, vpW=vp_w, touch=touch, onPlay=onPlay),
@@ -1543,6 +1605,9 @@ def _WorldEditor(worldId, initialTab, onBack, onPlay, world, **options):
                 socialBus=social_bus,
                 mainShellRef=main_shell_ref,
                 store=store,
+                services=services,
+                socialData=options.get("socialData"),
+                socialRuntimeState=options.get("socialRuntimeState"),
             ),
         ],
     )

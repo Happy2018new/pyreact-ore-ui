@@ -24,6 +24,7 @@ from .create_new_world import CreateNewWorldTemplate, SeedTemplatesTemplate
 from .play_screen import PlayTemplate
 from .settings_screen import SettingsTemplate
 from .worlds_edit import EditWorldTemplate
+from ..template_services import TemplateServices
 
 __all__ = [
     "AddServerFormTemplate",
@@ -44,4 +45,5 @@ __all__ = [
     "SettingsTemplate",
     "StartFromTemplateTemplate",
     "TouchControlSelectionTemplate",
+    "TemplateServices",
 ]

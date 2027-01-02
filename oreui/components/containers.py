@@ -587,7 +587,8 @@ def _split_background(texture, vp):
 
 
 @pr.Component
-def OreTwoColumnLayout(header=None, sidebar=None, content=None, footer=None, **options):
+def OreTwoColumnLayout(header=None, sidebar=None, content=None, footer=None,
+                       overlays=None, **options):
     """Official Bedrock 1.26.71 `33.333%` / `66.667%` two-column screen shell + `OrePortalHost`."""
     vp = use_viewport()
     live_mode = use_input_mode()
@@ -650,6 +651,7 @@ def OreTwoColumnLayout(header=None, sidebar=None, content=None, footer=None, **o
                     pr.Panel(style=pr.Style(width="100%", zIndex=LAYERS["sticky"], flexShrink=0), children=footer) if footer is not None else None,
                 ],
             ),
+        ] + normalize_children_list(overlays) + [
             OrePortalHost(),
             OreSkinPreloader(),
         ],
@@ -657,7 +659,8 @@ def OreTwoColumnLayout(header=None, sidebar=None, content=None, footer=None, **o
 
 
 @pr.Component
-def OreCenteredPageLayout(header=None, children=None, footer=None, **options):
+def OreCenteredPageLayout(header=None, children=None, footer=None, overlays=None,
+                          **options):
     """Single-column / centered Ore UI screen shell with `OrePortalHost` & scroll support."""
     max_w = options.get("maxWidth", None)
     scrollable = bool(options.get("scrollable", True))
@@ -704,6 +707,7 @@ def OreCenteredPageLayout(header=None, children=None, footer=None, **options):
                     pr.Panel(style=pr.Style(width="100%", zIndex=LAYERS["sticky"], flexShrink=0), children=footer) if footer is not None else None,
                 ],
             ),
+        ] + normalize_children_list(overlays) + [
             OrePortalHost(),
             OreSkinPreloader(),
         ],

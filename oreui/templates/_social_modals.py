@@ -200,7 +200,8 @@ def _build_friend_modal_dialog(title_str, on_close, f_groups):
 
 
 @pr.Component
-def _KeepMountedFriendModal(friendMenu=None, onClose=None, onAction=None):
+def _KeepMountedFriendModal(friendMenu=None, onClose=None, onAction=None,
+                            services=None):
     """Dynamic official `_j` Friend Options modal (`0` stale target, zero-relayout when cached)."""
     is_open = friendMenu is not None
     keep_mounted = (is_page_cache_eager_preload() or is_page_cache_incremental_preload()) and (not is_oracle_mode())
@@ -223,7 +224,7 @@ def _KeepMountedFriendModal(friendMenu=None, onClose=None, onAction=None):
 
     if (not is_open) and (not keep_mounted):
         return None
-    groups = compute_friend_menu_groups(active_player) if is_open else []
+    groups = compute_friend_menu_groups(active_player, services=services) if is_open else []
     f_groups = [_build_friend_option_group(g_idx, grp, _dispatch_item) for g_idx, grp in enumerate(groups)]
     sw, sh = get_screen_size()
     dialog = _build_friend_modal_dialog("%s 的选项" % gtag, onClose, f_groups)

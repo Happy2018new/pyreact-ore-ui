@@ -41,8 +41,6 @@ from ..core import (
     OreSubpageSlideOverlay,
     get_notification_duration_preset,
     get_pyreact,
-    queue_snackbar,
-    set_current_route,
     set_notification_duration_preset,
     use_navigation_stack,
 )
@@ -68,7 +66,7 @@ from ..core.metrics import (
 from ..core.theme import palette_color
 from ..core.pyreact_bridge import safe_use_event
 from ..tokens.assets_catalog import get_texture_path
-from ..tokens.harness_fixtures import get_fixture, record_host_call
+from ..template_services import resolve_template_services
 from ..tokens.icons import SETTINGS_TAB_ICONS
 from ..tokens.spacing import BREAKPOINTS
 from ..tokens.typography import OreFont
@@ -84,19 +82,19 @@ _TAB_ALIASES = {
 
 _TOUCH_PREVIEWS = {0: "joystick", 1: "crosshair", 2: "dpad"}
 
-# core.device.storage in the frozen Harness.
-_STORAGE_USAGE = (
-    ("本地存储", 4509715660, 17179869184),
-    ("市场存储空间", 671088640, 8589934592),
-)
 _SAVE_ICON = "hbui/local-save-settings-white"
 _EXTERNAL_ICON = "hbui/external-link-settings-white"
 
 _INFO_ICON = "hbui/information_0_5x_icon-6cc07a7ab6a0907b55601c569aedcb4f"
 
 
-def _clone_settings_data(in_game):
-    raw = get_fixture("settings_ingame_zh" if in_game else "settings_main_zh") or {}
+def _clone_settings_data(in_game, settings_data=None, services=None):
+    services = resolve_template_services(services)
+    if settings_data is None:
+        fixture_name = "settings_ingame_zh" if in_game else "settings_main_zh"
+        raw = services.fixture(fixture_name, {}) or {}
+    else:
+        raw = settings_data or {}
     return {
         "groupInfo": raw.get("groupInfo") or {},
         "groups": raw.get("groups") or {},
@@ -431,7 +429,8 @@ def _render_text_item(item_id, item, store):
         usage = pr.Panel(
             style=pr.Style(width="100%", paddingHorizontal=9.0, paddingVertical=7.0,
                            flexDirection=pr.FlexDirection.column, gap=4.0),
-            children=[_storage_usage_row(name, used, total) for name, used, total in _STORAGE_USAGE],
+            children=[_storage_usage_row(name, used, total)
+                      for name, used, total in store.storage_data],
         )
         return OreOptionPanel(
             key="tx_" + item_id,
@@ -465,10 +464,6 @@ def _render_text_item(item_id, item, store):
     return _render_group_header(item_id, item)
 
 
-def _toast_copy(toast_fn, msg, _val=None):
-    toast_fn(msg)
-
-
 def _render_action_item(item_id, item, is_last, store):
     disabled = int(item.get("state", 0)) == 1
     if item_id in ("general.buildInfo", "account.account_information"):
@@ -479,9 +474,9 @@ def _render_action_item(item_id, item, is_last, store):
             copyLabel=item.get("actionLabel") or "复制",
             copied=False,
             value=item.get("description") or "Minecraft Bedrock 1.26.7101.0 (Pyreact Ore UI v2)",
-            disabled=disabled,
+            disabled=(disabled or not store.can_copy_build_info()),
             showDivider=not is_last,
-            onCopy=partial(_toast_copy, store.toast, "已复制数据到剪贴板"),
+            onCopy=store.copy_build_info,
         )
     action_type = int(item.get("actionType", 1))
     role = "destructive" if action_type == 2 else "secondary"
@@ -677,9 +672,11 @@ def _build_gamma_backdrop_layers(vp, backdrop_texture):
     ]
 
 
-def _build_gamma_footer(gamma_val, set_gamma, on_confirm):
+def _build_gamma_footer(gamma_val, set_gamma, on_confirm, services=None):
+    services = resolve_template_services(services)
     def _do_confirm():
-        record_host_call("coreOptionsCommandGroup", "setFloatOption", "GAMMA_STRENGTH", round(float(gamma_val) / 100.0, 2))
+        services.call("coreOptionsCommandGroup", "setFloatOption",
+                      "GAMMA_STRENGTH", round(float(gamma_val) / 100.0, 2))
         if callable(on_confirm):
             on_confirm()
 
@@ -698,6 +695,7 @@ def _build_gamma_footer(gamma_val, set_gamma, on_confirm):
                     OreButton(label="重置", role="secondary", onClick=partial(set_gamma, 50),
                               style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
                     OreButton(key="gamma-settings-confirm-button", testId="gamma-settings-confirm-button", label="确认", role="primary", onClick=_do_confirm,
+                              disabled=not services.handles("coreOptionsCommandGroup", "setFloatOption"),
                               style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
                 ],
             ),
@@ -705,7 +703,8 @@ def _build_gamma_footer(gamma_val, set_gamma, on_confirm):
     )
 
 
-def _render_gamma_fullscreen(gamma_val, set_gamma, on_back, backdrop_texture):
+def _render_gamma_fullscreen(gamma_val, set_gamma, on_back,
+                             backdrop_texture, services=None):
     vp = get_viewport_size()
     norm = max(0.0, min(1.0, float(gamma_val) / 100.0))
     creeper_brightness = max(0.15, min(1.0, 0.20 + 0.70 * norm))
@@ -745,7 +744,8 @@ def _render_gamma_fullscreen(gamma_val, set_gamma, on_back, backdrop_texture):
                     ),
                     pr.Image(color=palette_color("border_dark"), style=pr.Style(width="100%", height=1.0)),
                     pr.Image(color=pr.Color(90.0 / 255.0, 91.0 / 255.0, 92.0 / 255.0), style=pr.Style(width="100%", height=1.0)),
-                    _build_gamma_footer(gamma_val, set_gamma, on_back),
+                    _build_gamma_footer(gamma_val, set_gamma, on_back,
+                                        services=services),
                 ],
             ),
         ],
@@ -841,10 +841,27 @@ _KEY_NAMES = {
 class _SettingsStore(object):
     """Per-screen mutable store isolating setting updates to the affected row component."""
 
-    def __init__(self, is_ingame, overlay_bus):
+    def __init__(self, is_ingame, overlay_bus, settings_data=None,
+                 profile=None, storage_data=None, services=None, on_setting_change=None,
+                 on_action=None, action_handlers=None, world_id=None,
+                 on_open_world_packs=None, settings_defaults=None,
+                 on_copy_build_info=None):
         self.is_ingame = bool(is_ingame)
         self.overlay_bus = overlay_bus
-        self.data = _clone_settings_data(self.is_ingame)
+        self.services = resolve_template_services(services)
+        self.settings_data = settings_data
+        self.storage_data = (self.services.fixture("settings_storage_usage", [])
+                             if storage_data is None else storage_data)
+        self.on_setting_change = on_setting_change
+        self.on_action = on_action
+        self.action_handlers = dict(action_handlers or {})
+        self.world_id = (world_id if world_id is not None else
+                         self.services.context("settingsWorldId"))
+        self.on_open_world_packs = on_open_world_packs
+        self.settings_defaults = settings_defaults
+        self.on_copy_build_info = on_copy_build_info
+        self.data = _clone_settings_data(self.is_ingame, settings_data,
+                                         self.services)
         anim_on = get_screen_animations_preference()
         booleans = self.data.get("booleans") or {}
         if "acc-screen-anim" in booleans:
@@ -856,8 +873,11 @@ class _SettingsStore(object):
             options["acc-notif-duration"]["value"] = get_notification_duration_preset()
         self.capturing_kb = None
         self.visited_tabs = set()
-        self.gamertag = get_fixture("friends_social_zh")["playerProfile"]["playerProfiles"][0]["data"]["gamertag"]
-        self.toast = queue_snackbar
+        if profile is None:
+            social = self.services.fixture("friends_social_zh", {}) or {}
+            players = (social.get("playerProfile") or {}).get("playerProfiles") or ()
+            profile = (players[0].get("data") or {}) if players else {}
+        self.gamertag = profile.get("gamertag", "") if isinstance(profile, dict) else profile
         self._subs = {}
 
     def subscribe(self, bucket, item_id, callback):
@@ -894,14 +914,48 @@ class _SettingsStore(object):
         elif bucket == "options" and item_id == "acc-notif-duration":
             set_notification_duration_preset(next_val)
 
+    def _persist_setting(self, bucket, item_id, next_val):
+        if callable(self.on_setting_change):
+            self.on_setting_change(bucket, item_id, next_val)
+        elif self.services.handles("oreui.settings", "setValue"):
+            self.services.call("oreui.settings", "setValue",
+                               bucket, item_id, next_val)
+        elif bucket == "booleans":
+            self.services.call("vanilla_menus_update_settings", "updateBoolean",
+                               item_id, bool(next_val))
+
     def commit_val(self, bucket, item_id, next_val):
         if bucket == "strings":
             next_val = coerce_utf8_bytes(next_val)
         elif bucket == "booleans":
-            record_host_call("vanilla_menus_update_settings", "updateBoolean", item_id, bool(next_val))
+            next_val = bool(next_val)
+        elif bucket == "keybinds":
+            self.data["keybinds"][item_id] = next_val
+            self._persist_setting(bucket, item_id, next_val)
+            self._notify(bucket, item_id)
+            return
         self.data[bucket][item_id]["value"] = next_val
+        self._persist_setting(bucket, item_id, next_val)
         self._notify(bucket, item_id)
         self._sync_side_effects(bucket, item_id, next_val)
+
+    def can_copy_build_info(self):
+        return callable(self.on_copy_build_info) or self.services.handles(
+            "oreui.clipboard", "copy")
+
+    def copy_build_info(self, value):
+        if callable(self.on_copy_build_info):
+            result = self.on_copy_build_info(value)
+            if result is False:
+                return False
+        elif self.services.handles("oreui.clipboard", "copy"):
+            result = self.services.call("oreui.clipboard", "copy", value)
+            if result is False:
+                return False
+        else:
+            return False
+        self.services.notify("已复制数据到剪贴板")
+        return True
 
     def _confirm_or_run(self, req, default_title, callback):
         if req is None:
@@ -936,12 +990,12 @@ class _SettingsStore(object):
 
     def commit_binding(self, bid, value=None):
         kb = self.data["keybinds"]
-        kb[bid] = value if value is not None else self.data["keybindDefaults"].get(bid, kb.get(bid, ""))
+        next_value = value if value is not None else self.data["keybindDefaults"].get(bid, kb.get(bid, ""))
         old = self.capturing_kb
         self.capturing_kb = None
         if old is not None and old != bid:
             self._notify("keybinds", old)
-        self._notify("keybinds", bid)
+        self.commit_val("keybinds", bid, next_value)
 
     def handle_key_press(self, args):
         bid = self.capturing_kb
@@ -958,8 +1012,13 @@ class _SettingsStore(object):
             self.commit_binding(bid, name)
 
     def reset_category(self, category):
-        defaults = _clone_settings_data(self.is_ingame)
-        changed = []
+        defaults = self.settings_defaults
+        if defaults is None and self.services.is_showcase:
+            defaults = _clone_settings_data(self.is_ingame, services=self.services)
+        if defaults is None:
+            return False
+        defaults = _clone_settings_data(self.is_ingame, defaults, self.services)
+        reset_values = []
         pending = [category]
         visited = set()
         while pending:
@@ -973,37 +1032,65 @@ class _SettingsStore(object):
                     pending.append(ident)
                 for bucket in ("numbers", "booleans", "options", "strings", "keybinds"):
                     if ident in defaults[bucket]:
-                        self.data[bucket][ident] = defaults[bucket][ident]
-                        changed.append((bucket, ident))
+                        value = defaults[bucket][ident]
+                        if bucket == "keybinds":
+                            reset_values.append((bucket, ident, value))
+                        else:
+                            reset_values.append((bucket, ident, value.get("value")))
         self.set_capturing(None)
-        for bucket, ident in changed:
-            self._notify(bucket, ident)
-            if bucket != "keybinds":
-                self._sync_side_effects(bucket, ident, self.data[bucket][ident].get("value"))
+        for bucket, ident, value in reset_values:
+            self.commit_val(bucket, ident, value)
+        return True
 
     def _execute_action(self, item_id, item):
+        specific_handler = self.action_handlers.get(item_id)
+        if callable(specific_handler):
+            specific_handler(item_id, item)
+            return
+        specific_service = "action." + coerce_utf8_bytes(item_id)
+        if self.services.handles("oreui.settings", specific_service):
+            self.services.call("oreui.settings", specific_service, item)
+            return
+        if callable(self.on_action):
+            self.on_action(item_id, item)
+            return
+        if self.services.handles("oreui.settings", "runAction"):
+            self.services.call("oreui.settings", "runAction", item_id, item)
+            return
         if item_id == "vid-gamma-btn":
             fn = (self.overlay_bus.current or {}).get("set_subpage")
             if callable(fn):
                 fn("gamma")
         elif item_id == "world-rp-manage":
-            fn = (self.overlay_bus.current or {}).get("set_subpage")
-            if callable(fn):
-                set_current_route("/edit-world/world-1/resource-packs/active", replace=False)
-                fn("edit_world_rp")
+            self._open_world_packs("resource_packs")
         elif item_id == "world-bp-manage":
-            fn = (self.overlay_bus.current or {}).get("set_subpage")
-            if callable(fn):
-                set_current_route("/edit-world/world-1/behavior-packs/active", replace=False)
-                fn("edit_world_bp")
+            self._open_world_packs("behavior_packs")
         elif item_id in ("acc-reset-btn", "km-reset-btn", "ctrl-reset-btn", "touch-reset-btn"):
             tab = {"acc": "accessibility", "km": "keyboard-and-mouse",
                    "ctrl": "controller", "touch": "touch"}[item_id.split("-")[0]]
             self.reset_category(tab)
         elif item_id.endswith(".reset"):
             self.commit_binding(item_id[:-6] + ".bind")
-        else:
-            self.toast("已执行: " + item.get("name", item_id))
+
+    def _open_world_packs(self, pack_type):
+        if callable(self.on_open_world_packs):
+            self.on_open_world_packs(self.world_id, pack_type)
+            return
+        if self.services.handles("oreui.settings", "openWorldPacks"):
+            self.services.call("oreui.settings", "openWorldPacks",
+                               self.world_id, pack_type)
+            return
+        if self.world_id is None:
+            return
+        fn = (self.overlay_bus.current or {}).get("set_subpage")
+        if not callable(fn):
+            return
+        route = "/edit-world/%s/%s/active" % (
+            coerce_utf8_bytes(self.world_id),
+            "resource-packs" if pack_type == "resource_packs" else "behavior-packs",
+        )
+        self.services.navigate(route, replace=False)
+        fn("edit_world_rp" if pack_type == "resource_packs" else "edit_world_bp")
 
     def run_action(self, item_id, item):
         self._confirm_or_run(
@@ -1034,7 +1121,9 @@ def _render_settings_overlays(pending_confirm, set_pending_confirm):
 
 
 @pr.Component
-def _SettingsOverlayHost(overlayBus=None, mainShellRef=None, backdropTexture=None, initialSubpage=None, onGammaDone=None):
+def _SettingsOverlayHost(overlayBus=None, mainShellRef=None,
+                         backdropTexture=None, initialSubpage=None,
+                         onGammaDone=None, services=None, worldId=None):
     """Isolated overlay host for Gamma subpage, confirmation modals & snackbars."""
     subpage, set_subpage = pr.use_state(initialSubpage)
     gamma_val, set_gamma_val = pr.use_state(50)
@@ -1055,11 +1144,14 @@ def _SettingsOverlayHost(overlayBus=None, mainShellRef=None, backdropTexture=Non
 
     def _render_subpage_content():
         if subpage == "gamma":
-            return _render_gamma_fullscreen(gamma_val, set_gamma_val, _close_subpage, backdropTexture)
+            return _render_gamma_fullscreen(gamma_val, set_gamma_val,
+                                            _close_subpage, backdropTexture,
+                                            services=services)
         if subpage in ("edit_world_rp", "edit_world_bp"):
             from .worlds_edit import EditWorldTemplate
             ew_tab = "resource_packs" if subpage == "edit_world_rp" else "behavior_packs"
-            return EditWorldTemplate(worldId="world-1", initialTab=ew_tab, onBack=_close_subpage)
+            return EditWorldTemplate(worldId=worldId, initialTab=ew_tab,
+                                     onBack=_close_subpage, services=services)
         return None
 
     overlays = _render_settings_overlays(pending_confirm, set_pending_confirm)
@@ -1078,17 +1170,46 @@ def _SettingsOverlayHost(overlayBus=None, mainShellRef=None, backdropTexture=Non
 
 
 @pr.Component
-def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
+def SettingsTemplate(initialTab=None, inGame=False, onBack=None,
+                     settingsData=None, profile=None, storageData=None,
+                     services=None,
+                     onSettingChange=None, onAction=None,
+                     actionHandlers=None, worldId=None,
+                     onOpenWorldPacks=None, settingsDefaults=None,
+                     onCopyBuildInfo=None, **options):
     """Official Bedrock 1.26.71 dual-mode `Settings` screen (`15` main / `19` in-game tabs)."""
     is_ingame = bool(inGame)
+    services = resolve_template_services(services)
     init_sub = options.get("initialSubpage", None)
     init_modal_id = options.get("initialModalId", None)
     main_shell_ref = pr.use_ref(None)
     overlay_bus = pr.use_ref({})
     store_ref = pr.use_ref(None)
     if store_ref.current is None:
-        store_ref.current = _SettingsStore(is_ingame, overlay_bus)
+        store_ref.current = _SettingsStore(is_ingame, overlay_bus,
+                                           settings_data=settingsData,
+                                           profile=profile,
+                                           storage_data=storageData,
+                                           services=services,
+                                           on_setting_change=onSettingChange,
+                                           on_action=onAction,
+                                           action_handlers=actionHandlers,
+                                           world_id=worldId,
+                                           on_open_world_packs=onOpenWorldPacks,
+                                           settings_defaults=settingsDefaults,
+                                           on_copy_build_info=onCopyBuildInfo)
     store = store_ref.current
+    store.services = services
+    store.on_setting_change = onSettingChange
+    store.on_action = onAction
+    store.action_handlers = dict(actionHandlers or {})
+    store.on_open_world_packs = onOpenWorldPacks
+    store.on_copy_build_info = onCopyBuildInfo
+    store.settings_defaults = settingsDefaults
+    store.storage_data = (services.fixture("settings_storage_usage", [])
+                          if storageData is None else storageData)
+    store.world_id = (worldId if worldId is not None else
+                      services.context("settingsWorldId"))
     data = store.data
 
     sections, tab_order = pr.use_memo(partial(_build_sidebar_sections, data), (data["groupInfo"], data["groups"]))
@@ -1108,7 +1229,7 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
 
     def _on_gamma_done():
         set_active_tab("video")
-        set_current_route("/oreui-settings/video", replace=True)
+        store.services.navigate("/oreui-settings/video", replace=True)
 
     def _handle_back():
         has_sub = (overlay_bus.current or {}).get("has_subpage")
@@ -1123,15 +1244,15 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
         _set_subpage(None)
         store.set_capturing(None)
         set_active_tab(tid)
-        set_current_route("/oreui-settings/" + coerce_utf8_bytes(tid), replace=True)
+        store.services.navigate("/oreui-settings/" + coerce_utf8_bytes(tid), replace=True)
 
     def _sync_init_route():
         if init_sub == "gamma":
-            set_current_route("/oreui-settings/gamma", replace=True)
+            services.navigate("/oreui-settings/gamma", replace=True)
         elif init_modal_id is not None:
-            set_current_route("/oreui-settings/%s/modal/%s" % (coerce_utf8_bytes(active_tab), coerce_utf8_bytes(init_modal_id)), replace=True)
+            services.navigate("/oreui-settings/%s/modal/%s" % (coerce_utf8_bytes(active_tab), coerce_utf8_bytes(init_modal_id)), replace=True)
         else:
-            set_current_route("/oreui-settings/" + coerce_utf8_bytes(active_tab), replace=True)
+            services.navigate("/oreui-settings/" + coerce_utf8_bytes(active_tab), replace=True)
         return None
 
     pr.use_effect(_sync_init_route, ())
@@ -1176,6 +1297,8 @@ def SettingsTemplate(initialTab=None, inGame=False, onBack=None, **options):
                 backdropTexture=backdrop_tex,
                 initialSubpage=init_sub,
                 onGammaDone=_on_gamma_done,
+                services=services,
+                worldId=store.world_id,
             ),
         ],
     )

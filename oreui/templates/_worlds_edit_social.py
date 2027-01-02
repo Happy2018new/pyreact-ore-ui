@@ -34,13 +34,10 @@ from ..core import (
     OreAssetImage,
     are_animations_enabled,
     eval_invite_bounce,
-    get_current_route,
     get_pyreact,
     mark_native_dirty,
     palette_color,
-    queue_snackbar,
     rgba_to_color,
-    set_current_route,
 )
 from ..core._page_cache import (
     coerce_utf8_bytes,
@@ -53,7 +50,7 @@ from ..core.metrics import get_gui_scale, get_screen_size, is_oracle_mode
 from ..core.pyreact_bridge import is_runtime_event_ready
 from ..core.theme import resolve_semantic_color
 from ..tokens.assets_catalog import get_texture_path
-from ..tokens.harness_fixtures import get_runtime_context, record_host_call
+from ..template_services import resolve_template_services
 from ..tokens.spacing import LAYERS
 from ._social_menu_logic import (
     compute_friend_menu_groups,
@@ -148,7 +145,7 @@ def _build_social_player_main_btn(info, on_click, main_key, inner_key=None):
     )
 
 
-def _build_social_player_card(p, idx, cfg):
+def _build_social_player_card(p, idx, cfg, services=None, runtimeState=None):
     is_self = bool(cfg.get("is_self", False))
     overlap = bool(cfg.get("overlap", False))
     show_options = bool(cfg.get("show_options", True))
@@ -167,7 +164,8 @@ def _build_social_player_card(p, idx, cfg):
     main_key = "copy_gamertag" if is_self else ("friend-list-friend-profile-main-action_%d" % idx)
     inner_key = "own-profile-main-action" if is_self else None
     inner_row = [_build_social_player_main_btn(info, partial(on_profile, p, is_self), main_key, inner_key)]
-    if (not is_self) and show_options and bool(compute_friend_menu_groups(p)):
+    if (not is_self) and show_options and bool(compute_friend_menu_groups(
+            p, services=services, runtime_state=runtimeState)):
         inner_row.append(
             NativeOrePressable(
                 key="fr_opts_%s_%d" % ("on" if is_online else "off", idx),
@@ -382,8 +380,13 @@ def _SocialPeoplePane(
     onOpenFriendMenu=None,
     onProfileClick=None,
     onEmptySearch=None,
+    services=None,
+    socialData=None,
+    runtimeState=None,
 ):
-    state = load_social_people_state()
+    services = resolve_template_services(services)
+    state = load_social_people_state(services=services, social_data=socialData,
+                                     runtime_state=runtimeState)
     status = state["status"]
     title_bar = pr.Panel(
         style=pr.Style(
@@ -417,13 +420,15 @@ def _SocialPeoplePane(
         _build_social_player_card(
             state["self_profile"], 0,
             {"is_self": True, "overlap": False, "on_profile": onProfileClick},
+            services=services, runtimeState=runtimeState,
         ),
     ]
-    notif_opts = get_runtime_context("vanilla.notificationOptions") or {}
+    notif_opts = services.context("vanilla.notificationOptions", {}) or {}
     tutorial_idx = None
     if not ftueDismissed and not notif_opts.get("doNotShowFriendsListFTUE"):
         tutorial_idx = next((start_i + i for i, friend in enumerate(page_online + page_offline)
-                             if compute_friend_menu_groups(friend)), None)
+                             if compute_friend_menu_groups(friend, services=services,
+                                                           runtime_state=runtimeState)), None)
     g_idx = start_i
     if page_online:
         list_rows.append(_build_social_sec_bar(
@@ -437,6 +442,7 @@ def _SocialPeoplePane(
                 p, g_idx,
                 {"is_self": False, "overlap": i > 0, "tutorial": g_idx == tutorial_idx,
                  "on_profile": onProfileClick, "on_open_menu": onOpenFriendMenu},
+                services=services, runtimeState=runtimeState,
             ))
             g_idx += 1
     if page_offline:
@@ -451,6 +457,7 @@ def _SocialPeoplePane(
                 p, g_idx,
                 {"is_self": False, "overlap": i > 0, "tutorial": g_idx == tutorial_idx,
                  "on_profile": onProfileClick, "on_open_menu": onOpenFriendMenu},
+                services=services, runtimeState=runtimeState,
             ))
             g_idx += 1
 
@@ -574,9 +581,12 @@ def _SocialPartyPane(onCreateParty=None, bounceActive=True):
 
 
 @pr.Component
-def _SocialLegacyBody(onAddFriends=None, onProfileClick=None):
+def _SocialLegacyBody(onAddFriends=None, onProfileClick=None,
+                      services=None, socialData=None, runtimeState=None):
     """Legacy Friends Drawer (`vanilla.parties=false`) without friend options buttons."""
-    state = load_social_people_state()
+    services = resolve_template_services(services)
+    state = load_social_people_state(services=services, social_data=socialData,
+                                     runtime_state=runtimeState)
     rows = [
         OreButton(
             key="friends-drawer-add-friends-button",
@@ -592,6 +602,7 @@ def _SocialLegacyBody(onAddFriends=None, onProfileClick=None):
         rows.append(_build_social_player_card(
             p, i,
             {"is_self": False, "overlap": i > 0, "show_options": False, "on_profile": onProfileClick},
+            services=services, runtimeState=runtimeState,
         ))
     return pr.Panel(
         key="legacy_friends_body",
@@ -612,7 +623,11 @@ def _SocialDrawerBody(
     onProfileClick=None,
     onEmptySearch=None,
     onCreateParty=None,
+    services=None,
+    socialData=None,
+    runtimeState=None,
 ):
+    services = resolve_template_services(services)
     is_party = (socialTab == "party")
     return pr.Panel(
         key="social_tab_stack",
@@ -630,6 +645,9 @@ def _SocialDrawerBody(
                     onOpenFriendMenu=onOpenFriendMenu,
                     onProfileClick=onProfileClick,
                     onEmptySearch=onEmptySearch,
+                    services=services,
+                    socialData=socialData,
+                    runtimeState=runtimeState,
                 ),
             ),
             pr.Panel(
@@ -643,13 +661,6 @@ def _SocialDrawerBody(
         ],
     )
 
-
-_THUMB_CHOICES = (
-    ("id://world-1", "翡翠山谷"),
-    ("id://world-2", "红石工坊"),
-    ("id://world-3", "下界要塞"),
-    ("id://world-4", "局域网建筑"),
-)
 
 _SIMDIST_COUNTS = (4, 6, 8, 10, 12)
 
@@ -691,10 +702,7 @@ def _build_modal_option_row(key_id, label, icon_tid, on_click, **opts):
 
 
 def _build_thumb_modal(preview_uri, on_close, on_pick, on_open_picker=None):
-    cur_uris = [u for u, _lbl in _THUMB_CHOICES]
-    cur_idx = cur_uris.index(preview_uri) if preview_uri in cur_uris else 1
-    next_uri = cur_uris[(cur_idx + 1) % len(cur_uris)]
-    on_change = on_open_picker if callable(on_open_picker) else partial(on_pick, next_uri)
+    on_change = on_open_picker if callable(on_open_picker) else partial(on_pick, preview_uri)
     return OreModal(
         open=True,
         title="世界缩略图",
@@ -714,7 +722,7 @@ def _build_thumb_modal(preview_uri, on_close, on_pick, on_open_picker=None):
                 _build_modal_option_row(
                     "th_reset", "重置为默认值",
                     "hbui/reset_0_5x_icon-4fc2a8ff6f440b4d14293bb8e833a1bc",
-                    partial(on_pick, "id://world-2"),
+                    partial(on_pick, preview_uri),
                     showBottomLine=False, padX=9.0, gap=4.0,
                 ),
                 pr.Image(
@@ -820,7 +828,7 @@ def _KeepMountedSimDistModal(open=False, store=None, onClose=None):
     )
 
 
-def _use_gamertag_copy_throttle(social_open):
+def _use_gamertag_copy_throttle(social_open, services, runtime_state=None):
     """Official Bedrock `hbui.AddFriendSideMenu.gamertagCopied` 3000ms throttled copy handler."""
     last_ts_ref = pr.use_ref(None)
 
@@ -837,13 +845,25 @@ def _use_gamertag_copy_throttle(social_open):
         if last_ts is not None and (now - last_ts) < 3.0:
             return
         last_ts_ref.current = now
-        queue_snackbar("玩家代号已复制")
+        state = runtime_state or {}
+        profile = state.get("selfProfile") or state.get("currentPlayer") or {}
+        if not profile and services.is_showcase:
+            fixture = services.fixture("friends_social_zh", {}) or {}
+            rows = (fixture.get("playerProfile") or {}).get("playerProfiles") or ()
+            if rows:
+                profile = rows[0].get("data") or {}
+        gamertag = profile.get("gamertag") or profile.get("gamerTag") or ""
+        if services.handles("oreui.clipboard", "copy"):
+            if services.call("oreui.clipboard", "copy", gamertag) is not False:
+                services.notify("玩家代号已复制")
 
     return pr.use_callback(_on_copy, ())
 
 
 @pr.Component
-def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenChange=None):
+def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None,
+                         onOpenChange=None, services=None, socialData=None,
+                         runtimeState=None):
     """Self-contained overlay host for Social Drawer, Friend Options, Remove Confirm & Report."""
     _ = mut
     social_open, set_social_open = pr.use_state(False)
@@ -860,9 +880,14 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
     def _set_open_with_route(next_open):
         want = bool(next_open)
         if want:
-            base = _strip_social_query(get_current_route())
+            current_route = services.context("currentRoute")
+            if current_route is None and services.is_showcase:
+                from ..core import get_current_route
+                current_route = get_current_route()
+            base = _strip_social_query(current_route or "/")
             base_route_ref.current = base
-            def_tab = get_default_social_tab()
+            def_tab = get_default_social_tab(services=services,
+                                             runtime_state=runtimeState)
             set_social_tab(def_tab)
             set_page_idx(0)
             set_friend_menu(None)
@@ -871,11 +896,12 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
             set_social_open(True)
             if callable(onOpenChange):
                 onOpenChange(True)
-            if not is_legacy_social_drawer():
+            if not is_legacy_social_drawer(services=services,
+                                           runtime_state=runtimeState):
                 dr = _build_social_route(base, def_tab)
                 drawer_route_ref.current = dr
                 if dr:
-                    set_current_route(dr, replace=False)
+                    services.navigate(dr, replace=False)
         else:
             set_social_open(False)
             if callable(onOpenChange):
@@ -884,17 +910,18 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
             set_remove_confirm(None)
             set_report_target(None)
             if base_route_ref.current:
-                set_current_route(base_route_ref.current, replace=True)
+                services.navigate(base_route_ref.current, replace=True)
 
     def _switch_tab(next_tab):
         set_social_tab(next_tab)
         if next_tab == "party":
             set_party_seen(True)
         set_page_idx(0)
-        if base_route_ref.current and (not is_legacy_social_drawer()):
+        if base_route_ref.current and (not is_legacy_social_drawer(
+                services=services, runtime_state=runtimeState)):
             dr = _build_social_route(base_route_ref.current, next_tab)
             drawer_route_ref.current = dr
-            set_current_route(dr, replace=True)
+            services.navigate(dr, replace=True)
 
     if socialBus is not None:
         socialBus.current = {
@@ -903,43 +930,57 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
             "set_friend_menu": set_friend_menu,
         }
 
-    on_copy_gamertag = _use_gamertag_copy_throttle(social_open)
+    services = resolve_template_services(services)
+    on_copy_gamertag = _use_gamertag_copy_throttle(
+        social_open, services, runtime_state=runtimeState)
 
     def _open_friend_menu(player):
         set_ftue_dismissed(True)
         set_friend_menu(dict(player))
 
     def _on_friend_item(player, item):
-        kind, payload = dispatch_friend_menu_action(player, item)
+        kind, payload = dispatch_friend_menu_action(player, item, services=services)
         if kind == "noop":
             return
         set_friend_menu(None)
         if kind == "close_toast":
-            queue_snackbar(coerce_utf8_bytes(payload))
+            services.notify(coerce_utf8_bytes(payload))
         elif kind == "confirm_remove":
             set_remove_confirm(payload)
         elif kind == "open_report":
             set_report_target(payload)
-            set_current_route(payload["route"], replace=False)
+            if "route" in payload:
+                services.navigate(payload["route"], replace=False)
+            elif services.handles("oreui.social", "reportPlayer"):
+                services.call("oreui.social", "reportPlayer", payload["player"])
+            else:
+                set_report_target(None)
+                services.notify("举报操作需要调用方提供 oreui.social.reportPlayer。")
 
     def _on_confirm_remove(player):
         xuid = coerce_utf8_bytes(player.get("xuid", ""))
         gtag = coerce_utf8_bytes(player.get("gamertag") or player.get("gamerTag") or "Player")
-        record_host_call("vanilla.partyCommands", "removeMember", xuid, False)
+        if not services.handles("vanilla.partyCommands", "removeMember"):
+            return
+        services.call("vanilla.partyCommands", "removeMember", xuid, False)
         set_remove_confirm(None)
-        queue_snackbar("已从派对中移除: " + gtag)
+        services.notify("已从派对中移除: " + gtag)
 
     def _on_cancel_report():
         set_report_target(None)
         if drawer_route_ref.current:
-            set_current_route(drawer_route_ref.current, replace=True)
+            services.navigate(drawer_route_ref.current, replace=True)
 
     def _on_submit_report(player, _comment):
         gtag = coerce_utf8_bytes(player.get("gamertag") or player.get("gamerTag") or "Player")
-        set_report_target(None)
-        if drawer_route_ref.current:
-            set_current_route(drawer_route_ref.current, replace=True)
-        queue_snackbar("已提交举报: " + gtag)
+        if services.handles("oreui.social", "reportPlayer"):
+            services.call("oreui.social", "reportPlayer", player, _comment)
+            set_report_target(None)
+            if drawer_route_ref.current:
+                services.navigate(drawer_route_ref.current, replace=True)
+            services.notify("已提交举报: " + gtag)
+        else:
+            services.notify("举报操作需要调用方提供 oreui.social.reportPlayer。")
 
     def _on_profile_click(player, is_self):
         if is_self:
@@ -947,29 +988,26 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
         xuid = coerce_utf8_bytes(player.get("xuid", ""))
         pid = coerce_utf8_bytes(player.get("platformId", ""))
         if xuid:
-            set_current_route("/profile/overview?xuid=" + xuid, replace=False)
+            services.navigate("/profile/overview?xuid=" + xuid, replace=False)
         elif pid:
-            set_current_route("/profile/overview?platformId=" + pid, replace=False)
-        if not is_self:
-            gtag = coerce_utf8_bytes(player.get("gamertag") or player.get("gamerTag") or "Player")
-            queue_snackbar("查看玩家: " + gtag)
+            services.navigate("/profile/overview?platformId=" + pid, replace=False)
 
     def _on_search_people():
-        set_current_route("/add-friend/true", replace=False)
-        queue_snackbar("搜索人员")
+        services.navigate("/add-friend/true", replace=False)
 
     def _on_empty_search():
-        set_current_route("/add-friend", replace=False)
-        queue_snackbar("搜索玩家")
+        services.navigate("/add-friend", replace=False)
 
     def _on_create_party():
-        record_host_call("vanilla.partyCommands", "createParty")
-        set_current_route("/create-party", replace=False)
-        queue_snackbar("正在创建派对...")
+        if services.handles("vanilla.partyCommands", "createParty"):
+            services.call("vanilla.partyCommands", "createParty")
+            services.navigate("/create-party", replace=False)
 
     close_drawer = partial(_set_open_with_route, False)
     close_friend = partial(set_friend_menu, None)
-    legacy = is_legacy_social_drawer()
+    services = resolve_template_services(services)
+    legacy = is_legacy_social_drawer(services=services,
+                                     runtime_state=runtimeState)
     has_modal = (friend_menu is not None) or (remove_confirm is not None) or (report_target is not None) or bool(hasOuterModal)
 
     if legacy:
@@ -986,12 +1024,15 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
             scrollable=False,
             bodyPadding=0.0,
             onClose=close_drawer,
-            children=_SocialLegacyBody(onAddFriends=_on_empty_search, onProfileClick=_on_profile_click),
+            children=_SocialLegacyBody(onAddFriends=_on_empty_search,
+                                       onProfileClick=_on_profile_click,
+                                       services=services, socialData=socialData,
+                                       runtimeState=runtimeState),
         )
     else:
         hdr_search = _build_social_search_btn(_on_search_people)
         sub_tabs = _build_social_sub_tabs(social_tab, _switch_tab, show_key_hints=(not has_modal))
-        notices = get_runtime_context("vanilla.notificationOptions") or {}
+        notices = services.context("vanilla.notificationOptions", {}) or {}
         social_body = _SocialDrawerBody(
             socialTab=social_tab,
             drawerOpen=bool(social_open),
@@ -1004,6 +1045,9 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
             onProfileClick=_on_profile_click,
             onEmptySearch=_on_empty_search,
             onCreateParty=_on_create_party,
+            services=services,
+            socialData=socialData,
+            runtimeState=runtimeState,
         )
         drawer_el = OreDrawer(
             key="edit_world_social_drawer",
@@ -1029,7 +1073,9 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
 
     out = [
         drawer_el,
-        _KeepMountedFriendModal(key="ew_friend_modal", friendMenu=friend_menu, onClose=close_friend, onAction=_on_friend_item),
+        _KeepMountedFriendModal(key="ew_friend_modal", friendMenu=friend_menu,
+                               onClose=close_friend, onAction=_on_friend_item,
+                               services=services),
         _RemovePartyMemberModal(key="ew_remove_member_modal", player=remove_confirm, onConfirm=_on_confirm_remove, onCancel=partial(set_remove_confirm, None)),
         _PlayerReportOverlay(key="ew_report_overlay", reportTarget=report_target, onCancel=_on_cancel_report, onSubmit=_on_submit_report),
     ]

@@ -706,4 +706,34 @@ L1 日常按改动范围增量跑。上表的秒级耗时指已有样本的局�
   - Batch 1（`.runtime/architecture_review/batch1_final/report.json`）：`Ch1 30/30`、`Ch2 30/30`、`Ch3A 30/30 (281 probed, 0 fail)`、`Graph Closure PASS (unclosed=0, live_probed=110, dead=0)`、`Interactions 1,028/1,028`（`822/822 PC + 206/206 Touch`, `0 untraced`）；
   - Checkpoint A 78 态（`.runtime/architecture_review/checkpoint_a_final/report.json`）：补采 3 个确认弹窗状态后 `Ch1 78/78`、`Ch2 78/78`、`Ch2B 696/696 (0 violations，含 control_containment & button_skin_occluded)`、`Ch3A 78/78 (910 probed, 0 fail)`、`Graph Closure PASS (unclosed=0, live_probed=56, dead=0)`、`Ch3B v2 29/29`、`Ch4 48/48`、`legacy 133/133`；4 张社交抽屉屏无气泡遮罩交互 `195/195`（`117/117 PC + 78/78 Touch`）。
 - **`Ch5` 压测原始结论（`.runtime/architecture_review/channel5_viewer_stress.json`）**：**`passed=false`**（`browser_webgl2_e2e.passed=true`，`browser_cross_board_max=71.0ms`，`steady_fps=859.6`，`g8a_parity=3/3 (0 mismatch)`，`typing_burst=true`；但 `ws_benchmark` 检出 `social_friend_modal_open_ms=27.55ms > 12.5ms` 及 13/18 跨页冷切 `82.35–131.78ms > 80ms`，如实记录未放宽门禁）。
-- **网易 3.11 后台无抢焦点双验收**：`verify_netease311_parity.py` 4 场景 WGC↔Rust 无字像素对拍 **`4/4 PASS (clusters=0)`**、`21/21` 焦点校验全过、`0 [UI][error]`、`0 Traceback`、`remaining_mc_procs=0`；架构联调 5 步抽检（`SavedServers` A→B 切换、Play 社交抽屉 FTUE 吞噬与 `⋮` 好友菜单、`OreTextField` 卸载写回、`WaypointScreen` 161 节点与 `DirectBoard` 已领取 + WGC 截图目检）**`PASS`**，`foreground_unchanged=true`、`remaining_mc_procs=0`。
+- **网易 3.11 后台无抢焦点双验收**：`verify_netease311_parity.py` 4 场景 WGC↔Rust 无字像素对拍 **`4/4 PASS (clusters=0)`**、`21/21` 焦点校验全过、`0 [UI][error]`、`0 Traceback`、`remaining_mc_procs=0`；架构联调 5 步抽检（`SavedServers` A→B 切换、Play 社交抽屉 FTUE 吞噬与 `⋮` 好友菜单、`OreTextField` 卸载写回、`WaypointScreen` 161 节点与 `DirectBoard` 已领取 + WGC 截图目检）**`PASS`**，`foreground_unchanged=true`、`remaining_mc_procs=0`（注：WGC 窗口客户区存在缩放采样，按背景视觉抽检留档）。
+
+---
+
+## 18. 解耦基线收口与 Phase 2+ 规模化五批实施计划（Batch 2 → Batch 6）
+
+> **生效日期**：2027-01-02（同步 Codex/GPT `"Ore UI"` 会话完整解耦成果、独立 AI 试用检验与 191 界面 / 400 未接入场景五批推进方案；基础设施、解耦改造与 AI 易用性首轮检验正式收口，转入规模化全量移植）。
+
+### 18.1 解耦基线收口（Step 1 版本边界）
+1. **公开服务边界与布局插槽**：新增 [oreui/template_services.py](../oreui/template_services.py)（`TemplateServices(data, state, actions)`、`navigate()`、`notify()` 与展台兼容适配器 `_HarnessTemplateServices`），为 `OreCenteredPageLayout` / `OreTwoColumnLayout` 增补 `overlays` 插槽，清理 Play / Settings / CreateNewWorld / EditWorld / Social / Servers / Realms / Companion 模板中的直接夹具耦合、硬编码世界/玩家 ID 与无处理器伪成功提示；修复展台兼容回归（保留官方 Mealy Snackbar、Realms/导出/复制按钮状态与 CNW `betaFeatures`/`resourcePacks` 初始化）。
+2. **公开文档与独立 AI 示例**：落地 [TEMPLATE_API.md](TEMPLATE_API.md)、[BUILDING_CUSTOM_UI.md](BUILDING_CUSTOM_UI.md)、[examples/guild_management_ui.py](../examples/guild_management_ui.py)、[examples/task_management_ui.py](../examples/task_management_ui.py) 及 [examples/task_management_preview.py](../examples/task_management_preview.py)；保留 `examples/waypoints/` 未跟踪未修改。
+3. **后续所有新模板/新页面强制规范**：从编写第一天起即通过 `TemplateServices` 与显式数据/回调参数解耦，禁止在 `oreui/templates/` 内直接 import `harness_fixtures`，禁止无处理器伪成功提示，禁止硬编码 mock ID。
+
+### 18.2 剩余 21 场景组 / 191 界面条目 / 400 未接入场景五批划分
+
+| 批次 | 场景组（21 组） | 界面条目 | 未接入场景 | 专项备注 |
+|---|---|---:|---:|---|
+| **Batch 2 核心菜单与公共外壳** | `main_menu` (1/4)、`new_player_path` (8/32)、`sign_in_and_account` (8/13)、`pre_start` (9/12)、`storage` (4/30)、`disconnected_and_errors` (6/8)、`misc_and_overlays` (6/6) | **42** | **105** | **立即启动**；分 4 组并行开发（A: 主菜单+全局覆盖层 / B: 首次启动+新玩家引导 / C: 登录账号+错误举报 / D: 存储管理）；同步定位 Ch5 跨页冷切耗时 |
+| **Batch 3 社交与个人资料** | `friends_and_party` (8/27)、`profile_and_achievements` (4/14)、`inbox_and_announcements` (4/20)、`screenshots` (6/12)、`chat` (1/3) | **23** | **76** | 复用 Batch 1 社交能力；集中根治 Ch5 `social_friend_modal_open_ms` (`27.55ms > 12.5ms`) |
+| **Batch 4 Realms 与商城** | `realms` (40/87)、`marketplace` (9/12) | **49** | **99** | 沉淀商品展示、套餐比较、成员权限与多步确认通用模板 |
+| **Batch 5 Gameplay、容器与 DDUI** | `gameplay_block_actors` (16/32)、`gameplay_screens` (8/14)、`gameplay_ddui` (6/9)、`gameplay_inventory` (1/2) | **31** | **57** | 拓展局内浮层、容器格子、物品槽与 DDUI 数据驱动能力 |
+| **Batch 6 Bedrock Editor** | `editor_menu` (9/15)、`editor_panels_and_modals` (34/44)、`editor_workspace` (3/4) | **46** | **63** | 多面板工作区、工具栏、属性面板与编辑器弹窗 |
+| **合计** | **21 组** | **191** | **400** | 全量完成后进入终期全量回归、实机验收、面向 AI 的声明式设计研究与对照组重放实验 |
+
+### 18.3 Batch 2 并行分工与交付门禁
+- **主协调（Coordinator）**：共享 Layer 1 组件/皮肤/Token/夹具同步、`oreui/screens/router.py`、Live Viewer 集成、官方 `:4173/harness/` 真值采集、全量自动验证机闭环与实机抽检；
+- **Agent A（主菜单与全局覆盖层）**：`main_menu` + `misc_and_overlays`（7 界面 / 10 场景）；
+- **Agent B（首次启动与新玩家引导）**：`pre_start` + `new_player_path`（17 界面 / 44 场景）；
+- **Agent C（登录、账号与错误处理）**：`sign_in_and_account` + `disconnected_and_errors`（14 界面 / 21 场景）；
+- **Agent D（存储管理）**：`storage`（4 界面 / 30 场景）；
+- **Batch 2 验收出口**：105 条 Batch 2 通用场景全部结合官方源码补齐行为断言并接入 `verify_scenarios.py`（总计 `passed + deferred` 覆盖 11/25 组，`failed=0`，已交付 11 组 `unwired=0`）；官方 `:4173/harness/` Batch 2 逐像素（Ch1/Ch2/Ch2B/Ch3A/Graph Closure/Interactions PC+Touch）全绿；Checkpoint A & Batch 1 零回归；Live Viewer 可直接切换体验 Batch 2 代表页面；网易 3.11 后台无抢焦点实机抽检通过。

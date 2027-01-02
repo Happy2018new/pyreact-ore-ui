@@ -30,12 +30,11 @@ from ..core import (
     get_pyreact,
     is_touch_mode,
     palette_color,
-    queue_snackbar,
     rgba_to_color,
     snap_physical_px,
 )
 from ..core._page_cache import coerce_utf8_bytes
-from ..tokens.harness_fixtures import get_fixture, get_runtime_context
+from ..template_services import resolve_template_services
 
 pr = get_pyreact()
 
@@ -51,18 +50,23 @@ def _format_zh_date(epoch_sec):
         return ""
 
 
-def load_play_worlds_state(worlds=None, lan_worlds=None, friend_worlds=None):
+def load_play_worlds_state(worlds=None, lan_worlds=None, friend_worlds=None,
+                           services=None, state=None):
     """Return `(visible_entries, tab_badge_count)` matching official `Oce` / `dce` / `uce` rules."""
-    ctx = (get_runtime_context() or {}) if worlds is None else {}
+    services = resolve_template_services(services)
+    ctx = {}
+    if worlds is None:
+        ctx = state if state is not None else services.context()
+        ctx = ctx or {}
     lan_allowed = ctx.get("isLANAllowed", True) is not False
     is_banned = bool(ctx.get("isBanned", False))
 
     if worlds is None:
-        worlds = get_fixture("worlds_list_zh")
+        worlds = services.fixture("worlds_list_zh")
         if lan_worlds is None:
-            lan_worlds = (get_fixture("lan_worlds_zh") or {}).get("lanWorlds")
+            lan_worlds = (services.fixture("lan_worlds_zh", {}) or {}).get("lanWorlds")
         if friend_worlds is None:
-            friend_worlds = (get_fixture("friend_worlds_zh") or {}).get("friendWorlds")
+            friend_worlds = (services.fixture("friend_worlds_zh", {}) or {}).get("friendWorlds")
     local_raw = list(worlds or ())
     lan_raw = list(lan_worlds or ())
     fw_raw = list(friend_worlds or ())
@@ -139,8 +143,8 @@ def load_play_worlds_state(worlds=None, lan_worlds=None, friend_worlds=None):
     return entries, tab_count
 
 
-def load_play_worlds_entries():
-    entries, _cnt = load_play_worlds_state()
+def load_play_worlds_entries(services=None):
+    entries, _cnt = load_play_worlds_state(services=services)
     return entries
 
 
@@ -174,8 +178,9 @@ def _compute_worlds_layout(vp_w, vp_h, view_mode, count, touch):
     return cols, cw0, card_w0, False
 
 
-def _build_low_storage_banner():
-    sto = get_runtime_context("storage") or {}
+def _build_low_storage_banner(services=None):
+    services = resolve_template_services(services)
+    sto = services.context("storage", {}) or {}
     if not (bool(sto.get("isStorageLow", False)) or bool(sto.get("isStorageFull", False))):
         return None
     used = float(sto.get("storageUsed", 16000000000))
@@ -198,7 +203,9 @@ def _build_low_storage_banner():
     )
 
 
-def _build_action_bar(view_mode, show_layout_toggle, on_toggle_view, on_create, on_import, on_preview_tpl=None):
+def _build_action_bar(view_mode, show_layout_toggle, on_toggle_view,
+                      on_create, on_import, on_preview_tpl=None,
+                      services=None):
     left_el = None
     if show_layout_toggle:
         left_el = NativeOrePressable(
@@ -216,7 +223,8 @@ def _build_action_bar(view_mode, show_layout_toggle, on_toggle_view, on_create, 
     else:
         left_el = pr.Panel(style=pr.Style(width=1.0, height=24.0))
 
-    tpl_ops = get_runtime_context("vanilla.worldTemplateOperations") or {}
+    services = resolve_template_services(services)
+    tpl_ops = services.context("vanilla.worldTemplateOperations", {}) or {}
     is_preview_no_tpl = ("isTemplateScreenAvailable" in tpl_ops) and (not bool(tpl_ops["isTemplateScreenAvailable"]))
 
     create_btn = OreButton(
@@ -274,14 +282,16 @@ def _build_action_bar(view_mode, show_layout_toggle, on_toggle_view, on_create, 
     )
 
 
-def _fire_world_cb(cb, item, fallback_prefix, on_modal=None):
+def _fire_world_cb(cb, item, fallback_prefix, on_modal=None, services=None):
+    services = resolve_template_services(services)
     if callable(cb):
         cb(item)
         return
     if callable(on_modal) and (item.get("isExperimental") or item.get("kind") in ("lan", "friend")):
         on_modal(item)
         return
-    queue_snackbar("%s: %s" % (fallback_prefix, item["title"]))
+    if services.is_showcase:
+        services.notify("%s: %s" % (fallback_prefix, item["title"]))
 
 
 def _card_testids(item, global_idx):
@@ -300,7 +310,8 @@ def _list_testids(item, global_idx):
     return None, "multiplayer-world-list-item-primary-action-%d" % global_idx
 
 
-def _build_grid_rows(entries, base_idx, cols, card_w, on_play_world, on_edit_world, on_world_modal=None):
+def _build_grid_rows(entries, base_idx, cols, card_w, on_play_world,
+                     on_edit_world, on_world_modal=None, services=None):
     rows = []
     raw_th = int((max(8.0, card_w - 2.0) * 9.0 / 16.0) * 64.0) / 64.0 - 1e-4
     col_rects = []
@@ -339,8 +350,8 @@ def _build_grid_rows(entries, base_idx, cols, card_w, on_play_world, on_edit_wor
                     isHardcore=item["isHardcore"],
                     playerHasDied=item.get("playerHasDied", False),
                     isExperimental=item["isExperimental"],
-                    onClick=partial(_fire_world_cb, on_play_world, item, "正在进入世界", on_world_modal),
-                    onEdit=partial(_fire_world_cb, on_edit_world, item, "编辑世界") if item["editable"] else None,
+                    onClick=partial(_fire_world_cb, on_play_world, item, "正在进入世界", on_world_modal, services),
+                    onEdit=partial(_fire_world_cb, on_edit_world, item, "编辑世界", None, services) if item["editable"] else None,
                     style=pr.Style(marginLeft=ml),
                 )
             )
@@ -361,7 +372,8 @@ def _build_grid_rows(entries, base_idx, cols, card_w, on_play_world, on_edit_wor
     return rows
 
 
-def _build_list_rows(entries, base_idx, on_play_world, on_edit_world, on_world_modal=None):
+def _build_list_rows(entries, base_idx, on_play_world, on_edit_world,
+                     on_world_modal=None, services=None):
     rows = []
     for idx, item in enumerate(entries):
         g_idx = base_idx + idx
@@ -383,8 +395,8 @@ def _build_list_rows(entries, base_idx, on_play_world, on_edit_world, on_world_m
                 isExperimental=item["isExperimental"],
                 sizeText=item["sizeText"],
                 lastPlayed=item["lastPlayed"],
-                onClick=partial(_fire_world_cb, on_play_world, item, "正在进入世界", on_world_modal),
-                onEdit=partial(_fire_world_cb, on_edit_world, item, "编辑世界") if item["editable"] else None,
+                onClick=partial(_fire_world_cb, on_play_world, item, "正在进入世界", on_world_modal, services),
+                onEdit=partial(_fire_world_cb, on_edit_world, item, "编辑世界", None, services) if item["editable"] else None,
                 style=pr.Style(marginTop=3.0 if idx > 0 else 0.0),
             )
         )
@@ -417,9 +429,12 @@ def _build_worlds_pagination(page_idx, total_pages, on_page):
 
 
 @pr.Component
-def PlayWorldsTab(entries=None, viewMode="grid", pageIndex=0, onPageChange=None, onToggleView=None, vpW=630.0, vpH=360.0, **options):
+def PlayWorldsTab(entries=None, viewMode="grid", pageIndex=0, onPageChange=None,
+                  onToggleView=None, vpW=630.0, vpH=360.0, services=None,
+                  **options):
     """Official Bedrock 1.26.71 `/play/all` Worlds grid & list body."""
-    items = entries if entries is not None else load_play_worlds_entries()
+    services = resolve_template_services(services)
+    items = entries if entries is not None else load_play_worlds_entries(services)
     touch = is_touch_mode(options.get("inputMode", None))
     narrow_force_list = (float(vpW) < 320.5)
     eff_mode = "list" if narrow_force_list else viewMode
@@ -433,13 +448,19 @@ def PlayWorldsTab(entries=None, viewMode="grid", pageIndex=0, onPageChange=None,
     on_play = options.get("onPlayWorld", None)
     on_edit = options.get("onEditWorld", None)
     on_world_modal = options.get("onWorldModal", None)
-    on_create = options.get("onCreateWorld", None) or partial(queue_snackbar, "打开创建新世界")
-    on_import = options.get("onImportWorld", None) or partial(queue_snackbar, "请选择要导入的世界文件")
+    on_create = options.get("onCreateWorld")
+    if not callable(on_create) and services.is_showcase:
+        on_create = partial(services.notify, "打开创建新世界")
+    on_import = options.get("onImportWorld")
+    if not callable(on_import) and services.is_showcase:
+        on_import = partial(services.notify, "请选择要导入的世界文件")
     on_preview_tpl = options.get("onPreviewTemplateUnavailable", None)
 
     show_toggle = (not narrow_force_list) and (len(items) > 0)
-    action_bar = _build_action_bar(eff_mode, show_toggle, onToggleView, on_create, on_import, on_preview_tpl)
-    low_storage_banner = _build_low_storage_banner()
+    action_bar = _build_action_bar(eff_mode, show_toggle, onToggleView,
+                                   on_create, on_import, on_preview_tpl,
+                                   services=services)
+    low_storage_banner = _build_low_storage_banner(services=services)
     top_blocks = [b for b in (low_storage_banner, action_bar) if b is not None]
 
     if not items:
@@ -458,9 +479,14 @@ def PlayWorldsTab(entries=None, viewMode="grid", pageIndex=0, onPageChange=None,
             ),
         ]
     elif eff_mode == "list":
-        body_rows = _build_list_rows(page_items, base_idx, on_play, on_edit, on_world_modal)
+        body_rows = _build_list_rows(
+            page_items, base_idx, on_play, on_edit, on_world_modal, services
+        )
     else:
-        body_rows = _build_grid_rows(page_items, base_idx, cols, card_w, on_play, on_edit, on_world_modal)
+        body_rows = _build_grid_rows(
+            page_items, base_idx, cols, card_w, on_play, on_edit,
+            on_world_modal, services,
+        )
 
     use_pc_sb = (not touch) and has_sb
     sv_left = 10.0 if touch else 6.0
