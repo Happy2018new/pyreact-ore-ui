@@ -261,6 +261,13 @@ def _collect_live_host_specs(oracle_dir, group_filter=None):
         specs.append(("settings_acc__reset_modal", "settings_main", "settings_acc", "settings_reset_modal", (1260, 720, 2.0), 3))
     if "settings_ingame" in groups:
         specs.append(("settings_ingame__creative_modal", "settings_ingame", "settings_ingame_game", "settings_creative_modal", (1260, 720, 2.0), 3))
+    if "main_menu" in groups:
+        specs.append(("main_menu__social_drawer", "main_menu", "main_menu", "main_menu_social_drawer", (1260, 720, 2.0), 4))
+    if "storage" in groups:
+        specs.append(("storage_manage_world__delete_modal", "storage", "storage_manage_world", "storage_delete_modal", (1260, 720, 2.0), 3))
+        specs.append(("storage_list__delete_modal", "storage", "storage_list_worlds", "storage_list_delete_modal", (1260, 720, 2.0), 3))
+    if "disconnected_and_errors" in groups:
+        specs.append(("player_report__friend_confirm_modal", "disconnected_and_errors", "player_report", "already_open_modal", (1260, 720, 2.0), 3))
     return specs
 
 
@@ -302,6 +309,18 @@ def _mount_host_for_closure(hl, host_key):
     elif host_key == "settings_ingame_game":
         from oreui.templates.settings_screen import SettingsTemplate
         _mount_fresh_screen(hl, SettingsTemplate(initialCategory="game", inGame=True))
+    elif host_key == "main_menu":
+        from oreui.screens.main_menu import MainMenuScreen
+        _mount_fresh_screen(hl, MainMenuScreen())
+    elif host_key == "storage_manage_world":
+        from oreui.screens.storage import StorageManageWorldScreen
+        _mount_fresh_screen(hl, StorageManageWorldScreen(worldId="world-2"))
+    elif host_key == "storage_list_worlds":
+        from oreui.screens.storage import StorageListScreen
+        _mount_fresh_screen(hl, StorageListScreen(categoryType="worlds"))
+    elif host_key == "player_report":
+        from oreui.screens.account_and_errors import PlayerReportScreen
+        _mount_fresh_screen(hl, PlayerReportScreen(gamertag="AlexCrafter", xuid="2535498765432100", isFriend=True))
     else:
         raise ValueError("Unknown closure host_key: %s" % host_key)
 
@@ -314,6 +333,8 @@ def _open_overlay_for_closure(hl, overlay_kind):
     )
     if overlay_kind == "social_drawer":
         _click_header_social_button(hl)
+    elif overlay_kind == "main_menu_social_drawer":
+        _click_text(hl, u"社交", exact=False, min_x_logical=300.0)
     elif overlay_kind == "play_exp_modal":
         _click_text(hl, u"失落神殿", exact=False, min_x_logical=0.0)
     elif overlay_kind == "play_lan_modal":
@@ -328,6 +349,13 @@ def _open_overlay_for_closure(hl, overlay_kind):
         _click_text(hl, u"村民交易平衡调整", exact=True, min_x_logical=150.0)
     elif overlay_kind == "settings_creative_modal":
         _click_text(hl, u"创造", exact=True, min_x_logical=150.0)
+    elif overlay_kind == "storage_delete_modal":
+        _click_text(hl, u"删除世界", exact=True, min_x_logical=0.0)
+    elif overlay_kind == "storage_list_delete_modal":
+        _click_text(hl, u"全选", exact=True, min_x_logical=0.0)
+        _click_text(hl, u"删除 (4)", exact=True, min_x_logical=0.0)
+    elif overlay_kind == "already_open_modal":
+        pass
     else:
         raise ValueError("Unknown overlay_kind: %s" % overlay_kind)
     _park_mouse(hl)

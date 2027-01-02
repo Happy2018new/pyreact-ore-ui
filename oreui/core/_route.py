@@ -8,6 +8,25 @@ and multi-step scenario assertions observe the exact active route.
 
 _ROUTE_STACK = []
 _ROUTE_HISTORY = []
+_ROUTE_LISTENERS = []
+
+
+def subscribe_route_changes(callback):
+    """Register a listener invoked as `callback(route, replace)` on route changes."""
+    if callable(callback) and callback not in _ROUTE_LISTENERS:
+        _ROUTE_LISTENERS.append(callback)
+    return callback
+
+
+def unsubscribe_route_changes(callback):
+    """Unregister a previously registered route change listener."""
+    if callback in _ROUTE_LISTENERS:
+        _ROUTE_LISTENERS.remove(callback)
+
+
+def _notify_route_listeners(route, replace):
+    for cb in list(_ROUTE_LISTENERS):
+        cb(route, bool(replace))
 
 
 def reset_route_tracker(initial_route=None):
@@ -32,6 +51,7 @@ def set_current_route(route, replace=False):
     else:
         _ROUTE_STACK.append(r)
     _ROUTE_HISTORY.append(r)
+    _notify_route_listeners(r, replace)
     return r
 
 
@@ -40,6 +60,7 @@ def pop_route():
     if len(_ROUTE_STACK) > 1:
         _ROUTE_STACK.pop()
         _ROUTE_HISTORY.append(_ROUTE_STACK[-1])
+        _notify_route_listeners(_ROUTE_STACK[-1], True)
         return _ROUTE_STACK[-1]
     return _ROUTE_STACK[-1] if _ROUTE_STACK else ""
 

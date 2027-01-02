@@ -4,7 +4,14 @@
     "play",
     "create_world",
     "edit_world",
-    "settings"
+    "settings",
+    "main_menu",
+    "misc_and_overlays",
+    "pre_start",
+    "new_player_path",
+    "sign_in_and_account",
+    "disconnected_and_errors",
+    "storage"
   ],
   "description": "Source-backed behavioral assertions & explicit deferred registry for the living scenario baseline (510 web_scenarios + 176 play.json + extended_scenarios).",
   "web_scenario_assertions": {
@@ -1048,7 +1055,7 @@
     "46_mobile": {
       "status": "active",
       "module_group": "play",
-      "expected_route": "/play/all",
+      "expected_route": "/main-menu",
       "required_texts": [
         "社交 (2)",
         "开始游戏",
@@ -1267,10 +1274,1676 @@
         "Marketplace Pass"
       ],
       "source_backed": true
+    },
+    "1_default": {
+      "status": "active",
+      "module_group": "main_menu",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场",
+        "更衣室",
+        "SteveBuilder"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-inbox-badge",
+        "main-menu-social-button",
+        "static-marketplace-button"
+      ]
+    },
+    "1_play": {
+      "status": "active",
+      "module_group": "main_menu",
+      "source_backed": true,
+      "expected_route": "/play/all",
+      "required_texts": [
+        "游戏",
+        "世界 (6)",
+        "Realms",
+        "服务器",
+        "创建新世界"
+      ],
+      "absent_texts": [
+        "更衣室"
+      ],
+      "required_testids": [
+        "play-screen-tab-bar-all",
+        "play-screen-tab-bar-realms",
+        "play-screen-tab-bar-servers"
+      ]
+    },
+    "1_inbox": {
+      "status": "active",
+      "module_group": "main_menu",
+      "source_backed": true,
+      "expected_route": "/inbox/news",
+      "facet_call_once": [
+        "vanilla_inboxCommandGroup",
+        "refreshInbox"
+      ]
+    },
+    "1_settings": {
+      "status": "active",
+      "module_group": "main_menu",
+      "source_backed": true,
+      "expected_route": "/oreui-settings/accessibility",
+      "required_texts": [
+        "设置",
+        "可访问性",
+        "控制",
+        "键盘和鼠标"
+      ],
+      "absent_texts": [
+        "更衣室"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button"
+      ]
+    },
+    "2_default": {
+      "status": "active",
+      "module_group": "misc_and_overlays",
+      "source_backed": true,
+      "expected_route": "/idle-route",
+      "required_texts": [
+        "你已经离开了一会儿。按下任意按钮即可返回游戏"
+      ],
+      "required_testids": [
+        "idle-route-wake-surface"
+      ]
+    },
+    "122_default": {
+      "status": "active",
+      "module_group": "misc_and_overlays",
+      "source_backed": true,
+      "expected_route": "/create-new-world/general",
+      "required_texts": [
+        "创建新世界",
+        "社交 (2)",
+        "创造"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "vanilla-screen-layout-friends-button"
+      ]
+    },
+    "140_default": {
+      "status": "active",
+      "module_group": "misc_and_overlays",
+      "source_backed": true,
+      "expected_route": "/play/servers",
+      "required_texts": [
+        "游戏",
+        "社交 (2)",
+        "世界 (6)"
+      ],
+      "required_testids": [
+        "play-screen-tab-bar-servers"
+      ]
+    },
+    "142_default": {
+      "status": "active",
+      "module_group": "misc_and_overlays",
+      "source_backed": true,
+      "expected_route": "/play/all",
+      "required_texts": [
+        "游戏",
+        "社交 (2)",
+        "世界 (6)"
+      ],
+      "required_testids": [
+        "play-screen-tab-bar-all"
+      ]
+    },
+    "143_default": {
+      "status": "active",
+      "module_group": "misc_and_overlays",
+      "source_backed": true,
+      "expected_route": "/play/all",
+      "required_texts": [
+        "游戏",
+        "社交 (2)",
+        "世界 (6)"
+      ],
+      "required_testids": [
+        "play-screen-tab-bar-all"
+      ]
+    },
+    "144_default": {
+      "status": "active",
+      "module_group": "misc_and_overlays",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ]
+    },
+    "35_default": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ],
+      "facet_call_once": [
+        "coreApplicationCommandGroup",
+        "notifyStartupScreenReady"
+      ]
+    },
+    "36_default": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/pre-start/accessibility-settings",
+      "required_texts": [
+        "默认辅助功能设置",
+        "屏幕阅读器",
+        "语音旁白功能，可朗读并说明屏幕内容"
+      ],
+      "required_testids": [
+        "tts-switch",
+        "extra-large-ui-switch",
+        "accessibility-proceed-button"
+      ]
+    },
+    "36_toggle": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/pre-start/accessibility-settings",
+      "required_texts": [
+        "默认辅助功能设置",
+        "屏幕阅读器"
+      ],
+      "required_testids": [
+        "tts-switch",
+        "accessibility-proceed-button"
+      ],
+      "facet_call_once": [
+        "vanillaTtsCommandGroup",
+        "setTtsEnabled",
+        true
+      ]
+    },
+    "37_default": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/pre-start/screen-size",
+      "required_texts": [
+        "安全区",
+        "确保游戏在设备屏幕上呈现出色效果",
+        "重置",
+        "确认"
+      ],
+      "required_testids": [
+        "confirm-button"
+      ]
+    },
+    "37_apply": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "absent_texts": [
+        "确保游戏在设备屏幕上呈现出色效果"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ],
+      "facet_call_once": [
+        "coreOptionsCommandGroup",
+        "setBoolOption",
+        "HAS_SET_SAFE_ZONE",
+        true
+      ]
+    },
+    "38_default": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/pre-start/platform-sign-in",
+      "required_texts": [
+        "登录",
+        "离线游玩"
+      ]
+    },
+    "39_default": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ],
+      "facet_call_once": [
+        "coreApplicationCommandGroup",
+        "notifyStartupScreenReady"
+      ]
+    },
+    "40_default": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/pre-start/auto-save",
+      "required_testids": [
+        "auto-save-bubble"
+      ]
+    },
+    "41_default": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/pre-start/msa-profile",
+      "required_texts": [
+        "欢迎，SteveBuilder！",
+        "开始游戏"
+      ],
+      "required_testids": [
+        "player-avatar-profile"
+      ]
+    },
+    "42_default": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/pre-start/first-time-sign-in",
+      "required_texts": [
+        "欢迎来到《我的世界》！",
+        "立即使用您的 Microsoft 帐户登录以解锁各种功能，包括：",
+        "• 解锁成就并跟踪进度"
+      ],
+      "required_testids": [
+        "first-time-sign-in-button",
+        "first-time-sign-in-later-button"
+      ]
+    },
+    "42_later": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "absent_texts": [
+        "欢迎来到《我的世界》！"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ],
+      "facet_call_once": [
+        "coreApplicationCommandGroup",
+        "notifyStartupScreenReady"
+      ]
+    },
+    "44_default": {
+      "status": "active",
+      "module_group": "pre_start",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ],
+      "facet_call_once": [
+        "vanillaCloudSyncFlowCommandGroup",
+        "acknowledge"
+      ]
+    },
+    "9_default": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/mode",
+      "required_texts": [
+        "游戏模式",
+        "生存",
+        "探索自己建造、收集、制作的神秘世界，与怪物战斗。",
+        "创造"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "new-player-path-route-mode/survival"
+      ]
+    },
+    "9_next": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/survival/difficulty",
+      "required_texts": [
+        "生存难度",
+        "和平",
+        "简单"
+      ],
+      "absent_texts": [
+        "游戏模式"
+      ],
+      "facet_call_once": [
+        "vanilla.newPlayerChoices",
+        "setIsCreative",
+        false
+      ]
+    },
+    "9_creative": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/mode",
+      "required_texts": [
+        "游戏模式",
+        "生存",
+        "创造"
+      ],
+      "facet_call_once": [
+        "vanilla.newPlayerChoices",
+        "setIsCreative",
+        true
+      ]
+    },
+    "11_default": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/tutorial",
+      "required_texts": [
+        "帮助设计教程世界",
+        "跳过",
+        "该功能仍在早期开发阶段，我们非常期待大家的反馈建议。"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button"
+      ]
+    },
+    "11_skip": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/survival/difficulty",
+      "required_texts": [
+        "生存难度",
+        "和平",
+        "简单"
+      ],
+      "absent_texts": [
+        "帮助设计教程世界"
+      ],
+      "facet_call_once": [
+        "vanilla.telemetry",
+        "fireEventButtonPressed",
+        "NewPlayerPathTutorialScreen_SkipButton_OreUI",
+        {}
+      ]
+    },
+    "12_default": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/survival/difficulty",
+      "required_texts": [
+        "生存难度",
+        "和平",
+        "没有敌对生物，只会生成一些中立生物。",
+        "简单"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button"
+      ]
+    },
+    "12_peaceful": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/survival/difficulty",
+      "required_texts": [
+        "生存难度",
+        "和平"
+      ],
+      "facet_call_once": [
+        "vanilla.worldStartup",
+        "startLocalWorld",
+        "world-1"
+      ]
+    },
+    "13_next_all": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/summary/0/2",
+      "required_texts": [
+        "准备游玩",
+        "跳入生存模式！"
+      ],
+      "absent_texts": [
+        "选择角色"
+      ],
+      "required_testids": [
+        "play-minecraft"
+      ]
+    },
+    "14_confirm": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/0/2/touch-control-selection",
+      "required_texts": [
+        "控制模式",
+        "选择控制模式"
+      ],
+      "facet_call_once": [
+        "vanilla.worldStartup",
+        "startLocalWorld",
+        "world-1"
+      ]
+    },
+    "15_later": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/character-selector/0/2",
+      "required_texts": [
+        "选择角色",
+        "SteveBuilder",
+        "下一个"
+      ],
+      "absent_texts": [
+        "登录与好友一起玩"
+      ],
+      "required_testids": [
+        "character-selector-next"
+      ]
+    },
+    "16_start": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/summary/0/2",
+      "required_texts": [
+        "准备游玩",
+        "跳入生存模式！"
+      ],
+      "facet_call_once": [
+        "vanilla.worldStartup",
+        "startLocalWorld",
+        "world-1"
+      ]
+    },
+    "123_default": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/mode",
+      "required_texts": [
+        "游戏模式",
+        "生存",
+        "探索自己建造、收集、制作的神秘世界，与怪物战斗。"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "new-player-path-route-mode/survival"
+      ]
+    },
+    "10_default": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/msa-profile",
+      "required_texts": [
+        "欢迎，SteveBuilder！",
+        "开始游戏"
+      ],
+      "required_testids": [
+        "player-avatar-profile"
+      ]
+    },
+    "77_default": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/sign-in-achievements",
+      "required_texts": [
+        "获得成就",
+        "登录或免费注册以开始获取成就。",
+        "过一会吧",
+        "立即登录"
+      ],
+      "required_testids": [
+        "closeModalTestId"
+      ]
+    },
+    "77_close": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "absent_texts": [
+        "获得成就"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ]
+    },
+    "78_default": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/sign-in-add-friend",
+      "required_texts": [
+        "在其他平台上查找好友",
+        "登录或免费注册以与其他平台上的好友联机。",
+        "以后再说",
+        "立即登录"
+      ],
+      "required_testids": [
+        "closeModalTestId"
+      ]
+    },
+    "78_close": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "absent_texts": [
+        "在其他平台上查找好友"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ]
+    },
+    "79_default": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/sign-in-dressing-room",
+      "required_texts": [
+        "酷炫角色！",
+        "登录或免费注册以保存跨设备和平台创建的角色。",
+        "过一会吧",
+        "立即登录"
+      ],
+      "required_testids": [
+        "closeModalTestId"
+      ]
+    },
+    "79_close": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "absent_texts": [
+        "酷炫角色！"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ]
+    },
+    "80_default": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/sign-in-marketplace",
+      "required_texts": [
+        "欢迎来到市场！",
+        "登录或免费注册以将购买物品保存到您的账号中，方便随时使用。",
+        "以后再说",
+        "立即登录"
+      ],
+      "required_testids": [
+        "closeModalTestId"
+      ]
+    },
+    "80_close": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "absent_texts": [
+        "欢迎来到市场！"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ]
+    },
+    "81_default": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/sign-in-worlds-friends-servers",
+      "required_texts": [
+        "欢迎来到《我的世界》！",
+        "立即使用您的 Microsoft 帐户登录以解锁各种功能，包括：",
+        "• 解锁成就并跟踪进度"
+      ],
+      "required_testids": [
+        "closeModalTestId"
+      ]
+    },
+    "81_close": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "absent_texts": [
+        "欢迎来到《我的世界》！"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ]
+    },
+    "82_default": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/first-time-sign-in",
+      "required_texts": [
+        "欢迎来到《我的世界》！",
+        "立即使用您的 Microsoft 帐户登录以解锁各种功能，包括：",
+        "• 解锁成就并跟踪进度"
+      ]
+    },
+    "103_default": {
+      "status": "active",
+      "module_group": "sign_in_and_account",
+      "source_backed": true,
+      "expected_route": "/account-unlink",
+      "required_texts": [
+        "你确定吗？",
+        "账号取消关联警告",
+        "账号关联详细信息"
+      ],
+      "required_testids": [
+        "closeModalTestId"
+      ]
+    },
+    "75_default": {
+      "status": "active",
+      "module_group": "disconnected_and_errors",
+      "source_backed": true,
+      "expected_route": "/player-banned-modal",
+      "required_texts": [
+        "你已被暂停",
+        "了解更多"
+      ],
+      "required_testids": [
+        "closeModalTestId",
+        "player-banned-primary-body",
+        "player-banned-secondary-body",
+        "player-banned-learn-more"
+      ]
+    },
+    "76_default": {
+      "status": "active",
+      "module_group": "disconnected_and_errors",
+      "source_backed": true,
+      "expected_route": "/player-report?gamertag=AlexCrafter&isFriend=true&xuid=2535498765432100",
+      "required_texts": [
+        "是否举报 AlexCrafter？",
+        "仍然举报",
+        "取消"
+      ],
+      "required_testids": [
+        "closeModalTestId"
+      ]
+    },
+    "76_cancel": {
+      "status": "active",
+      "module_group": "disconnected_and_errors",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "absent_texts": [
+        "是否举报 AlexCrafter？"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ]
+    },
+    "94_default": {
+      "status": "active",
+      "module_group": "disconnected_and_errors",
+      "source_backed": true,
+      "expected_route": "/disconnected",
+      "required_texts": [
+        "返回菜单",
+        "重新连接",
+        "了解更多"
+      ],
+      "required_testids": [
+        "standard-error-image-test-id"
+      ]
+    },
+    "94_detail": {
+      "status": "active",
+      "module_group": "disconnected_and_errors",
+      "source_backed": true,
+      "expected_route": "/disconnected",
+      "required_texts": [
+        "返回菜单",
+        "重新连接",
+        "了解更多"
+      ],
+      "facet_call_once": [
+        "vanilla.connectionErrorInfoFacet",
+        "openLearnMoreLink",
+        0
+      ]
+    },
+    "95_default": {
+      "status": "active",
+      "module_group": "disconnected_and_errors",
+      "source_backed": true,
+      "expected_route": "/disconnected/details",
+      "required_texts": [
+        "错误详情",
+        "如需进一步帮助，请提交支持凭证，并附上这些详细信息的截图。"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button"
+      ]
+    },
+    "139_default": {
+      "status": "active",
+      "module_group": "disconnected_and_errors",
+      "source_backed": true,
+      "expected_route": "/play/servers",
+      "required_texts": [
+        "游戏",
+        "社交 (2)",
+        "世界 (6)"
+      ],
+      "required_testids": [
+        "play-screen-tab-bar-servers"
+      ]
+    },
+    "141_default": {
+      "status": "active",
+      "module_group": "disconnected_and_errors",
+      "source_backed": true,
+      "expected_route": "/main-menu",
+      "required_texts": [
+        "社交 (2)",
+        "开始游戏",
+        "市场"
+      ],
+      "required_testids": [
+        "main-menu-settings-button",
+        "main-menu-inbox-button",
+        "main-menu-social-button"
+      ]
+    },
+    "105_default": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/world/world-2",
+      "required_texts": [
+        "翡翠山谷 · 生存冒险",
+        "生存",
+        "文件大小"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "manage-world-storage-delete-button"
+      ]
+    },
+    "105_prompt": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/world/world-2",
+      "required_texts": [
+        "删除世界",
+        "是否确定要删除 翡翠山谷 · 生存冒险？",
+        "如果删除，此世界将会永远消失...而且无法恢复！",
+        "永久删除",
+        "取消"
+      ],
+      "required_testids": [
+        "closeModalTestId",
+        "delete-world-confirmation-modal-primary-button",
+        "delete-world-confirmation-modal-secondary-button"
+      ]
+    },
+    "106_all": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/list/worlds",
+      "required_texts": [
+        "世界",
+        "取消全选",
+        "删除 (4)"
+      ],
+      "required_testids": [
+        "select-all-button",
+        "delete-button"
+      ],
+      "facet_call_once": [
+        "vanillaStorageManagerCommandGroup",
+        "setAllSelected",
+        "worlds",
+        true
+      ]
+    },
+    "13_default": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/character-selector/0/2",
+      "required_texts": [
+        "选择角色",
+        "跳过",
+        "SteveBuilder"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "character-selector-next"
+      ]
+    },
+    "14_default": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/0/2/touch-control-selection",
+      "required_texts": [
+        "控制模式",
+        "拖动摇杆进行移动。拖动其他任何位置四处浏览。轻触并按住方块可与它们进行互动。",
+        "选择控制模式"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "select-touch-control-button"
+      ]
+    },
+    "15_default": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/sign-in/0/2",
+      "required_texts": [
+        "登录与好友一起玩",
+        "跳过",
+        "使用 Microsoft 登录"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button"
+      ]
+    },
+    "16_default": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/summary/0/2",
+      "required_texts": [
+        "准备游玩",
+        "SteveBuilder",
+        "跳入生存模式！"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "play-minecraft"
+      ]
+    },
+    "13_m1d2": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/character-selector/1/2",
+      "required_texts": [
+        "选择角色",
+        "跳过",
+        "SteveBuilder"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "character-selector-next"
+      ]
+    },
+    "14_m1d2": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/1/2/touch-control-selection",
+      "required_texts": [
+        "控制模式",
+        "拖动摇杆进行移动。拖动其他任何位置四处浏览。轻触并按住方块可与它们进行互动。",
+        "选择控制模式"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "select-touch-control-button"
+      ]
+    },
+    "15_m1d2": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/sign-in/1/2",
+      "required_texts": [
+        "登录与好友一起玩",
+        "跳过",
+        "使用 Microsoft 登录"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button"
+      ]
+    },
+    "16_m1d2": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/summary/1/2",
+      "required_texts": [
+        "准备游玩",
+        "SteveBuilder",
+        "让我们来玩创造模式吧！"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "play-minecraft"
+      ]
+    },
+    "13_m0d0": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/character-selector/0/0",
+      "required_texts": [
+        "选择角色",
+        "跳过",
+        "SteveBuilder"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "character-selector-next"
+      ]
+    },
+    "14_m0d0": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/0/0/touch-control-selection",
+      "required_texts": [
+        "控制模式",
+        "拖动摇杆进行移动。拖动其他任何位置四处浏览。轻触并按住方块可与它们进行互动。",
+        "选择控制模式"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "select-touch-control-button"
+      ]
+    },
+    "15_m0d0": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/sign-in/0/0",
+      "required_texts": [
+        "登录与好友一起玩",
+        "跳过",
+        "使用 Microsoft 登录"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button"
+      ]
+    },
+    "16_m0d0": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/summary/0/0",
+      "required_texts": [
+        "准备游玩",
+        "SteveBuilder",
+        "跳入生存模式！"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "play-minecraft"
+      ]
+    },
+    "13_m0d1": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/character-selector/0/1",
+      "required_texts": [
+        "选择角色",
+        "跳过",
+        "SteveBuilder"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "character-selector-next"
+      ]
+    },
+    "14_m0d1": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/0/1/touch-control-selection",
+      "required_texts": [
+        "控制模式",
+        "拖动摇杆进行移动。拖动其他任何位置四处浏览。轻触并按住方块可与它们进行互动。",
+        "选择控制模式"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "select-touch-control-button"
+      ]
+    },
+    "15_m0d1": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/sign-in/0/1",
+      "required_texts": [
+        "登录与好友一起玩",
+        "跳过",
+        "使用 Microsoft 登录"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button"
+      ]
+    },
+    "16_m0d1": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/summary/0/1",
+      "required_texts": [
+        "准备游玩",
+        "SteveBuilder",
+        "跳入生存模式！"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "play-minecraft"
+      ]
+    },
+    "13_m0d3": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/character-selector/0/3",
+      "required_texts": [
+        "选择角色",
+        "跳过",
+        "SteveBuilder"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "character-selector-next"
+      ]
+    },
+    "14_m0d3": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/0/3/touch-control-selection",
+      "required_texts": [
+        "控制模式",
+        "拖动摇杆进行移动。拖动其他任何位置四处浏览。轻触并按住方块可与它们进行互动。",
+        "选择控制模式"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "select-touch-control-button"
+      ]
+    },
+    "15_m0d3": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/sign-in/0/3",
+      "required_texts": [
+        "登录与好友一起玩",
+        "跳过",
+        "使用 Microsoft 登录"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button"
+      ]
+    },
+    "16_m0d3": {
+      "status": "active",
+      "module_group": "new_player_path",
+      "source_backed": true,
+      "expected_route": "/new-player-path/summary/0/3",
+      "required_texts": [
+        "准备游玩",
+        "SteveBuilder",
+        "跳入生存模式！"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "play-minecraft"
+      ]
+    },
+    "106_default": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/list/worlds",
+      "required_texts": [
+        "世界",
+        "全选",
+        "删除"
+      ],
+      "required_testids": [
+        "select-all-button",
+        "delete-button",
+        "storage-list-item-main-action"
+      ]
+    },
+    "106_worldTemplates": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/list/worldTemplates",
+      "required_texts": [
+        "世界模板",
+        "全选",
+        "删除"
+      ],
+      "required_testids": [
+        "select-all-button",
+        "delete-button",
+        "storage-list-item-main-action"
+      ]
+    },
+    "106_resourcePacks": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/list/resourcePacks",
+      "required_texts": [
+        "资源包",
+        "全选",
+        "删除"
+      ],
+      "required_testids": [
+        "select-all-button",
+        "delete-button",
+        "pack-storage-list-item-main-action",
+        "pack-storage-list-item-additional-action"
+      ]
+    },
+    "106_behaviorPacks": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/list/behaviorPacks",
+      "required_texts": [
+        "行为包",
+        "全选",
+        "删除"
+      ],
+      "required_testids": [
+        "select-all-button",
+        "delete-button",
+        "pack-storage-list-item-main-action",
+        "pack-storage-list-item-additional-action"
+      ]
+    },
+    "106_music": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/list/music",
+      "required_texts": [
+        "音乐",
+        "全选",
+        "删除"
+      ],
+      "required_testids": [
+        "select-all-button",
+        "delete-button",
+        "storage-empty-message-go-back-button"
+      ]
+    },
+    "106_cachedData": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/list/cachedData",
+      "required_texts": [
+        "缓存数据",
+        "全选",
+        "删除"
+      ],
+      "required_testids": [
+        "select-all-button",
+        "delete-button",
+        "storage-empty-message-go-back-button"
+      ]
+    },
+    "106_legacyWorlds": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/list/legacyWorlds",
+      "required_texts": [
+        "旧世界",
+        "可以将任何旧世界转换为可游玩的版本。你的世界列表中会新增一个副本。",
+        "未找到旧世界"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "storage-empty-message-go-back-button"
+      ]
+    },
+    "106_retailLegacyToPreviewWorlds": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/list/retailLegacyToPreviewWorlds",
+      "required_texts": [
+        "旧零售世界",
+        "可以将任何旧世界转换为可游玩的版本。你的世界列表中会新增一个副本。",
+        "未找到旧零售世界"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "storage-empty-message-go-back-button"
+      ]
+    },
+    "106_retailLocalToPreviewWorlds": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/list/retailLocalToPreviewWorlds",
+      "required_texts": [
+        "零售世界",
+        "可以将任何零售世界转换为可游玩的版本。你的世界列表中会新增一个副本。",
+        "未找到零售世界"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "storage-empty-message-go-back-button"
+      ]
+    },
+    "107_default": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/worlds/world-2",
+      "required_texts": [
+        "转换你的世界",
+        "你的世界列表中会新增一个副本。",
+        "取消"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "manage-old-world-storage-secondary-action",
+        "manage-old-world-storage-primary-action"
+      ]
+    },
+    "108_default": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/conversion-result/worlds/world-2",
+      "required_texts": [
+        "成功！",
+        "你的世界已转换为副本。准备好开始游戏了吗？",
+        "关闭"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "old-world-conversion-result-secondary-action",
+        "old-world-conversion-result-primary-action"
+      ]
+    },
+    "107_worldTemplates": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/worldTemplates/world-2",
+      "required_texts": [
+        "转换你的世界",
+        "你的世界列表中会新增一个副本。",
+        "取消"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "manage-old-world-storage-secondary-action",
+        "manage-old-world-storage-primary-action"
+      ]
+    },
+    "108_worldTemplates": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/conversion-result/worldTemplates/world-2",
+      "required_texts": [
+        "成功！",
+        "你的世界已转换为副本。准备好开始游戏了吗？",
+        "关闭"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "old-world-conversion-result-secondary-action",
+        "old-world-conversion-result-primary-action"
+      ]
+    },
+    "107_resourcePacks": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/resourcePacks/world-2",
+      "required_texts": [
+        "转换你的世界",
+        "你的世界列表中会新增一个副本。",
+        "取消"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "manage-old-world-storage-secondary-action",
+        "manage-old-world-storage-primary-action"
+      ]
+    },
+    "108_resourcePacks": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/conversion-result/resourcePacks/world-2",
+      "required_texts": [
+        "成功！",
+        "你的世界已转换为副本。准备好开始游戏了吗？",
+        "关闭"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "old-world-conversion-result-secondary-action",
+        "old-world-conversion-result-primary-action"
+      ]
+    },
+    "107_behaviorPacks": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/behaviorPacks/world-2",
+      "required_texts": [
+        "转换你的世界",
+        "你的世界列表中会新增一个副本。",
+        "取消"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "manage-old-world-storage-secondary-action",
+        "manage-old-world-storage-primary-action"
+      ]
+    },
+    "108_behaviorPacks": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/conversion-result/behaviorPacks/world-2",
+      "required_texts": [
+        "成功！",
+        "你的世界已转换为副本。准备好开始游戏了吗？",
+        "关闭"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "old-world-conversion-result-secondary-action",
+        "old-world-conversion-result-primary-action"
+      ]
+    },
+    "107_music": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/music/world-2",
+      "required_texts": [
+        "转换你的世界",
+        "你的世界列表中会新增一个副本。",
+        "取消"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "manage-old-world-storage-secondary-action",
+        "manage-old-world-storage-primary-action"
+      ]
+    },
+    "108_music": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/conversion-result/music/world-2",
+      "required_texts": [
+        "成功！",
+        "你的世界已转换为副本。准备好开始游戏了吗？",
+        "关闭"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "old-world-conversion-result-secondary-action",
+        "old-world-conversion-result-primary-action"
+      ]
+    },
+    "107_cachedData": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/cachedData/world-2",
+      "required_texts": [
+        "转换你的世界",
+        "你的世界列表中会新增一个副本。",
+        "取消"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "manage-old-world-storage-secondary-action",
+        "manage-old-world-storage-primary-action"
+      ]
+    },
+    "108_cachedData": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/conversion-result/cachedData/world-2",
+      "required_texts": [
+        "成功！",
+        "你的世界已转换为副本。准备好开始游戏了吗？",
+        "关闭"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "old-world-conversion-result-secondary-action",
+        "old-world-conversion-result-primary-action"
+      ]
+    },
+    "107_legacyWorlds": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/legacyWorlds/world-2",
+      "required_texts": [
+        "旧世界",
+        "转换你的世界",
+        "你的世界列表中会新增一个副本。",
+        "取消"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "manage-old-world-storage-secondary-action",
+        "manage-old-world-storage-primary-action"
+      ]
+    },
+    "108_legacyWorlds": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/conversion-result/legacyWorlds/world-2",
+      "required_texts": [
+        "旧世界",
+        "成功！",
+        "你的世界已转换为副本。准备好开始游戏了吗？",
+        "关闭"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "old-world-conversion-result-secondary-action",
+        "old-world-conversion-result-primary-action"
+      ]
+    },
+    "107_retailLegacyToPreviewWorlds": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/retailLegacyToPreviewWorlds/world-2",
+      "required_texts": [
+        "旧零售世界",
+        "转换你的世界",
+        "你的世界列表中会新增一个副本。",
+        "取消"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "manage-old-world-storage-secondary-action",
+        "manage-old-world-storage-primary-action"
+      ]
+    },
+    "108_retailLegacyToPreviewWorlds": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/conversion-result/retailLegacyToPreviewWorlds/world-2",
+      "required_texts": [
+        "旧零售世界",
+        "成功！",
+        "你的世界已转换为副本。准备好开始游戏了吗？",
+        "关闭"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "old-world-conversion-result-secondary-action",
+        "old-world-conversion-result-primary-action"
+      ]
+    },
+    "107_retailLocalToPreviewWorlds": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/manage/retailLocalToPreviewWorlds/world-2",
+      "required_texts": [
+        "零售世界",
+        "转换你的世界",
+        "你的世界列表中会新增一个副本。",
+        "取消"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "manage-old-world-storage-secondary-action",
+        "manage-old-world-storage-primary-action"
+      ]
+    },
+    "108_retailLocalToPreviewWorlds": {
+      "status": "active",
+      "module_group": "storage",
+      "source_backed": true,
+      "expected_route": "/storage/conversion-result/retailLocalToPreviewWorlds/world-2",
+      "required_texts": [
+        "零售世界",
+        "成功！",
+        "你的世界已转换为副本。准备好开始游戏了吗？",
+        "关闭"
+      ],
+      "required_testids": [
+        "navigation-bar-layout-back-button",
+        "old-world-conversion-result-secondary-action",
+        "old-world-conversion-result-primary-action"
+      ]
     }
   },
   "play_destination_groups": {
-    "warning_direct": "main_menu",
     "party_create_route": "friends_and_party",
     "mobile_friend_settings": "platform_only",
     "friend_profile": "profile_and_achievements",

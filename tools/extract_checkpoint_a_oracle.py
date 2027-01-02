@@ -357,14 +357,22 @@ EXTRACT_TEXT_NODES_JS = r"""(guiScale) => {
         // Ignore transparent empty <input>/<textarea> sitting over its sibling placeholder div.
         const cx = Math.min(clip[2] - 1, Math.max(clip[0] + 1, u.x + u.w * 0.5));
         const cy = Math.min(clip[3] - 1, Math.max(clip[1] + 1, u.y + u.h * 0.5));
-        const topEl = document.elementFromPoint(cx, cy);
-        const topTransparentInput = Boolean(
-            topEl && (topEl.tagName === 'INPUT' || topEl.tagName === 'TEXTAREA') &&
-            !topEl.value && getComputedStyle(topEl).backgroundColor === 'rgba(0, 0, 0, 0)'
-        );
-        const occluded = Boolean(
-            topEl && topEl !== el && !el.contains(topEl) && !topEl.contains(el) && !topTransparentInput
-        );
+        const stack = document.elementsFromPoint(cx, cy);
+        let occluded = false;
+        for (const cand of stack) {
+            if (cand === el || el.contains(cand) || cand.contains(el)) break;
+            const cCss = getComputedStyle(cand);
+            if (cCss.visibility === 'hidden' || parseFloat(cCss.opacity) === 0) continue;
+            const hasBg = cCss.backgroundColor && cCss.backgroundColor !== 'rgba(0, 0, 0, 0)' && cCss.backgroundColor !== 'transparent';
+            const hasBgImg = cCss.backgroundImage && cCss.backgroundImage !== 'none';
+            const isVisualTag = (cand.tagName === 'IMG' || cand.tagName === 'CANVAS' || cand.tagName === 'SVG');
+            const isFilledInput = ((cand.tagName === 'INPUT' || cand.tagName === 'TEXTAREA') && Boolean(cand.value));
+            const hasOwnText = Array.from(cand.childNodes).some(n => n.nodeType === 3 && n.data.trim().length > 0);
+            if (hasBg || hasBgImg || isVisualTag || isFilledInput || hasOwnText) {
+                occluded = true;
+                break;
+            }
+        }
 
         out.push({
             text,
@@ -1042,11 +1050,35 @@ def wait_harness_ready(page: Page, expect_scroll_view: bool = True, wait_network
     page.wait_for_function("() => !!window.__OREUI_MOCK_ENGINE__", timeout=8000)
     if expect_scroll_view:
         try:
-            page.wait_for_selector('[data-testid="scroll-view"]', timeout=6000)
+            page.wait_for_selector('[data-testid="scroll-view"]', timeout=1500)
         except Exception:
-            page.wait_for_selector("#root > *", timeout=4000)
+            page.wait_for_function(
+                """() => {
+                    const root = document.getElementById('root');
+                    if (!root) return false;
+                    for (const el of Array.from(root.children)) {
+                        if (el.id === 'preload-textures') continue;
+                        const r = el.getBoundingClientRect();
+                        if (r.width > 0 && r.height > 0) return true;
+                    }
+                    return false;
+                }""",
+                timeout=8000,
+            )
     else:
-        page.wait_for_selector("#root > *", timeout=6000)
+        page.wait_for_function(
+            """() => {
+                const root = document.getElementById('root');
+                if (!root) return false;
+                for (const el of Array.from(root.children)) {
+                    if (el.id === 'preload-textures') continue;
+                    const r = el.getBoundingClientRect();
+                    if (r.width > 0 && r.height > 0) return true;
+                }
+                return false;
+            }""",
+            timeout=8000,
+        )
     page.evaluate(
         """async () => {
             await document.fonts.ready;

@@ -78,6 +78,7 @@ _PROFILE_CANVAS_STATES = frozenset((
     "social_drawer_tab1_people", "ew_advanced_social_drawer", "ew_resource_packs_social_drawer",
     "play_worlds_social_drawer", "cnw_general_social_drawer",
     "social_drawer_friend_options_menu", "play_worlds_social_friend_menu",
+    "main_menu_social_drawer",
 ))
 
 
@@ -470,6 +471,31 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
 
     on_back = (lambda: callback_log.append("back")) if callback_log is not None else (lambda: None)
     on_play = (lambda: callback_log.append("play")) if callback_log is not None else None
+
+    if group in (
+        "main_menu", "misc_and_overlays", "pre_start", "new_player_path",
+        "sign_in_and_account", "disconnected_and_errors", "storage",
+    ):
+        from oreui.core._route import reset_route_tracker
+        from oreui.screens.router import OreRouterShell
+        from oreui.tokens.harness_fixtures import clear_host_calls, reset_fixture_overrides
+        from verify_scenarios import _execute_action
+
+        reset_fixture_overrides()
+        clear_host_calls()
+        req_route = node_meta.get("route_requested") or route
+        reset_route_tracker(req_route)
+        _mount_fresh_screen(hl, OreRouterShell(initialRoute=req_route, inGame=in_game), settle_frames=8)
+        for act in (node_meta.get("actions") or ()):
+            op = act.get("op")
+            if op == "park_mouse":
+                _park_mouse(hl)
+                continue
+            ok_a, err_a = _execute_action(hl, act)
+            if not ok_a:
+                raise AssertionError("Batch 2 replay action failed on %s (%r): %s" % (sid, act, err_a))
+        _park_mouse(hl)
+        return
 
     if group == "play":
         from oreui.screens.play import AddServerScreen, PlayScreen
@@ -1989,6 +2015,23 @@ _CH2B_CNW_PAGES = (
     "seed_templates",
 )
 
+_CH2B_BATCH2_PAGES = (
+    ("/main-menu", "main_menu"),
+    ("/pre-start/accessibility-settings", "pre_start_accessibility"),
+    ("/pre-start/screen-size", "pre_start_screen_size"),
+    ("/pre-start/first-time-sign-in", "pre_start_first_time_sign_in"),
+    ("/new-player-path/mode", "npp_mode"),
+    ("/new-player-path/survival/difficulty", "npp_survival_difficulty"),
+    ("/new-player-path/summary/0/2", "npp_summary_survival"),
+    ("/sign-in-achievements", "sign_in_achievements"),
+    ("/player-banned-modal", "player_banned_modal"),
+    ("/player-report?gamertag=AlexCrafter&isFriend=true&xuid=2535498765432100", "player_report"),
+    ("/disconnected", "disconnected"),
+    ("/disconnected/details", "disconnected_details"),
+    ("/storage/list/worlds", "storage_list_worlds"),
+    ("/storage/manage/world/world-2", "storage_manage_world"),
+)
+
 
 def _geom_layer_band(layer):
     lv = int(layer)
@@ -2518,6 +2561,12 @@ def _mount_ch2b_page(hl, page_kind, page_arg):
         else:
             _mount_fresh_screen(hl, CreateNewWorldScreen(initialTab=page_arg), settle_frames=4)
         return
+    if page_kind == "batch2":
+        from oreui.core._route import reset_route_tracker
+        from oreui.screens.router import OreRouterShell
+        reset_route_tracker(page_arg)
+        _mount_fresh_screen(hl, OreRouterShell(initialRoute=page_arg, inGame=False), settle_frames=4)
+        return
 
 
 def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS, envs=("pc", "touch")):
@@ -2535,6 +2584,8 @@ def run_channel2b_geom_gate(viewports=_CH2B_VIEWPORTS, envs=("pc", "touch")):
         pages.append(("play", pp, "play__%s" % pp))
     for cp in _CH2B_CNW_PAGES:
         pages.append(("cnw", cp, "cnw__%s" % cp))
+    for b2_route, b2_slug in _CH2B_BATCH2_PAGES:
+        pages.append(("batch2", b2_route, "batch2__%s" % b2_slug))
 
     t0 = time.time()
     all_violations = []

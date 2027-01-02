@@ -78,37 +78,9 @@ def _dispatch_join_target(kind, target_id, is_friend_world, services=None):
 
 
 def _build_main_menu_stub():
-    """Minimal Main Menu destination surface when standalone system modals exit to `/main-menu`."""
-    vp = use_viewport()
-    return pr.Panel(
-        key="main_menu_return_view",
-        style=pr.Style(width="100%", height="100%"),
-        children=_split_background("hbui/background-main", vp) + [
-            pr.Panel(
-                style=pr.Style(
-                    position=pr.Position.absolute, left=0, top=0, right=0, bottom=0,
-                    flexDirection=pr.FlexDirection.column, zIndex=4,
-                ),
-                children=[
-                    OreNavigationBar(title="Minecraft", showBack=False, socialLabel="社交 (2)"),
-                    pr.Panel(
-                        style=pr.Style(
-                            width="100%", flexGrow=1, flexShrink=1,
-                            flexDirection=pr.FlexDirection.column,
-                            alignItems=pr.AlignItems.center,
-                            justifyContent=pr.JustifyContent.center,
-                            gap=6.0,
-                        ),
-                        children=[
-                            OreButton(label="开始游戏", role="primary", size="lg", style=pr.Style(width=180.0)),
-                            OreButton(label="市场", role="secondary", size="md", style=pr.Style(width=180.0)),
-                            OreButton(label="设置", role="secondary", size="md", style=pr.Style(width=180.0)),
-                        ],
-                    ),
-                ],
-            ),
-        ],
-    )
+    """Render the real Layer 2 MainMenuTemplate when standalone system modals exit to `/main-menu`."""
+    from .main_menu import MainMenuTemplate
+    return MainMenuTemplate()
 
 
 @pr.Component
@@ -285,7 +257,7 @@ def MobileDataBlockedTemplate(onBack=None, services=None, **options):
     def _use_once():
         if services.handles("vanilla.mobileData", "setUseMobileDataOnce"):
             services.call("vanilla.mobileData", "setUseMobileDataOnce", True)
-        services.navigate("/play/all", replace=True)
+        services.navigate("/main-menu", replace=True)
         set_exited(True)
 
     def _open_settings():

@@ -681,6 +681,27 @@ def build_board(board_id, props=None):
     if board_id == "t1_5state_matrix":
         from .t1_matrix_board import T1FiveStateMatrixBoard
         return T1FiveStateMatrixBoard()
+    if board_id == "main_menu":
+        from oreui.screens.main_menu import MainMenuScreen
+        return MainMenuScreen()
+    if board_id == "pre_start_acc":
+        from oreui.screens.pre_start import PreStartAccessibilitySettingsScreen
+        return PreStartAccessibilitySettingsScreen()
+    if board_id == "npp_mode":
+        from oreui.screens.new_player_path import NewPlayerPathModeScreen
+        return NewPlayerPathModeScreen()
+    if board_id == "sign_in_offer":
+        from oreui.screens.account_and_errors import SignInAchievementsScreen
+        return SignInAchievementsScreen()
+    if board_id == "disconnected":
+        from oreui.screens.account_and_errors import DisconnectedScreen
+        return DisconnectedScreen()
+    if board_id == "storage_list":
+        from oreui.screens.storage import StorageListScreen
+        return StorageListScreen(categoryType=props.get("categoryType", "worlds"))
+    if board_id == "storage_manage":
+        from oreui.screens.storage import StorageManageWorldScreen
+        return StorageManageWorldScreen(worldId=props.get("worldId", "world-2"))
     if board_id in ("play_worlds", "play_realms", "play_servers"):
         from oreui.screens.play import PlayScreen
         tab_map = {"play_worlds": "all", "play_realms": "realms", "play_servers": "servers"}

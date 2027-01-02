@@ -239,3 +239,31 @@
 | `Ch5` 独占并发与帧率压测（`verify_viewer_stress.py`） | **FAIL (`passed=false`)** | `browser_webgl2_e2e.passed=true`（`cross_board_max=71.0ms <= 80ms`、`warm_tab=1.1–1.8ms`、`typing_burst=true`、`g8a_parity=3/3 (0 mismatch px)`、`max_draw_calls=26`、`http_tex_fetches=0`）；**失败项仅在 `ws_benchmark`**：`steady_fps=859.6 (1.16ms)` 正常，但 `worst_interactive_frame_ms=27.55ms > 12.5ms`（`social_friend_modal_open_ms`）且 `ws_cross_board_max_ms=131.78ms > 80.0ms`（13/18 跨页边超 `80ms`，最高 `t1_b2 -> settings_ingame`），报告：`.runtime/architecture_review/channel5_viewer_stress.json` |
 | 网易 3.11 后台无抢焦点 `parity`（4 场景 WGC↔Rust） | **PASS** | `21/21` 焦点校验全通过、`4/4` 场景 WGC 无字↔Rust 像素对拍 `clusters=0`（`mae=1.22–1.70`, `envelope_mae=0.19–0.52`）、`0 [UI][error]`、`0 Traceback`、`own_proc_cleaned=true`、`remaining_mc_procs=0`，报告：`.runtime/architecture_review/netease311_parity/report.json` |
 | 网易 3.11 后台无抢焦点架构联调抽检 | **PASS** | `SavedServers` 注入数据与编辑服 A→B 切换（零残留）、Play 社交抽屉蓝气泡点击吞噬 + `⋮` 好友菜单、受控 `OreTextField` 卸载保留草稿与 `onBlur` 写回、`WaypointScreen`（161 节点）与 `DirectBoard`（已领取）均真机跨帧渲染正常且已目检 WGC 截图；`foreground_unchanged=true`（7 检全过）、`0 [UI][error]`、`0 Traceback`、`remaining_mc_procs=0`，报告：`.runtime/architecture_review/netease311_arch_smoke/report.json` |
+
+## 2027-01-02 Batch 2（核心菜单 / Pre-Start / New Player Path / 登录账号 / 断连报错 / 存储管理 / 全局覆层）交付验收
+
+> **交付范围**：完整落地 Batch 2 全部 **7 个模块组、42 项官方屏幕路由条目、105 组新接入源码断言场景**（外加解冻 `play_176/warning_direct`），全程遵守 `TemplateServices` 解耦边界（`oreui/templates/` 零直接 `harness_fixtures` 导入），并提供 7 个新 Live Viewer 交互预览板与网易 3.11 实机冒烟验证。
+
+### 1. 本批新增与改造模块
+- **共享层与路由壳**：
+  - `oreui/components/feedback.py` 新增并导出 `OreInlineMessage`；`oreui/core/_route.py` 新增路由变更订阅表；`oreui/components/button.py` `SquareIconButton` 透传 `onHoverChange` / `onPressIn` / `onPressOut`；
+  - `oreui/screens/router.py` 注册全部 42 个 Batch 2 路由并新增响应式顶层路由壳 `OreRouterShell`；`oreui/templates/_play_prompts.py` 用真实 `MainMenuTemplate` 替换 `_build_main_menu_stub()` 并修正 `MobileDataBlockedTemplate` 跳转至 `/main-menu`；
+  - 修复 `oreui/templates/_play_realms.py` 承接 GPT 解耦基线时展示态多在线头像仅取首位的回归，及 `tools/build_resource_pack.py`（Edge 原生 `<video>` 807×361 BT.709 首帧提取、`512×512` 纸娃娃亚像素回退、5 项 Storage 缩略图 `COVER_VARIANTS` 与 `runpy` 图标白化）；
+  - 修正 `tools/extract_checkpoint_a_oracle.py` 透明命中层误判遮挡（`elementsFromPoint` 穿透 `rgba(0,0,0,0)` 无内容层，正确保留 `/main-menu` `SteveBuilder` 可见文本）。
+- **Layer 2 通用模板与 Layer 3 官方页面（13 个新模块）**：
+  - 主菜单与全局覆层：`oreui/templates/main_menu.py`、`oreui/templates/_global_overlays.py`、`oreui/screens/main_menu.py`；
+  - Pre-Start 与 New Player Path：`oreui/templates/wizard_shell.py`、`oreui/templates/pre_start.py`、`oreui/templates/new_player_path.py`、`oreui/screens/pre_start.py`、`oreui/screens/new_player_path.py`；
+  - 登录账号与断连/报错/举报：`oreui/templates/account_sign_in.py`、`oreui/templates/errors_and_reports.py`、`oreui/screens/account_and_errors.py`；
+  - 存储管理：`oreui/templates/storage_manager.py`、`oreui/screens/storage.py`（含 Graph Closure 检出的 `storage_manage_old_world_converting` 转换进度弹窗）；
+  - 新增解耦单测 `tests/test_batch2_decoupled.py` 及 7 个 Live Viewer 预览板（`main_menu`、`pre_start_acc`、`npp_mode`、`sign_in_offer`、`disconnected`、`storage_list`、`storage_manage`）。
+
+### 2. Batch 2 全通道原始机器验收结果（诚实原始 verdict）
+| 门禁 | 原始结果 | 关键指标 / 证据路径 |
+|---|---|---|
+| 静态与单元测试 | **PASS** | Py2.7 `compileall=0`、`git diff --check=0`、`check_no_synthetic_oracles.py PASS`（28 脚本 + 24 JSON）、`pytest tests/ -q` **`52 passed`**（含 `test_batch2_decoupled.py` AST 零直连 fixture 守门）、`minecraft_py review`（`oreui/templates` + `oreui/screens` 31 文件 **0 Tier-1 缺陷**） |
+| 活基线场景守门（`verify_scenarios.py`） | **PASS** | **`total=702 \| passed=392 \| deferred=15 \| failed=0 \| unwired=295`**（已交付 11 组 `407`：`392 passed + 15 deferred + 0 failed + 0 unwired`；`extended 16/16`、`play_176 161 passed + 15 deferred`（`warning_direct` 已解冻通过）、`web_510 215/215 + 295 unwired`），报告：`.runtime/batch2_report/scenarios_final.json` |
+| Batch 2 实测真值闭环（38 PC + 10 Touch） | **PASS** | **`Ch1 48/48 PASS`**、**`Ch2 48/48 PASS`**、**`Ch2B 864/864 PASS`**（72 页 × 6 视口 × PC/Touch，0 违例）、**`Ch3A 48/48 PASS`**（`probed=121, fail=0, hit_miss=0`）、**`Graph Closure PASS`**（`unclosed_edges=0, live_dead=0, live_probed=40`），报告：`.runtime/batch2_report/report.json` |
+| Batch 2 交互态审计（`interaction_audit.py`） | **PASS** | Touch 全 10 态 **`74/74 PASS`**（`37` 控件, `0 untraced, 0 errors`, `.runtime/batch2_report/interactions_touch_final/report.json`）；PC 首批 `296/327` 中检出的 3 类 31 项失败修复后定向复验 **`99/99 PASS`** + NPP **`24/24 PASS`**（`0 untraced, 0 errors`, `.runtime/batch2_report/interactions_pc_v3/report.json`） |
+| Batch 1 22 态真值回归 | **PASS** | `Ch1 22/22`、`Ch2 22/22`、`Ch3A 22/22`（修复 `_play_realms.py` 多在线头像回归后全绿），报告：`.runtime/batch1_reg/report.json` |
+| `Ch5` 压测（25 预览板，含 7 个 Batch 2 新板） | **FAIL (`passed=false`)** | `steady_avg=1.14ms (873.8 FPS)`、**`ws_cross_board_passed=true (max=61.68ms <= 80ms)`**、`browser_cross_board_max=71.4ms`、`typing_burst=true`、`g8a_parity=3/3 (0 mismatch px)`、`http_tex_fetches=0`；**唯一未过项**为已排期至 Batch 3 的旧社交弹窗热路径（`social_friend_modal_open_ms=28.46ms`、`social_tab_party_ms=14.52ms > 12.5ms`），报告：`.runtime/batch2_report/channel5_viewer_stress.json` |
+| 网易 3.11 后台无抢焦点 7 板实机冒烟 | **PASS** | 全部 7 个 Batch 2 预览板（`main_menu` 298 节点、`pre_start_acc` 81、`npp_mode` 92、`sign_in_offer` 68、`disconnected` 68、`storage_list` 171、`storage_manage` 85）均跨帧渲染通过；`window_noactivate=true`、`15/15` 焦点护栏通过、`0 [UI][error]`、`0 Traceback`、`own_proc_cleaned=true`、`remaining_mc_procs=0`，WGC 截图已目检，报告：`.runtime/batch2_report/netease311_smoke/report.json` |

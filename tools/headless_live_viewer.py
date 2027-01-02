@@ -42,6 +42,13 @@ from verify_headless_oreui import OreUiHeadlessSession, _parse_res, _to_unicode_
 
 
 BOARDS = [
+    ("main_menu", u"主菜单 (Main Menu)"),
+    ("pre_start_acc", u"首次启动 · 辅助功能"),
+    ("npp_mode", u"新玩家引导 · 游戏模式"),
+    ("sign_in_offer", u"登录提示 · 获得成就"),
+    ("disconnected", u"断线错误 · 连接已断开"),
+    ("storage_list", u"存储管理 · 世界列表"),
+    ("storage_manage", u"存储管理 · 世界详情"),
     ("play_worlds", u"游戏 · 世界 (Play)"),
     ("play_realms", u"游戏 · Realms"),
     ("play_servers", u"游戏 · 服务器"),

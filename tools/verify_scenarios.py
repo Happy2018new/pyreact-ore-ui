@@ -133,6 +133,9 @@ def _apply_named_fixture(fixture_name, play_fixtures, web_fixtures):
         if fk.startswith("core.staticFeatureFlag(") and isinstance(fv, dict):
             flag_name = fk[len("core.staticFeatureFlag("):-1]
             ctx.setdefault("featureFlags", {})[flag_name] = bool(fv.get("enabled", True))
+        elif fk.startswith("core.featureToggle(") and isinstance(fv, dict):
+            flag_name = fk[len("core.featureToggle("):-1]
+            ctx.setdefault("featureFlags", {})[flag_name] = bool(fv.get("enabled", True))
         elif fk.startswith("core.flightingToggle(") and isinstance(fv, dict):
             flag_name = fk[len("core.flightingToggle("):-1]
             ctx.setdefault("flightingToggles", {})[flag_name] = bool(fv.get("enabled", True))
@@ -247,22 +250,22 @@ def _apply_named_fixture(fixture_name, play_fixtures, web_fixtures):
 # ---------------------------------------------------------------------------
 
 def _mount_route(hl, route, in_game=False):
-    """Mount the real Pyreact Layer 3 / Layer 2 component for `route`."""
+    """Mount the real Pyreact Layer 3 / Layer 2 component for `route` inside `OreRouterShell`."""
     from verify_closed_loop import _mount_fresh_screen
     from oreui.core._route import reset_route_tracker
-    from oreui.screens.router import build_route_element
+    from oreui.screens.router import OreRouterShell, build_route_element
 
     reset_route_tracker(route)
-    el = build_route_element(route, in_game=bool(in_game))
-    if el is None:
+    if build_route_element(route, in_game=bool(in_game)) is None:
         return False, "No route handler registered for %r" % (route,)
-    _mount_fresh_screen(hl, el, settle_frames=8)
+    reset_route_tracker(route)
+    _mount_fresh_screen(hl, OreRouterShell(initialRoute=route, inGame=bool(in_game)), settle_frames=8)
     return True, None
 
 
 def _seg_matches_testid(seg, tid_u):
     base = seg.split("__", 1)[0]
-    tid_norm = tid_u.replace("-", "_")
+    tid_norm = tid_u.replace("-", "_").replace("/", "_")
     if base == tid_u or base == tid_norm:
         return True
     for pref in (tid_u + "_", tid_norm + "_"):

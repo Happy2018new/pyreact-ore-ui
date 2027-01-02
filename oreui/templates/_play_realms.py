@@ -84,14 +84,14 @@ def _load_realms_state(services=None, realms_data=None):
         avatars = []
         for player in online_raw:
             if isinstance(player, dict):
-                name = player.get("gamertag", player.get("name", ""))
+                name = player.get("gamertag", player.get("gamerTag", player.get("name", "")))
             else:
                 name = player
             name = coerce_utf8_bytes(name or "")
             if name:
                 avatars.append(name)
         if services.is_showcase and not avatars and online_raw:
-            avatars = ["SteveBuilder"]
+            avatars = ["SteveBuilder", "AlexCrafter"][:max(1, min(2, len(online_raw)))]
         out.append({
             "id": realm_id,
             "isOwner": is_owner,

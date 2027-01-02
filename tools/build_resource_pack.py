@@ -121,29 +121,61 @@ def sync_textures_and_catalog(mc_root: Path, force_extract: bool = False) -> dic
     if hbui_assets.is_dir():
         from tools.ore_asset_pipeline.extract_textures import sanitize_slug, strip_webpack_hash
 
-        for webm in sorted(hbui_assets.glob("*.webm")):
-            slug = sanitize_slug(Path(strip_webpack_hash(webm.name)).stem)
-            out_png = dst_tex_root / "hbui" / f"{slug}.png"
-            if not out_png.is_file() or force_extract:
-                subprocess.run(
-                    [ffmpeg_bin, "-y", "-i", str(webm), "-frames:v", "1", str(out_png)],
-                    capture_output=True,
-                    timeout=20,
-                    creationflags=subprocess.CREATE_NO_WINDOW,
-                )
-                if out_png.is_file():
-                    with Image.open(out_png) as im:
-                        _save_clean_png(im.convert("RGBA"), out_png)
-            if out_png.is_file():
-                webm_converted += 1
-
+        webms = sorted(hbui_assets.glob("*.webm"))
         svgs = sorted(hbui_assets.glob("*.svg"))
-        if svgs:
+        if webms or svgs:
             from playwright.sync_api import sync_playwright
 
             with sync_playwright() as p:
                 browser = p.chromium.launch(channel="msedge", headless=True)
-                page = browser.new_page(viewport={"width": 256, "height": 256})
+                page = browser.new_page(viewport={"width": 1260, "height": 720})
+                for webm in webms:
+                    slug = sanitize_slug(Path(strip_webpack_hash(webm.name)).stem)
+                    out_png = dst_tex_root / "hbui" / f"{slug}.png"
+                    if not out_png.is_file() or force_extract:
+                        # Decode official Bedrock WebM first frame via Chromium <video> so VP9
+                        # SAR/DAR (e.g. 5:12 -> 800x358) & BT.709 colorimetry match Edge exactly.
+                        b64_v = base64.b64encode(webm.read_bytes()).decode("ascii")
+                        page.set_content(
+                            "<!DOCTYPE html><style>*{margin:0}body{background:#000}"
+                            "video{display:block;width:807px;height:361px;object-fit:fill}</style>"
+                            f"<video id='v' muted preload='auto' src='data:video/webm;base64,{b64_v}'></video>"
+                        )
+                        page.evaluate(
+                            """() => new Promise((res, rej) => {
+                                const v = document.getElementById('v');
+                                const done = () => {
+                                    v.currentTime = 0;
+                                    requestAnimationFrame(() => requestAnimationFrame(() => res(true)));
+                                };
+                                if (v.readyState >= 2) { done(); return; }
+                                v.addEventListener('loadeddata', done, {once: true});
+                                v.addEventListener('error', () => rej(new Error('video load failed')), {once: true});
+                            })"""
+                        )
+                        vel = page.query_selector("#v")
+                        if vel:
+                            raw_bytes = vel.screenshot()
+                            with Image.open(io.BytesIO(raw_bytes)) as im:
+                                _save_clean_png(im.convert("RGBA"), out_png)
+                        if not out_png.is_file():
+                            subprocess.run(
+                                [
+                                    ffmpeg_bin, "-y", "-i", str(webm),
+                                    "-vf", "scale=in_color_matrix=bt709,format=rgb24",
+                                    "-frames:v", "1", str(out_png),
+                                ],
+                                capture_output=True,
+                                timeout=20,
+                                creationflags=subprocess.CREATE_NO_WINDOW,
+                            )
+                            if out_png.is_file():
+                                with Image.open(out_png) as im:
+                                    _save_clean_png(im.convert("RGBA"), out_png)
+                    if out_png.is_file():
+                        webm_converted += 1
+
+                page.set_viewport_size({"width": 256, "height": 256})
                 for svg in svgs:
                     slug = sanitize_slug(Path(strip_webpack_hash(svg.name)).stem)
                     out_png = dst_tex_root / "hbui" / f"{slug}.png"
@@ -171,9 +203,9 @@ def sync_textures_and_catalog(mc_root: Path, force_extract: bool = False) -> dic
 
 def whiten_monochrome_icon_masks(rp_root: Path) -> dict:
     """Convert pure dark-mask icons to `(255, 255, 255, alpha)` (RGB-bled & chunk-stripped)."""
-    if str(REPO_ROOT) not in sys.path:
-        sys.path.insert(0, str(REPO_ROOT))
-    from oreui.tokens.icons import EDITOR_ICONS, MENUS_ICONS
+    icons_ns = runpy.run_path(str(REPO_ROOT / "oreui" / "tokens" / "icons.py"))
+    EDITOR_ICONS = icons_ns["EDITOR_ICONS"]
+    MENUS_ICONS = icons_ns["MENUS_ICONS"]
 
     candidate_paths = set()
     for entry in MENUS_ICONS.values():
@@ -228,6 +260,7 @@ def export_protocol_fallbacks(rp_root: Path) -> dict:
     # Ensure canonical core URIs are always present
     for extra in (
         "paperdoll://SteveBuilder?width=222&height=294",
+        "paperdoll://SteveBuilder?width=512&height=512",
         "qr://signin?size=128",
         "minimap://default",
         "structure://empty",
@@ -447,6 +480,14 @@ def export_cover_variants(rp_root: Path, viewports=((1260, 720, 2), (1500, 840, 
             ("profile-img://SteveBuilder", "avatar_steve", 28, 28, 1260, 720, 1140.0, 310.0, 28.0, 28.0, True),
             ("profile-img://AlexCrafter", "avatar_alex", 48, 48, 1260, 720, 40.0, 370.0, 48.0, 48.0, True),
             ("profile-img://AlexCrafter", "avatar_alex", 28, 28, 1260, 720, 1176.0, 310.0, 28.0, 28.0, True),
+            # Batch 2 Storage Manage World (68 x 38.5 -> 136 x 77) & Storage List Worlds (40 x 22.5 -> 80 x 45)
+            ("id://world-1", "storage_world_1", 136, 77, 1260, 720, 204.0, 76.0, 136.0, 76.5, False),
+            ("id://world-1", "storage_list_world_1", 80, 45, 1260, 720, 168.0, 140.0, 80.0, 45.0, False),
+            ("id://world-2", "storage_list_world_2", 80, 45, 1260, 720, 168.0, 218.0, 80.0, 45.0, False),
+            ("id://world-3", "storage_list_world_3", 80, 45, 1260, 720, 168.0, 296.0, 80.0, 45.0, False),
+            ("id://world-4", "storage_list_world_4", 80, 45, 1260, 720, 168.0, 374.0, 80.0, 45.0, False),
+            # Batch 2 Main Menu 512x512 Steve paperdoll (subpixel y=276.16; vp_h=800 so bottom 68px aren't clipped)
+            ("paperdoll://SteveBuilder?width=512&height=512", "paperdoll_steve_512", 512, 512, 1260, 800, 677.0, 276.16, 512.0, 512.0, False),
         ]
         # Commit a real navigation document (`data:text/html`) and wait for Image.decode() + 2 rAFs
         # per card so Chromium uses its real compositor downsampling pipeline instead of `about:blank`
@@ -464,10 +505,29 @@ def export_cover_variants(rp_root: Path, viewports=((1260, 720, 2), (1500, 840, 
                         img{{position:absolute;left:{lx}px;top:{ty}px;width:{css_w}px;height:{css_h}px;image-rendering:pixelated;display:block}}</style>
                         <img src="{src_url}">"""
                     )
-                elif slug.startswith("seed_"):
-                    # Non-scrolling upscaled seed cards stay on Chromium's non-composited software filter
+                elif slug.startswith("paperdoll_"):
+                    sub_y = ty - int(ty)
                     p_cur.set_content(
-                        f"""<!DOCTYPE html><style>*{{margin:0}}body{{background:#313233}}
+                        f"""<!DOCTYPE html><style>*{{margin:0}}html,body{{background:transparent}}
+                        img{{position:absolute;left:{int(round(lx))}px;top:{int(ty)}px;width:{css_w}px;height:{css_h}px;transform:translateY({sub_y}px);display:block}}</style>
+                        <img src="{src_url}">"""
+                    )
+                    target = f"textures/pyreact_ore/cover/{slug}_{out_w}x{out_h}"
+                    out_p = rp_root / (target + ".png")
+                    p_cur.screenshot(
+                        path=str(out_p),
+                        clip=dict(x=int(round(lx)), y=int(round(ty)), width=out_w, height=out_h),
+                        omit_background=True,
+                    )
+                    with Image.open(out_p) as im:
+                        _save_clean_png(im.convert("RGBA"), out_p)
+                    variants[(uri, out_w, out_h)] = target
+                    continue
+                elif slug.startswith("seed_") or slug.startswith("storage_"):
+                    # Non-scrolling / software-filtered cards stay on Chromium's non-composited software filter
+                    bg_hex = "#48494a" if slug.startswith("storage_list_") else "#313233"
+                    p_cur.set_content(
+                        f"""<!DOCTYPE html><style>*{{margin:0}}body{{background:{bg_hex}}}
                         div{{position:absolute;left:{lx}px;top:{ty}px;width:{css_w}px;height:{css_h}px;background:url({src_url}) center/cover no-repeat}}</style>
                         <div></div>"""
                     )

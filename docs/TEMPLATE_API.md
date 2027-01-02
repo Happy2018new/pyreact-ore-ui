@@ -75,6 +75,11 @@ when one shared object should supply inputs to multiple nested templates.
 | `StartFromTemplateTemplate` | `templates` as records with `title`, `creator`, and `image` or `src`; `runtimeState` | `onCreateNew`, `onBack` |
 | `EditWorldThumbnailTemplate` | `screenshots` | `onSelect`, `onSort`, `onBack` |
 | `ExportWorldTemplate` | `worldId`, `mode` | `onExport(worldId, mode, options)`, `onBack` |
+| `MainMenuTemplate` | `profile`, `inboxUnreadCount`, `onlineFriendsCount`, `primaryActions`, `secondaryActions`, `topRightActions`, `paperDoll`, `socialData`, `runtimeState` | `onPlay`, `onMarketplace`, `onDressingRoom`, `onSettings`, `onInbox`, `onSocial`, `onProfile` |
+| `WizardStepLayout` / `ChoiceCardGridTemplate` / `SafeZoneCalibrationTemplate` / `OnboardingSummaryTemplate` / `FeaturePromoSplitCard` | `title`, `cards`, `safeZone`, `profile`, `summary`, `bullets`, `illustration`, `skipLabel`, `bare`, `runtimeState` | `onSelect`, `onConfirm`, `onReset`, `onSkip`, `onBack`, `onProceed` |
+| `SignInOfferTemplate` / `AccountSummaryTemplate` / `FirstTimeSignInTemplate` / `AccountUnlinkTemplate` | `variant`, `profile`, `gamerscore`, `runtimeState` | `onSignIn`, `onLater`, `onUnlink`, `onProceed`, `onClose` |
+| `ErrorDecisionTemplate` / `DisconnectedTemplate` / `ErrorDetailsTemplate` / `PlayerBannedModalTemplate` / `PlayerReportTemplate` | `errorInfo`, `banInfo`, `gamertag`, `xuid`, `isFriend`, `runtimeState` | `onBackToMenu`, `onReconnect`, `onLearnMore`, `onSubmitReport`, `onClose` |
+| `BatchSelectionListTemplate` / `StorageListTemplate` / `StorageManageWorldTemplate` / `StorageManageOldWorldTemplate` / `StorageConversionResultTemplate` | `categoryType`, `items`, `worldId`, `world`, `errorCode`, `runtimeState` | `onDeleteItems`, `onDeleteWorld`, `onConvert`, `onPlay`, `onBack` |
 | Prompt templates | initial IDs and status through named parameters or `runtimeState` | completion and navigation callbacks, plus host actions through services |
 
 For `SettingsTemplate`, `settingsData` uses the same data model as the official

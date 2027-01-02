@@ -7,7 +7,7 @@ from ..core.pyreact_bridge import get_pyreact
 from ..core.theme import palette_color, resolve_semantic_color, rgba_to_color
 from ..tokens.assets_catalog import GIF_SPRITE_SHEETS, TEXTURES
 from ..tokens.spacing import LAYOUT
-from ._utils import merge_style, to_text_str
+from ._utils import coerce_color, merge_style, to_text_str
 from .button import CloseButton, OreButton
 from .media import BevelBox, NineSlicePanel, OreAnimatedSprite, OreIcon
 from .typography import OreText
@@ -383,5 +383,41 @@ def OreBanner(text="", role="notice", style=None, **options):
         borderColor=palette_color("border_dark"),
         bottomLipColor=lip_col,
         style=banner_style,
+        children=row_children,
+    )
+
+
+@pr.Component
+def OreInlineMessage(text="", role="informative", style=None, **options):
+    """Compact Bedrock Ore UI inline notice/warning/error message row."""
+    cfg = _BANNER_ROLES.get(role, _BANNER_ROLES["informative"])
+    icon_name = options.get("icon", cfg["icon"])
+    ink_col = coerce_color(options.get("textColor", None), palette_color("text_light"))
+    icon_col = coerce_color(options.get("iconColor", None), rgba_to_color(cfg["bg"]))
+    msg = text if text != "" else options.get("message", "")
+    row_children = []
+    if icon_name:
+        row_children.append(OreIcon(name=icon_name, size=float(options.get("iconSize", 10.0)), color=icon_col))
+    row_children.append(
+        OreText(
+            content=msg,
+            variant=options.get("textVariant", "caption"),
+            color=ink_col,
+            style=pr.Style(flexGrow=1, flexShrink=1),
+        )
+    )
+    return pr.Panel(
+        style=merge_style(
+            pr.Style(
+                width="100%",
+                paddingVertical=4.0,
+                paddingHorizontal=6.0,
+                flexDirection=pr.FlexDirection.row,
+                alignItems=pr.AlignItems.center,
+                gap=6.0,
+                flexShrink=0,
+            ),
+            style,
+        ),
         children=row_children,
     )

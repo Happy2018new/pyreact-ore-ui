@@ -62,6 +62,7 @@ PROTOCOL_FALLBACKS = {
     'paperdoll://KaiExplorer?width=222&height=294': ('textures/pyreact_ore/protocol_fallbacks/paperdoll_kaiexplorer_width_222_height_294_9d266987', 222, 294),
     'paperdoll://NoorArchitect?width=222&height=294': ('textures/pyreact_ore/protocol_fallbacks/paperdoll_noorarchitect_width_222_height_2_64629a54', 222, 294),
     'paperdoll://SteveBuilder?width=222&height=294': ('textures/pyreact_ore/protocol_fallbacks/paperdoll_stevebuilder_width_222_height_29_18bdb48d', 222, 294),
+    'paperdoll://SteveBuilder?width=512&height=512': ('textures/pyreact_ore/protocol_fallbacks/paperdoll_stevebuilder_width_512_height_51_9c1fb3d4', 512, 512),
     'profile-img://AlexCrafter': ('textures/pyreact_ore/protocol_fallbacks/profile_img_alexcrafter_d3a848dc', 64, 64),
     'profile-img://KaiExplorer': ('textures/pyreact_ore/protocol_fallbacks/profile_img_kaiexplorer_4e3dbfb6', 64, 64),
     'profile-img://Mojang': ('textures/pyreact_ore/protocol_fallbacks/profile_img_mojang_59d2bdf2', 64, 64),
