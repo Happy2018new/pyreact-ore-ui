@@ -38,7 +38,7 @@ from ..tokens.harness_fixtures import get_runtime_context, record_host_call
 from ..tokens.spacing import LAYERS
 from ._play_prompts import OnlinePlayWarningTemplate
 from ._play_realms import PlayRealmsTab, RealmsAddJoinModal
-from ._play_servers import AddServerFormTemplate, PlayServersTab
+from ._play_servers import AddServerFormTemplate, PlayServersTab, preview_add_server
 from ._play_subpages import (
     EditServerFormTemplate,
     SavedServersTemplate,
@@ -171,6 +171,7 @@ def _render_play_tab_body(active_tab, ctx):
     if active_tab == "servers":
         return PlayServersTab(
             vpW=ctx["vp_w"],
+            servers=options.get("servers"),
             onAddServer=options.get("onAddServer") or ctx["open_add_server"],
             onSavedServers=options.get("onSavedServers") or ctx["open_saved_servers"],
             onPlayServer=options.get("onPlayServer") or ctx["on_play_third_party"],
@@ -233,13 +234,13 @@ def _play_tab_route(tab_key, worlds_page=0):
 
 
 @pr.Component
-def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, **options):
-    """Official Bedrock 1.26.71 `Play` full-screen template (`世界` / `Realms` / `服务器`)."""
+def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, worlds=None, **options):
+    """Bind caller-owned worlds and saved servers, or use the showcase data by default."""
     init_tab = _TAB_ALIASES.get(initialTab, "all")
     active_tab, set_active_tab = pr.use_state(init_tab)
     view_mode, set_view_mode = pr.use_state(initialViewMode or "grid")
     worlds_page, set_worlds_page = pr.use_state(0)
-    subpage, set_subpage = pr.use_state(None)
+    subpage, set_subpage = pr.use_state(options.get("initialSubpage"))
     world_modal, set_world_modal = pr.use_state(None)
     realms_add_open, set_realms_add_open = pr.use_state(False)
     social_open, set_social_open = pr.use_state(False)
@@ -247,7 +248,8 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, **option
     main_shell_ref = pr.use_ref(None)
     social_mounted, inner_social_bus = _use_deferred_social_bus(social_bus)
 
-    world_entries, world_tab_count = load_play_worlds_state()
+    world_entries, world_tab_count = load_play_worlds_state(
+        worlds, options.get("lanWorlds"), options.get("friendWorlds"))
     tabs = _build_play_tabs(world_tab_count)
     vp = use_viewport()
     in_mode = use_input_mode()
@@ -321,8 +323,9 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, **option
 
     def _on_edit_world(item):
         wid = coerce_utf8_bytes(item["id"] if isinstance(item, dict) else item)
-        set_current_route("/edit-world/%s/general" % wid, replace=False)
-        set_subpage({"kind": "edit_world", "world_id": wid})
+        record = item.get("world") if isinstance(item, dict) and worlds is not None else None
+        set_subpage({"kind": "edit_world", "world_id": wid,
+                     "world": record, "item": item})
 
     def _on_create_world():
         ctx = get_runtime_context() or {}
@@ -385,19 +388,42 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, **option
 
     subpage_open = (subpage is not None)
 
+    def _submit_server(and_play, payload):
+        # The owner performs the write and returns the id, or False to keep the draft.
+        submit = options.get("onSubmitServer")
+        added_id = submit(payload, and_play) if callable(submit) else preview_add_server(payload)
+        if added_id is False:
+            return
+        if and_play and added_id is not None and added_id != "":
+            set_subpage({"kind": "warning", "warn_kind": "external",
+                         "target_id": coerce_utf8_bytes(added_id),
+                         "return_route": _play_tab_route(active_tab, worlds_page)})
+        else:
+            _close_subpage()
+
     def _render_subpage():
         if subpage is None:
             return None
         sk = subpage.get("kind")
         if sk == "add_server":
-            return AddServerFormTemplate(onBack=_close_subpage)
+            custom = options.get("servers") is not None or options.get("serverDraft") is not None
+            writable = not custom or callable(options.get("onSubmitServer"))
+            draft = (options.get("serverDraft") or {}) if custom else None
+            return AddServerFormTemplate(
+                onBack=_close_subpage, draft=draft,
+                onAdd=partial(_submit_server, False) if writable else None,
+                onAddAndPlay=partial(_submit_server, True) if writable else None)
         if sk == "saved_servers":
             return SavedServersTemplate(
                 onBack=_close_subpage,
-                onEditServer=lambda sid: set_subpage({"kind": "edit_server", "server_id": sid}),
+                servers=options.get("servers"), onLoadServer=options.get("onLoadServer"),
+                onEditServer=options.get("onEditServer"), onSaveServer=options.get("onSaveServer"),
+                onDeleteServer=options.get("onDeleteServer"),
             )
         if sk == "edit_server":
-            return EditServerFormTemplate(serverId=subpage.get("server_id", "1"), onBack=_close_subpage, onDone=_close_subpage)
+            return EditServerFormTemplate(serverId=subpage["server_id"], server=subpage.get("server"),
+                                          onBack=_close_subpage, onDone=_close_subpage,
+                                          onSave=options.get("onSaveServer"), onDelete=options.get("onDeleteServer"))
         if sk == "server_pdp":
             return ServerExperienceDetailsTemplate(
                 experienceId=subpage.get("exp_id", ""),
@@ -414,7 +440,12 @@ def PlayTemplate(initialTab="all", initialViewMode="grid", onBack=None, **option
                 onComplete=lambda _tid: _close_subpage(),
             )
         if sk == "edit_world":
-            return EditWorldTemplate(worldId=subpage.get("world_id", "world-1"), initialTab="general", onBack=_close_subpage)
+            play = options.get("onPlayWorld")
+            return EditWorldTemplate(
+                key=subpage["world_id"], worldId=subpage["world_id"], world=subpage.get("world"),
+                onPlay=partial(play, subpage["item"]) if callable(play) else None,
+                initialTab="general", onBack=_close_subpage, onWorldChange=options.get("onWorldChange"),
+                onDuplicateWorld=options.get("onDuplicateWorld"), onDeleteWorld=options.get("onDeleteWorld"))
         if sk == "create_world":
             return CreateNewWorldTemplate(initialTab="general", onBack=_close_subpage)
         if sk == "start_from_template":

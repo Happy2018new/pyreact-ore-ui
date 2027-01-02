@@ -3685,9 +3685,20 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
         _park(hl)
 
         tree = hl.dump_tree()
-        by_path, _parent_of, clip_of, layer_of = _index_tree_with_parents(tree)
+        by_path, parent_of, clip_of, layer_of = _index_tree_with_parents(tree)
         scrim_layer = _detect_overlay_scrim_layer(by_path, layer_of, vp_w, vp_h)
         rendered = hl.session.get_rendered_rects() or []
+
+        draw_layer_of = {}
+        for p_item in by_path:
+            dl_sum = 0
+            cur_p = p_item
+            while cur_p:
+                nd_p = by_path.get(cur_p)
+                if nd_p is not None:
+                    dl_sum += int(nd_p.get("layer") or 0)
+                cur_p = parent_of.get(cur_p)
+            draw_layer_of[p_item] = dl_sum
 
         # Collect visible enabled non-occluded interactive controls
         interactive = {}
@@ -3717,7 +3728,7 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
                     if c_rect[2] >= 4.0 and c_rect[3] >= 4.0:
                         higher_occluders.append((
                             path,
-                            layer_of.get(path, 0),
+                            draw_layer_of.get(path, 0),
                             (c_rect[0], c_rect[1], c_rect[0] + c_rect[2], c_rect[1] + c_rect[3]),
                         ))
                 continue
@@ -3727,6 +3738,7 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
                 "rect": (gx, gy, gw, gh),
                 "clip": clip_of.get(path),
                 "layer": layer_of.get(path, 0),
+                "draw_layer": draw_layer_of.get(path, 0),
                 "sub_rects": [],
             }
 
@@ -3758,18 +3770,18 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
             info["b_vis"] = (vx0, vy0, vx1, vy1)
             active_controls[cp] = info
 
-        def _covered_by_higher(px, py, cur_path, cur_layer):
+        def _covered_by_higher(px, py, cur_path, cur_draw_layer):
             for op, oinfo in active_controls.items():
                 if op == cur_path:
                     continue
-                if oinfo["layer"] > cur_layer:
+                if oinfo["draw_layer"] > cur_draw_layer:
                     ox0, oy0, ox1, oy1 = oinfo["b_vis"]
                     if ox0 <= px <= ox1 and oy0 <= py <= oy1:
                         return True
             for op, olay, (ox0, oy0, ox1, oy1) in higher_occluders:
                 if op == cur_path:
                     continue
-                if olay > cur_layer and ox0 <= px <= ox1 and oy0 <= py <= oy1:
+                if olay > cur_draw_layer and ox0 <= px <= ox1 and oy0 <= py <= oy1:
                     return True
             return False
 
@@ -3784,7 +3796,7 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
 
         for cp, info in active_controls.items():
             total_controls += 1
-            c_layer = info["layer"]
+            c_draw_layer = info["draw_layer"]
             c_kind = info["kind"]
             gx, gy, gw, gh = info["rect"]
 
@@ -3813,7 +3825,7 @@ def _fsm_visual_hitbox_parity(hl, mode="pc"):
                     sampled_pts.append((cp + "[right_8px]", c_clipped[0] + c_clipped[2] - 1.5, cy_s))
 
             for tag, px, py in sampled_pts:
-                if _covered_by_higher(px, py, cp, c_layer):
+                if _covered_by_higher(px, py, cp, c_draw_layer):
                     continue
                 total_inner_pts += 1
                 ht = hl.session.hit_test(px, py)

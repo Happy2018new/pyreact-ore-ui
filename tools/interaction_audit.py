@@ -271,6 +271,7 @@ def reconcile(inventory, manifest, results):
                     trace = result.get("trace") or trace
                     evidence_by_state[state] = {k: result[k] for k in (
                         "reference_png", "actual_png", "diff_png", "reason", "raw_mismatch_pixels",
+                        "raw_exact", "excluded_mismatch_pixels", "excluded_rects",
                         "mismatch_pixels", "max_cluster", "max_cluster_bbox_roi"
                     ) if k in result}
             counts[status] += 1

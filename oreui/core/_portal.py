@@ -22,6 +22,7 @@ _FOCUSED_INPUT = [None]       # (path, blur_callable)
 _DROPDOWN_STACK = []          # [(token_id, dismiss_callable)]
 _MODAL_STACK = []             # [(token_id, close_callable)]
 _SUBROUTE_STACK = []          # [(token_id, back_callable)]
+_NAVIGATION = []              # Mounted screen handlers, ordered by first render.
 _PORTAL_ENTRIES = []          # [(portal_id, layer_z, element)]
 _PORTAL_LISTENERS = []
 _HOST_READY_LISTENERS = []
@@ -162,6 +163,10 @@ def dispatch_escape_or_back(allow_navigator_pop=True):
         if callable(fn):
             if fn() is not False:
                 return "subroute"
+    elif _NAVIGATION:
+        fn = _NAVIGATION[-1]["back"]
+        if callable(fn) and fn() is not False:
+            return "subroute"
 
     if allow_navigator_pop:
         pr = get_pyreact()
@@ -178,29 +183,43 @@ def reset_portal_registries():
     _DROPDOWN_STACK[:] = []
     _MODAL_STACK[:] = []
     _SUBROUTE_STACK[:] = []
+    _NAVIGATION[:] = []
     _PORTAL_ENTRIES[:] = []
 
 
 def use_navigation_stack(on_subroute_back=None, allow_navigator_pop=True):
     """Bind 5-tier PC `Esc` (`KEY_ESCAPE = '27'`) & Android Back key handling inside a root screen."""
     pr = get_pyreact()
+    binding = pr.use_ref(None)
+    if binding.current is None:
+        _SEQ[0] += 1
+        binding.current = {"order": _SEQ[0]}
+    entry = binding.current
+    entry["back"] = on_subroute_back
 
     def _sub_route():
-        if not callable(on_subroute_back):
-            return None
-        tok = push_subroute_back(on_subroute_back)
-        return lambda: pop_subroute_back(tok)
+        # Pyreact commits effects from a set. A parent can commit last or
+        # re-render while the child is open without taking over its back key.
+        _NAVIGATION.append(entry)
+        _NAVIGATION.sort(key=lambda item: item["order"])
 
-    pr.use_effect(_sub_route, (on_subroute_back,))
+        def _detach():
+            if entry in _NAVIGATION:
+                _NAVIGATION.remove(entry)
+
+        return _detach
+
+    pr.use_effect(_sub_route, ())
+
+    def _on_back(_args=None):
+        if _NAVIGATION and _NAVIGATION[-1] is entry:
+            dispatch_escape_or_back(allow_navigator_pop=allow_navigator_pop)
 
     def _on_key(args):
         if not isinstance(args, dict):
             return
         if str(args.get("key")) == "27" and str(args.get("isDown")) == "0":
-            dispatch_escape_or_back(allow_navigator_pop=allow_navigator_pop)
-
-    def _on_back(_args=None):
-        dispatch_escape_or_back(allow_navigator_pop=allow_navigator_pop)
+            _on_back()
 
     safe_use_event("OnKeyPressInGame", _on_key)
     safe_use_event("OnBackButtonReleaseClientEvent", _on_back)

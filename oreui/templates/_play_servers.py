@@ -177,11 +177,12 @@ def _build_servers_shelf(shelf_fab, exps, content_w, on_open_pdp):
     return shelf_header, cards_row
 
 
-def _build_servers_footer(on_add_server, on_saved_servers):
-    ctx = get_runtime_context() or {}
+def _build_servers_footer(on_add_server, on_saved_servers, servers):
+    ctx = (get_runtime_context() or {}) if servers is None else {}
     if ctx.get("supportsManualAddedServers") is False:
         return None
-    ext_list = (get_fixture("external_servers_zh") or {}).get("externalServerWorlds") or []
+    if servers is None:
+        servers = (get_fixture("external_servers_zh") or {}).get("externalServerWorlds") or []
     plus_icon = pr.Panel(
         style=pr.Style(width=6.0, height=6.0, flexShrink=0),
         children=[
@@ -203,7 +204,7 @@ def _build_servers_footer(on_add_server, on_saved_servers):
             ],
         ),
     ]
-    if ext_list:
+    if servers:
         btns.append(
             OreButton(
                 key="btn_my_servers",
@@ -257,9 +258,9 @@ def _LegacyServersView():
 
 
 @pr.Component
-def PlayServersTab(vpW=630.0, onAddServer=None, onSavedServers=None, onPlayServer=None, onOpenExperience=None):
+def PlayServersTab(vpW=630.0, onAddServer=None, onSavedServers=None, onPlayServer=None, onOpenExperience=None, servers=None):
     """Official Bedrock 1.26.71 `/play/servers` hero + 4-card featured shelf + status views."""
-    ctx = get_runtime_context() or {}
+    ctx = (get_runtime_context() or {}) if servers is None else {}
     if ctx.get("isOnline") is False:
         return _build_servers_status_card("您处于离线状态", "请检查网络连接以浏览精选服务器。")
     if bool(ctx.get("isTrial", False)):
@@ -278,7 +279,7 @@ def PlayServersTab(vpW=630.0, onAddServer=None, onSavedServers=None, onPlayServe
     left_pad = max(10.0, (float(vpW) - content_w) * 0.5)
     hero_block = _build_servers_hero(hero_exp, content_w, onPlayServer)
     shelf_header, cards_row = _build_servers_shelf(shelf_fab, exps, content_w, onOpenExperience)
-    footer_actions = _build_servers_footer(onAddServer, onSavedServers)
+    footer_actions = _build_servers_footer(onAddServer, onSavedServers, servers)
     inner = pr.Panel(
         style=pr.Style(width=content_w, marginLeft=left_pad, paddingBottom=12.0, flexDirection=pr.FlexDirection.column, flexShrink=0),
         children=[hero_block, shelf_header, cards_row, footer_actions],
@@ -315,10 +316,18 @@ def _form_bevel_row(children, height=50.0, pad_x=12.0, pad_y=6.0, inset_bg=0.0, 
     return pr.Panel(style=pr.Style(width="100%", height=height, flexShrink=0), children=layers)
 
 
+def preview_add_server(payload):
+    record_host_call("vanilla.externalServerWorldList", "addExternalServerWorld",
+                     payload["name"], payload["address"], payload["port"])
+    return (get_fixture("external_servers_zh") or {}).get("addedServerId")
+
+
 @pr.Component
-def AddServerFormTemplate(onBack=None, onAdd=None, onAddAndPlay=None, **options):
+def AddServerFormTemplate(onBack=None, onAdd=None, onAddAndPlay=None, draft=None, **options):
     """Official Bedrock 1.26.71 `/play/servers/add` centered Add External Server screen."""
-    draft = get_runtime_context("vanilla.menus.externalServerForm") or {}
+    preview = draft is None
+    if preview:
+        draft = get_runtime_context("vanilla.menus.externalServerForm") or {}
     init_name = coerce_utf8_bytes(draft.get("name", ""))
     init_addr = coerce_utf8_bytes(draft.get("address", ""))
     init_port = coerce_utf8_bytes(str(draft.get("port", "19132")))
@@ -340,8 +349,6 @@ def AddServerFormTemplate(onBack=None, onAdd=None, onAddAndPlay=None, **options)
         set_discard_open(False)
         if callable(onBack):
             onBack()
-        else:
-            set_current_route("/play/all", replace=True)
 
     def _back():
         if discard_open:
@@ -361,18 +368,12 @@ def AddServerFormTemplate(onBack=None, onAdd=None, onAddAndPlay=None, **options)
         n_str = coerce_utf8_bytes(name_val)
         a_str = coerce_utf8_bytes(addr_val)
         clamped_p = int(clamp_server_port(port_val))
-        record_host_call("vanilla.externalServerWorldList", "addExternalServerWorld", n_str, a_str, clamped_p)
-        ext_data = get_fixture("external_servers_zh") or {}
-        added_id = ext_data.get("addedServerId")
-        payload = {"name": n_str, "address": a_str, "port": clamped_p, "addedServerId": added_id}
-        if and_play and added_id:
-            set_current_route("/online-play-warning/external/%s" % coerce_utf8_bytes(added_id), replace=True)
-        else:
-            set_current_route("/play/all", replace=True)
+        payload = {"name": n_str, "address": a_str, "port": clamped_p, "addedServerId": None}
         cb = onAddAndPlay if and_play else onAdd
         if callable(cb):
             cb(payload)
-        else:
+        elif preview:
+            preview_add_server(payload)
             queue_snackbar(("正在添加并加入服务器: %s" if and_play else "已添加服务器: %s") % (n_str or a_str or "新服务器"))
 
     card_inner = [
@@ -392,8 +393,10 @@ def AddServerFormTemplate(onBack=None, onAdd=None, onAddAndPlay=None, **options)
             pr.Panel(
                 style=pr.Style(width="100%", height=24.0, flexDirection=pr.FlexDirection.row, gap=4.0, alignItems=pr.AlignItems.center),
                 children=[
-                    OreButton(label="添加服务器", role="secondary", size="md", onClick=partial(_submit, False), style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0, height=24.0)),
-                    OreButton(label="添加并开始", role="primary", size="md", onClick=partial(_submit, True), style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0, height=24.0)),
+                    OreButton(label="添加服务器", role="secondary", disabled=not (preview or callable(onAdd)),
+                              onClick=partial(_submit, False), style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0, height=24.0)),
+                    OreButton(label="添加并开始", role="primary", disabled=not (preview or callable(onAddAndPlay)),
+                              onClick=partial(_submit, True), style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0, height=24.0)),
                 ],
             ),
             height=42.0, pad_x=8.0, pad_y=9.0, inset_bg=0.5, right_edge_shade=True,

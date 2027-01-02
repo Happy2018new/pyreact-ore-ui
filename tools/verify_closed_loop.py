@@ -69,69 +69,24 @@ _ORACLE_DIR = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_oracle")
 _DEFAULT_OUT_DIR = os.path.join(_OREUI_REPO, ".runtime", "closed_loop_report")
 _PYTHON3 = r"D:\Program\Python\python.exe"
 
-# Explicitly documented non-UI dynamic allowlist items (NEVER hide real UI controls/chrome!).
-# 1. One-time onboarding blue coachmark tooltip in Official Harness Social Drawer Tab 1:
-#    `"在此查看更多玩家选项"` floating over the second friend row (`NoorArchitect`) on first visit,
-#    and `"前往此处查看队伍。组队可让你和好友集结！"` floating under tabs on Friend Options Menu.
-# 2. Official procedural HTML5 Canvas `/profile-img/<name>` 48x48 avatar heads in Social Drawer
-#    (static offline `hbui/player-head-128` / `hbui/no-player-profile` fallback in Pyreact).
+# Only the dynamic canvas *inside* each avatar may differ. Keep the
+# outline, tutorial, player names and every other control in the comparison.
 _ALLOWLISTED_TEXTS_BY_STATE = {
-    "social_drawer_tab1_people": set(["在此查看更多玩家选项", "NoorArchitect"]),
-    "ew_advanced_social_drawer": set(["在此查看更多玩家选项", "NoorArchitect"]),
-    "ew_resource_packs_social_drawer": set(["在此查看更多玩家选项", "NoorArchitect"]),
-    "play_worlds_social_drawer": set(["在此查看更多玩家选项", "NoorArchitect"]),
-    "cnw_general_social_drawer": set(["在此查看更多玩家选项", "NoorArchitect"]),
-    "social_drawer_friend_options_menu": set(["前往此处查看队伍。组队可让你和好友集结！"]),
-    "play_worlds_social_friend_menu": set(["前往此处查看队伍。组队可让你和好友集结！"]),
     "settings_kb_mouse_keybind_clicked": set(["> _ <", ">", "_", "<"]),
 }
+_PROFILE_CANVAS_STATES = frozenset((
+    "social_drawer_tab1_people", "ew_advanced_social_drawer", "ew_resource_packs_social_drawer",
+    "play_worlds_social_drawer", "cnw_general_social_drawer",
+    "social_drawer_friend_options_menu", "play_worlds_social_friend_menu",
+))
 
-_SOCIAL_AVATAR_MASKS = [
-    {"control_path": "allowlist/profile_img_self", "renderer": "ProfileImgCanvas", "rect_phys": [914, 172, 52, 52]},
-    {"control_path": "allowlist/profile_img_friend0", "renderer": "ProfileImgCanvas", "rect_phys": [914, 280, 52, 52]},
-    {"control_path": "allowlist/profile_img_friend1", "renderer": "ProfileImgCanvas", "rect_phys": [914, 350, 52, 52]},
-    {"control_path": "allowlist/profile_img_offline0", "renderer": "ProfileImgCanvas", "rect_phys": [914, 458, 52, 52]},
-]
 
-_SOCIAL_TAB1_MASKS = [
-    {
-        "control_path": "allowlist/official_onboarding_coachmark_tooltip",
-        "renderer": "OnboardingCoachmark",
-        "rect_phys": [1052, 336, 174, 56],
-    },
-] + _SOCIAL_AVATAR_MASKS
-
-# Physical pixel rects [x, y, w, h] at 1260x720@2x ONLY for documented non-UI items above.
-_ALLOWLISTED_MASKS_BY_STATE = {
-    "social_drawer_tab1_people": _SOCIAL_TAB1_MASKS,
-    "ew_advanced_social_drawer": _SOCIAL_TAB1_MASKS,
-    "ew_resource_packs_social_drawer": _SOCIAL_TAB1_MASKS,
-    "play_worlds_social_drawer": _SOCIAL_TAB1_MASKS,
-    "cnw_general_social_drawer": _SOCIAL_TAB1_MASKS,
-    "social_drawer_friend_options_menu": [
-        {
-            "control_path": "allowlist/official_onboarding_party_coachmark",
-            "renderer": "OnboardingCoachmark",
-            "rect_phys": [886, 114, 366, 76],
-        },
-    ] + _SOCIAL_AVATAR_MASKS,
-    "play_worlds_social_friend_menu": [
-        {
-            "control_path": "allowlist/official_onboarding_party_coachmark",
-            "renderer": "OnboardingCoachmark",
-            "rect_phys": [884, 114, 300, 112],
-        },
-    ] + _SOCIAL_AVATAR_MASKS,
-    # External non-OreUI legacy native JSON UI route (`/manifest-validation/...` -> `manifest_validation_screen.json`):
-    # offline Chromium harness renders a placeholder HTML bridge stub rather than an Ore UI React view.
-    "ew_resource_packs_tech_details": [
-        {
-            "control_path": "allowlist/external_legacy_jsonui_manifest_validation_bridge",
-            "renderer": "LegacyJsonUiBridgeStub",
-            "rect_phys": [0, 0, 1260, 720],
-        },
-    ],
-}
+def _profile_canvas_masks(sid, viewport, gui_scale):
+    if sid not in _PROFILE_CANVAS_STATES or tuple(viewport) != (1260, 720) or gui_scale != 2:
+        return []
+    return [{"control_path": "profile_img_" + name, "renderer": "ProfileImgCanvas",
+             "rect_phys": [916, top, 48, 48]}
+            for name, top in (("self", 174), ("friend0", 282), ("friend1", 352), ("offline0", 460))]
 
 
 def _safe_print(msg):
@@ -672,6 +627,8 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
             hl.step_frames(2)
         elif sid == "ew_behavior_packs_available":
             _click_pack_tab(hl, 1)
+        elif sid == "ew_experimental_confirm_modal":
+            _click_text(hl, "村民交易平衡调整", exact=True, min_x_logical=200.0)
         elif sid == "social_drawer_tab1_people":
             _click_header_social_button(hl)
         elif sid == "social_drawer_tab2_party":
@@ -715,6 +672,11 @@ def _setup_checkpoint_a_state(hl, node_meta, callback_log=None):
     elif sid == "settings_ingame_game_cheats_section":
         _scroll_right_pane(hl, 100.0)
         _park_mouse(hl)
+    elif sid == "settings_ingame_creative_modal":
+        _click_text(hl, "创造", exact=True, min_x_logical=200.0)
+    elif sid == "settings_ingame_cheats_modal":
+        _scroll_right_pane(hl, 100.0)
+        _click_text(hl, "激活作弊", exact=True, min_x_logical=200.0)
     elif sid in ("settings_main_accessibility_bottom", "settings_main_video_bottom"):
         _scroll_right_pane(hl, 100.0)
         _park_mouse(hl)
@@ -732,6 +694,13 @@ def _run_channel1_pixel_gate(hl, node_meta, out_dir, threshold, min_area, use_al
     actual_dir = os.path.join(out_dir, "renders")
     _ensure_dirs(actual_dir)
     actual_base_path = os.path.join(actual_dir, "%s_base.png" % sid)
+    actual_full_path = os.path.join(actual_dir, "%s_full.png" % sid)
+    ref_full_path = os.path.join(_OREUI_REPO, node_meta["files"]["official_full_png"])
+    hl.render_png(actual_full_path)
+    full = hl.session.diff_png(
+        ref_full_path, actual_png_path=actual_full_path, threshold=0, min_component_area=1,
+        use_excluded_masks=False,
+    )["global"]
 
     hidden = _hide_all_text_glyphs(hl)
     try:
@@ -739,7 +708,19 @@ def _run_channel1_pixel_gate(hl, node_meta, out_dir, threshold, min_area, use_al
     finally:
         _restore_hidden_glyphs(hl, hidden)
 
-    masks = _ALLOWLISTED_MASKS_BY_STATE.get(base_sid, []) if use_allowlist else []
+    masks = _profile_canvas_masks(base_sid, node_meta["viewport"], node_meta["gui_scale"]) if use_allowlist else []
+    if use_allowlist and base_sid == "ew_resource_packs_tech_details":
+        # External non-OreUI legacy native C++ JSON UI route (`/manifest-validation/...`),
+        # matching Ch2 & Ch3A where offline Chromium renders cohtml_mock_engine.js's HTML stub.
+        masks = list(masks) + [{
+            "control_path": "/manifest-validation",
+            "renderer": "LegacyJsonUiBridgeStub",
+            "rect_phys": [0, 0, int(node_meta["viewport"][0]), int(node_meta["viewport"][1])],
+        }]
+    raw = hl.session.diff_png(
+        ref_base_path, actual_png_path=actual_base_path, threshold=0, min_component_area=1,
+        use_excluded_masks=False,
+    )["global"]
     diff = hl.session.diff_png(
         ref_base_path,
         actual_png_path=actual_base_path,
@@ -773,6 +754,13 @@ def _run_channel1_pixel_gate(hl, node_meta, out_dir, threshold, min_area, use_al
 
     return {
         "passed": len(failed_comps) == 0,
+        "full": {"reference_png": ref_full_path, "actual_png": actual_full_path,
+                 "mismatch_pixels": int(full["mismatch_pixels"])},
+        "reference_base_png": ref_base_path,
+        "actual_base_png": actual_base_path,
+        "raw_mismatch_pixels": int(raw["mismatch_pixels"]),
+        "raw_exact": raw["mismatch_pixels"] == 0,
+        "excluded_masks": masks,
         "hidden_glyphs": len(hidden),
         "mismatch_pixels": int(glob.get("mismatch_pixels", 0)),
         "mismatch_ratio": round(float(glob.get("mismatch_ratio", 0.0)), 6),
@@ -823,7 +811,8 @@ def _run_channel2_text_gate(hl, node_meta, use_allowlist):
     off_raw = _load_json(off_path)
     allow_texts = _ALLOWLISTED_TEXTS_BY_STATE.get(base_sid, set()) if use_allowlist else set()
 
-    py_all = _collect_ore_text_nodes(hl)
+    tree = hl.dump_tree()
+    py_all = _collect_ore_text_nodes(hl, tree)
     py_nodes = [p for p in py_all if not p["occluded"]]
     has_overlay = any(p["occluded"] for p in py_all)
 
@@ -831,9 +820,28 @@ def _run_channel2_text_gate(hl, node_meta, use_allowlist):
     vp_w = float(node_meta["viewport"][0]) / float(node_meta["gui_scale"])
     vp_h = float(node_meta["viewport"][1]) / float(node_meta["gui_scale"])
     off_nodes = []
-    for o in off_raw:
+    # elementFromPoint sees the tutorial's transparent positioning container.
+    # Where two labels in the same foreground scroll view partially overlap, check BOTH
+    # against their measured DOM boxes instead of dropping the lower label (never un-occluding
+    # background screen nodes outside the contiguous foreground overlay DOM span).
+    vis_indices = [idx for idx, item in enumerate(off_raw) if not item.get("occluded_by_overlay")]
+    first_vis_idx = vis_indices[0] if vis_indices else 0
+    last_vis_idx = vis_indices[-1] if vis_indices else -1
+    visible_in_scroll = [o for o in off_raw if not o.get("occluded_by_overlay") and o.get("testid") == "scroll-view"]
+    partial_pairs = set()
+    for idx_o, o in enumerate(off_raw):
         if o.get("occluded_by_overlay"):
-            continue
+            if not (first_vis_idx <= idx_o <= last_vis_idx):
+                continue
+            for front in visible_in_scroll:
+                x, y, w, h = front["clip_rect"]
+                if (x <= o["x"] < front["x"] < o["x"] + o["w"] <= x + w
+                        and y <= o["y"] < front["y"] + front["h"]
+                        and front["y"] < o["y"] + o["h"] <= y + h):
+                    partial_pairs.add((_normalize_text_for_match(o["text"]), _normalize_text_for_match(front["text"])))
+                    break
+            else:
+                continue
         # Playwright extractor doesn't flag background <input> text under overlay scrims;
         # exclude background <input> values when an overlay modal/drawer scrim is active.
         if has_overlay and o.get("is_input"):
@@ -855,6 +863,15 @@ def _run_channel2_text_gate(hl, node_meta, use_allowlist):
         "property_mismatches": [],
     }
 
+    if partial_pairs:
+        by_path, parent_of, _, _ = _index_tree_with_parents(tree)
+        for p in py_nodes:
+            path = p["native_path"]
+            p["draw_layer"] = 0
+            while path:
+                p["draw_layer"] += int(by_path[path].get("layer") or 0)
+                path = parent_of.get(path)
+
     # Assertion 2: Zero same-layer text-to-text overlap collision (catches Fig 1!)
     for i in range(len(py_nodes)):
         a = py_nodes[i]
@@ -865,6 +882,11 @@ def _run_channel2_text_gate(hl, node_meta, use_allowlist):
             ov_w = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
             ov_h = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
             if ov_w > 2.0 and ov_h > 2.0:
+                if partial_pairs:
+                    back, front = sorted((a, b), key=lambda item: item["draw_layer"])
+                    pair = (_normalize_text_for_match(back["text"]), _normalize_text_for_match(front["text"]))
+                    if pair in partial_pairs and back["draw_layer"] < front["draw_layer"]:
+                        continue
                 violations["text_overlaps"].append({
                     "text_a": a["text"],
                     "rect_a": [a["x"], a["y"], a["w"], a["h"]],
@@ -1993,7 +2015,7 @@ def _find_scroll_owner(path, by_path, parent_of):
     return None
 
 
-def _collect_all_layout_text_nodes(hl, tree, by_path, parent_of, clip_rect_of, eff_layer_of, vp_w, vp_h, scrim_layer):
+def _collect_all_layout_text_nodes(hl, tree, by_path, parent_of, clip_rect_of, eff_layer_of, vp_w, vp_h, scrim_layer, styles):
     """Extract ALL mounted effectively-visible OreText nodes (including scrolled-below-fold rows inside ScrollViews)."""
     from oreui.tokens.typography import layout_text
 
@@ -2011,6 +2033,8 @@ def _collect_all_layout_text_nodes(hl, tree, by_path, parent_of, clip_rect_of, e
         pstate = getattr(fiber, "primitive_state", None) or {}
         sig = pstate.get("ore_text_paint")
         npath = getattr(fiber, "native_path", None)
+        if npath and fiber.style is not None:
+            styles[npath] = fiber.style
         if sig is not None and npath and npath in by_path:
             node = by_path[npath]
             if _is_effectively_visible(node):
@@ -2081,22 +2105,70 @@ def _is_transparent_backdrop_button(node, by_path):
     return False
 
 
+def _flow_overflow(path, rect, styles, by_path, parent_of):
+    """Only compare normal-flow children to their immediate layout container."""
+    style = styles.get(path)
+    parent = parent_of.get(path)
+    if not style or parent not in styles or by_path[parent].get("type") != "panel":
+        return None
+    if style.get("position") == "absolute" or any(style.get(k) for k in ("left", "right", "top", "bottom")):
+        return None
+    for name in ("margin", "marginLeft", "marginRight", "marginHorizontal", "marginTop", "marginBottom", "marginVertical"):
+        if str(style.get(name) or "").startswith("-"):
+            return None
+    x, y, w, h = rect
+    px, py, pw, ph = _node_rect_logical(by_path[parent])
+    if pw <= 0 or ph <= 0:
+        return None
+    return max(px - x, py - y, x + w - px - pw, y + h - py - ph)
+
+
+def _covered_button_skins(rendered, vp_w, vp_h):
+    """Use actual draw order, clips and texture alpha. A label can survive a hidden skin."""
+    from _png_util import decode_png_rgba
+    covers = []
+    opaque = {}
+    for draw in reversed(rendered):
+        path = draw.get("path") or ""
+        if draw.get("kind") != "sprite" or not path:
+            continue
+        x, y, w, h = draw["rect"]
+        if path.endswith(("/default", "/hover", "/pressed")):
+            button = path.rsplit("/", 1)[0]
+            for cover in covers:
+                if cover["path"].startswith(button + "/"):
+                    continue
+                boxes = [cover["rect"], cover.get("clip")]
+                if not all(not box or (box[0] <= x and box[1] <= y and box[0] + box[2] >= x + w
+                                       and box[1] + box[3] >= y + h) for box in boxes):
+                    continue
+                texture = cover["texture"]
+                if texture not in opaque:
+                    filename = os.path.join(_OREUI_REPO, "resource_pack", texture + ".png")
+                    opaque[texture] = False
+                    if os.path.isfile(filename):
+                        _, _, rgba = decode_png_rgba(filename)
+                        opaque[texture] = rgba[3::4].count(b"\xff") == len(rgba) // 4
+                if opaque[texture]:
+                    yield button, cover["path"]
+                    break
+        elif w >= vp_w * 0.8 and h >= vp_h * 0.8 and draw.get("alpha") == 1.0:
+            texture = draw.get("texture") or ""
+            if texture.startswith("textures/pyreact_ore/"):
+                covers.append(draw)
+
+
 def _audit_page_geometry(hl, page_id, vp_label, tol=1.5):
-    """Run all 4 universal geometric invariants on the currently mounted page (pure layout, 0 raster)."""
+    """Audit layout and actual drawing order on the currently mounted page."""
     tree = hl.dump_tree()
     by_path, parent_of, clip_rect_of, eff_layer_of = _index_tree_with_parents(tree)
     vp_w = float(hl.res["phys_width"]) / float(hl.gui_scale)
     vp_h = float(hl.res["phys_height"]) / float(hl.gui_scale)
     scrim_layer = _detect_overlay_scrim_layer(by_path, eff_layer_of, vp_w, vp_h)
     rendered = hl.session.get_rendered_rects() or []
-    rendered_by_path = {}
-    for entry in rendered:
-        ep = entry.get("path") or ""
-        if ep:
-            rendered_by_path.setdefault(ep, []).append(entry)
-
+    styles = {}
     all_texts = _collect_all_layout_text_nodes(
-        hl, tree, by_path, parent_of, clip_rect_of, eff_layer_of, vp_w, vp_h, scrim_layer,
+        hl, tree, by_path, parent_of, clip_rect_of, eff_layer_of, vp_w, vp_h, scrim_layer, styles,
     )
     vis_texts = [t for t in all_texts if not t["occluded"]]
     violations = []
@@ -2188,7 +2260,22 @@ def _audit_page_geometry(hl, page_id, vp_label, tol=1.5):
             depth += 1
         return (x0, y0, x1, y1)
 
+    def _cum_draw_layer(npath):
+        total = 0
+        cur = npath
+        while cur:
+            cnode = by_path.get(cur)
+            if cnode is not None:
+                total += int(cnode.get("layer") or 0)
+            cur = parent_of.get(cur)
+        return total
+
+    def _is_ftue_coachmark(npath):
+        return ("friends_ftue_coachmark__" in npath) or ("party_ftue_coachmark__" in npath)
+
     text_boxes = [_effective_text_box(t) for t in vis_texts]
+    text_draw_layers = [_cum_draw_layer(t["native_path"]) for t in vis_texts]
+    text_is_ftue = [_is_ftue_coachmark(t["native_path"]) for t in vis_texts]
     for i in range(len(vis_texts)):
         a = vis_texts[i]
         ax0, ay0, ax1, ay1 = text_boxes[i]
@@ -2201,6 +2288,11 @@ def _audit_page_geometry(hl, page_id, vp_label, tol=1.5):
                 continue
             if band_a != _geom_layer_band(b["layer"]):
                 continue
+            if text_is_ftue[i] != text_is_ftue[j]:
+                ftue_dl = text_draw_layers[i] if text_is_ftue[i] else text_draw_layers[j]
+                row_dl = text_draw_layers[j] if text_is_ftue[i] else text_draw_layers[i]
+                if ftue_dl > row_dl:
+                    continue
             bx0, by0, bx1, by1 = text_boxes[j]
             if bx1 <= bx0 or by1 <= by0:
                 continue
@@ -2221,6 +2313,7 @@ def _audit_page_geometry(hl, page_id, vp_label, tol=1.5):
 
     # --- Invariant 2b: Sibling Interactive Control Non-Overlap & Invariant 4: Non-Degeneracy ---
     inter_nodes = []
+    covered = dict(_covered_button_skins(rendered, vp_w, vp_h))
     for path, node in by_path.items():
         ntype = node.get("type") or ""
         if ntype not in ("button", "slider", "edit_box"):
@@ -2234,6 +2327,22 @@ def _audit_page_geometry(hl, page_id, vp_label, tol=1.5):
             continue
         gx, gy, gw, gh = _node_rect_logical(node)
         enabled = (node.get("enabled", True) is not False)
+        rect = [gx, gy, gw, gh]
+        overflow = _flow_overflow(path, rect, styles, by_path, parent_of)
+        if overflow is not None and overflow > tol:
+            parent = parent_of[path]
+            violations.append({
+                "page": page_id, "viewport": vp_label, "rule": "control_containment",
+                "node_path": path, "container_path": parent, "rect": rect,
+                "parent_rect": list(_node_rect_logical(by_path[parent])),
+                "overflow_px": round(overflow, 2), "text": "",
+            })
+        if path in covered:
+            violations.append({
+                "page": page_id, "viewport": vp_label, "rule": "button_skin_occluded",
+                "node_path": path, "other_path": covered[path], "rect": rect,
+                "parent_rect": list(_node_rect_logical(by_path[covered[path]])), "text": "",
+            })
         # Invariant 4: Interactive Non-Degeneracy (w >= 8.0 and h >= 8.0)
         if enabled and (gw < 8.0 or gh < 8.0):
             pp = parent_of.get(path)

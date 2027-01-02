@@ -115,7 +115,7 @@ def _classify_overlay_edge(ctrl):
         return "social_drawer"
     if kind == "drawer_trigger":
         return "drawer:" + (testid or text or "unnamed")
-    if kind == "dropdown":
+    if kind == "dropdown" and dom_delta > 0:
         return "dropdown:" + (testid or text or "unnamed")
     if kind in ("modal_trigger", "menu_trigger"):
         return "modal:" + (testid or text or "unnamed")
@@ -138,11 +138,9 @@ def _node_covers_overlay(node, overlay_tag, ctrl):
     if overlay_tag == "social_drawer":
         return ("social_drawer" in sid) or ("socialdrawertab=" in ra.lower())
     if overlay_tag.startswith("dropdown:"):
-        if "dropdown" in sid or "dropdown" in desc:
-            return True
         tid = _u(ctrl.get("testid")).lower()
         txt = _u(ctrl.get("text")).lower()
-        return (bool(tid) and (tid in actions or tid in edge)) or (bool(txt) and txt in actions)
+        return (bool(tid) and (tid in actions or tid in edge)) or (bool(txt) and (txt in actions or txt in edge))
     if overlay_tag.startswith("modal:") or overlay_tag.startswith("drawer:") or overlay_tag.startswith("overlay:"):
         tid = _u(ctrl.get("testid")).lower()
         txt = _u(ctrl.get("text")).lower()
@@ -387,6 +385,9 @@ def _discover_overlay_controls(hl):
         controls.append({
             "path": path,
             "type": n.get("type"),
+            # play.json/social_cold: the tutorial consumes the click without
+            # activating the player options underneath it.
+            "blocks_click": n.get("name", "").startswith("ftue_coachmark_bubble__"),
             "layer": lay,
             "logical_rect": [round(gx, 1), round(gy, 1), round(gw, 1), round(gh, 1)],
             "click_px": [round(px, 1), round(py, 1)],
@@ -455,19 +456,28 @@ def audit_live_2hop_overlays(oracle_dir, envs=("pc", "touch"), group_filter=None
                         reset_notification_queues()
                         clear_host_calls()
                         hl.clear_sounds()
-                        before = _snapshot_causal_sig(hl, [], 0, need_pixels=True)
+                        before = _snapshot_causal_sig(hl, [], 0, need_pixels=False)
                         cx, cy = ctrl["click_px"]
                         hl.click_phys(cx, cy, settle_frames=6)
                         _park_mouse(hl)
                         snd_cnt = len(hl.sounds())
                         host_calls = list(get_host_calls())
-                        after = _snapshot_causal_sig(hl, [], snd_cnt, need_pixels=True)
-                        texts_changed = (after["texts_sig"] != before["texts_sig"]) or (after["mounted_counts"] != before["mounted_counts"])
-                        pix_changed = (after["pix_hash"] != before["pix_hash"])
-                        mutated = bool(texts_changed or pix_changed or host_calls)
+                        after = _snapshot_causal_sig(hl, [], snd_cnt, need_pixels=False)
+                        # Parked hover, pressed animation, sound and layout shifts
+                        # alone cannot establish that the action had a consequence.
+                        changed = (after["vis_texts"] != before["vis_texts"]
+                                   or after["mounted_counts"] != before["mounted_counts"]
+                                   or after["route"] != before["route"])
+                        mutated = bool(changed or host_calls)
                         case_probed += 1
                         probed_total += 1
-                        if not mutated:
+                        if ctrl["blocks_click"]:
+                            failed = mutated or snd_cnt > 0
+                            reason = "TUTORIAL_CLICK_LEAKED"
+                        else:
+                            failed = not mutated
+                            reason = "OVERLAY_INNER_DEAD_CONTROL_SOUND_ONLY" if snd_cnt > 0 else "OVERLAY_INNER_DEAD_CONTROL"
+                        if failed:
                             d_entry = {
                                 "case_id": full_id,
                                 "host_group": host_group,
@@ -475,7 +485,7 @@ def audit_live_2hop_overlays(oracle_dir, envs=("pc", "touch"), group_filter=None
                                 "path": ctrl["path"],
                                 "click_px": ctrl["click_px"],
                                 "sounds": snd_cnt,
-                                "reason": "OVERLAY_INNER_DEAD_CONTROL_SOUND_ONLY" if snd_cnt > 0 else "OVERLAY_INNER_DEAD_CONTROL",
+                                "reason": reason,
                             }
                             case_dead.append(d_entry)
                             dead_all.append(d_entry)
@@ -486,6 +496,7 @@ def audit_live_2hop_overlays(oracle_dir, envs=("pc", "touch"), group_filter=None
                         "env": env,
                         "scrim_layer": scrim_layer,
                         "probed": case_probed,
+                        "blocking_controls": sum(1 for c in inner_ctrls if c["blocks_click"]),
                         "dead_count": len(case_dead),
                         "dead": case_dead,
                         "passed": (len(case_dead) == 0),

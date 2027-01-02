@@ -71,7 +71,4 @@ def is_runtime_event_ready():
 def safe_use_event(event_name, handler):
     """Subscribe to engine event when `runtime_init` is active; preserve hook slot otherwise."""
     pr = get_pyreact()
-    if is_runtime_event_ready():
-        pr.use_event(event_name, handler)
-    else:
-        pr.use_effect(lambda: None, ())
+    pr.use_event(event_name, handler, active=is_runtime_event_ready())

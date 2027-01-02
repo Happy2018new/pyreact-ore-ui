@@ -667,7 +667,7 @@ def _pack_details(description, options):
             pr.Image(color=palette_color("bg_dark"), style=pr.Style(position=pr.Position.absolute, left=1, top=0, right=1, bottom=1)),
             pr.Panel(
                 style=pr.Style(
-                    width="100%", minHeight=24.0, paddingLeft=7.0, paddingRight=6.0, paddingTop=5.0, paddingBottom=2.0, gap=8.0,
+                    width="100%", minHeight=23.0, paddingLeft=7.0, paddingRight=6.0, paddingTop=5.0, paddingBottom=2.0, gap=8.0,
                     flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.flex_start,
                     justifyContent=pr.JustifyContent.space_between,
                 ),

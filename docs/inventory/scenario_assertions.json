@@ -1269,6 +1269,24 @@
       "source_backed": true
     }
   },
+  "play_destination_groups": {
+    "warning_direct": "main_menu",
+    "party_create_route": "friends_and_party",
+    "mobile_friend_settings": "platform_only",
+    "friend_profile": "profile_and_achievements",
+    "profile_touch": "profile_and_achievements",
+    "own_profile": "profile_and_achievements",
+    "people_search": "friends_and_party",
+    "friends_create_first": "friends_and_party",
+    "buy_realm": "realms",
+    "join_realm": "realms",
+    "realm_help": "realms",
+    "hub_owned": "realms",
+    "realm_joined": "realms",
+    "realms_more": "realms",
+    "realms_empty_action": "realms",
+    "realm_invites": "inbox_and_announcements"
+  },
   "play_scenario_deferred": {},
   "extended_scenario_deferred": {}
 }

@@ -999,6 +999,7 @@
     },
     "loaded": {
       "vanilla.networkWorldDetails": {
+        "requestedId": "ext-1",
         "hasLoadedDetails": true,
         "networkDetails": {
           "name": "Example",
@@ -1571,7 +1572,7 @@
         "/play/all?socialDrawerTab=people",
         "/play/all"
       ],
-      "expect": {"route": "/play/all", "absent_testids": ["modal-menu-group"]}
+      "expect": {"text": ["创建新世界", "导入世界"], "absent_text": ["搜索人员"], "route": "/play/all", "absent_testids": ["modal-menu-group"]}
     },
     {
       "id": "menu_close_touch",
@@ -1681,7 +1682,7 @@
         "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100",
         "/play/all?socialDrawerTab=people"
       ],
-      "expect": {"route": "/play/all?socialDrawerTab=people"}
+      "expect": {"text": ["AlexCrafter"], "absent_text": ["举报 AlexCrafter"], "route": "/play/all?socialDrawerTab=people"}
     },
     {
       "id": "friend_addFriend",
@@ -2041,7 +2042,7 @@
       "route": "/play/all",
       "fixture": "friends_loading",
       "actions": [{"op": "click_testid", "testid": "vanilla-screen-layout-friends-button"}],
-      "expect": {"route": "/play/all?socialDrawerTab=people", "absent_testids": ["player-list-item-options-button"]}
+      "expect": {"text": ["搜索人员", "正在加载"], "route": "/play/all?socialDrawerTab=people", "absent_testids": ["player-list-item-options-button"]}
     },
     {
       "id": "people_page",
@@ -2079,7 +2080,7 @@
       "sources": ["router"],
       "route": "/play",
       "actions": [],
-      "expect": {"route": "/play/all"}
+      "expect": {"text": ["创建新世界", "导入世界"], "route": "/play/all"}
     },
     {
       "id": "all_realms_servers_all",
@@ -2251,7 +2252,7 @@
       "sources": ["worlds", "create"],
       "route": "/play/all",
       "actions": [{"op": "click_text", "text": "创建新世界"}],
-      "expect": {"route": "/start-from-template/marketplace-pass"}
+      "expect": {"text": ["创建自...", "创建新世界"], "route": "/start-from-template/marketplace-pass"}
     },
     {
       "id": "create_touch",
@@ -2260,7 +2261,7 @@
       "route": "/play/all",
       "input_method": 1,
       "actions": [{"op": "click_text", "text": "创建新世界"}],
-      "expect": {"route": "/start-from-template/marketplace-pass"}
+      "expect": {"text": ["创建自...", "创建新世界"], "route": "/start-from-template/marketplace-pass"}
     },
     {
       "id": "create_trial",
@@ -2269,7 +2270,7 @@
       "route": "/play/all",
       "fixture": "trial",
       "actions": [{"op": "click_text", "text": "创建新世界"}],
-      "expect": {"route": "/create-new-world/general"}
+      "expect": {"text": ["创建新世界", "世界名称"], "route": "/create-new-world/general"}
     },
     {
       "id": "create_offline",
@@ -2278,7 +2279,7 @@
       "route": "/play/all",
       "fixture": "offline",
       "actions": [{"op": "click_text", "text": "创建新世界"}],
-      "expect": {"route": "/start-from-template/owned-by-me"}
+      "expect": {"text": ["创建自...", "创建新世界"], "route": "/start-from-template/owned-by-me"}
     },
     {
       "id": "preview_new_world",
@@ -2287,7 +2288,7 @@
       "route": "/play/all",
       "fixture": "preview",
       "actions": [{"op": "click_text", "text": "创建新世界"}],
-      "expect": {"route": "/create-new-world/general"}
+      "expect": {"text": ["创建新世界", "世界名称"], "route": "/create-new-world/general"}
     },
     {
       "id": "preview_template_unavailable",
@@ -2363,7 +2364,7 @@
         {"op": "click_text", "text": "返回"}
       ],
       "route_after_each_action": ["/play/all", "/play/all"],
-      "expect": {"route": "/play/all", "absent_testids": ["closeModalTestId"], "no_facet_method": "startLocalWorld"}
+      "expect": {"text": ["创建新世界", "导入世界"], "route": "/play/all", "absent_testids": ["closeModalTestId"], "no_facet_method": "startLocalWorld"}
     },
     {
       "id": "lan_list_warning",
@@ -2375,7 +2376,7 @@
         {"op": "click_testid", "testid": "lan-world-list-item-0"}
       ],
       "route_after_each_action": ["/play/all", "/online-play-warning/LAN/lan-1"],
-      "expect": {"route": "/online-play-warning/LAN/lan-1"}
+      "expect": {"text": ["线上游戏未分级", "继续"], "route": "/online-play-warning/LAN/lan-1"}
     },
     {
       "id": "friend_card",
@@ -2383,7 +2384,7 @@
       "sources": ["lan", "warning"],
       "route": "/play/all",
       "actions": [{"op": "click_testid", "testid": "friend-world-card-1"}],
-      "expect": {"route": "/online-play-warning/LAN/fw-1?isFriendWorld=true"}
+      "expect": {"text": ["线上游戏未分级", "继续"], "route": "/online-play-warning/LAN/fw-1?isFriendWorld=true"}
     },
     {
       "id": "world_card_touch",
@@ -2392,7 +2393,7 @@
       "route": "/play/all",
       "input_method": 1,
       "actions": [{"op": "click_testid", "testid": "friend-world-card-1"}],
-      "expect": {"route": "/online-play-warning/LAN/fw-1?isFriendWorld=true"}
+      "expect": {"text": ["线上游戏未分级", "继续"], "route": "/online-play-warning/LAN/fw-1?isFriendWorld=true"}
     },
     {
       "id": "lan_warning",
@@ -2400,7 +2401,7 @@
       "sources": ["lan", "warning"],
       "route": "/play/all",
       "actions": [{"op": "click_testid", "testid": "lan-world-card-0"}],
-      "expect": {"route": "/online-play-warning/LAN/lan-1"}
+      "expect": {"text": ["线上游戏未分级", "继续"], "route": "/online-play-warning/LAN/lan-1"}
     },
     {
       "id": "warning_cancel",
@@ -2409,7 +2410,7 @@
       "route": "/play/all",
       "actions": [{"op": "click_testid", "testid": "lan-world-card-0"}, {"op": "click_text", "text": "返回"}],
       "route_after_each_action": ["/online-play-warning/LAN/lan-1", "/play/all"],
-      "expect": {"route": "/play/all", "no_facet_method": "joinLanServer"}
+      "expect": {"text": ["创建新世界", "导入世界"], "absent_text": ["线上游戏未分级"], "route": "/play/all", "no_facet_method": "joinLanServer"}
     },
     {
       "id": "warning_proceed",
@@ -2483,7 +2484,7 @@
         {"op": "click_testid", "testid": "closeModalTestId"}
       ],
       "route_after_each_action": ["/play/realms/realm-1", "/play/realms/realm-1"],
-      "expect": {"route": "/play/realms/realm-1", "absent_testids": ["realm-join-existing-button"]}
+      "expect": {"text": ["翡翠山谷主城"], "route": "/play/realms/realm-1", "absent_testids": ["realm-join-existing-button"]}
     },
     {
       "id": "buy_realm",
@@ -2564,7 +2565,7 @@
       "sources": ["realm_play", "realm_join"],
       "route": "/play/realms",
       "actions": [{"op": "click_testid", "testid": "play-realm-button"}],
-      "expect": {"route": "/online-play-warning/realm/realm-1"}
+      "expect": {"text": ["线上游戏未分级", "继续"], "route": "/online-play-warning/realm/realm-1"}
     },
     {
       "id": "realm_play_joined",
@@ -2576,7 +2577,7 @@
         {"op": "click_testid", "testid": "play-realm-button"}
       ],
       "route_after_each_action": ["/play/realms/realm-2", "/online-play-warning/realm/realm-2"],
-      "expect": {"route": "/online-play-warning/realm/realm-2"}
+      "expect": {"text": ["线上游戏未分级", "继续"], "route": "/online-play-warning/realm/realm-2"}
     },
     {
       "id": "realm_closed",
@@ -2665,7 +2666,7 @@
       "route": "/play/realms",
       "fixture": "no_inbox",
       "actions": [],
-      "expect": {"route": "/play/realms/realm-1", "absent_testids": ["realm-invitations-button"]}
+      "expect": {"text": ["翡翠山谷主城"], "route": "/play/realms/realm-1", "absent_testids": ["realm-invitations-button"]}
     },
     {
       "id": "server_offline",
@@ -2719,7 +2720,7 @@
       "fixture": "linked",
       "note": "只验证参数和导航。ExampleLayout 没有详情内容。",
       "actions": [{"op": "click_text", "text": "OP SMP"}],
-      "expect": {"route": "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout"}
+      "expect": {"testids": ["navigation-bar-layout-back-button"], "absent_text": ["添加服务器"], "route": "/play/servers/experience/00000000-0000-4000-8000-000000000012/ExampleLayout"}
     },
     {
       "id": "server_hero",
@@ -2831,7 +2832,7 @@
         {"op": "click_text", "text": "呆在这里"}
       ],
       "route_after_each_action": ["/play/servers/add", "/play/servers/add"],
-      "expect": {"route": "/play/servers/add", "no_facet_method": "addExternalServerWorld"}
+      "expect": {"text": ["添加新服务器", "添加并开始"], "input_values": ["Test", "example.invalid", "2345"], "route": "/play/servers/add", "no_facet_method": "addExternalServerWorld"}
     },
     {
       "id": "server_seed_discard",
@@ -2844,7 +2845,7 @@
         {"op": "click_text", "text": "返回而不保存"}
       ],
       "route_after_each_action": ["/play/servers/add", "/play/all"],
-      "expect": {"route": "/play/all", "no_facet_method": "addExternalServerWorld"}
+      "expect": {"text": ["创建新世界", "导入世界"], "absent_text": ["服务器名称", "保存更改", "添加并开始"], "route": "/play/all", "no_facet_method": "addExternalServerWorld"}
     },
     {
       "id": "server_save",
@@ -2855,6 +2856,7 @@
       "note": "直接进入表单时 Harness 的返回栈由夹具提供。",
       "actions": [{"op": "click_text", "text": "保存更改"}],
       "expect": {
+        "text": ["创建新世界", "导入世界"], "absent_text": ["服务器名称", "保存更改", "添加并开始"],
         "route": "/play/all",
         "facet_call_once": ["vanilla.externalServerWorldList", "editExternalServerWorld", 1, "Example", "example.invalid", 19132]
       }
@@ -2869,6 +2871,7 @@
       "actions": [{"op": "click_text", "text": "删除服务器"}, {"op": "click_text", "text": "删除服务器", "index": 1}],
       "route_after_each_action": ["/play/servers/1/external/edit", "/play/all"],
       "expect": {
+        "text": ["创建新世界", "导入世界"], "absent_text": ["服务器名称", "保存更改", "添加并开始"],
         "route": "/play/all",
         "facet_call_once": ["vanilla.externalServerWorldList", "removeExternalServerWorld", 1]
       }
@@ -2882,6 +2885,7 @@
       "note": "直接进入表单时 Harness 的返回栈由夹具提供。",
       "actions": [{"op": "click_text", "text": "添加服务器"}],
       "expect": {
+        "text": ["创建新世界", "导入世界"], "absent_text": ["服务器名称", "保存更改", "添加并开始"],
         "route": "/play/all",
         "facet_call_once": ["vanilla.externalServerWorldList", "addExternalServerWorld", "Test", "example.invalid", 2345]
       }
@@ -2895,6 +2899,7 @@
       "note": "直接进入表单时 Harness 的返回栈由夹具提供。",
       "actions": [{"op": "click_text", "text": "添加并开始"}],
       "expect": {
+        "text": ["注意：第三方线上游戏", "继续"], "absent_text": ["添加新服务器"],
         "route": "/online-play-warning/external/42",
         "facet_call_once": ["vanilla.externalServerWorldList", "addExternalServerWorld", "Test", "example.invalid", 2345]
       }
@@ -2919,7 +2924,7 @@
       "route": "/play/servers",
       "fixture": "manual_off",
       "actions": [],
-      "expect": {"route": "/play/servers", "absent_text": ["添加服务器", "我的服务器"]}
+      "expect": {"text": ["OP SMP"], "route": "/play/servers", "absent_text": ["添加服务器", "我的服务器"]}
     },
     {
       "id": "server_no_saved",
@@ -2974,7 +2979,7 @@
         "/play/realms/realm-2?socialDrawerTab=people",
         "/play/realms/realm-2"
       ],
-      "expect": {"route": "/play/realms/realm-2", "absent_testids": ["modal-menu-group"]}
+      "expect": {"text": ["下界冒险第三季"], "route": "/play/realms/realm-2", "absent_testids": ["modal-menu-group"]}
     },
     {
       "id": "report_mutual_friend",
@@ -2992,7 +2997,7 @@
         "/play/all?socialDrawerTab=people",
         "/player-report?gamertag=AlexCrafter&isFriend=true&xuid=2535498765432100"
       ],
-      "expect": {"route": "/player-report?gamertag=AlexCrafter&isFriend=true&xuid=2535498765432100"}
+      "expect": {"text": ["举报 AlexCrafter"], "route": "/player-report?gamertag=AlexCrafter&isFriend=true&xuid=2535498765432100"}
     },
     {
       "id": "report_player_touch",
@@ -3010,7 +3015,7 @@
         "/play/all?socialDrawerTab=people",
         "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100"
       ],
-      "expect": {"route": "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100"}
+      "expect": {"text": ["举报 AlexCrafter"], "route": "/player-report?gamertag=AlexCrafter&isFriend=false&xuid=2535498765432100"}
     },
     {
       "id": "friends_create_first",
@@ -3324,7 +3329,7 @@
         "/play/realms/realm-2?socialDrawerTab=people",
         "/play/realms/realm-2"
       ],
-      "expect": {"route": "/play/realms/realm-2", "absent_testids": ["modal-menu-group"]}
+      "expect": {"text": ["下界冒险第三季"], "route": "/play/realms/realm-2", "absent_testids": ["modal-menu-group"]}
     },
     {
       "id": "play_multistep_touch",
@@ -3404,6 +3409,7 @@
       ],
       "route_after_each_action": ["/play/servers/add", "/play/servers/add", "/play/servers/add", "/play/servers/add", "/play/all"],
       "expect": {
+        "text": ["创建新世界", "导入世界"], "absent_text": ["服务器名称", "保存更改", "添加并开始"],
         "route": "/play/all",
         "facet_call_once": ["vanilla.externalServerWorldList", "addExternalServerWorld", "Test", "example.invalid", 19132]
       }

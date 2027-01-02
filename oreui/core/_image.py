@@ -100,6 +100,9 @@ def OreImage(src, **props):
     ).merge(style)
 
     img_kwargs = {"src": meta["src"], "color": color}
+    for name in ("grayscale", "clipRatio", "imageAdaption", "nineSliceData", "children"):
+        if props.get(name) is not None:
+            img_kwargs[name] = props[name]
     if nineSlice is not None:
         img_kwargs["imageAdaption"] = _PR.ImageAdaptionType.origin_nine_slice
         img_kwargs["nineSliceData"] = nineSlice
@@ -125,8 +128,10 @@ def OreImage(src, **props):
 
     if fit in ("contain", "cover") and isinstance(eff_w, (int, float)) and isinstance(eff_h, (int, float)) and nat_w and nat_h:
         ix, iy, iw, ih = compute_fit_box(eff_w, eff_h, nat_w, nat_h, fit=fit)
+        # JsonUI adds parent and child layers. The fit wrapper already owns
+        # the image's layer, so clipping must not raise it above its siblings.
         inner = image(
-            style=_PR.Style(position=_PR.Position.absolute, left=ix, top=iy, width=iw, height=ih),
+            style=_PR.Style(position=_PR.Position.absolute, left=ix, top=iy, width=iw, height=ih, zIndex=0),
             **img_kwargs
         )
         wrapper = NativeOreClipPanel if fit == "cover" else _PR.Panel

@@ -26,7 +26,7 @@ from ..components import (
     OreText,
     PlayerAvatar,
 )
-from ..components.inputs import build_modal_menu_header
+from ..components.inputs import build_dropdown_trigger, build_modal_menu_header
 from ..core import (
     INVITE_BOUNCE_DELAY_MS,
     INVITE_BOUNCE_PERIOD_MS,
@@ -54,7 +54,7 @@ from ..core.pyreact_bridge import is_runtime_event_ready
 from ..core.theme import resolve_semantic_color
 from ..tokens.assets_catalog import get_texture_path
 from ..tokens.harness_fixtures import get_runtime_context, record_host_call
-from ..tokens.spacing import LAYERS, LAYOUT
+from ..tokens.spacing import LAYERS
 from ._social_menu_logic import (
     compute_friend_menu_groups,
     dispatch_friend_menu_action,
@@ -194,6 +194,7 @@ def _build_social_player_card(p, idx, cfg):
                 style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, flexDirection=pr.FlexDirection.row, zIndex=2),
                 children=inner_row,
             ),
+            _build_ftue_coachmark() if cfg.get("tutorial") else None,
         ],
     )
 
@@ -267,40 +268,44 @@ def _build_social_sub_tabs(social_tab, on_tab_change, show_key_hints=True):
     )
 
 
-def _build_ftue_coachmark():
-    """Official Bedrock 1.26.71 `uH` blue FTUE tooltip below 1st friend `⋮` button."""
+def _build_ftue_coachmark(party=False):
+    """SocialDrawerTutorial (Yj), informative bubble (Uj/Gj) and inverted handle (Vj)."""
     blue = rgba_to_color((46.0 / 255.0, 107.0 / 255.0, 229.0 / 255.0, 1.0))
-    hi = rgba_to_color((100.0 / 255.0, 150.0 / 255.0, 245.0 / 255.0, 1.0))
-    bd = palette_color("border_dark")
-    # Covers logical (529..611, 175..193) => physical (1058..1222, 350..386), including (1204, 376)
+    border = palette_color("border_dark")
+    text = "前往此处查看队伍。组队可让你和好友集结！" if party else "在此查看更多玩家选项"
+    # Yj anchors to the bottom of the appropriate tab or options action.
+    # Uj uses a 6px stepped handle and one-pixel borders around its three cells.
+    width, height = (148.0, 26.0) if party else (82.0, 16.0)
+    parts = []
+
+    def _rect(x, y, w, h, color, layer):
+        parts.append(pr.Image(color=color, style=pr.Style(
+            position=pr.Position.absolute, left=x, top=y, width=w, height=h, zIndex=layer)))
+
+    _rect(2, 6, width - 4, height, border, 1)
+    _rect(0, 8, width, height - 4, border, 1)
+    _rect(3, 7, width - 6, height - 2, blue, 2)
+    _rect(1, 9, width - 2, height - 6, blue, 2)
+    for step, span in enumerate((4, 6, 8)):
+        left = width - 7 - span
+        _rect(left, step * 2, span, 2, border, 3)
+        _rect(left + 1, step * 2 + 1, span - 2, 2, blue, 4)
+
+    parts.append(OreText(
+        content=text, variant="body", color=palette_color("white"), singleLine=not party,
+        style=pr.Style(position=pr.Position.absolute, left=5, top=9, width=width - 10, height=height - 6, zIndex=5),
+    ))
+    # The text and its bubble receive pointer hits over the next row.
+    parts.append(NativeOrePressable(
+        key="ftue_coachmark_bubble", skins=_TRANSPARENT_SKINS, sound=None, pressOffset=0.0,
+        style=pr.Style(position=pr.Position.absolute, left=0, top=6, width=width, height=height, zIndex=6),
+    ))
     return pr.Panel(
-        key="friends_ftue_coachmark",
-        style=pr.Style(position=pr.Position.absolute, left=77.0, top=109.0, width=82.0, height=23.0, zIndex=LAYERS["drawer"] + 15),
-        children=[
-            # Upward pointer triangle aimed at 1st friend `⋮` center (x=602 => local x=73)
-            pr.Image(color=bd, style=pr.Style(position=pr.Position.absolute, left=71.0, top=1.0, width=4.0, height=5.0, zIndex=1)),
-            pr.Image(color=blue, style=pr.Style(position=pr.Position.absolute, left=72.0, top=2.0, width=2.0, height=4.0, zIndex=2)),
-            NativeOrePressable(
-                key="ftue_coachmark_bubble",
-                skins=_TRANSPARENT_SKINS,
-                pressOffset=0.0,
-                sound=None,
-                onClick=None,
-                style=pr.Style(position=pr.Position.absolute, left=0.0, top=5.0, width=82.0, height=18.0, zIndex=3),
-                children=pr.Panel(
-                    style=pr.Style(width="100%", height="100%"),
-                    children=[
-                        pr.Image(color=bd, style=pr.Style(position=pr.Position.absolute, left=0, top=0, right=0, bottom=0, zIndex=1)),
-                        pr.Image(color=hi, style=pr.Style(position=pr.Position.absolute, left=1.0, top=1.0, right=1.0, bottom=1.0, zIndex=2)),
-                        pr.Image(color=blue, style=pr.Style(position=pr.Position.absolute, left=2.0, top=2.0, right=2.0, bottom=2.0, zIndex=3)),
-                        pr.Panel(
-                            style=pr.Style(width="100%", height="100%", paddingLeft=5.0, paddingTop=4.0, zIndex=4),
-                            children=OreText(content="在此查看更多玩家选项", variant="body", color=palette_color("white"), singleLine=True),
-                        ),
-                    ],
-                ),
-            ),
-        ],
+        key="party_ftue_coachmark" if party else "friends_ftue_coachmark",
+        style=pr.Style(position=pr.Position.absolute, right=None if party else 9.0,
+                       left=-5.0 if party else None, top=0.0 if party else 35.0,
+                       width=width, height=height + 6, zIndex=15),
+        children=parts,
     )
 
 
@@ -414,6 +419,11 @@ def _SocialPeoplePane(
             {"is_self": True, "overlap": False, "on_profile": onProfileClick},
         ),
     ]
+    notif_opts = get_runtime_context("vanilla.notificationOptions") or {}
+    tutorial_idx = None
+    if not ftueDismissed and not notif_opts.get("doNotShowFriendsListFTUE"):
+        tutorial_idx = next((start_i + i for i, friend in enumerate(page_online + page_offline)
+                             if compute_friend_menu_groups(friend)), None)
     g_idx = start_i
     if page_online:
         list_rows.append(_build_social_sec_bar(
@@ -425,7 +435,8 @@ def _SocialPeoplePane(
         for i, p in enumerate(page_online):
             list_rows.append(_build_social_player_card(
                 p, g_idx,
-                {"is_self": False, "overlap": i > 0, "on_profile": onProfileClick, "on_open_menu": onOpenFriendMenu},
+                {"is_self": False, "overlap": i > 0, "tutorial": g_idx == tutorial_idx,
+                 "on_profile": onProfileClick, "on_open_menu": onOpenFriendMenu},
             ))
             g_idx += 1
     if page_offline:
@@ -438,19 +449,10 @@ def _SocialPeoplePane(
         for i, p in enumerate(page_offline):
             list_rows.append(_build_social_player_card(
                 p, g_idx,
-                {"is_self": False, "overlap": i > 0, "on_profile": onProfileClick, "on_open_menu": onOpenFriendMenu},
+                {"is_self": False, "overlap": i > 0, "tutorial": g_idx == tutorial_idx,
+                 "on_profile": onProfileClick, "on_open_menu": onOpenFriendMenu},
             ))
             g_idx += 1
-
-    notif_opts = get_runtime_context("vanilla.notificationOptions") or {}
-    show_ftue = (
-        (not ftueDismissed)
-        and (not bool(notif_opts.get("doNotShowFriendsListFTUE", False)))
-        and safe_page == 0
-        and len(page_online) >= 1
-        and bool(compute_friend_menu_groups(page_online[0]))
-        and len(all_friends) <= 6
-    )
 
     if len(page_slice) > 5:
         rows_container = OreScrollView(
@@ -465,8 +467,6 @@ def _SocialPeoplePane(
         body_children = [title_bar] + list_rows
     if total_pages > 1:
         body_children.append(_build_people_pagination(safe_page, total_pages, onPageChange))
-    if show_ftue:
-        body_children.append(_build_ftue_coachmark())
 
     return pr.Panel(
         key="people-tab-test-id",
@@ -604,6 +604,7 @@ def _SocialLegacyBody(onAddFriends=None, onProfileClick=None):
 def _SocialDrawerBody(
     socialTab="people",
     drawerOpen=True,
+    partyTutorial=False,
     pageIdx=0,
     onPageChange=None,
     ftueDismissed=False,
@@ -638,6 +639,7 @@ def _SocialDrawerBody(
                 style=pr.Style(position=pr.Position.absolute, left=0.0, top=0.0, right=0.0, bottom=0.0, visible=is_party),
                 children=_SocialPartyPane(onCreateParty=onCreateParty, bounceActive=(bool(drawerOpen) and is_party)),
             ),
+            _build_ftue_coachmark(party=True) if partyTutorial and not is_party else None,
         ],
     )
 
@@ -725,30 +727,7 @@ def _build_thumb_modal(preview_uri, on_close, on_pick, on_open_picker=None):
 
 
 def _build_simdist_trigger(distance, on_open):
-    lip = LAYOUT["button_bevel_bottom"]
-    ink = palette_color("text_dark")
-    scale_i = int(round(get_gui_scale()))
-    pr_right = (9.0 - 1.0 / 3.0) if scale_i == 3 else 9.0
-    chev_mt = (2.0 + 2.0 / 3.0) if scale_i == 3 else 2.0
-    return NativeOrePressable(
-        skinPrefix="btn_secondary",
-        disabled=False,
-        pressOffset=lip,
-        sound="random.click",
-        onClick=on_open,
-        style=pr.Style(width="100%", height=25.0, flexShrink=0),
-        children=pr.Panel(
-            style=pr.Style(
-                width="100%", height="100%", paddingLeft=8.0, paddingRight=pr_right, paddingBottom=lip,
-                flexDirection=pr.FlexDirection.row, alignItems=pr.AlignItems.center,
-                justifyContent=pr.JustifyContent.space_between, gap=4.0,
-            ),
-            children=[
-                OreText(content="%d 个区块" % distance, variant="button", color=ink, ellipsis=True, style=pr.Style(flexGrow=1, flexShrink=1)),
-                OreIcon(name="ChevronDown", size=12.0, color=ink, style=pr.Style(marginTop=chev_mt)),
-            ],
-        ),
-    )
+    return build_dropdown_trigger("%d 个区块" % distance, on_open)
 
 
 def _build_simdist_rows(distance, on_pick):
@@ -874,6 +853,7 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
     report_target, set_report_target = pr.use_state(None)
     page_idx, set_page_idx = pr.use_state(0)
     ftue_dismissed, set_ftue_dismissed = pr.use_state(False)
+    party_seen, set_party_seen = pr.use_state(False)
     base_route_ref = pr.use_ref("")
     drawer_route_ref = pr.use_ref("")
 
@@ -908,6 +888,8 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
 
     def _switch_tab(next_tab):
         set_social_tab(next_tab)
+        if next_tab == "party":
+            set_party_seen(True)
         set_page_idx(0)
         if base_route_ref.current and (not is_legacy_social_drawer()):
             dr = _build_social_route(base_route_ref.current, next_tab)
@@ -1009,12 +991,15 @@ def _EditWorldSocialHost(socialBus=None, hasOuterModal=False, mut=None, onOpenCh
     else:
         hdr_search = _build_social_search_btn(_on_search_people)
         sub_tabs = _build_social_sub_tabs(social_tab, _switch_tab, show_key_hints=(not has_modal))
+        notices = get_runtime_context("vanilla.notificationOptions") or {}
         social_body = _SocialDrawerBody(
             socialTab=social_tab,
             drawerOpen=bool(social_open),
             pageIdx=page_idx,
             onPageChange=set_page_idx,
             ftueDismissed=ftue_dismissed,
+            partyTutorial=(ftue_dismissed or notices.get("doNotShowFriendsListFTUE"))
+                          and not (party_seen or notices.get("doNotShowPartyTabFTUE")),
             onOpenFriendMenu=_open_friend_menu,
             onProfileClick=_on_profile_click,
             onEmptySearch=_on_empty_search,

@@ -2,6 +2,7 @@
 """Ore UI v2 Media, Integer-Grid Pixel Icons, 9-Slice, Gradient & Protocol Media (Python 2.7)."""
 
 from ..core._clip import NativeOreClipPanel
+from ..core._image import OreImage as CoreImage
 from ..core._motion import ICON_GLINT_DURATION_MS, mark_native_dirty, use_keyframe_timeline
 from ..core._protocol_visuals import is_protocol_uri, resolve_protocol_fallback
 from ..core._skins import get_skin, skin_image
@@ -368,10 +369,18 @@ def OreImage(src=None, textureId=None, style=None, children=None, **options):
         fb = resolve_protocol_fallback(resolved_src)
         if fb is not None:
             resolved_src = fb[0]
+            options.setdefault("naturalSize", fb[1:3])
     if resolved_src is None and textureId is not None:
         if textureId in SKINS:
+            if "width" in options or "height" in options:
+                style = pr.Style(width=options.get("width"), height=options.get("height")).merge(style)
             return skin_image(textureId, style=style, children=children)
         resolved_src = get_texture_path(textureId)
+    if any(k in options for k in ("width", "height", "fit", "smooth", "uv", "uvSize", "nineSlice")):
+        if options.get("color") is not None:
+            options["color"] = coerce_color(options["color"])
+        image_id = resolved_src if src is not None else textureId
+        return CoreImage(src=image_id, style=style, children=children, **options)
 
     img_kwargs = {"style": style, "children": children}
     if resolved_src is not None:

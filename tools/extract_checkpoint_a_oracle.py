@@ -55,6 +55,28 @@ HIDE_WEB_GLYPHS = """new MutationObserver((changes, observer) => {
     observer.disconnect();
 }).observe(document, {childList:true, subtree:true})"""
 
+# Keep mock_data.js's relative NOW_SEC anchored to the deterministic fixture baseline (2027-01-01)
+# across calendar date rollovers while preserving monotonic sub-second time progression.
+FROZEN_MOCK_DATE_INIT_SCRIPT = r"""(() => {
+    const BASE_MS = 1798778540000;
+    const OrigDate = window.Date;
+    function MockDate(...args) {
+        if (!(this instanceof MockDate)) {
+            return new OrigDate(BASE_MS + Math.floor(performance.now())).toString();
+        }
+        if (args.length === 0) {
+            return new OrigDate(BASE_MS + Math.floor(performance.now()));
+        }
+        return new OrigDate(...args);
+    }
+    MockDate.prototype = OrigDate.prototype;
+    Object.setPrototypeOf(MockDate, OrigDate);
+    MockDate.now = () => BASE_MS + Math.floor(performance.now());
+    MockDate.parse = OrigDate.parse.bind(OrigDate);
+    MockDate.UTC = OrigDate.UTC.bind(OrigDate);
+    window.Date = MockDate;
+})();"""
+
 # Forces pure Touch inputMethod in the official harness BEFORE React mounts (100% parity with extract_trajectory_oracle.py)
 TOUCH_INPUT_INIT_SCRIPT = r"""(() => {
     let _md;
@@ -1797,6 +1819,48 @@ def build_state_plan(
         edge_label="viewport:4x_1920x1020",
     ))
 
+    # Graph Closure Pass A confirmation modals for EditWorld & In-Game Settings
+    plan.append(StateSpec(
+        state_id="ew_experimental_confirm_modal",
+        group="edit_world",
+        route="/edit-world/world-2/experimental",
+        description="EditWorld Experimental -> Confirm modal (你确定吗？ 取消并返回 依然打开实验性游戏内容)",
+        in_game=0,
+        actions=[
+            {"op": "click_text", "text": "村民交易平衡调整", "exact": True, "min_x": 400, "wait_ms": 320},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+        parent_state="ew_experimental",
+        edge_label="click:村民交易平衡调整",
+    ))
+    plan.append(StateSpec(
+        state_id="settings_ingame_creative_modal",
+        group="settings_ingame",
+        route="/oreui-settings/game",
+        description="Settings In-Game Game -> Creative Mode Confirm modal (切换到创造模式？ 将默认游戏模式切换为创造模式将永久禁用本世界的成就。)",
+        in_game=1,
+        actions=[
+            {"op": "click_text", "text": "创造", "exact": True, "min_x": 400, "wait_ms": 320},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+        parent_state="settings_ingame_game",
+        edge_label="click:toggle:创造",
+    ))
+    plan.append(StateSpec(
+        state_id="settings_ingame_cheats_modal",
+        group="settings_ingame",
+        route="/oreui-settings/game",
+        description="Settings In-Game Game -> Activate Cheats Confirm modal (要激活作弊吗？ 继续激活)",
+        in_game=1,
+        actions=[
+            {"op": "scroll_right_bottom", "wait_ms": 220},
+            {"op": "click_testid", "testid": "settings-switch-game-activate-cheats", "wait_ms": 320},
+            {"op": "park_mouse", "wait_ms": 80},
+        ],
+        parent_state="settings_ingame_game_cheats_section",
+        edge_label="click:settings-switch-game-activate-cheats",
+    ))
+
     return plan
 
 
@@ -1898,6 +1962,8 @@ def extract_touch_states_incremental(
 
     full_page = browser.new_page(viewport={"width": 1260, "height": 720}, device_scale_factor=1)
     base_page = browser.new_page(viewport={"width": 1260, "height": 720}, device_scale_factor=1)
+    full_page.add_init_script(FROZEN_MOCK_DATE_INIT_SCRIPT)
+    base_page.add_init_script(FROZEN_MOCK_DATE_INIT_SCRIPT)
     full_page.add_init_script(TOUCH_INPUT_INIT_SCRIPT)
     base_page.add_init_script(TOUCH_INPUT_INIT_SCRIPT)
     base_page.add_init_script(HIDE_WEB_GLYPHS)
@@ -2537,8 +2603,11 @@ def run_extraction(
             browser = _launch_browser(p)
             full_page = browser.new_page(device_scale_factor=1)
             base_page = browser.new_page(device_scale_factor=1)
+            full_page.add_init_script(FROZEN_MOCK_DATE_INIT_SCRIPT)
+            base_page.add_init_script(FROZEN_MOCK_DATE_INIT_SCRIPT)
             base_page.add_init_script(HIDE_WEB_GLYPHS)
             causal_page = browser.new_page(device_scale_factor=1)
+            causal_page.add_init_script(FROZEN_MOCK_DATE_INIT_SCRIPT)
             try:
                 if only_touch:
                     return extract_touch_states_incremental(

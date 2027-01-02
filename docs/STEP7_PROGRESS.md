@@ -213,3 +213,29 @@
 - `.runtime/interaction_audit/legacy_{pc,touch,4x}_*`
 - `.runtime/phase1_review_bp/`
 
+## 2027-01-02 联合架构审查收口与 Phase 0/1 最终门禁验收（暂停待审阅）
+
+> **当前状态**：已完成 Codex/GPT 联合架构审查遗留项接管、上游 `PyreactMC` 布局修复本地合入、收紧后全通道闭环验收与网易 3.11 后台无抢焦点实机验证，现暂停等待用户审阅后决定 Phase 2+（剩余 21 组 / `400` 未接入场景）推进节奏。
+
+### 1. 本轮落地变更
+- **`PyreactMC` 上游布局根治并本地合入（未推送）**：
+  - 将 `PyreactMC-ore-layout` 的自动容器固有尺寸约束修复（`pyreact/layout.py` + `tests/test_intrinsic_layout.py`）提交为 `74cbf26` 并快进合入 `D:\Happy2018newの个人文件\GitHub\PyreactMC` `master`（`Py2.7 compileall=0`、`unittest 5/5 OK`）；
+  - 移除 `oreui/core/_button.py` 中的临时 `9580d01` monkey-patch（`_install_legacy_button_measurement`）。
+- **联合架构审查修复与收紧后门禁扫雷**：
+  - 集成数据注入、子页身份重挂与受控输入/覆层修复（`PlayTemplate` / `EditWorldTemplate` / `SavedServersTemplate` / `EditServerFormTemplate` / `_input.py` 卸载保留草稿与 `onBlur` / `_image.py` cover 层次 / `_portal.py` 稳定返回栈 / `_page_cache.py` 延迟 hook 与 UTF-8 键 / `_worlds_edit_social.py` 真实像素重绘蓝气泡与点击吞噬）；
+  - 修复 `PyreactMC@74cbf26` 暴露的二次偏移：`oreui/components/lists_social.py` `_pack_details` `minHeight: 24.0 -> 23.0`（对齐官方 44px 背景 + 2px 底边 = `23.0` 逻辑像素，并同步通过 `Ch3B ResourcePackRow_225ms_expand` `end_h=30.0`）；
+  - 固化并补齐验证机严格口径：取消全部新手引导遮罩（`verify_closed_loop.py` / `replay_interactions.py` 仅保留 `48×48` 动态 Canvas 头像内芯掩码），修复跨日历 `NOW_SEC` 漂移（`FROZEN_MOCK_DATE_INIT_SCRIPT`），补齐 `Ch1` 外部原生桥接 `/manifest-validation` 声明，修复 `Ch2` 前景滚动区与背景页签误交叉取消遮挡、修复 `Ch2B` 气泡同层误报与 `Ch4 fsm_13` 累加 `draw_layer` 遮挡判定，等待官方 `Yp` 1000ms 动态滚动条收敛（`tools/interaction_web.py`），并向 `.runtime/closed_loop_oracle` 增量补采 3 个确认弹窗状态（`ew_experimental_confirm_modal`、`settings_ingame_creative_modal`、`settings_ingame_cheats_modal`）且修正 `verify_graph_closure.py` 下拉关闭项误判（要求 `dom_delta > 0`），使 Checkpoint A Graph Closure Pass A 达到 **`unclosed_edges=0`**。
+
+### 2. 全通道原始机器验收结果（诚实原始 verdict）
+| 门禁 | 原始结果 | 关键指标 / 证据路径 |
+|---|---|---|
+| `PyreactMC@74cbf26` 单测 | **PASS** | `compileall=0`、`D:\Program\Python27\python.exe -m unittest discover -s tests -v` **`5/5 OK`** |
+| 离线单测与静态守门 | **PASS** | `pytest tests/ -q` **`49 passed`**（含 `tests/test_reusable_ui.py`）、Py2.7 `compileall=0`、`check_no_synthetic_oracles.py PASS`（27 脚本 + 24 JSON）、`git diff --check=0`、`minecraft_py review`（62 文件 0 Tier-1 缺陷，`play_screen` import health=`A (0.98)`） |
+| 消费者 UI 真实 `Ch2B` 审计 | **PASS** | `waypoints_list_4x`、`waypoints_dest_4x`、`commission_direct_4x`、`commission_claimed_4x`、`commission_spec_4x` 全部 `passed=true, violations=[]`、`direct_equals_spec_rgba=true`（`examples/waypoints/` 保持未跟踪未修改） |
+| 活基线场景守门（`verify_scenarios.py`） | **PASS** | **`total=702 \| passed=286 \| deferred=16 \| failed=0 \| unwired=400`**（已交付 4 组 `302`：`286 passed + 16 deferred + 0 failed + 0 unwired`；`extended 16/16`、`play_176 160 passed + 16 deferred`、`web_510 110/110 + 400 unwired`），报告：`.runtime/architecture_review/scenarios_final.json` |
+| Batch 1 单次全量闭环（无气泡遮罩） | **PASS** | `Ch1 30/30`、`Ch2 30/30`、`Ch3A 30/30 (281 probed, 0 fail)`、`Graph Closure PASS (unclosed=0, live_probed=110, dead=0)`、`Interactions 1,028/1,028`（PC `822/822` + Touch `206/206`, `0 untraced`, `0 errors`），报告：`.runtime/architecture_review/batch1_final/report.json` |
+| Checkpoint A 78 态单次全量闭环 | **PASS** | `Ch1 78/78`、`Ch2 78/78`、`Ch2B 696/696 (0 violations，含新增 control_containment & button_skin_occluded)`、`Ch3A 78/78 (910 probed, 0 fail)`、`Graph Closure PASS (unclosed=0, live_probed=56, dead=0)`、`Ch3B v2 29/29`（ToastOracle/Manifest/Complement 全绿）、`Ch4 48/48`（PC+Touch+Compact4x），报告：`.runtime/architecture_review/checkpoint_a_final/report.json` |
+| Checkpoint A 社交抽屉无遮罩交互 + Legacy | **PASS** | 4 张社交抽屉屏无气泡遮罩 `Interactions 195/195`（PC `117/117` + Touch `78/78`, `0 untraced`），报告：`.runtime/architecture_review/cpa_social_interactions/report.json`；`legacy interactions 133/133`（102 PC + 10 Touch + 21 4×） |
+| `Ch5` 独占并发与帧率压测（`verify_viewer_stress.py`） | **FAIL (`passed=false`)** | `browser_webgl2_e2e.passed=true`（`cross_board_max=71.0ms <= 80ms`、`warm_tab=1.1–1.8ms`、`typing_burst=true`、`g8a_parity=3/3 (0 mismatch px)`、`max_draw_calls=26`、`http_tex_fetches=0`）；**失败项仅在 `ws_benchmark`**：`steady_fps=859.6 (1.16ms)` 正常，但 `worst_interactive_frame_ms=27.55ms > 12.5ms`（`social_friend_modal_open_ms`）且 `ws_cross_board_max_ms=131.78ms > 80.0ms`（13/18 跨页边超 `80ms`，最高 `t1_b2 -> settings_ingame`），报告：`.runtime/architecture_review/channel5_viewer_stress.json` |
+| 网易 3.11 后台无抢焦点 `parity`（4 场景 WGC↔Rust） | **PASS** | `21/21` 焦点校验全通过、`4/4` 场景 WGC 无字↔Rust 像素对拍 `clusters=0`（`mae=1.22–1.70`, `envelope_mae=0.19–0.52`）、`0 [UI][error]`、`0 Traceback`、`own_proc_cleaned=true`、`remaining_mc_procs=0`，报告：`.runtime/architecture_review/netease311_parity/report.json` |
+| 网易 3.11 后台无抢焦点架构联调抽检 | **PASS** | `SavedServers` 注入数据与编辑服 A→B 切换（零残留）、Play 社交抽屉蓝气泡点击吞噬 + `⋮` 好友菜单、受控 `OreTextField` 卸载保留草稿与 `onBlur` 写回、`WaypointScreen`（161 节点）与 `DirectBoard`（已领取）均真机跨帧渲染正常且已目检 WGC 截图；`foreground_unchanged=true`（7 检全过）、`0 [UI][error]`、`0 Traceback`、`remaining_mc_procs=0`，报告：`.runtime/architecture_review/netease311_arch_smoke/report.json` |

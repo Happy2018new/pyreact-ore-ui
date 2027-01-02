@@ -429,8 +429,8 @@ def _build_portal_dd_menu(norm_opts, selected_val, rect, cfg):
     return [scrim, menu_box]
 
 
-def _build_dd_trigger(trig_ref, display_text, state_flags, extra, on_toggle):
-    is_open, disabled = state_flags
+def build_dropdown_trigger(display_text, on_toggle, trig_ref=None, disabled=False, **extra):
+    """Shared face for inline dropdowns and modal pickers."""
     role = extra.get("role", "secondary")
     skin_prefix = "btn_neutral" if role == "neutral" else "btn_secondary"
     ink = palette_color("border_light" if disabled else ("white" if role == "neutral" else "text_dark"))
@@ -514,7 +514,7 @@ def OreDropdown(options=None, value=None, onChange=None, style=None, **extra):
 
     sel_opt = next((o for o in norm_opts if o["value"] == selected_val), None)
     disp = sel_opt["label"] if sel_opt is not None else to_text_str(extra.get("placeholder", "请选择..."))
-    trigger = _build_dd_trigger(trig_ref, disp, (is_open, disabled), extra, _toggle_open)
+    trigger = build_dropdown_trigger(disp, _toggle_open, trig_ref, **extra)
     p_children = _build_portal_dd_menu(
         norm_opts, selected_val, rect_state,
         {"uncontrolled": uncontrolled, "set_val": set_internal_val, "close_fn": _close_menu,

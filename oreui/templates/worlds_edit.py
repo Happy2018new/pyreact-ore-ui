@@ -138,24 +138,31 @@ def _call_bus(bus_ref, fn_key, arg=_BUS_NO_ARG):
     return fn(arg)
 
 
-def _load_initial_world_state(world_id):
-    worlds = get_fixture("worlds_list_zh") or []
-    editor = get_fixture("world_editor_zh") or {}
-    packs = get_fixture("resource_packs_zh") or {}
-    w_meta = next((w for w in worlds if w.get("id") == world_id), None) or (worlds[1] if len(worlds) > 1 else {})
-    w_data = editor.get("worldData") or {}
+def _load_initial_world_state(world_id, world=None):
+    if world is None:
+        worlds = get_fixture("worlds_list_zh") or []
+        world = next((w for w in worlds if coerce_utf8_bytes(w.get("id")) == world_id), None)
+        if world is not None:
+            world = dict(world)
+            world.setdefault("worldData", (get_fixture("world_editor_zh") or {}).get("worldData"))
+            world.setdefault("resourcePacks", get_fixture("resource_packs_zh"))
+    w_meta = world or {}
+    packs = w_meta.get("resourcePacks") or {}
+    w_data = w_meta.get("worldData") or {}
     adv = dict(w_data.get("advanced") or {})
     mp = dict(w_data.get("multiplayer") or {})
     ch = dict(w_data.get("cheats") or {})
     return {
-        "worldId": coerce_utf8_bytes(w_meta.get("id", world_id)),
-        "worldName": coerce_utf8_bytes(w_meta.get("name", "红石机械工坊")),
-        "preview": coerce_utf8_bytes(w_meta.get("previewImgPath", "id://world-2")),
-        "fileSize": coerce_utf8_bytes(w_meta.get("fileSize", "112.3 MB")),
+        "worldId": world_id,
+        "worldName": coerce_utf8_bytes(w_meta.get("name", world_id)),
+        "preview": coerce_utf8_bytes(w_meta.get("previewImgPath") or "hbui/world-preview-default-fancy"),
+        "fileSize": coerce_utf8_bytes(w_meta.get("fileSize", "")),
         "gameMode": int(w_meta.get("gameMode", 1)),
         "difficulty": int(w_meta.get("difficulty", 0)),
         "isHardcore": bool(w_meta.get("isHardcore", False)),
-        "worldSeed": coerce_utf8_bytes(adv.get("worldSeed", "-142857963")),
+        "worldSeed": coerce_utf8_bytes(adv.get("worldSeed", "")),
+        "resourcePacks": packs,
+        "betaFeatures": w_data.get("betaFeatures") or (),
         "adv": adv,
         "mp": mp,
         "cheats": ch,
@@ -174,12 +181,17 @@ def _set_nested(mut, group_name, field_key, val):
 class _EditWorldStore(object):
     """Per-screen mutable store isolating EditWorld field updates to the affected leaf row."""
 
-    def __init__(self, world_id, overlay_bus, social_bus, on_marketplace=None):
+    def __init__(self, world_id, overlay_bus, social_bus, on_marketplace=None, world=None):
         self.world_id = world_id
+        self.source_id = world.get("id", world_id) if world is not None else world_id
+        self.preview_mode = world is None
         self.overlay_bus = overlay_bus
         self.social_bus = social_bus
         self.on_marketplace = on_marketplace
-        self.state = _load_initial_world_state(world_id)
+        self.state = _load_initial_world_state(world_id, world)
+        self.on_change = None
+        self.on_delete = None
+        self.on_duplicate = None
         self._subs = {}
         self.mut = self.mutate
 
@@ -225,6 +237,8 @@ class _EditWorldStore(object):
             _call_bus(self.overlay_bus, "set_market", route)
 
     def duplicate_world(self):
+        if callable(self.on_duplicate):
+            return self.on_duplicate(self.source_id)
         wname = coerce_utf8_bytes(self.state.get("worldName", ""))
         queue_snackbar('"%s" 已复制' % wname)
 
@@ -233,7 +247,7 @@ class _EditWorldStore(object):
             kind, pid = val
             list_key = "activeBp" if kind == "behavior" else "activeRp"
             cur = list(self.state[list_key])
-            pack_name = _lookup_pack_name(kind, pid)
+            pack_name = _lookup_pack_name(kind, pid, self.state["resourcePacks"])
             if pid in cur:
                 cur.remove(pid)
                 msg = "%s 已停用" % pack_name
@@ -274,6 +288,8 @@ class _EditWorldStore(object):
             return
         if key_or_tuple in ("_toggle_pack", "_move_pack"):
             self._mutate_pack_list(key_or_tuple, val)
+            if callable(self.on_change):
+                self.on_change(self.source_id, key_or_tuple, val)
             return
         if isinstance(key_or_tuple, tuple):
             grp, sub = key_or_tuple
@@ -296,11 +312,16 @@ class _EditWorldStore(object):
                     self._notify("tab_packs_" + str(sub))
             elif grp == "exp":
                 self._notify(("exp", sub))
+            if grp != "packTabs" and prev_val != val and callable(self.on_change):
+                self.on_change(self.source_id, key_or_tuple, val)
             return
         if key_or_tuple in ("worldName", "worldSeed", "preview", "fileSize"):
             val = coerce_utf8_bytes(val)
         prev_shared = bool(self.state.get("sharedPacks", False)) if key_or_tuple == "sharedPacks" else False
+        changed = self.state.get(key_or_tuple) != val
         self.state[key_or_tuple] = val
+        if changed and callable(self.on_change):
+            self.on_change(self.source_id, key_or_tuple, val)
         if key_or_tuple == "sharedPacks":
             self._notify("tab_packs_resource")
             if (not prev_shared) and bool(val):
@@ -476,8 +497,12 @@ def _GeneralTab(store=None, vpW=480.0):
                             pr.Panel(
                                 style=pr.Style(width="100%", flexDirection=pr.FlexDirection.row, gap=4.0),
                                 children=[
-                                    OreButton(label="复制世界", role="secondary", onClick=store.duplicate_world, style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
-                                    OreButton(label="删除世界", role="destructive", onClick=partial(mut, "_confirm_del", True), style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
+                                    OreButton(label="复制世界", role="secondary", onClick=store.duplicate_world,
+                                              disabled=not (store.preview_mode or callable(store.on_duplicate)),
+                                              style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
+                                    OreButton(label="删除世界", role="destructive", onClick=partial(mut, "_confirm_del", True),
+                                              disabled=not (store.preview_mode or callable(store.on_delete)),
+                                              style=pr.Style(flexGrow=1, flexShrink=0, flexBasis=0)),
                                 ],
                             ),
                             OreButton(label="导出世界", role="secondary", fullWidth=True, onClick=partial(mut, "_toast", "世界导出成功")),
@@ -806,15 +831,14 @@ def _CheatsTab(store=None, vpW=480.0, daylightOptions=None):
     return pr.Panel(style=pr.Style(width="100%", flexDirection=pr.FlexDirection.column), children=rows)
 
 
-def _collect_pack_pool(kind):
-    raw = get_fixture("resource_packs_zh") or {}
+def _collect_pack_pool(kind, raw):
     if kind == "behavior":
         return list(raw.get("activeBehaviorPacks") or ()) + list(raw.get("availableBehaviorPacks") or ())
     return list(raw.get("activeTexturePacks") or ()) + list(raw.get("availableTexturePacks") or ())
 
 
-def _lookup_pack_name(kind, pid):
-    for pack in _collect_pack_pool(kind):
+def _lookup_pack_name(kind, pid, raw):
+    for pack in _collect_pack_pool(kind, raw):
         if pack.get("id") == pid:
             name = pack.get("name")
             if name:
@@ -947,7 +971,7 @@ def _pack_group_title(title, gap=0.0):
     )
 
 
-def _active_pack_rows(kind, packs, shared, mut):
+def _active_pack_rows(kind, packs, shared, mut, pack_data):
     rows = []
     if kind == "resource":
         rows.append(_pack_group_title("本地"))
@@ -964,7 +988,7 @@ def _active_pack_rows(kind, packs, shared, mut):
         rows.append(_pack_empty("无活跃的资源包", "是否想改变世界的外观？请尝试激活“可用”下的资源包。"))
     if kind == "resource":
         rows.append(_pack_group_title("全局", gap=11.0))
-        global_packs = list(get_fixture("resource_packs_zh").get("globalTexturePacks", ()))
+        global_packs = list(pack_data.get("globalTexturePacks", ()))
         global_packs.append({
             "id": "minecraft", "name": "Minecraft 材质包", "imagePath": "hbui/minecraft-texture-pack",
             "description": "默认的《我的世界》图形，现已新增了时尚的新材质！",
@@ -1050,11 +1074,11 @@ def _PacksTab(store=None, kind="resource"):
     )
     content = [tabs, pr.Panel(style=pr.Style(height=4.0, flexShrink=0))]
     if selected:
-        pool = _collect_pack_pool(kind)
+        pool = _collect_pack_pool(kind, st["resourcePacks"])
         if selected == "active":
             by_id = dict((p["id"], p) for p in pool)
             active = [by_id[pid] for pid in active_ids if pid in by_id]
-            content.extend(_active_pack_rows(kind, active, st["sharedPacks"], mut))
+            content.extend(_active_pack_rows(kind, active, st["sharedPacks"], mut, st["resourcePacks"]))
         else:
             available = [p for p in pool if p["id"] not in active_ids]
             content.extend(_available_pack_rows(kind, available, mut))
@@ -1085,8 +1109,7 @@ def _ExpSwitchRow(store=None, fid="", title="", desc="", locked=False):
 
 @pr.Component
 def _ExperimentalTab(store=None):
-    editor = get_fixture("world_editor_zh") or {}
-    betas = (editor.get("worldData") or {}).get("betaFeatures") or []
+    betas = store.state["betaFeatures"]
     rows = [
         pr.Panel(
             style=pr.Style(width="100%", paddingHorizontal=12.0, paddingVertical=6.0),
@@ -1279,6 +1302,9 @@ def _EditWorldOverlayHost(overlayBus=None, socialBus=None, mainShellRef=None, st
 
     def _do_delete():
         set_del_open(False)
+        if store is not None and callable(store.on_delete):
+            store.on_delete(store.source_id)
+            return
         wname = coerce_utf8_bytes(store.state.get("worldName", "")) if store is not None else ""
         queue_snackbar('"%s" 已删除' % wname)
 
@@ -1406,8 +1432,20 @@ def _ew_tab_slug(tab_key):
 
 
 @pr.Component
-def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onPlay=None, **options):
+def EditWorldTemplate(worldId=None, initialTab="advanced", onBack=None, onPlay=None, world=None, **options):
     """Official Bedrock 1.26.71 `EditWorld` full-screen template (`7` tabs + Pack Tech Details)."""
+    if world is not None:
+        selected = coerce_utf8_bytes(world.get("id", worldId))
+        if not selected or (worldId is not None and selected != coerce_utf8_bytes(worldId)):
+            raise ValueError("EditWorldTemplate requires a matching world id")
+        worldId = selected
+    worldId = coerce_utf8_bytes(worldId if worldId is not None else "world-2")
+    return _WorldEditor(key=worldId, worldId=worldId, initialTab=initialTab,
+                        onBack=onBack, onPlay=onPlay, world=world, **options)
+
+
+@pr.Component
+def _WorldEditor(worldId, initialTab, onBack, onPlay, world, **options):
     init_tab = _TAB_ALIASES.get(initialTab, initialTab or "advanced")
     active_tab, set_active_tab = pr.use_state(init_tab)
     active_tab_ref = pr.use_ref(active_tab)
@@ -1418,8 +1456,8 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
     main_shell_ref = pr.use_ref(None)
     store_ref = pr.use_ref(None)
     on_marketplace = options.get("onMarketplace")
-    if store_ref.current is None or store_ref.current.world_id != worldId:
-        store_ref.current = _EditWorldStore(worldId, overlay_bus, social_bus, on_marketplace=on_marketplace)
+    if store_ref.current is None:
+        store_ref.current = _EditWorldStore(worldId, overlay_bus, social_bus, on_marketplace=on_marketplace, world=world)
         if is_page_cache_incremental_preload():
             st0 = store_ref.current.state
             if active_tab != "resource_packs" and st0["packTabs"].get("resource") is None:
@@ -1428,6 +1466,9 @@ def EditWorldTemplate(worldId="world-2", initialTab="advanced", onBack=None, onP
                 st0["packTabs"]["behavior"] = "active" if st0["activeBp"] else "available"
     store = store_ref.current
     store.on_marketplace = on_marketplace
+    store.on_change = options.get("onWorldChange")
+    store.on_duplicate = options.get("onDuplicateWorld")
+    store.on_delete = options.get("onDeleteWorld")
     vp = use_viewport()
 
     def _sync_ew_route():

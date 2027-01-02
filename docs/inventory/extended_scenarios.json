@@ -1,7 +1,94 @@
 {
   "schema_version": 1,
   "description": "Living expansion scenarios discovered via AI source analysis, Graph Closure Audit, and manual bug reports (appended on top of the 510 web_scenarios.json + 176 play.json baseline).",
+  "fixtures": {
+    "saved_pair": {
+      "vanilla.externalServerWorldList": {
+        "externalServerWorlds": [
+          {"id": "server-a", "name": "Alpha", "address": "alpha.invalid", "port": 19131},
+          {"id": "server-b", "name": "Bravo", "address": "bravo.invalid", "port": 19133}
+        ]
+      }
+    }
+  },
   "scenarios": [
+    {
+      "id": "saved_servers_switch_edit_save",
+      "source": "SavedServersTemplate selection and editExternalServerWorld",
+      "module_group": "play",
+      "page": "play_servers_saved",
+      "route": "/play/servers/saved",
+      "fixture": "saved_pair",
+      "actions": [
+        {"text": "显示"},
+        {"text": "显示服务器地址", "expect": {"text": ["alpha.invalid"]}},
+        {"text": "Bravo", "expect": {"text": ["XX.XXX.XXX.XXX", "19133"], "absent_text": ["alpha.invalid", "bravo.invalid"]}},
+        {"text": "编辑服务器", "expect": {"route": "/play/servers/server-b/external/edit", "input_values": ["Bravo", "bravo.invalid", "19133"]}},
+        {"op": "fill", "input_index": 0, "value": "Bravo2"},
+        {"text": "保存更改"}
+      ],
+      "expect": {
+        "route": "/play/servers/saved",
+        "text": ["编辑服务器", "19133"],
+        "absent_text": ["保存更改"],
+        "facet_call_once": ["vanilla.externalServerWorldList", "editExternalServerWorld", "server-b", "Bravo2", "bravo.invalid", 19133]
+      }
+    },
+    {
+      "id": "saved_servers_switch_delete",
+      "source": "SavedServersTemplate selection and removeExternalServerWorld",
+      "module_group": "play",
+      "page": "play_servers_saved",
+      "route": "/play/servers/saved",
+      "fixture": "saved_pair",
+      "actions": [
+        {"text": "Bravo"},
+        {"text": "编辑服务器"},
+        {"text": "删除服务器", "expect": {"text": ["正在删除服务器"], "no_facet_method": "removeExternalServerWorld"}},
+        {"text": "删除服务器", "index": 1}
+      ],
+      "expect": {
+        "route": "/play/servers/saved",
+        "text": ["我的服务器"],
+        "facet_call_once": ["vanilla.externalServerWorldList", "removeExternalServerWorld", "server-b"]
+      }
+    },
+    {
+      "id": "worlds_13_edit_first_local",
+      "source": "Play localWorldListQuery rows and EditWorldTemplate",
+      "module_group": "play",
+      "page": "play",
+      "route": "/play/all",
+      "fixture": "worlds_13",
+      "actions": [
+        {"testid": "all-worlds-layout-button"},
+        {"testid": "wli_edit"}
+      ],
+      "expect": {
+        "route": "/edit-world/world-gen-0/general",
+        "text": ["编辑世界", "世界名称"],
+        "input_values": ["翡翠山谷 · 生存冒险 1"]
+      }
+    },
+    {
+      "id": "server_dirty_escape_layers",
+      "source": "AddServerFormTemplate, native input focus and discard confirmation",
+      "module_group": "play",
+      "page": "play_servers_add",
+      "route": "/play/servers/add",
+      "actions": [
+        {"op": "fill", "input_index": 0, "value": "Draft", "expect": {"input_focused": true}},
+        {"op": "back", "expect": {"input_focused": false, "input_values": ["Draft"], "absent_text": ["返回而不保存"]}},
+        {"op": "back", "expect": {"text": ["返回而不保存", "呆在这里"]}},
+        {"op": "back"}
+      ],
+      "expect": {
+        "route": "/play/servers/add",
+        "input_values": ["Draft"],
+        "absent_text": ["返回而不保存"],
+        "no_facet_method": "addExternalServerWorld"
+      }
+    },
     {
       "id": "ext_play_worlds_social_friend_menu_pc",
       "source": "manual_bug_2027-01-01",

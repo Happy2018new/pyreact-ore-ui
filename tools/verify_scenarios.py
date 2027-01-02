@@ -166,6 +166,18 @@ def _apply_named_fixture(fixture_name, play_fixtures, web_fixtures):
         base_ext = json.loads(json.dumps(get_fixture("external_servers_zh") or {}))
         base_ext.update(raw["vanilla.externalServerWorldList"])
         sections["external_servers_zh"] = base_ext
+    # Map a recorded response to the row that requested it. The web fixture
+    # uses an opaque request id and a numeric edit id for the same server.
+    response = raw.get("vanilla.networkWorldDetails") or {}
+    details = response.get("networkDetails")
+    if response.get("hasLoadedDetails") and details:
+        ext = sections.get("external_servers_zh") or get_fixture("external_servers_zh") or {}
+        rows = ext.get("externalServerWorlds") or []
+        request_id = response.get("requestedId", details.get("id"))
+        sections["external_servers_zh"] = dict(ext, externalServerWorlds=[
+            dict(row, details=details) if _u(row["id"]) == _u(request_id) else row
+            for row in rows
+        ])
 
     if "vanilla.realmsListFacet" in raw:
         base_rlm = json.loads(json.dumps(get_fixture("realms_list_zh") or {}))
@@ -200,9 +212,21 @@ def _apply_named_fixture(fixture_name, play_fixtures, web_fixtures):
 
     # World list overrides (`worlds_13`, `empty`, etc.)
     if "vanilla.menus.localWorldListQuery.worlds" in raw:
-        ctx["localWorldsPatch"] = raw["vanilla.menus.localWorldListQuery.worlds"]
+        patch = raw["vanilla.menus.localWorldListQuery.worlds"]
+        if isinstance(patch, list):
+            sections["worlds_list_zh"] = patch
+        else:
+            source = get_fixture("worlds_list_zh")[int(patch["copy_index"])]
+            worlds = []
+            for idx, overrides in enumerate(patch["rows"]):
+                world = dict(source, id="world-gen-%d" % idx, name="%s %d" % (source["name"], idx + 1))
+                world.update(overrides or {})
+                worlds.append(world)
+            sections["worlds_list_zh"] = worlds
     if "vanilla.menus.localWorldListQuery" in raw:
-        ctx["localWorldsQuery"] = raw["vanilla.menus.localWorldListQuery"]
+        query = raw["vanilla.menus.localWorldListQuery"]
+        if "worlds" in query:
+            sections["worlds_list_zh"] = query["worlds"]
     if "vanilla.lanWorldList" in raw:
         sections["lan_worlds_zh"] = raw["vanilla.lanWorldList"]
     if "vanilla.friendWorldList" in raw:
@@ -322,11 +346,54 @@ def _find_visible_inputs(hl):
     return inputs
 
 
-def _execute_action(hl, act):
+def _input_action(hl, act, next_action):
+    """Deliver text through the focused Rust edit box and the normal ModSDK event path."""
+    index = int(act.get("input_index", 0))
+    inputs = _find_visible_inputs(hl)
+    if not 0 <= index < len(inputs):
+        return False, "input_index=%d not found (found=%d)" % (index, len(inputs))
+    _gy, _gx, path, sensor, rec = inputs[index]
+    before = _uni(rec["editor"].value_utf8())
+    if act["op"] == "fill":
+        cx, cy = hl.node_center_phys(sensor)
+        hl.click_phys(cx, cy, settle_frames=3)
+    if getattr(hl.session.context.get_top_screen(), "_ore_focused_input_path", None) != path:
+        return False, "input %d did not acquire focus" % index
+    if act["op"] == "keyboard_changed":
+        payload = act["payload"]
+        start = int(payload["index"])
+        removed = _uni(payload.get("removedChars", ""))
+        if not 0 <= start <= len(before) or before[start:start + len(removed)] != removed:
+            return False, "keyboard edit does not match the focused field"
+        value = before[:start] + _uni(payload["addedChars"]) + before[start + len(removed):]
+    else:
+        value = _uni(act.get("value", ""))
+        # Web records the input and its change notification as two steps.
+        # Type once, when we consume the corresponding committed IME text.
+        if next_action and next_action.get("op") == "keyboard_changed":
+            if int(next_action.get("input_index", 0)) != index:
+                return False, "keyboard change targets a different input"
+            if _uni(next_action["payload"]["addedChars"]) != value:
+                return False, "fill and keyboard payload disagree"
+            return True, None
+    if before:
+        for code, down in ((17, True), (65, True), (65, False), (17, False)):
+            hl.session.key_press(code, down)
+        hl.step_frames(1)
+    if value or before:
+        code = 0 if value else 8
+        hl.session.key_press(code, True, text=value or None)
+        hl.session.key_press(code, False)
+        hl.step_frames(3)
+    actual = _uni(rec["editor"].value_utf8())
+    if actual != value:
+        return False, "input[%d] expected=%r actual=%r" % (index, value, actual)
+    return True, None
+
+
+def _execute_action(hl, act, next_action=None):
     """Execute one scenario action on live Pyreact headless runtime."""
     from verify_closed_loop import _click_text, _park_mouse
-    from oreui.core._input import _emit_editor_change, _sync_input_visuals
-    from oreui.core._portal import blur_focused_input
 
     op = act.get("op")
     if op is None:
@@ -351,10 +418,6 @@ def _execute_action(hl, act):
     if op == "click_text":
         txt = _uni(act["text"])
         idx = int(act.get("index", act.get("nth", 0)) or 0)
-        # Clicking outside a focused input (e.g. clicking a non-button field label to blur)
-        # blurs any focused NativeOreInput first just like real desktop focus transfer.
-        blur_focused_input()
-        hl.step_frames(2)
         try:
             _click_text(hl, txt, exact=True, min_x_logical=0.0, index=idx, settle_frames=6)
         except AssertionError:
@@ -369,29 +432,20 @@ def _execute_action(hl, act):
             px, py = float(act["point"][0]), float(act["point"][1])
         else:
             px, py = float(act["x"]), float(act["y"])
-        blur_focused_input()
         hl.click_phys(px, py, settle_frames=6)
         _park_mouse(hl)
         return True, None
 
-    if op == "fill":
-        in_idx = int(act.get("input_index", 0))
-        val = _u(act.get("value", ""))
-        inputs = _find_visible_inputs(hl)
-        if len(inputs) <= in_idx:
-            return False, "fill input_index=%d not found (found=%d)" % (in_idx, len(inputs))
-        _gy, _gx, input_path, sensor_node, rec = inputs[in_idx]
-        cx, cy = hl.node_center_phys(sensor_node)
-        hl.click_phys(cx, cy, settle_frames=3)
-        top = hl.session.context.get_top_screen()
-        rec["editor"].set_value(val, reset_history=False)
-        _emit_editor_change(top, input_path, rec)
-        _sync_input_visuals(top, input_path, rec, force_text=True)
-        hl.step_frames(3)
-        return True, None
+    if op in ("fill", "keyboard_changed"):
+        return _input_action(hl, act, next_action)
 
-    if op == "keyboard_changed":
-        hl.step_frames(3)
+    if op == "back":
+        if hl.touch_mode:
+            hl.session.fire_event("OnBackButtonReleaseClientEvent", {})
+        else:
+            hl.session.key_press(27, True)
+            hl.session.key_press(27, False)
+        hl.step_frames(6)
         return True, None
 
     return False, "Unsupported action op: %r" % (act,)
@@ -407,7 +461,6 @@ def _check_expectations(hl, expect, route_trace=None, expected_route_steps=None)
     cur_route = _u(get_current_route())
     vis_nodes = [t for t in _collect_ore_text_nodes(hl) if not t["occluded"]]
     vis_texts = [_u(t["text"]) for t in vis_nodes]
-    vis_set = set(vis_texts)
 
     # 1. Exact final route
     exp_route = expect.get("route") or expect.get("expected_route")
@@ -418,7 +471,10 @@ def _check_expectations(hl, expect, route_trace=None, expected_route_steps=None)
 
     # 2. Per-step route trace
     if expected_route_steps and route_trace is not None:
-        if len(route_trace) >= len(expected_route_steps):
+        if len(route_trace) != len(expected_route_steps):
+            failures.append("route trace length mismatch: expected=%d actual=%d" %
+                            (len(expected_route_steps), len(route_trace)))
+        else:
             for i, er in enumerate(expected_route_steps):
                 if _u(route_trace[i]) != _u(er):
                     failures.append("step[%d] route mismatch: expected=%r actual=%r" % (i, _u(er), _u(route_trace[i])))
@@ -487,6 +543,10 @@ def _check_expectations(hl, expect, route_trace=None, expected_route_steps=None)
             failures.append("testid %r expected disabled (enabled=False), got enabled=%r" % (_u(dtid), dnodes[0].get("enabled")))
 
     # 9. Live input values readback
+    if "input_focused" in expect:
+        focused = bool(getattr(hl.session.context.get_top_screen(), "_ore_focused_input_path", None))
+        if focused != expect["input_focused"]:
+            failures.append("input_focused mismatch: expected=%r actual=%r" % (expect["input_focused"], focused))
     if "input_values" in expect:
         exp_vals = [_u(v) for v in expect["input_values"]]
         inputs = _find_visible_inputs(hl)
@@ -498,8 +558,8 @@ def _check_expectations(hl, expect, route_trace=None, expected_route_steps=None)
     calls = get_host_calls()
     if "facet_call_once" in expect:
         want = [_u(x) if isinstance(x, (str, bytes)) or type(x).__name__ == "unicode" else x for x in expect["facet_call_once"]]
-        matched = [c for c in calls if len(c) >= len(want) and c[:len(want)] == want]
-        if len(matched) != 1:
+        matched = [c for c in calls if c[:2] == want[:2]]
+        if matched != [want]:
             failures.append("facet_call_once mismatch: expected 1x %r, got %d (all_calls=%r)" % (want, len(matched), calls))
 
     if "no_facet_method" in expect:
@@ -526,10 +586,20 @@ def run_scenario_gate(groups_filter=None, corpora=("web", "play", "extended"), o
     t2_by_id = dict((_u(x["id"]), x) for x in (t2.get("screens") or ()))
     delivered_groups = set(_u(g) for g in (cfg.get("delivered_groups") or ()))
     ws_assertions = cfg.get("web_scenario_assertions") or {}
+    destinations = cfg.get("play_destination_groups") or {}
     play_deferred = cfg.get("play_scenario_deferred") or {}
     ext_deferred = cfg.get("extended_scenario_deferred") or {}
-    play_fixtures = pj.get("fixtures") or {}
+    play_fixtures = dict(pj.get("fixtures") or {})
+    for name, fixture in (ext.get("fixtures") or {}).items():
+        if name in play_fixtures or name in (ws.get("fixtures") or {}):
+            raise ValueError("Extended fixture shadows official fixture: %s" % name)
+        play_fixtures[name] = fixture
     web_fixtures = ws.get("fixtures") or {}
+    for name, corpus, minimum in (("web", ws, 510), ("play", pj, 176), ("extended", ext, 0)):
+        records = corpus["scenarios"]
+        ids = list(records) if isinstance(records, dict) else [item["id"] for item in records]
+        if len(set(ids)) != len(ids) or len(ids) < minimum:
+            raise ValueError("Duplicate or missing scenario IDs in %s (%d unique)" % (name, len(set(ids))))
 
     # Build unified runnable + denominator inventory across all 3 corpora
     all_records = []
@@ -562,6 +632,7 @@ def run_scenario_gate(groups_filter=None, corpora=("web", "play", "extended"), o
         all_records.append({
             "corpus": "play_176",
             "id": sc_id,
+            "destination_group": destinations.get(sc_id),
             "module_group": mg,
             "page": pg,
             "route": _u(sc.get("route")),
@@ -676,12 +747,19 @@ def run_scenario_gate(groups_filter=None, corpora=("web", "play", "extended"), o
                         continue
                     route_trace = []
                     act_err = None
-                    for act in rec["actions"]:
-                        ok_a, a_err = _execute_action(hl, act)
+                    actions = rec["actions"]
+                    for idx, act in enumerate(actions):
+                        next_act = actions[idx + 1] if idx + 1 < len(actions) else None
+                        ok_a, a_err = _execute_action(hl, act, next_act)
                         if not ok_a:
                             act_err = a_err
                             break
                         route_trace.append(_u(get_current_route()))
+                        if act.get("expect"):
+                            step_errors = _check_expectations(hl, act["expect"])
+                            if step_errors:
+                                act_err = "step[%d]: %s" % (idx, "; ".join(step_errors))
+                                break
                     if act_err:
                         outcomes.append({
                             "corpus": rec["corpus"],
@@ -691,12 +769,22 @@ def run_scenario_gate(groups_filter=None, corpora=("web", "play", "extended"), o
                             "errors": [act_err],
                         })
                         continue
-                    exp_obj = rec["assertion"].get("expect") or rec["assertion"]
+                    exp_obj = rec["assertion"].get("expect", rec["assertion"])
                     errs = _check_expectations(
                         hl, exp_obj,
                         route_trace=route_trace,
                         expected_route_steps=rec["route_after_each_action"],
                     )
+                    dep = rec.get("destination_group")
+                    if dep and not exp_obj.get("route"):
+                        errs.append("missing expected destination route")
+                    if dep and dep in delivered_groups:
+                        errs.append("destination %s is delivered, require visible assertions" % dep)
+                    if not dep and "input_focused" not in exp_obj and not any(exp_obj.get(key) for key in (
+                            "text", "required_texts", "title", "testids", "required_testids",
+                            "testid_counts", "ordered_menu_groups", "disabled", "input_values",
+                            "facet_call_once")):
+                        errs.append("missing behavioral assertion beyond route")
                     if errs:
                         outcomes.append({
                             "corpus": rec["corpus"],
@@ -704,6 +792,15 @@ def run_scenario_gate(groups_filter=None, corpora=("web", "play", "extended"), o
                             "module_group": rec["module_group"],
                             "bucket": "failed",
                             "errors": errs,
+                        })
+                    elif dep:
+                        # Exercise every source action and check the complete route trace first.
+                        outcomes.append({
+                            "corpus": rec["corpus"], "id": rec["id"],
+                            "module_group": rec["module_group"], "bucket": "deferred",
+                            "reason": ("native settings handoff, route verified" if dep == "platform_only"
+                                       else "route verified, destination UI pending"),
+                            "depends_on_group": dep,
                         })
                     else:
                         outcomes.append({

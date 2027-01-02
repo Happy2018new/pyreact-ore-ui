@@ -15,12 +15,7 @@ from ..templates._play_prompts import (
     RenderDistanceWarningTemplate,
     TouchControlSelectionTemplate,
 )
-from ..templates._play_servers import AddServerFormTemplate
-from ..templates._play_subpages import (
-    EditServerFormTemplate,
-    SavedServersTemplate,
-    ServerExperienceDetailsTemplate,
-)
+from ..templates._play_subpages import ServerExperienceDetailsTemplate
 from ..templates._world_companions import (
     EditRealmWorldTemplate,
     EditWorldThumbnailTemplate,
@@ -66,9 +61,9 @@ def _dispatch_play_routes(path, params):
     if path == "/play/servers":
         return PlayTemplate(initialTab="servers")
     if path == "/play/servers/add":
-        return AddServerFormTemplate()
+        return PlayTemplate(initialSubpage={"kind": "add_server"})
     if path == "/play/servers/saved":
-        return SavedServersTemplate()
+        return PlayTemplate(initialSubpage={"kind": "saved_servers"})
     if path.startswith("/play/servers/experience/"):
         parts = path[len("/play/servers/experience/"):].split("/", 1)
         exp_id = parts[0]
@@ -76,7 +71,7 @@ def _dispatch_play_routes(path, params):
         return ServerExperienceDetailsTemplate(experienceId=exp_id, layoutId=layout_id)
     if path.startswith("/play/servers/") and path.endswith("/external/edit"):
         sid = path[len("/play/servers/"):-len("/external/edit")]
-        return EditServerFormTemplate(serverId=sid)
+        return PlayTemplate(initialSubpage={"kind": "edit_server", "server_id": sid})
     if path.startswith("/play/touch-control-selection/"):
         wid = path[len("/play/touch-control-selection/"):]
         return TouchControlSelectionTemplate(worldId=wid)

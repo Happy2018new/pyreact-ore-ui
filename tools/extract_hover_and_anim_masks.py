@@ -196,12 +196,37 @@ def launch_browser(p) -> Browser:
         return p.chromium.launch(headless=True)
 
 
+# Pin browser clock at mock_data.js evaluation to the frozen `harness_fixtures.py` epoch
+# (`world-1.lastSaved + 180 = 1798778540s` = 2027-01-01T12:42:20+08:00) while keeping monotonic
+# `performance.now()` progression so calendar rollovers never drift relative `NOW_SEC` dates.
+FROZEN_MOCK_DATE_INIT_SCRIPT = r"""(() => {
+    const BASE_MS = 1798778540000;
+    const OrigDate = Date;
+    function FixedDate(...args) {
+        if (!(this instanceof FixedDate)) {
+            return new FixedDate().toString();
+        }
+        if (args.length === 0) {
+            return new OrigDate(BASE_MS + Math.floor(performance.now()));
+        }
+        return new OrigDate(...args);
+    }
+    FixedDate.prototype = OrigDate.prototype;
+    Object.setPrototypeOf(FixedDate, OrigDate);
+    FixedDate.now = () => BASE_MS + Math.floor(performance.now());
+    FixedDate.parse = OrigDate.parse.bind(OrigDate);
+    FixedDate.UTC = OrigDate.UTC.bind(OrigDate);
+    window.Date = FixedDate;
+})();"""
+
+
 def make_notext_page(browser: Browser, viewport: Tuple[int, int], touch: bool = False) -> Page:
     pg = browser.new_page(
         viewport={"width": viewport[0], "height": viewport[1]},
         device_scale_factor=1,
         has_touch=bool(touch),
     )
+    pg.add_init_script(FROZEN_MOCK_DATE_INIT_SCRIPT)
     if touch:
         pg.add_init_script(TOUCH_INPUT_INIT_SCRIPT)
     pg.add_init_script(HIDE_WEB_GLYPHS)

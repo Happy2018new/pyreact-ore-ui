@@ -553,12 +553,15 @@ def _stop_input_frame_loop(host, rec):
             host.pyreact_unregister_animation_frame(slot)
 
 
-def _blur_input_rec(host, native_path, rec, trigger_submit=False):
+def _blur_input_rec(host, native_path, rec, trigger_submit=False, unmounting=False):
     """Flush pending IME diff, deselect & hide receiver, reset scroll, and notify callbacks."""
     if not rec.get("focused"):
         return
     now = time.time()
-    _poll_receiver_buffer(host, native_path, rec, now, from_blur=True)
+    # During screen replacement the host may already have cleared the native
+    # receiver. Its empty buffer is not a new edit to the caller's data.
+    if not unmounting:
+        _poll_receiver_buffer(host, native_path, rec, now, from_blur=True)
 
     rec["focused"] = False
     rec["pointer_active"] = False
@@ -588,7 +591,8 @@ def _blur_input_rec(host, native_path, rec, trigger_submit=False):
 
     if not rec.get("multiline"):
         rec["editor"].scroll_x = 0.0
-    _sync_input_visuals(host, native_path, rec, force_text=True)
+    if not unmounting:
+        _sync_input_visuals(host, native_path, rec, force_text=True)
 
     utf8_val = rec["editor"].value_utf8()
     if trigger_submit and (not rec.get("multiline")):
@@ -1212,7 +1216,7 @@ class _OreEditableInputBase(_BaseInputPrimitive):
         rec = recs.pop(native_path, None) if recs is not None else None
         if rec is not None:
             if rec.get("focused"):
-                _blur_input_rec(host, native_path, rec, trigger_submit=False)
+                _blur_input_rec(host, native_path, rec, unmounting=True)
             else:
                 _stop_input_frame_loop(host, rec)
         clear_focused_input(native_path)

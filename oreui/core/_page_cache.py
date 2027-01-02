@@ -3,14 +3,13 @@
 """8-page LRU `OrePageCache` keeping visited heavy tabs warm for `< 30ms` switching.
 
 Implements Section 3.8.2 of `docs/STEP7_EXECUTION_PLAN.md`:
-  - Uses safe ASCII `'ore_cached_page_' + page_id` Fiber keys (avoiding NetEase engine
-    prefix quirks on bare words like `'accessibility'`).
+  - Keeps the full page identity until PyreactMC generates a native control name.
   - Flow pages use Display.none. A fixed viewport can keep each page's full scroll
     geometry and switch visibility without scheduling a new Flex pass.
 """
 
 from .metrics import get_gui_scale, is_oracle_mode
-from .pyreact_bridge import get_pyreact, register_configure_hook
+from .pyreact_bridge import get_pyreact
 
 _PR = get_pyreact()
 _EAGER_PRELOAD = [False]
@@ -397,10 +396,6 @@ def uninstall_subtree_layout_cache(pr=None):
         screen_cls.schedule_layout = screen_cls._ore_orig_schedule_layout
 
 
-register_configure_hook(install_subtree_layout_cache)
-install_subtree_layout_cache(_PR)
-
-
 def coerce_utf8_bytes(val):
     """Coerce scalar/unicode values to UTF-8 `str` bytes safely in Python 2.7."""
     if val is None:
@@ -416,6 +411,7 @@ def wrap_cached_row(row_key, child):
     """Wrap a column-flow row in a `_oreCacheSubtree` Panel so unchanged siblings skip layout."""
     if child is None:
         return None
+    install_subtree_layout_cache()
     return _PR.Panel(
         key=row_key,
         _oreCacheSubtree=True,
@@ -499,16 +495,10 @@ def step_page_cache_prewarm(max_pages=1):
     return mounted_total > 0
 
 
-def _sanitize_ascii_id(raw_id):
-    s = str(raw_id or "default")
-    chars = []
-    for ch in s:
-        code = ord(ch)
-        if (48 <= code <= 57) or (65 <= code <= 90) or (97 <= code <= 122) or ch == "_":
-            chars.append(ch)
-        else:
-            chars.append("_")
-    return "".join(chars) or "default"
+def _page_id(raw_id):
+    # "a-b" and "a_b" share a native name prefix, but must keep distinct
+    # Fibers, cached elements, and visit history.
+    return coerce_utf8_bytes(raw_id) if raw_id is not None else "default"
 
 
 def _resolve_cache_limit(cfg):
@@ -547,7 +537,7 @@ def _sync_lru_pages(refs, active_key, safe_active, cfg):
         for raw_k in preload_keys:
             if len(order) >= limit:
                 break
-            sk = _sanitize_ascii_id(raw_k)
+            sk = _page_id(raw_k)
             if sk not in order:
                 order.insert(0, sk)
                 refs["builders"].current[sk] = cfg["render_page"](raw_k)
@@ -643,7 +633,7 @@ def _use_incremental_prewarm(inc_active, refs, set_warm_rev):
             if len(order) >= _resolve_cache_limit(c):
                 return False
             for raw_k in c["preload_keys"]:
-                if _sanitize_ascii_id(raw_k) not in order:
+                if _page_id(raw_k) not in order:
                     return True
             return False
 
@@ -658,14 +648,14 @@ def _use_incremental_prewarm(inc_active, refs, set_warm_rev):
             for raw_k in c["preload_keys"]:
                 if len(added) >= budget or len(order) >= limit:
                     break
-                sk = _sanitize_ascii_id(raw_k)
+                sk = _page_id(raw_k)
                 if sk not in order:
                     order.insert(0, sk)
                     refs["builders"].current[sk] = c["render_page"](raw_k)
                     refs["builder_fns"].current[sk] = c["render_page"]
                     if sk not in mount_fade:
                         mount_fade[sk] = not _is_key_visited(refs, sk, raw_k, c)
-                    added.append("ore_cached_page_" + sk)
+                    added.append(_PR.native.sanitize_name("ore_cached_page_" + sk))
             if added:
                 refs["lru"].current = order
                 set_warm_rev(lambda n: n + 1)
@@ -718,7 +708,7 @@ def OrePageCache(activeKey, renderPage, maxCached=8, style=None, **options):
     _PR.use_effect(_warm_glyph_atlas, (warm_glyphs,))
     _use_incremental_prewarm(inc_active, refs, set_warm_rev)
 
-    safe_active = _sanitize_ascii_id(activeKey)
+    safe_active = _page_id(activeKey)
     props_sig = (activeKey, renderPage)
     skip_active = bool(
         warm_rev != refs["last_warm_rev"].current

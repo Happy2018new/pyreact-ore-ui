@@ -675,7 +675,7 @@ L1 日常按改动范围增量跑。上表的秒级耗时指已有样本的局�
 | 阶段 | 核心交付范围 | 验收与暂停条件 | 状态 |
 |---|---|---|---|
 | **Phase 0** | 1. 单独提交 Codex 前置资料基线（`a2c3a74`）；<br>2. 修复 `extract_checkpoint_a_oracle.py` 缓存键缺来源路由；<br>3. 泛化 `verify_closed_loop.py` `Ch3A` 路由范围校验；<br>4. 落地 **Graph Closure Audit**（独立发现各宿主未闭合抽屉/弹窗/菜单及其内部操作）；<br>5. 落地 **通用场景回放器 + 活基线四态分母守门**（`510 + 176 + extended_scenarios.json`）。 | 基线独立留档；验证机补洞完成；Graph Closure Audit 与 Scenario Gate 可独立运行并准确输出四态账本。 | `done` |
-| **Phase 1** | 1. 社交抽屉（`_worlds_edit_social.py`）状态自封闭重构（内部持有 `friend_menu`，补全条件分组/换人 XUID 切换/外点分层关闭，消灭静默吞 key）；<br>2. 对照 `play.md` / `play.json` 补齐 Play 12 路由与 CreateNewWorld 缺失条件分支与交互行为；<br>3. 为已交付 4 组（`play` 26 + 专项 176、`create_world` 18、`edit_world` 25、`settings` 41，共 `110/510 + 176/176` + 扩充回归）结合源码补全精确行为断言并全部接入回放器；<br>4. 跑全通道验证机 + Graph Closure Audit + 网易 3.11 后台抽检。 | **联合架构审查暂停（WIP）**：代码实现、698 活基线（298/298）、Batch 1 `Ch1/Ch2/Ch3A/closure`、Ch4 `48/48` 与 legacy `133/133` 已通过；Checkpoint A 最终全量重跑（中断于触屏阶段）、Batch 1 `interactions` 单次全量复跑、`Ch5` 与网易 3.11 后台实机抽检尚未完成，暂停待审。 | `paused_wip` |
+| **Phase 1** | 1. 社交抽屉（`_worlds_edit_social.py`）状态自封闭重构（内部持有 `friend_menu`，补全条件分组/换人 XUID 切换/外点分层关闭，消灭静默吞 key，真实像素重绘 FTUE 气泡并移除气泡遮罩）；<br>2. 对照 `play.md` / `play.json` 补齐 Play 12 路由、数据注入、子页身份重挂与 CreateNewWorld 缺失条件分支；<br>3. 为已交付 4 组（`play` 26 + 专项 176、`create_world` 18、`edit_world` 25、`settings` 41，共 `110/510 + 176/176 + 16 extended`）补全源码级精确行为断言与输入聚焦回放，全部接入回放器；<br>4. 上游 `PyreactMC@74cbf26` 布局修复合入 + 全通道验证机 + Graph Closure（Batch 1 & Checkpoint A 双 0 未闭合）+ 网易 3.11 后台 4 场景 WGC↔Rust 像素对拍与架构联调抽检。 | **Phase 0 + Phase 1 及联合架构审查收口已完成，暂停待审**：除 `Ch5` 原始机器结果 `passed=false`（`ws_benchmark` 单操作峰值 `27.55ms` 与跨页冷切 `131.78ms`，`browser_webgl2_e2e` 全绿）如实留档外，其余离线/无头/真机门禁均 100% PASS。 | `done_pending_review` |
 | **Phase 2+** | 按三层依赖分批推进剩余 21 组（`400 / 510`）：Batch 2 核心菜单与壳 → Batch 3 社交与资料 → Batch 4 Realms 与商城 → Batch 5 Gameplay/容器/DDUI → Batch 6 Bedrock Editor。 | 每批复用 6 步闭环，同步解冻跨组挂起项，直至全仓 `510/510 + 176/176 + extended` 闭合。 | `pending` |
 
 ### 17.3 暂停节点现状快照（2027-01-01 22:36，待联合架构审查）
@@ -699,4 +699,11 @@ L1 日常按改动范围增量跑。上表的秒级耗时指已有样本的局�
   - `.runtime/interaction_audit/legacy_{pc,touch,4x}_*`
   - `.runtime/phase1_review_bp/`（`minecraft_py review` 离线副本）
 
-
+### 17.4 联合架构审查收口验收快照（2027-01-02，暂停待审阅）
+- **上游布局底座**：`PyreactMC@74cbf26`（本地合入 `master`，未推送；`compileall=0`、`unittest 5/5 OK`），移除 `oreui/core/_button.py` 临时 monkey-patch，并修正 `oreui/components/lists_social.py` `_pack_details` `minHeight=23.0`；消费者 UI 5 场景（`examples/waypoints/` 未修改未跟踪 + `commission_board.py`）`Ch2B` 全绿（`0 violations`）。
+- **活基线与单测**：`pytest tests/ -q` `49 passed`（含 `tests/test_reusable_ui.py`）、`compileall=0`、`check_no_synthetic_oracles.py PASS`、`minecraft_py review` 0 Tier-1 缺陷；`tools/verify_scenarios.py` **`total=702 | passed=286 | deferred=16 | failed=0 | unwired=400`**（已交付 4 组 `0 failed, 0 unwired`）。
+- **无气泡遮罩双全量闭环**：
+  - Batch 1（`.runtime/architecture_review/batch1_final/report.json`）：`Ch1 30/30`、`Ch2 30/30`、`Ch3A 30/30 (281 probed, 0 fail)`、`Graph Closure PASS (unclosed=0, live_probed=110, dead=0)`、`Interactions 1,028/1,028`（`822/822 PC + 206/206 Touch`, `0 untraced`）；
+  - Checkpoint A 78 态（`.runtime/architecture_review/checkpoint_a_final/report.json`）：补采 3 个确认弹窗状态后 `Ch1 78/78`、`Ch2 78/78`、`Ch2B 696/696 (0 violations，含 control_containment & button_skin_occluded)`、`Ch3A 78/78 (910 probed, 0 fail)`、`Graph Closure PASS (unclosed=0, live_probed=56, dead=0)`、`Ch3B v2 29/29`、`Ch4 48/48`、`legacy 133/133`；4 张社交抽屉屏无气泡遮罩交互 `195/195`（`117/117 PC + 78/78 Touch`）。
+- **`Ch5` 压测原始结论（`.runtime/architecture_review/channel5_viewer_stress.json`）**：**`passed=false`**（`browser_webgl2_e2e.passed=true`，`browser_cross_board_max=71.0ms`，`steady_fps=859.6`，`g8a_parity=3/3 (0 mismatch)`，`typing_burst=true`；但 `ws_benchmark` 检出 `social_friend_modal_open_ms=27.55ms > 12.5ms` 及 13/18 跨页冷切 `82.35–131.78ms > 80ms`，如实记录未放宽门禁）。
+- **网易 3.11 后台无抢焦点双验收**：`verify_netease311_parity.py` 4 场景 WGC↔Rust 无字像素对拍 **`4/4 PASS (clusters=0)`**、`21/21` 焦点校验全过、`0 [UI][error]`、`0 Traceback`、`remaining_mc_procs=0`；架构联调 5 步抽检（`SavedServers` A→B 切换、Play 社交抽屉 FTUE 吞噬与 `⋮` 好友菜单、`OreTextField` 卸载写回、`WaypointScreen` 161 节点与 `DirectBoard` 已领取 + WGC 截图目检）**`PASS`**，`foreground_unchanged=true`、`remaining_mc_procs=0`。

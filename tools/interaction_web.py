@@ -152,6 +152,11 @@ _DISCOVER = r"""() => {
 def _replay(page, spec, node, *, wait_networkidle):
     oracle.replay_spec_on_page(page, spec, wait_networkidle=wait_networkidle)
     masks.park_mouse(page, spec.viewport)
+    if spec.actions and page.evaluate("""() => Array.from(document.querySelectorAll('[data-testid="scroll-view"]')).some(
+        sv => sv.scrollHeight > Math.ceil(sv.getBoundingClientRect().height)
+    )"""):
+        # Official Bedrock 1.26.71 `Yp` polls dynamic scrollHeight increases on a 1000ms setInterval.
+        page.wait_for_timeout(760)
     # Finish finite mount-time CSS one-shot animations (e.g. 500ms icon highlight glint)
     # so default/hover snapshots match settled official_base.png deterministically.
     page.evaluate("""() => {

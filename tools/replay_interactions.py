@@ -16,7 +16,7 @@ from collections import OrderedDict
 from _png_util import crop_rgba, decode_png_rgba, find_complement_clusters
 from interaction_trace import expected_states, trace_target
 from verify_closed_loop import (
-    _ALLOWLISTED_MASKS_BY_STATE, _ORACLE_DIR, _OREUI_REPO, _load_json,
+    _profile_canvas_masks, _ORACLE_DIR, _OREUI_REPO, _load_json,
     _setup_checkpoint_a_state, _write_json,
 )
 from verify_control_fsm import _render_no_text_zero_tick, _run_hover_pressed_manifest
@@ -57,23 +57,22 @@ def _compare(frame, row, prefix):
     base_sid = row.get("screen_id") or ""
     if base_sid.startswith("touch__"):
         base_sid = base_sid[len("touch__"):]
-    allow_rects = [
-        m["rect_phys"]
-        for m in (_ALLOWLISTED_MASKS_BY_STATE.get(base_sid) or ())
-        if isinstance(m, dict) and len(m.get("rect_phys") or ()) == 4
-    ]
+    allow_rects = [m["rect_phys"] for m in _profile_canvas_masks(base_sid, row["viewport"], row["gui_scale"])]
 
     count = width * height
     min_area = max(4, int(round(row["gui_scale"] ** 2)))
     mask = bytearray(count)
     diff = bytearray(b"\x00\x00\x00\xff" * count)
     raw = 0
+    excluded = 0
     if actual != reference:
         a, b = bytearray(actual), bytearray(reference)
         for pos in xrange(count):
             offset = pos * 4
             if a[offset:offset + 4] == b[offset:offset + 4]:
                 continue
+            raw += 1
+            # Mark every differing pixel, including excluded canvas pixels in blue.
             if allow_rects:
                 gx = x + (pos % width)
                 gy = y + (pos // width)
@@ -83,8 +82,9 @@ def _compare(frame, row, prefix):
                         masked = True
                         break
                 if masked:
+                    excluded += 1
+                    diff[offset + 2] = 255
                     continue
-            raw += 1
             # Red: above Ch4 RGB threshold. Yellow: finer RGBA differences.
             diff[offset] = 255
             if any(abs(a[j] - b[j]) > _RGB_THRESHOLD for j in xrange(offset, offset + 3)):
@@ -101,6 +101,7 @@ def _compare(frame, row, prefix):
         status="fail" if largest >= min_area else "pass",
         reason="RGB mismatch cluster reaches Ch4 minimum area" if largest >= min_area else "",
         pixel_count=count, raw_mismatch_pixels=raw, mismatch_pixels=mismatch,
+        raw_exact=(raw == 0), excluded_mismatch_pixels=excluded, excluded_rects=allow_rects,
         max_cluster=largest, min_area=min_area, rgb_threshold=_RGB_THRESHOLD,
         max_cluster_bbox_roi=clusters[0]["bbox"] if clusters else None,
         actual_png=prefix + "_actual.png", diff_png=prefix + "_diff.png",

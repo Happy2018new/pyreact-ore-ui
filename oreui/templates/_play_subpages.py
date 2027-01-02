@@ -172,18 +172,51 @@ def ServerExperienceDetailsTemplate(experienceId="", layoutId="ExampleLayout", o
     )
 
 
-@pr.Component
-def EditServerFormTemplate(serverId="1", onBack=None, onDone=None, **options):
-    """Official Bedrock 1.26.71 `/play/servers/<id>/external/edit` edit/delete server form."""
-    det_q = get_runtime_context("vanilla.networkWorldDetails") or {}
-    net_det = det_q.get("networkDetails") or {}
-    ext_list = (get_fixture("external_servers_zh") or {}).get("externalServerWorlds") or []
-    fallback_srv = ext_list[0] if ext_list else {}
+def _server_id(server):
+    return coerce_utf8_bytes(server.get("id"))
 
-    init_name = coerce_utf8_bytes(net_det.get("name") or fallback_srv.get("name") or "Example")
-    init_addr = coerce_utf8_bytes(net_det.get("address") or fallback_srv.get("address") or "example.invalid")
-    init_port = coerce_utf8_bytes(str(net_det.get("port") or fallback_srv.get("port") or 19132))
-    sid_int = int(serverId) if coerce_utf8_bytes(serverId).isdigit() else 1
+
+def _preview_servers():
+    return (get_fixture("external_servers_zh") or {}).get("externalServerWorlds") or []
+
+
+def _server_details(server):
+    return server.get("details") or server
+
+
+def _preview_save(server):
+    sid = _server_id(server)
+    record_host_call("vanilla.externalServerWorldList", "editExternalServerWorld",
+                     int(sid) if sid.isdigit() else sid, server["name"], server["address"], server["port"])
+
+
+def _preview_delete(server_id):
+    sid = coerce_utf8_bytes(server_id)
+    record_host_call("vanilla.externalServerWorldList", "removeExternalServerWorld",
+                     int(sid) if sid.isdigit() else sid)
+
+
+@pr.Component
+def EditServerFormTemplate(serverId=None, onBack=None, onDone=None, server=None, **options):
+    """Edit one bound record. Switching ids remounts the draft, including its confirmation dialog."""
+    if server is None:
+        sid = coerce_utf8_bytes(serverId if serverId is not None else "1")
+        server = next((_server_details(s) for s in _preview_servers()
+                       if _server_id(_server_details(s)) == sid), {"id": sid})
+        options["onSave"] = options.get("onSave") or _preview_save
+        options["onDelete"] = options.get("onDelete") or _preview_delete
+    sid = _server_id(server)
+    if not sid or (serverId is not None and sid != coerce_utf8_bytes(serverId)):
+        raise ValueError("EditServerFormTemplate requires a matching server id")
+    return _ServerEditor(key=sid, server=server, onBack=onBack, onDone=onDone, **options)
+
+
+@pr.Component
+def _ServerEditor(server, onBack=None, onDone=None, onSave=None, onDelete=None, **options):
+    sid = _server_id(server)
+    init_name = coerce_utf8_bytes(server.get("name", ""))
+    init_addr = coerce_utf8_bytes(server.get("address", ""))
+    init_port = coerce_utf8_bytes(server.get("port", 19132))
 
     name_val, set_name = pr.use_state(init_name)
     addr_val, set_addr = pr.use_state(init_addr)
@@ -192,19 +225,16 @@ def EditServerFormTemplate(serverId="1", onBack=None, onDone=None, **options):
     vp = use_viewport()
 
     def _sync_route():
-        set_current_route("/play/servers/%d/external/edit" % sid_int, replace=True)
+        set_current_route("/play/servers/%s/external/edit" % sid, replace=True)
         return None
 
-    pr.use_effect(_sync_route, (sid_int,))
+    pr.use_effect(_sync_route, (sid,))
 
     def _back():
         if del_modal_open:
             set_del_modal_open(False)
         elif callable(onBack):
             onBack()
-        else:
-            set_current_route("/play/all", replace=True)
-
     use_navigation_stack(_back)
 
     def _on_port_blur(val):
@@ -214,8 +244,8 @@ def EditServerFormTemplate(serverId="1", onBack=None, onDone=None, **options):
         n_str = coerce_utf8_bytes(name_val)
         a_str = coerce_utf8_bytes(addr_val)
         p_int = int(clamp_server_port(port_val))
-        record_host_call("vanilla.externalServerWorldList", "editExternalServerWorld", sid_int, n_str, a_str, p_int)
-        set_current_route("/play/all", replace=True)
+        if not callable(onSave) or onSave(dict(server, name=n_str, address=a_str, port=p_int)) is False:
+            return
         if callable(onDone):
             onDone()
         else:
@@ -223,8 +253,8 @@ def EditServerFormTemplate(serverId="1", onBack=None, onDone=None, **options):
 
     def _on_confirm_delete():
         set_del_modal_open(False)
-        record_host_call("vanilla.externalServerWorldList", "removeExternalServerWorld", sid_int)
-        set_current_route("/play/all", replace=True)
+        if not callable(onDelete) or onDelete(server["id"]) is False:
+            return
         if callable(onDone):
             onDone()
         else:
@@ -238,8 +268,10 @@ def EditServerFormTemplate(serverId="1", onBack=None, onDone=None, **options):
             pr.Panel(
                 style=pr.Style(width="100%", height=24.0, flexDirection=pr.FlexDirection.row, gap=4.0, alignItems=pr.AlignItems.center),
                 children=[
-                    OreButton(label="删除服务器", role="destructive", size="md", onClick=partial(set_del_modal_open, True), style=pr.Style(flexGrow=1, flexBasis=0, height=24.0)),
-                    OreButton(label="保存更改", role="primary", size="md", onClick=_on_save, style=pr.Style(flexGrow=1, flexBasis=0, height=24.0)),
+                    OreButton(label="删除服务器", role="destructive", disabled=not callable(onDelete),
+                              onClick=partial(set_del_modal_open, True), style=pr.Style(flexGrow=1, flexBasis=0, height=24.0)),
+                    OreButton(label="保存更改", role="primary", disabled=not callable(onSave),
+                              onClick=_on_save, style=pr.Style(flexGrow=1, flexBasis=0, height=24.0)),
                 ],
             ),
             height=42.0, pad_x=8.0, pad_y=9.0,
@@ -294,76 +326,89 @@ def EditServerFormTemplate(serverId="1", onBack=None, onDone=None, **options):
 
 
 @pr.Component
-def SavedServersTemplate(onBack=None, onEditServer=None, **options):
+def SavedServersTemplate(onBack=None, onEditServer=None, servers=None, onLoadServer=None, **options):
     """Official Bedrock 1.26.71 `/play/servers/saved` external servers manager."""
-    ext_data = get_fixture("external_servers_zh") or {}
-    servers = list(ext_data.get("externalServerWorlds") or ())
-    det_q = get_runtime_context("vanilla.networkWorldDetails") or {}
-    net_det = det_q.get("networkDetails") or {}
-
-    sel_idx, set_sel_idx = pr.use_state(0)
-    reveal_modal, set_reveal_modal = pr.use_state(False)
-    revealed, set_revealed = pr.use_state(False)
-    edit_id, set_edit_id = pr.use_state(None)
-    loaded_ref = pr.use_ref(False)
+    preview = servers is None
+    if preview:
+        servers = _preview_servers()
+        options["onSaveServer"] = options.get("onSaveServer") or _preview_save
+        options["onDeleteServer"] = options.get("onDeleteServer") or _preview_delete
+    selected, set_selected = pr.use_state(None)
+    reveal_for, set_reveal_for = pr.use_state(None)
+    revealed_for, set_revealed_for = pr.use_state(None)
+    editing, set_editing = pr.use_state(False)
     vp = use_viewport()
+    active = next((s for s in servers if _server_id(s) == selected), servers[0] if servers else {})
+    active_id = _server_id(active)
+    details = _server_details(active)
+    detail_id = _server_id(details)
+    identity = (active_id, detail_id)
+    reveal_modal = reveal_for == identity
+    revealed = revealed_for == identity
 
-    first_id = coerce_utf8_bytes(servers[0].get("id", "ext-1")) if servers else "ext-1"
-
-    def _on_mount():
-        if edit_id is None:
+    def _sync_route():
+        if not editing:
             set_current_route("/play/servers/saved", replace=True)
-        if (not loaded_ref.current) and servers:
-            loaded_ref.current = True
-            record_host_call("vanilla.networkWorldDetails", "loadNetworkWorldDetails", first_id, 1)
-        return None
 
-    pr.use_effect(_on_mount, (first_id, edit_id))
+    def _load_selected():
+        set_reveal_for(None)
+        set_revealed_for(None)
+        set_editing(False)
+        if active_id:
+            set_selected(active_id)
+            if callable(onLoadServer):
+                onLoadServer(active["id"])
+            elif preview:
+                record_host_call("vanilla.networkWorldDetails", "loadNetworkWorldDetails", active_id, 1)
 
-    if edit_id is not None:
-        return EditServerFormTemplate(serverId=edit_id, onBack=partial(set_edit_id, None))
+    pr.use_effect(_sync_route, (editing,))
+    pr.use_effect(_load_selected, (active_id,))
 
     def _handle_back():
         if reveal_modal:
-            set_reveal_modal(False)
+            set_reveal_for(None)
         elif callable(onBack):
             onBack()
 
     use_navigation_stack(_handle_back)
 
-    active_srv = servers[sel_idx] if (0 <= sel_idx < len(servers)) else (servers[0] if servers else None)
-    disp_name = coerce_utf8_bytes((active_srv or {}).get("name") or net_det.get("name") or "本地测试基岩服")
-    raw_addr = coerce_utf8_bytes(net_det.get("address") or (active_srv or {}).get("address") or "example.invalid")
-    raw_port = coerce_utf8_bytes(str(net_det.get("port") or (active_srv or {}).get("port") or 19132))
-    detail_id = coerce_utf8_bytes(str(net_det.get("id") or "1"))
+    if editing and active_id == selected and detail_id:
+        finish_edit = partial(set_editing, False)
+        return EditServerFormTemplate(server=details, onBack=finish_edit, onDone=finish_edit,
+                                      onSave=options.get("onSaveServer"), onDelete=options.get("onDeleteServer"))
+
+    disp_name = coerce_utf8_bytes(details.get("name") or active.get("name"))
+    raw_addr = coerce_utf8_bytes(details.get("address"))
+    raw_port = coerce_utf8_bytes(details.get("port", 19132))
     shown_addr = raw_addr if revealed else "XX.XXX.XXX.XXX"
 
     def _on_toggle_reveal():
         if revealed:
-            set_revealed(False)
+            set_revealed_for(None)
         else:
-            set_reveal_modal(True)
+            set_reveal_for(identity)
 
     def _confirm_reveal():
-        set_reveal_modal(False)
-        set_revealed(True)
+        set_reveal_for(None)
+        set_revealed_for(identity)
 
     def _open_edit():
         if callable(onEditServer):
-            onEditServer(detail_id)
+            onEditServer(details["id"])
         else:
-            set_edit_id(detail_id)
+            set_editing(True)
 
     left_rows = []
-    for i, srv in enumerate(servers):
+    for srv in servers:
+        row_id = _server_id(srv)
         sname = coerce_utf8_bytes(srv.get("name", "服务器"))
         left_rows.append(
             OreButton(
-                key="saved_srv_%d" % i,
+                key="saved_srv_" + row_id,
                 label=sname,
-                role="primary" if i == sel_idx else "secondary",
+                role="primary" if row_id == active_id else "secondary",
                 fullWidth=True,
-                onClick=partial(set_sel_idx, i),
+                onClick=partial(set_selected, row_id),
             )
         )
 
@@ -406,9 +451,9 @@ def SavedServersTemplate(onBack=None, onEditServer=None, **options):
         open=True,
         title="确定要显示你的服务器地址吗？",
         width=248.0,
-        onClose=partial(set_reveal_modal, False),
+        onClose=partial(set_reveal_for, None),
         footer=[
-            OreButton(label="取消", role="secondary", size="md", onClick=partial(set_reveal_modal, False), style=pr.Style(flexGrow=1, flexBasis=0)),
+            OreButton(label="取消", role="secondary", size="md", onClick=partial(set_reveal_for, None), style=pr.Style(flexGrow=1, flexBasis=0)),
             OreButton(label="显示服务器地址", role="primary", size="md", onClick=_confirm_reveal, style=pr.Style(flexGrow=1, flexBasis=0)),
         ],
         children=OreText(content="如果你正在直播或录屏，服务器地址可能会暴露给观众。", variant="body", color=palette_color("white")),
@@ -426,7 +471,7 @@ def SavedServersTemplate(onBack=None, onEditServer=None, **options):
                         style=pr.Style(width="100%", flexGrow=1, flexShrink=1, padding=10.0, flexDirection=pr.FlexDirection.row, gap=8.0),
                         children=[
                             pr.Panel(style=pr.Style(width=180.0, flexDirection=pr.FlexDirection.column, gap=4.0, flexShrink=0), children=left_rows),
-                            detail_box,
+                            detail_box if detail_id else None,
                         ],
                     ),
                 ],

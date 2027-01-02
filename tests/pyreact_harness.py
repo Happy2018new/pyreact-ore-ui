@@ -17,6 +17,7 @@ from __future__ import annotations
 import builtins
 import importlib.abc
 import importlib.machinery
+import os
 import re
 import sys
 import types
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-PYREACT_ROOT = REPO_ROOT.parent / "PyreactMC"
+PYREACT_ROOT = Path(os.environ.get("PYREACTMC_ROOT") or REPO_ROOT.parent / "PyreactMC").resolve()
 
 # Py2 -> Py3 compatibility shims ONLY for running PyreactMC (Py2.7 source) in host Python 3 unit tests
 if not hasattr(builtins, "unicode"):

@@ -65,10 +65,26 @@ def _extract_label_params(props, host=None):
     return text, font, family, bold, spacing, line_h, single_line, ellipsis, gscale
 
 
-def _child_outer_width(child, cache):
+def _constrained_size(style, axis, size, parent_size):
+    if not style:
+        return size
+    column = axis == "height"
+    if parent_size is None:
+        # 9580d01 treats an unresolved percentage maximum as zero.
+        maximum = style.get("maxHeight" if column else "maxWidth")
+        if isinstance(maximum, basestring) and maximum.strip().endswith("%"):
+            minimum = style.get("minHeight" if column else "minWidth")
+            return max(size, _LAYOUT._parse_dimension(minimum, None, 0.0)[0])
+    return _LAYOUT._apply_main_min_max(style, size, parent_size, column)
+
+
+def _child_outer_width(child, cache, parent_width=None):
     cstyle = child.style or _PR.Style()
-    cmargin = _STYLE.resolve_margin(cstyle, 0.0, None)
-    return _intrinsic_width(child, cache) + cmargin[1] + cmargin[3]
+    cmargin = _STYLE.resolve_margin(cstyle, parent_width, None)
+    width = _intrinsic_width(child, cache)
+    if parent_width is not None:
+        width, _ = _LAYOUT._parse_dimension(cstyle.get("width"), parent_width, width)
+    return _constrained_size(cstyle, "width", width, parent_width) + cmargin[1] + cmargin[3]
 
 
 def _intrinsic_width(node, cache):
@@ -132,7 +148,7 @@ def _available_width(node, cache=None):
     margin_x = margin[1] + margin[3]
     width, explicit = _LAYOUT._parse_dimension(style.get("width"), parent_width, None)
     if explicit:
-        res = max(0.0, width)
+        res = _constrained_size(style, "width", width, parent_width)
         cache[key] = res
         return res
 
@@ -148,22 +164,23 @@ def _available_width(node, cache=None):
                 child for child in siblings
                 if child.style and (child.style.get("flex") or child.style.get("flexGrow") or 0) > 0
             ]
-            minimum = sum(child.style.get("minWidth") or 0 for child in growers)
+            minimum = sum(_constrained_size(child.style, "width", 0.0, parent_width) for child in growers)
             gap = max(0, len(siblings) - 1) * parent.gap_main
             if parent.style and parent.style.get("flexWrap") == _PR.FlexWrap.wrap and minimum + gap > parent_width:
                 cache[key] = avail
                 return avail
-            occupied = sum(_child_outer_width(child, cache) for child in siblings if child not in growers)
+            occupied = sum(_child_outer_width(child, cache, parent_width) for child in siblings if child not in growers)
             total = sum((child.style.get("flex") or child.style.get("flexGrow") or 0) for child in growers)
             res = max(0.0, parent_width - occupied - gap) * float(flex) / float(total or 1.0)
+            res = _constrained_size(style, "width", res, parent_width)
             cache[key] = res
             return res
-        res = min(avail, _intrinsic_width(node, cache))
+        res = _constrained_size(style, "width", min(avail, _intrinsic_width(node, cache)), parent_width)
         cache[key] = res
         return res
 
-    cache[key] = avail
-    return avail
+    cache[key] = _constrained_size(style, "width", avail, parent_width)
+    return cache[key]
 
 
 def _ore_measure_impl(original_measure, host, text, args_tuple):

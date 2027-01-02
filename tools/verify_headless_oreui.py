@@ -30,7 +30,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _OREUI_REPO = os.path.dirname(_THIS_DIR)
 _GITHUB_ROOT = os.path.dirname(_OREUI_REPO)
 _DEFAULT_HEADLESS_REPO = os.path.join(_GITHUB_ROOT, "pyreact-headless-mcui")
-_DEFAULT_PYREACT_REPO = os.path.join(_GITHUB_ROOT, "PyreactMC")
+_DEFAULT_PYREACT_REPO = os.path.abspath(os.environ.get("PYREACTMC_ROOT") or os.path.join(_GITHUB_ROOT, "PyreactMC"))
 _DEFAULT_GAME_DATA = r"D:\MCStudioDownload\game\MinecraftPE_Netease\3.11.0.499929\data"
 
 

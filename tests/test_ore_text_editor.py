@@ -757,8 +757,15 @@ def test_input_primitive_full_lifecycle_and_paired_unlisten():
         assert events["blur"] == [_utf8(u"Hi中A世界")]
         assert len(host._anim_slots) == 0
 
-        # Unmount last input -> paired UnListenForEvent & ViewBinder unregister!
+        # Screen replacement can clear the receiver before the Fiber is unmounted.
+        # This must not write an empty name back into the outgoing world.
+        inp_mod._focus_input_rec(host, path, rec, 103.0)
+        rec["guard_buf"] = u"Hi中A世界"
+        recv.SetEditText("")
+        changes_before_unmount = list(events["changes"])
         NativeOreInput.unmount(host, fiber)
+        assert events["changes"] == changes_before_unmount
+        assert events["blur"][-1] == _utf8(u"Hi中A世界")
         assert len(host._key_listeners) == 0
         assert len(host._vb_unregistered) == 2
         assert len(host._ore_input_records) == 0

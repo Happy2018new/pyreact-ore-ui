@@ -51,39 +51,21 @@ def _format_zh_date(epoch_sec):
         return ""
 
 
-def _load_local_worlds_raw():
-    ctx = get_runtime_context() or {}
-    lq = ctx.get("localWorldsQuery")
-    if isinstance(lq, dict) and "worlds" in lq:
-        return list(lq.get("worlds") or ())
-    base_worlds = list(get_fixture("worlds_list_zh") or ())
-    patch = ctx.get("localWorldsPatch")
-    if isinstance(patch, dict) and "copy_index" in patch:
-        cidx = int(patch.get("copy_index", 0))
-        src = base_worlds[cidx] if 0 <= cidx < len(base_worlds) else (base_worlds[0] if base_worlds else {})
-        out = []
-        for idx, row_ov in enumerate(patch.get("rows") or ()):
-            item = dict(src)
-            if isinstance(row_ov, dict):
-                item.update(row_ov)
-            if "id" not in (row_ov or {}):
-                item["id"] = "world-gen-%d" % idx
-            if "name" not in (row_ov or {}):
-                item["name"] = coerce_utf8_bytes(src.get("name", "世界")) + " %d" % (idx + 1)
-            out.append(item)
-        return out
-    return base_worlds
-
-
-def load_play_worlds_state():
+def load_play_worlds_state(worlds=None, lan_worlds=None, friend_worlds=None):
     """Return `(visible_entries, tab_badge_count)` matching official `Oce` / `dce` / `uce` rules."""
-    ctx = get_runtime_context() or {}
+    ctx = (get_runtime_context() or {}) if worlds is None else {}
     lan_allowed = ctx.get("isLANAllowed", True) is not False
     is_banned = bool(ctx.get("isBanned", False))
 
-    lan_raw = list((get_fixture("lan_worlds_zh") or {}).get("lanWorlds") or ())
-    fw_raw = list((get_fixture("friend_worlds_zh") or {}).get("friendWorlds") or ())
-    local_raw = _load_local_worlds_raw()
+    if worlds is None:
+        worlds = get_fixture("worlds_list_zh")
+        if lan_worlds is None:
+            lan_worlds = (get_fixture("lan_worlds_zh") or {}).get("lanWorlds")
+        if friend_worlds is None:
+            friend_worlds = (get_fixture("friend_worlds_zh") or {}).get("friendWorlds")
+    local_raw = list(worlds or ())
+    lan_raw = list(lan_worlds or ())
+    fw_raw = list(friend_worlds or ())
 
     vis_lan = lan_raw if (lan_allowed and not is_banned) else []
     vis_fw = fw_raw if (not is_banned) else []
@@ -135,6 +117,7 @@ def load_play_worlds_state():
         entries.append({
             "id": coerce_utf8_bytes(w.get("id", "local")),
             "kind": "local",
+            "world": w,
             "title": coerce_utf8_bytes(w.get("name", "")),
             "subtitle": date_str,
             "gameMode": gm_txt,
